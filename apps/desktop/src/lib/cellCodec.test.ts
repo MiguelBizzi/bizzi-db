@@ -1,0 +1,101 @@
+import { describe, expect, test } from 'bun:test';
+import type { ColumnDefinition } from '../types';
+import { CellParseError, sqlCellCodec } from './cellCodec';
+import { formatCellValue, SET_COLUMN_DEFAULT } from './pendingChanges';
+import { cellClipboardText, filterFromCell } from './tableCellActions';
+
+const column: ColumnDefinition = { name: 'c', type: 'text' };
+const long = 'y'.repeat(200);
+
+describe('sqlCellCodec matches legacy grid behaviour', () => {
+  const cases: Array<{
+    name: string;
+    value: unknown;
+    display: { kind: string; text: string };
+    editText: string;
+    isJson: boolean;
+  }> = [
+    { name: 'null', value: null, display: { kind: 'null', text: 'NULL' }, editText: '', isJson: false },
+    { name: 'undefined', value: undefined, display: { kind: 'null', text: 'NULL' }, editText: '', isJson: false },
+    {
+      name: 'SET_COLUMN_DEFAULT',
+      value: SET_COLUMN_DEFAULT,
+      display: { kind: 'default', text: 'DEFAULT' },
+      editText: '',
+      isJson: false,
+    },
+    { name: 'true', value: true, display: { kind: 'bool', text: 'TRUE' }, editText: 'true', isJson: false },
+    { name: 'false', value: false, display: { kind: 'bool', text: 'FALSE' }, editText: 'false', isJson: false },
+    { name: '0', value: 0, display: { kind: 'text', text: '0' }, editText: '0', isJson: false },
+    { name: "'x'", value: 'x', display: { kind: 'text', text: 'x' }, editText: 'x', isJson: false },
+    {
+      name: '{a:1}',
+      value: { a: 1 },
+      display: { kind: 'json', text: '{"a":1}...' },
+      editText: '[object Object]',
+      isJson: true,
+    },
+    { name: '[1]', value: [1], display: { kind: 'json', text: '[1]...' }, editText: '1', isJson: true },
+    {
+      name: 'long object',
+      value: { key: long },
+      display: { kind: 'json', text: `${JSON.stringify({ key: long }).slice(0, 24)}...` },
+      editText: '[object Object]',
+      isJson: true,
+    },
+    { name: '200-char string', value: long, display: { kind: 'text', text: long }, editText: long, isJson: false },
+  ];
+
+  for (const c of cases) {
+    test(c.name, () => {
+      expect(sqlCellCodec.display(c.value, column)).toEqual(c.display as never);
+      expect(sqlCellCodec.editText(c.value, column)).toBe(c.editText);
+      expect(sqlCellCodec.isJson(c.value, column)).toBe(c.isJson);
+      expect(sqlCellCodec.parse(c.editText, column, c.value)).toBe(c.editText);
+      expect(sqlCellCodec.equal(c.value, c.value)).toBe(true);
+      expect(sqlCellCodec.equal(c.value, c.editText)).toBe(String(c.value) === c.editText);
+      expect(sqlCellCodec.clipboardText(c.value)).toBe(cellClipboardText(c.value));
+      expect(sqlCellCodec.filterText(c.value)).toBe(filterFromCell('c', 'equals', c.value).value);
+      expect(sqlCellCodec.insertText(c.value)).toBe(formatCellValue(c.value));
+      expect(sqlCellCodec.searchText(c.value)).toBe(String(c.value ?? ''));
+    });
+  }
+
+  test('parse never throws and keeps the text unchanged', () => {
+    expect(sqlCellCodec.parse('', column, null)).toBe('');
+    expect(sqlCellCodec.parse('NULL', column, 'a')).toBe('NULL');
+    expect(sqlCellCodec.parse(' 12 ', column, 12)).toBe(' 12 ');
+  });
+
+  test('equal compares text, so a typed "null" over NULL is no change', () => {
+    expect(sqlCellCodec.equal(null, 'null')).toBe(true);
+    expect(sqlCellCodec.equal(null, '')).toBe(false);
+    expect(sqlCellCodec.equal(5, '5')).toBe(true);
+    expect(sqlCellCodec.equal('5', '5 ')).toBe(false);
+  });
+
+  test('a saved JSON object is a change even when its text matches', () => {
+    expect(sqlCellCodec.equal({ a: 1 }, { a: 1 })).toBe(false);
+    expect(sqlCellCodec.equal({ a: 1 }, { b: 2 })).toBe(false);
+  });
+
+  test('sortKey orders like comparing the raw values', () => {
+    expect(sqlCellCodec.sortKey(null)).toBeNull();
+    expect(sqlCellCodec.sortKey(undefined)).toBeNull();
+    expect(sqlCellCodec.sortKey(3)).toBe(3);
+    expect(sqlCellCodec.sortKey('b')).toBe('b');
+    expect(sqlCellCodec.sortKey(true)).toBe(1);
+    expect(sqlCellCodec.sortKey(false)).toBe(0);
+    expect(sqlCellCodec.sortKey([1, 2])).toBe('1,2');
+  });
+
+  test('has no extra Set as actions', () => {
+    expect(sqlCellCodec.extraSetActions).toBeUndefined();
+  });
+
+  test('CellParseError is an Error with the user message', () => {
+    const error = new CellParseError('Not a number');
+    expect(error).toBeInstanceOf(Error);
+    expect(error.message).toBe('Not a number');
+  });
+});

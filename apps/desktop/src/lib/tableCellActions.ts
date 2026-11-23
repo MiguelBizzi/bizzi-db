@@ -1,4 +1,5 @@
 import type { ColumnDefinition, FilterClause } from '../types';
+import type { CellCodec } from './cellCodec';
 import { hasDefault, isDecimalType, isIntegerType, isNullable } from './insertRow';
 import { isSetColumnDefault } from './pendingChanges';
 
@@ -30,7 +31,7 @@ export function truncateLabel(text: string, max = 32): string {
   return `${text.slice(0, Math.max(1, max - 1))}…`;
 }
 
-function stringifyFilterValue(value: unknown): string {
+export function stringifyFilterValue(value: unknown): string {
   if (cellIsNull(value)) return '';
   if (typeof value === 'object') {
     try {
@@ -46,13 +47,14 @@ export function filterFromCell(
   column: string,
   op: CellFilterOp,
   value: unknown,
-  id?: string
+  id?: string,
+  codec: Pick<CellCodec, 'filterText'> = { filterText: stringifyFilterValue }
 ): FilterClause {
   const base: FilterClause = {
     id: id ?? `f_${Date.now()}`,
     column,
     operator: '=',
-    value: stringifyFilterValue(value),
+    value: codec.filterText(value),
     enabled: true,
   };
 
@@ -85,7 +87,7 @@ export function numericFilterOps(column: ColumnDefinition): Array<'gt' | 'lt'> {
   return isNumericColumn(column) ? ['gt', 'lt'] : [];
 }
 
-function canMutateCell(ctx: SetAsContext): boolean {
+export function canMutateCell(ctx: SetAsContext): boolean {
   return !ctx.isView && !ctx.isPendingDelete;
 }
 

@@ -36,10 +36,15 @@ import { InsertRowDrawer } from "./InsertRowDrawer";
 import { ForeignKeyFloater } from "./ForeignKeyFloater";
 import { ForeignKeySheet, type FkLookupFn } from "./ForeignKeySheet";
 import {
-  formatCellValue,
   isSetColumnDefault,
   SET_COLUMN_DEFAULT,
 } from "../../lib/pendingChanges";
+import {
+  CellParseError,
+  sqlCellCodec,
+  type CellCodec,
+  type CellSetAction,
+} from "../../lib/cellCodec";
 import {
   foreignKeyGoToFilter,
   foreignKeyPreviewSql,
@@ -54,10 +59,10 @@ import {
 } from "../../lib/tableFilters";
 import { shortColumnType } from "../../lib/columnTypeDisplay";
 import {
+  canMutateCell,
   canSetDefault,
   canSetEmpty,
   canSetNull,
-  cellClipboardText,
   filterFromCell,
   numericFilterOps,
   tableFooterRange,
@@ -178,6 +183,8 @@ interface TableDataGridProps {
   isFocusedPane?: boolean;
   /** Receives the toolbar Export menu's default CSV export; the grid keeps its own when unset. */
   exportTriggerRef?: RefObject<(() => void) | null>;
+  /** How cell values are shown, edited and compared; pass a module constant. */
+  cellCodec?: CellCodec;
 }
 
 interface GridContextMenu {
@@ -231,6 +238,7 @@ export const TableDataGrid: React.FC<TableDataGridProps> = ({
   registerMenuScope = false,
   isFocusedPane = false,
   exportTriggerRef,
+  cellCodec = sqlCellCodec,
 }) => {
   const isQuery = variant === "query";
   const paged = !isQuery || pagination !== undefined;
@@ -258,6 +266,7 @@ export const TableDataGrid: React.FC<TableDataGridProps> = ({
     rowPk: any;
     column: string;
     value: string;
+    error?: string;
   } | null>(null);
   const [jsonModalState, setJsonModalState] = useState<{
     isOpen: boolean;
@@ -368,8 +377,8 @@ export const TableDataGrid: React.FC<TableDataGridProps> = ({
 
   // Scrolling re-renders this component, so the filtered rows stay memoised.
   const filteredRows = useMemo(
-    () => applyTableView(rows, { searchTerm, sort }),
-    [rows, searchTerm, sort],
+    () => applyTableView(rows, { searchTerm, sort }, cellCodec),
+    [rows, searchTerm, sort, cellCodec],
   );
 
   const selectedPkSet = useMemo(
@@ -411,8 +420,9 @@ export const TableDataGrid: React.FC<TableDataGridProps> = ({
       estimateColumnWidths(visibleColumns, rows, {
         charWidth,
         pending: pendingModifications.updates,
+        codec: cellCodec,
       }),
-    [visibleColumns, rows, charWidth, pendingModifications.updates],
+    [visibleColumns, rows, charWidth, pendingModifications.updates, cellCodec],
   );
   const editingColumn = editingCell?.column;
   const editingText = editingCell?.value ?? "";
@@ -623,11 +633,11 @@ export const TableDataGrid: React.FC<TableDataGridProps> = ({
     if (!column || !row || isCellLocked(columnName)) return;
     if (pendingDeletePks.has(String(rowPk))) return;
     const display = cellDisplayValue(row, columnName);
-    if (typeof display === "object" && display !== null && !isSetColumnDefault(display)) {
+    if (cellCodec.isJson(display, column)) {
       setJsonModalState({ isOpen: true, columnName, rowPk, value: display });
       return;
     }
-    const text = isSetColumnDefault(display) ? "" : String(display ?? "");
+    const text = cellCodec.editText(display, column);
     const target = column.foreignKey
       ? resolveReferencedTable(tables, table, column.foreignKey)
       : undefined;
@@ -653,9 +663,20 @@ export const TableDataGrid: React.FC<TableDataGridProps> = ({
     oldVal: any,
     newValStr: string,
   ) => {
+    const column = table.columns.find((c) => c.name === colName);
+    let parsed: unknown = newValStr;
+    if (column) {
+      try {
+        parsed = cellCodec.parse(newValStr, column, oldVal);
+      } catch (error) {
+        if (!(error instanceof CellParseError)) throw error;
+        setEditingCell({ rowPk, column: colName, value: newValStr, error: error.message });
+        return;
+      }
+    }
     setEditingCell(null);
-    if (String(oldVal) !== newValStr) {
-      onUpdateCell(rowPk, colName, oldVal, newValStr);
+    if (!cellCodec.equal(oldVal, parsed)) {
+      onUpdateCell(rowPk, colName, oldVal, parsed);
     }
   };
 
@@ -665,7 +686,10 @@ export const TableDataGrid: React.FC<TableDataGridProps> = ({
     op: CellFilterOp,
     value: unknown,
   ) => {
-    setFilters((prev) => [...prev, filterFromCell(columnName, op, value)]);
+    setFilters((prev) => [
+      ...prev,
+      filterFromCell(columnName, op, value, undefined, cellCodec),
+    ]);
     setShowFilters(true);
   };
 
@@ -717,6 +741,8 @@ export const TableDataGrid: React.FC<TableDataGridProps> = ({
           allowFilter: !isQuery,
           pendingModifications,
           dialect,
+          codec: cellCodec,
+          extraSetActions: cellCodec.extraSetActions?.(contextMenu.column) ?? [],
           onFilter: applyCellFilter,
           onChooseReferenced:
             contextMenu.rowPk !== undefined &&
@@ -827,7 +853,9 @@ export const TableDataGrid: React.FC<TableDataGridProps> = ({
       }
     },
     changeEdit: (value) =>
-      setEditingCell((prev) => (prev ? { ...prev, value } : prev)),
+      setEditingCell((prev) =>
+        prev ? { rowPk: prev.rowPk, column: prev.column, value } : prev,
+      ),
     submitEdit: handleCellEditSubmit,
     cancelEdit: () => setEditingCell(null),
     openForeignKey: (event, fk, value) =>
@@ -887,6 +915,7 @@ export const TableDataGrid: React.FC<TableDataGridProps> = ({
         isLoading={loading}
         filterInputRef={filterInputRef}
         exportTriggerRef={exportRef}
+        cellCodec={cellCodec}
       />
 
       <div
@@ -1027,6 +1056,7 @@ export const TableDataGrid: React.FC<TableDataGridProps> = ({
                         fkSheetOpen && fkSheet !== null && fkSheet.rowPk === rowPkVal
                       }
                       actions={rowActions}
+                      codec={cellCodec}
                     />
                   );
                 })}
@@ -1065,7 +1095,7 @@ export const TableDataGrid: React.FC<TableDataGridProps> = ({
                             NULL
                           </span>
                         ) : (
-                          formatCellValue(insert.data[col.name])
+                          cellCodec.insertText(insert.data[col.name])
                         )}
                       </td>
                     ))}
@@ -1260,6 +1290,7 @@ export const TableDataGrid: React.FC<TableDataGridProps> = ({
         readOnly={isCellLocked(jsonModalState.columnName)}
         onSave={(updatedJson) => {
           if (isCellLocked(jsonModalState.columnName)) return;
+          if (cellCodec.equal(jsonModalState.value, updatedJson)) return;
           onUpdateCell(
             jsonModalState.rowPk,
             jsonModalState.columnName,
@@ -1312,11 +1343,11 @@ function TableSkeletonRows({
   );
 }
 
-function quotedFilterValue(value: unknown): string {
+function quotedFilterValue(value: unknown, codec: CellCodec): string {
   if (value === null || value === undefined) return "NULL";
   if (isSetColumnDefault(value)) return "DEFAULT";
   const text =
-    typeof value === "object" ? cellClipboardText(value) : String(value);
+    typeof value === "object" ? codec.clipboardText(value) : String(value);
   return `"${truncateLabel(text)}"`;
 }
 
@@ -1369,6 +1400,8 @@ function cellMenuItems(opts: {
   allowFilter: boolean;
   pendingModifications: PendingModifications;
   dialect: DatabaseDialect;
+  codec: CellCodec;
+  extraSetActions: CellSetAction[];
   onFilter: (column: string, op: CellFilterOp, value: unknown) => void;
   onSetValue: (value: unknown) => void;
   /** Set when the cell is an editable foreign key. */
@@ -1378,7 +1411,7 @@ function cellMenuItems(opts: {
     isView: Boolean(opts.table.isView) || opts.locked,
     isPendingDelete: opts.isPendingDelete,
   };
-  const quoted = quotedFilterValue(opts.displayValue);
+  const quoted = quotedFilterValue(opts.displayValue, opts.codec);
   const numeric =
     opts.displayValue !== null &&
     opts.displayValue !== undefined &&
@@ -1444,7 +1477,7 @@ function cellMenuItems(opts: {
       label: "Copy this cell value",
       onSelect: () => {
         void navigator.clipboard
-          .writeText(cellClipboardText(opts.displayValue))
+          .writeText(opts.codec.clipboardText(opts.displayValue))
           .then(() => toast("Copied cell value"))
           .catch(() => toast.error("Could not copy to clipboard"));
       },
@@ -1491,6 +1524,12 @@ function cellMenuItems(opts: {
           disabled: !canSetDefault(opts.column, ctx),
           onSelect: () => opts.onSetValue(SET_COLUMN_DEFAULT),
         },
+        ...opts.extraSetActions.map((entry) => ({
+          id: entry.id,
+          label: entry.label,
+          disabled: !canMutateCell(ctx),
+          onSelect: () => opts.onSetValue(entry.value),
+        })),
       ],
     },
     {

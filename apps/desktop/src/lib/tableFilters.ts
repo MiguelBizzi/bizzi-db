@@ -1,4 +1,5 @@
 import type { FilterClause, SortClause } from '../types';
+import { sqlCellCodec, type CellCodec } from './cellCodec';
 
 export const DEFAULT_FILTER_OPERATOR: FilterClause['operator'] = '=';
 
@@ -14,12 +15,13 @@ export function createDefaultFilter(columnName: string, id?: string): FilterClau
 
 export function applySearch<T extends Record<string, unknown>>(
   rows: T[],
-  searchTerm: string
+  searchTerm: string,
+  codec: Pick<CellCodec, 'searchText'> = sqlCellCodec
 ): T[] {
   if (!searchTerm) return rows;
   const needle = searchTerm.toLowerCase();
   return rows.filter((row) =>
-    Object.values(row).some((val) => String(val ?? '').toLowerCase().includes(needle))
+    Object.values(row).some((val) => codec.searchText(val).toLowerCase().includes(needle))
   );
 }
 
@@ -46,13 +48,19 @@ export function filtersKey(filters: FilterClause[]): string {
 
 export function applySort<T extends Record<string, unknown>>(
   rows: T[],
-  sort: SortClause | null
+  sort: SortClause | null,
+  codec: Pick<CellCodec, 'sortKey'> = sqlCellCodec
 ): T[] {
   if (!sort) return rows;
   const copy = [...rows];
   copy.sort((a, b) => {
-    const valA = a[sort.column];
-    const valB = b[sort.column];
+    const rawA = a[sort.column];
+    const rawB = b[sort.column];
+    if (rawA === rawB) return 0;
+    if (rawA == null) return sort.direction === 'ASC' ? -1 : 1;
+    if (rawB == null) return sort.direction === 'ASC' ? 1 : -1;
+    const valA = codec.sortKey(rawA);
+    const valB = codec.sortKey(rawB);
     if (valA === valB) return 0;
     if (valA == null) return sort.direction === 'ASC' ? -1 : 1;
     if (valB == null) return sort.direction === 'ASC' ? 1 : -1;
@@ -68,10 +76,11 @@ export function applyTableView<T extends Record<string, unknown>>(
   options: {
     searchTerm?: string;
     sort?: SortClause | null;
-  }
+  },
+  codec: Pick<CellCodec, 'searchText' | 'sortKey'> = sqlCellCodec
 ): T[] {
-  const searched = applySearch(rows, options.searchTerm ?? '');
-  return applySort(searched, options.sort ?? null);
+  const searched = applySearch(rows, options.searchTerm ?? '', codec);
+  return applySort(searched, options.sort ?? null, codec);
 }
 
 export function setFilterEnabled(

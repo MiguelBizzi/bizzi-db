@@ -1,0 +1,91 @@
+import type { ColumnDefinition } from '../types';
+import { formatCellValue, isSetColumnDefault } from './pendingChanges';
+import { cellClipboardText, stringifyFilterValue } from './tableCellActions';
+
+export type CellKind = 'text' | 'null' | 'missing' | 'default' | 'bool' | 'json';
+
+export interface CellDisplay {
+  kind: CellKind;
+  text: string;
+}
+
+export interface CellSetAction {
+  id: string;
+  label: string;
+  value: unknown;
+}
+
+/** How one engine's grid cells are shown, edited and compared. */
+export interface CellCodec {
+  display(value: unknown, column: ColumnDefinition): CellDisplay;
+  editText(value: unknown, column: ColumnDefinition): string;
+  /** Throws `CellParseError` with a user message. */
+  parse(text: string, column: ColumnDefinition, previous: unknown): unknown;
+  equal(a: unknown, b: unknown): boolean;
+  isJson(value: unknown, column: ColumnDefinition): boolean;
+  searchText(value: unknown): string;
+  sortKey(value: unknown): string | number | null;
+  filterText(value: unknown): string;
+  clipboardText(value: unknown): string;
+  /** Text of a staged, not yet applied, inserted row's cell (never null or undefined). */
+  insertText(value: unknown): string;
+  /** Extra "Set as" entries beyond Empty/NULL/Default. */
+  extraSetActions?(column: ColumnDefinition): CellSetAction[];
+}
+
+export class CellParseError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'CellParseError';
+  }
+}
+
+function isJsonValue(value: unknown): boolean {
+  return typeof value === 'object' && value !== null && !isSetColumnDefault(value);
+}
+
+/**
+ * The grid's behaviour before engines had codecs. Edited text is staged as
+ * typed (the database casts it), and search/compare use `String()`, so a JSON
+ * cell searches as "[object Object]". Kept as is: changing it changes SQL.
+ */
+export const sqlCellCodec: CellCodec = {
+  display(value) {
+    if (isJsonValue(value)) {
+      return { kind: 'json', text: `${JSON.stringify(value).slice(0, 24)}...` };
+    }
+    if (value === null || value === undefined) return { kind: 'null', text: 'NULL' };
+    if (isSetColumnDefault(value)) return { kind: 'default', text: 'DEFAULT' };
+    if (typeof value === 'boolean') return { kind: 'bool', text: value ? 'TRUE' : 'FALSE' };
+    return { kind: 'text', text: String(value) };
+  },
+  editText(value) {
+    return isSetColumnDefault(value) ? '' : String(value ?? '');
+  },
+  parse(text) {
+    return text;
+  },
+  equal(a, b) {
+    // The JSON editor saves a freshly parsed object, which always counts as a
+    // change; `String()` would make every pair of objects "[object Object]".
+    if (isJsonValue(a) && isJsonValue(b)) return a === b;
+    return String(a) === String(b);
+  },
+  isJson(value) {
+    return isJsonValue(value);
+  },
+  searchText(value) {
+    return String(value ?? '');
+  },
+  // Mirrors what `<` does on the raw values: booleans compare as numbers and
+  // objects as their `String()` form.
+  sortKey(value) {
+    if (value === null || value === undefined) return null;
+    if (typeof value === 'number' || typeof value === 'string') return value;
+    if (typeof value === 'boolean') return value ? 1 : 0;
+    return String(value);
+  },
+  filterText: stringifyFilterValue,
+  clipboardText: cellClipboardText,
+  insertText: formatCellValue,
+};

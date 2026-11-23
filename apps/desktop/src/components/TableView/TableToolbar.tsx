@@ -15,6 +15,7 @@ import {
 } from '../../lib/tableFilters';
 import { commitFilterExpression, valueHintsFromRows } from '../../lib/filterExpression';
 import { shortcutLabel } from '../../lib/commands/shortcutLabel';
+import { sqlCellCodec, type CellCodec } from '../../lib/cellCodec';
 
 const REFRESH_SHORTCUT = shortcutLabel('conn.refreshTable');
 
@@ -49,6 +50,7 @@ interface TableToolbarProps {
   filterInputRef?: Ref<FilterExpressionInputHandle>;
   /** Receives the Export menu's default CSV export (see `DataExportMenu`). */
   exportTriggerRef?: RefObject<(() => void) | null>;
+  cellCodec?: CellCodec;
 }
 
 export const TableToolbar: React.FC<TableToolbarProps> = ({
@@ -78,6 +80,7 @@ export const TableToolbar: React.FC<TableToolbarProps> = ({
   isLoading = false,
   filterInputRef,
   exportTriggerRef,
+  cellCodec = sqlCellCodec,
 }) => {
   const isQuery = variant === 'query';
   const insertBlocked = table.isView || readOnly;
@@ -91,8 +94,8 @@ export const TableToolbar: React.FC<TableToolbarProps> = ({
   const [expressionError, setExpressionError] = useState<string | null>(null);
   const columnNames = table.columns.map((column) => column.name);
   const valueHints = useMemo(
-    () => valueHintsFromRows(table.columns, exportRows),
-    [table.columns, exportRows]
+    () => valueHintsFromRows(table.columns, exportRows, undefined, cellCodec),
+    [table.columns, exportRows, cellCodec]
   );
 
   const submitExpression = (text: string): boolean => {

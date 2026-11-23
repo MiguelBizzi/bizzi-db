@@ -1,5 +1,6 @@
 import type { ColumnDefinition, DatabaseDialect, FilterClause } from '../types';
 import { ident } from './dialectQuote';
+import { sqlCellCodec, type CellCodec } from './cellCodec';
 import { enumValuesFor } from './insertRow';
 import { filterNeedsValue } from './tableFilters';
 
@@ -205,7 +206,8 @@ export function applyFilterCompletion(
 export function valueHintsFromRows(
   columns: ColumnDefinition[],
   rows: Record<string, unknown>[],
-  cap = VALUE_HINT_CAP
+  cap = VALUE_HINT_CAP,
+  codec: Pick<CellCodec, 'searchText'> = sqlCellCodec
 ): Record<string, string[]> {
   const hints: Record<string, string[]> = {};
   for (const column of columns) {
@@ -219,7 +221,7 @@ export function valueHintsFromRows(
     for (const row of rows) {
       const raw = row[column.name];
       if (raw === null || raw === undefined) continue;
-      const text = String(raw);
+      const text = codec.searchText(raw);
       if (!text || seen.has(text)) continue;
       seen.add(text);
       values.push(text);
