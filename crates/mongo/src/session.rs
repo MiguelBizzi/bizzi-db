@@ -15,6 +15,7 @@ use mongodb::{Client, Collection, IndexModel};
 use crate::client::resolve_options;
 use crate::error::{query_error, shell_query_error};
 use crate::export::Writer;
+use crate::filter::filter_document;
 use crate::objects;
 use crate::run::{self, MAX_DOCUMENTS};
 use crate::sample;
@@ -254,10 +255,21 @@ impl DocumentSession for MongoSession {
 
     async fn find(&self, req: &FindRequest) -> Result<DocumentPage, AdapterError> {
         let started = Instant::now();
-        let (filter, mut options) = match find_args(&req.filter, &req.projection, &req.sort) {
+        let (mut filter, mut options) = match find_args(&req.filter, &req.projection, &req.sort) {
             Ok(args) => args,
             Err(error) => return Ok(failed_page(*error, started)),
         };
+        if !req.filters.is_empty() {
+            filter = match filter_document(&req.filters, &req.filter_types) {
+                Ok(filter) => filter,
+                Err(message) => {
+                    return Ok(failed_page(
+                        QueryError::new(QueryErrorCategory::Syntax, message),
+                        started,
+                    ))
+                }
+            };
+        }
         options.limit = Some(req.limit.clamp(1, MAX_DOCUMENTS));
         options.skip = Some(req.skip.max(0) as u64);
         let found = self

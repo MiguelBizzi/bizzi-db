@@ -307,6 +307,8 @@ fn request(seed: &DocumentSeed, filter: &str, limit: i64, skip: i64) -> FindRequ
         sort: "{ _id: 1 }".into(),
         limit,
         skip,
+        filters: vec![],
+        filter_types: Default::default(),
     }
 }
 

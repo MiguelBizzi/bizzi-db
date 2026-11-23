@@ -549,6 +549,9 @@ export interface FindRequest {
   sort: string;
   limit: number;
   skip: number;
+  filters?: FilterClause[];
+  /** Field path to the BSON type aliases seen for it. */
+  filterTypes?: Record<string, string[]>;
 }
 
 export interface DocumentPage {

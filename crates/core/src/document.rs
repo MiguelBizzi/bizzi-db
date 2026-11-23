@@ -1,10 +1,12 @@
+use std::collections::BTreeMap;
+
 use async_trait::async_trait;
 use serde::{Deserialize, Serialize};
 
 use crate::adapter::{AdapterError, ConnectConfig};
 use crate::query_error::QueryError;
 use crate::sql::SqlRange;
-use crate::types::{DatabaseSchema, HistoryQueryType};
+use crate::types::{DatabaseSchema, HistoryQueryType, TableFilter};
 
 /// Numbers are strings so JavaScript never rounds them; object entries are
 /// pairs so key order survives.
@@ -132,6 +134,12 @@ pub struct FindRequest {
     pub sort: String,
     pub limit: i64,
     pub skip: i64,
+    /// Grid filter clauses; when non-empty they replace the `filter` text.
+    #[serde(default)]
+    pub filters: Vec<TableFilter>,
+    /// Field path to the BSON type aliases seen for it, used to type filter text.
+    #[serde(default)]
+    pub filter_types: BTreeMap<String, Vec<String>>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]

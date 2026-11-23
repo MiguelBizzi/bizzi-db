@@ -2,7 +2,8 @@ use db_core::conformance::{assert_document_session, DocumentSeed};
 use db_core::{
     CollectionKind, CollectionSchema, ConnectConfig, DatabaseDialect, DatabaseSchema, DocValue,
     DocumentAdapter, DocumentExportFormat, DocumentExportRequest, DocumentSession, ExtJsonMode,
-    FindRequest, IndexDraft, Namespace, Paradigm, QueryErrorCategory, SslMode,
+    FilterOperator, FindRequest, IndexDraft, Namespace, Paradigm, QueryErrorCategory, SslMode,
+    TableFilter,
 };
 use db_mongo::values::format_editable;
 use db_mongo::{client_options, query_error, MongoAdapter};
@@ -282,7 +283,46 @@ fn find_request(ns: Namespace, filter: &str) -> FindRequest {
         sort: "{ _id: 1 }".into(),
         limit: 50,
         skip: 0,
+        filters: vec![],
+        filter_types: Default::default(),
     }
+}
+
+#[tokio::test]
+#[ignore = "requires local MongoDB (docker compose up -d --wait mongo)"]
+async fn find_with_filter_clauses() {
+    let session = connect(&root("shop")).await;
+    let ns = Namespace {
+        database: "shop".into(),
+        collection: "users".into(),
+    };
+    let mut req = find_request(ns.clone(), "{ $nope: 1 }");
+    req.filters = vec![TableFilter {
+        column: "age".into(),
+        operator: FilterOperator::Gt,
+        value: "30".into(),
+    }];
+    req.filter_types = [(
+        "age".to_string(),
+        vec!["int".to_string(), "string".to_string()],
+    )]
+    .into();
+    let page = session.find(&req).await.unwrap();
+    assert!(page.error.is_none(), "{:?}", page.error);
+    assert!(!page.documents.is_empty());
+
+    let mut req = find_request(ns, "");
+    req.filters = vec![TableFilter {
+        column: "email".into(),
+        operator: FilterOperator::IsNull,
+        value: String::new(),
+    }];
+    let page = session.find(&req).await.unwrap();
+    assert!(page.error.is_none(), "{:?}", page.error);
+    assert!(
+        page.total.unwrap_or(0) >= 1,
+        "the user without an email matches"
+    );
 }
 
 /// Copies seed documents into a fresh scratch collection so tests that edit

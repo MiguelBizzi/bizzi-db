@@ -1,0 +1,441 @@
+use std::collections::BTreeMap;
+
+use chrono::{DateTime, NaiveDate, NaiveDateTime};
+use db_core::{FilterOperator, TableFilter};
+use mongodb::bson::oid::ObjectId;
+use mongodb::bson::{doc, Bson, DateTime as BsonDateTime, Decimal128, Document, Regex};
+
+/// Translates grid filter clauses into one MongoDB filter. `types` maps a
+/// field path to the BSON type aliases the sampler saw for it, because the
+/// grid sends every value as text.
+pub fn filter_document(
+    filters: &[TableFilter],
+    types: &BTreeMap<String, Vec<String>>,
+) -> Result<Document, String> {
+    let mut conditions = Vec::new();
+    for filter in filters {
+        let aliases = types.get(&filter.column).map(Vec::as_slice).unwrap_or(&[]);
+        if let Some(condition) = condition(filter, aliases)? {
+            conditions.push(condition);
+        }
+    }
+    Ok(match conditions.len() {
+        0 => Document::new(),
+        1 => conditions.remove(0),
+        _ => doc! { "$and": conditions },
+    })
+}
+
+fn condition(filter: &TableFilter, aliases: &[String]) -> Result<Option<Document>, String> {
+    let field = filter.column.as_str();
+    if field.is_empty() {
+        return Err("A filter needs a field name.".into());
+    }
+    let text = filter.value.trim();
+    match filter.operator {
+        // `{ field: null }` also matches documents that lack the field, which
+        // is what a SQL user means by "no value".
+        FilterOperator::IsNull => return Ok(Some(doc! { field: Bson::Null })),
+        FilterOperator::IsNotNull => return Ok(Some(doc! { field: { "$ne": Bson::Null } })),
+        _ => {}
+    }
+    if filter.value.is_empty() {
+        return Ok(None);
+    }
+    Ok(match filter.operator {
+        FilterOperator::Eq => Some(any_of(field, None, text, aliases)),
+        FilterOperator::Gt => Some(any_of(field, Some("$gt"), text, aliases)),
+        FilterOperator::Lt => Some(any_of(field, Some("$lt"), text, aliases)),
+        FilterOperator::Gte => Some(any_of(field, Some("$gte"), text, aliases)),
+        FilterOperator::Lte => Some(any_of(field, Some("$lte"), text, aliases)),
+        FilterOperator::NotEq => {
+            let excluded = candidates(text, aliases)
+                .into_iter()
+                .map(|value| doc! { field: { "$ne": value } })
+                .collect();
+            Some(one_or_all("$and", excluded))
+        }
+        FilterOperator::Like => Some(doc! { field: like(&filter.value, false) }),
+        FilterOperator::ILike => Some(doc! { field: like(&filter.value, true) }),
+        FilterOperator::In => {
+            let mut values: Vec<Bson> = Vec::new();
+            for item in text.split(',').map(str::trim).filter(|i| !i.is_empty()) {
+                for value in candidates(item, aliases) {
+                    if !values.contains(&value) {
+                        values.push(value);
+                    }
+                }
+            }
+            if values.is_empty() {
+                None
+            } else {
+                Some(doc! { field: { "$in": values } })
+            }
+        }
+        FilterOperator::IsNull | FilterOperator::IsNotNull => None,
+    })
+}
+
+/// A field can hold several BSON types and the grid sends text, so one text
+/// becomes one candidate per type the field has; a document matches when any
+/// candidate does.
+fn any_of(field: &str, operator: Option<&str>, text: &str, aliases: &[String]) -> Document {
+    let matches = candidates(text, aliases)
+        .into_iter()
+        .map(|value| match operator {
+            Some(op) => doc! { field: { op: value } },
+            None => doc! { field: value },
+        })
+        .collect();
+    one_or_all("$or", matches)
+}
+
+fn candidates(text: &str, aliases: &[String]) -> Vec<Bson> {
+    let has = |name: &str| aliases.iter().any(|a| a == name);
+    let mut out = Vec::new();
+    if aliases.is_empty() {
+        out.extend(number(text, false));
+        out.push(Bson::String(text.to_string()));
+        return out;
+    }
+    let numeric = ["int", "long", "double"].iter().any(|n| has(n));
+    if numeric || has("decimal") {
+        out.extend(number(text, has("decimal") && !numeric));
+    }
+    if has("objectId") {
+        out.extend(ObjectId::parse_str(text).ok().map(Bson::ObjectId));
+    }
+    if has("date") {
+        out.extend(date(text).map(Bson::DateTime));
+    }
+    if has("bool") {
+        out.extend(match text.to_ascii_lowercase().as_str() {
+            "true" => Some(Bson::Boolean(true)),
+            "false" => Some(Bson::Boolean(false)),
+            _ => None,
+        });
+    }
+    if has("string") || out.is_empty() {
+        out.push(Bson::String(text.to_string()));
+    }
+    out
+}
+
+fn number(text: &str, decimal: bool) -> Option<Bson> {
+    if decimal {
+        return text.parse::<Decimal128>().ok().map(Bson::Decimal128);
+    }
+    if let Ok(n) = text.parse::<i64>() {
+        return Some(match i32::try_from(n) {
+            Ok(n) => Bson::Int32(n),
+            Err(_) => Bson::Int64(n),
+        });
+    }
+    // Rust's float parser also accepts "inf" and "nan", which are words here.
+    text.parse::<f64>()
+        .ok()
+        .filter(|n| n.is_finite())
+        .map(Bson::Double)
+}
+
+fn date(text: &str) -> Option<BsonDateTime> {
+    if let Ok(parsed) = DateTime::parse_from_rfc3339(text) {
+        return Some(BsonDateTime::from_millis(parsed.timestamp_millis()));
+    }
+    let naive = NaiveDateTime::parse_from_str(text, "%Y-%m-%dT%H:%M:%S%.f")
+        .or_else(|_| NaiveDateTime::parse_from_str(text, "%Y-%m-%d %H:%M:%S%.f"))
+        .ok()
+        .or_else(|| {
+            NaiveDate::parse_from_str(text, "%Y-%m-%d")
+                .ok()
+                .and_then(|d| d.and_hms_opt(0, 0, 0))
+        })?;
+    Some(BsonDateTime::from_millis(
+        naive.and_utc().timestamp_millis(),
+    ))
+}
+
+fn one_or_all(operator: &str, mut parts: Vec<Document>) -> Document {
+    if parts.len() == 1 {
+        parts.remove(0)
+    } else {
+        doc! { operator: parts }
+    }
+}
+
+/// SQL `LIKE` as an anchored regex: a pattern without `%` or `_` matches the
+/// whole value, not a substring.
+fn like(pattern: &str, case_insensitive: bool) -> Bson {
+    let mut out = String::from("^");
+    let mut chars = pattern.chars();
+    while let Some(c) = chars.next() {
+        match c {
+            '%' => out.push_str(".*"),
+            '_' => out.push('.'),
+            '\\' => match chars.next() {
+                Some(next @ ('%' | '_')) => out.push(next),
+                Some(next) => {
+                    out.push_str("\\\\");
+                    push_literal(&mut out, next);
+                }
+                None => out.push_str("\\\\"),
+            },
+            c => push_literal(&mut out, c),
+        }
+    }
+    out.push('$');
+    Bson::RegularExpression(Regex {
+        pattern: out,
+        options: if case_insensitive { "i" } else { "" }.to_string(),
+    })
+}
+
+fn push_literal(out: &mut String, c: char) {
+    if "\\.+*?()|[]{}^$#-&~".contains(c) {
+        out.push('\\');
+    }
+    out.push(c);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn filter(column: &str, operator: FilterOperator, value: &str) -> TableFilter {
+        TableFilter {
+            column: column.into(),
+            operator,
+            value: value.into(),
+        }
+    }
+
+    fn types(entries: &[(&str, &[&str])]) -> BTreeMap<String, Vec<String>> {
+        entries
+            .iter()
+            .map(|(k, v)| (k.to_string(), v.iter().map(|s| s.to_string()).collect()))
+            .collect()
+    }
+
+    fn one(f: TableFilter, t: &BTreeMap<String, Vec<String>>) -> Document {
+        filter_document(&[f], t).unwrap()
+    }
+
+    fn regex(pattern: &str, options: &str) -> Bson {
+        Bson::RegularExpression(Regex {
+            pattern: pattern.into(),
+            options: options.into(),
+        })
+    }
+
+    #[test]
+    fn equality_uses_field_type() {
+        let got = one(
+            filter("age", FilterOperator::Eq, "30"),
+            &types(&[("age", &["int"])]),
+        );
+        assert_eq!(got, doc! { "age": 30i32 });
+    }
+
+    #[test]
+    fn like_becomes_anchored_regex() {
+        let t = types(&[]);
+        assert_eq!(
+            one(filter("name", FilterOperator::Like, "Ad%"), &t),
+            doc! { "name": regex("^Ad.*$", "") }
+        );
+        assert_eq!(
+            one(filter("name", FilterOperator::Like, "a.b_c"), &t),
+            doc! { "name": regex("^a\\.b.c$", "") }
+        );
+        assert_eq!(
+            one(filter("name", FilterOperator::Like, "Ada"), &t),
+            doc! { "name": regex("^Ada$", "") }
+        );
+    }
+
+    #[test]
+    fn ilike_is_case_insensitive() {
+        let got = one(filter("name", FilterOperator::ILike, "%ada%"), &types(&[]));
+        assert_eq!(got, doc! { "name": regex("^.*ada.*$", "i") });
+    }
+
+    #[test]
+    fn in_list() {
+        let got = one(
+            filter("name", FilterOperator::In, "a, b"),
+            &types(&[("name", &["string"])]),
+        );
+        assert_eq!(got, doc! { "name": { "$in": ["a", "b"] } });
+    }
+
+    #[test]
+    fn in_list_types_each_element() {
+        let got = one(
+            filter("age", FilterOperator::In, "1, 2"),
+            &types(&[("age", &["int", "string"])]),
+        );
+        assert_eq!(got, doc! { "age": { "$in": [1i32, "1", 2i32, "2"] } });
+    }
+
+    #[test]
+    fn is_null_and_is_not_null() {
+        let t = types(&[]);
+        assert_eq!(
+            one(filter("x", FilterOperator::IsNull, ""), &t),
+            doc! { "x": Bson::Null }
+        );
+        assert_eq!(
+            one(filter("x", FilterOperator::IsNotNull, ""), &t),
+            doc! { "x": { "$ne": Bson::Null } }
+        );
+    }
+
+    #[test]
+    fn object_id_from_hex() {
+        let hex = "64b7f3a2c1d4e5f601234567";
+        let got = one(
+            filter("_id", FilterOperator::Eq, hex),
+            &types(&[("_id", &["objectId"])]),
+        );
+        assert_eq!(got, doc! { "_id": ObjectId::parse_str(hex).unwrap() });
+    }
+
+    #[test]
+    fn date_from_iso() {
+        let got = one(
+            filter("at", FilterOperator::Gte, "2024-03-05T09:30:00Z"),
+            &types(&[("at", &["date"])]),
+        );
+        let expected = BsonDateTime::from_millis(1_709_631_000_000);
+        assert_eq!(got, doc! { "at": { "$gte": expected } });
+        let day = one(
+            filter("at", FilterOperator::Eq, "2024-03-05"),
+            &types(&[("at", &["date"])]),
+        );
+        assert_eq!(
+            day,
+            doc! { "at": BsonDateTime::from_millis(1_709_596_800_000) }
+        );
+    }
+
+    #[test]
+    fn bool_from_text() {
+        let got = one(
+            filter("active", FilterOperator::Eq, "True"),
+            &types(&[("active", &["bool"])]),
+        );
+        assert_eq!(got, doc! { "active": true });
+    }
+
+    #[test]
+    fn mixed_numeric_and_string_builds_or() {
+        let got = one(
+            filter("price", FilterOperator::Gt, "5"),
+            &types(&[("price", &["int", "string"])]),
+        );
+        assert_eq!(
+            got,
+            doc! { "$or": [{ "price": { "$gt": 5i32 } }, { "price": { "$gt": "5" } }] }
+        );
+    }
+
+    #[test]
+    fn numeric_types_collapse_to_one_candidate() {
+        let got = one(
+            filter("n", FilterOperator::Gt, "5"),
+            &types(&[("n", &["int", "double", "long"])]),
+        );
+        assert_eq!(got, doc! { "n": { "$gt": 5i32 } });
+    }
+
+    #[test]
+    fn number_width_follows_the_text() {
+        let t = types(&[("n", &["long"])]);
+        assert_eq!(
+            one(filter("n", FilterOperator::Eq, "5000000000"), &t),
+            doc! { "n": 5_000_000_000i64 }
+        );
+        assert_eq!(
+            one(filter("n", FilterOperator::Eq, "1.5"), &t),
+            doc! { "n": 1.5f64 }
+        );
+    }
+
+    #[test]
+    fn decimal_only_field_uses_decimal128() {
+        let got = one(
+            filter("balance", FilterOperator::Gt, "12.50"),
+            &types(&[("balance", &["decimal"])]),
+        );
+        assert_eq!(
+            got,
+            doc! { "balance": { "$gt": "12.50".parse::<Decimal128>().unwrap() } }
+        );
+    }
+
+    #[test]
+    fn unknown_types_are_string_plus_number() {
+        let t = types(&[]);
+        assert_eq!(
+            one(filter("age", FilterOperator::Eq, "30"), &t),
+            doc! { "$or": [{ "age": 30i32 }, { "age": "30" }] }
+        );
+        assert_eq!(
+            one(filter("name", FilterOperator::Eq, "Ada"), &t),
+            doc! { "name": "Ada" }
+        );
+        assert_eq!(
+            one(filter("name", FilterOperator::Eq, "nan"), &t),
+            doc! { "name": "nan" }
+        );
+    }
+
+    #[test]
+    fn not_equal_excludes_every_candidate() {
+        let got = one(
+            filter("age", FilterOperator::NotEq, "30"),
+            &types(&[("age", &["int", "string"])]),
+        );
+        assert_eq!(
+            got,
+            doc! { "$and": [{ "age": { "$ne": 30i32 } }, { "age": { "$ne": "30" } }] }
+        );
+    }
+
+    #[test]
+    fn unparseable_text_falls_back_to_string() {
+        let got = one(
+            filter("age", FilterOperator::Eq, "abc"),
+            &types(&[("age", &["int"])]),
+        );
+        assert_eq!(got, doc! { "age": "abc" });
+    }
+
+    #[test]
+    fn clauses_combine_with_and() {
+        let t = types(&[("age", &["int"])]);
+        let got = filter_document(
+            &[
+                filter("age", FilterOperator::Gt, "1"),
+                filter("name", FilterOperator::Eq, "Ada"),
+                filter("skipped", FilterOperator::Eq, ""),
+            ],
+            &t,
+        )
+        .unwrap();
+        assert_eq!(
+            got,
+            doc! { "$and": [{ "age": { "$gt": 1i32 } }, { "name": "Ada" }] }
+        );
+        assert_eq!(filter_document(&[], &t).unwrap(), Document::new());
+    }
+
+    #[test]
+    fn dotted_path_kept_verbatim() {
+        let got = one(
+            filter("address.city", FilterOperator::Eq, "Paris"),
+            &types(&[("address.city", &["string"])]),
+        );
+        assert_eq!(got, doc! { "address.city": "Paris" });
+    }
+}
