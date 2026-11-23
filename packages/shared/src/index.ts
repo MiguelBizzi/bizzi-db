@@ -530,8 +530,9 @@ export interface CollectionSchema {
   validator?: CollectionValidator | null;
 }
 
-/** `schema` is the editable text of the `$jsonSchema` document, or of the whole validator when it is not one. */
 export interface CollectionValidator {
+  /** `jsonSchema`: `schema` is the `$jsonSchema` document. `query`: it is the whole validator. */
+  kind: 'jsonSchema' | 'query';
   schema: string;
   level: 'off' | 'moderate' | 'strict';
   action: 'warn' | 'error';

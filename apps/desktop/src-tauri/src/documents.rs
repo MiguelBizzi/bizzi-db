@@ -93,6 +93,32 @@ fn op_description(ns: &Namespace, op: &DocumentOp) -> (HistoryQueryType, String)
     }
 }
 
+/// A failed op's server message can echo field values (duplicate key,
+/// validation details), so history keeps only a fixed label; the IPC result
+/// carries the full message.
+fn op_history_item(
+    profile: &ConnectionProfile,
+    ns: &Namespace,
+    op: &DocumentOp,
+    result: &DocumentOpResult,
+    started: Instant,
+) -> ActivityLogItem {
+    let (query_type, description) = op_description(ns, op);
+    let mut item = mutation_history_item(
+        profile,
+        query_type,
+        description,
+        result.affected.unwrap_or(u64::from(result.ok)),
+        started,
+    );
+    if !result.ok {
+        item.status = HistoryStatus::Error;
+        item.rows_affected = 0;
+        item.error_message = Some("Operation failed".to_string());
+    }
+    item
+}
+
 fn insert_history(state: &AppState, item: &ActivityLogItem) -> Result<(), String> {
     state
         .storage
@@ -232,13 +258,8 @@ pub async fn documents_delete(
     let (session, profile) = session_and_profile(&state, &connection_id).await?;
     let started = Instant::now();
     let deleted = session.delete(&ns, &ids).await.map_err(map_err)?;
-    let item = mutation_history_item(
-        &profile,
-        HistoryQueryType::Delete,
-        format!("deleteMany {} ({})", ns_label(&ns), ids.len()),
-        deleted,
-        started,
-    );
+    let (query_type, description) = op_description(&ns, &DocumentOp::Delete { ids });
+    let item = mutation_history_item(&profile, query_type, description, deleted, started);
     insert_history(&state, &item)?;
     Ok(deleted)
 }
@@ -254,20 +275,8 @@ pub async fn documents_apply(
     let started = Instant::now();
     let results = session.apply(&ns, &ops).await.map_err(map_err)?;
     for (op, result) in ops.iter().zip(&results) {
-        let (query_type, description) = op_description(&ns, op);
-        let mut item = mutation_history_item(
-            &profile,
-            query_type,
-            description,
-            result.affected.unwrap_or(u64::from(result.ok)),
-            started,
-        );
-        if !result.ok {
-            item.status = HistoryStatus::Error;
-            item.rows_affected = 0;
-            item.error_message = result.error.clone();
-        }
-        insert_history(&state, &item)?;
+        // The ops already ran, so a history failure must not hide their results.
+        let _ = insert_history(&state, &op_history_item(&profile, &ns, op, result, started));
     }
     Ok(results)
 }
@@ -533,6 +542,36 @@ mod tests {
             op_description(&ns, &DocumentOp::Drop),
             (HistoryQueryType::Ddl, "drop shop.users".to_string())
         );
+    }
+
+    #[test]
+    fn failed_op_history_omits_the_server_message() {
+        let ns = Namespace {
+            database: "shop".into(),
+            collection: "users".into(),
+        };
+        let failed = DocumentOpResult {
+            ok: false,
+            affected: None,
+            error: Some(
+                "E11000 duplicate key error collection: shop.users index: email_1 dup key: { email: \"ada@example.com\" }"
+                    .into(),
+            ),
+        };
+        let item = op_history_item(
+            &profile(),
+            &ns,
+            &DocumentOp::Delete {
+                ids: vec!["1".into()],
+            },
+            &failed,
+            Instant::now(),
+        );
+        assert_eq!(item.status, HistoryStatus::Error);
+        assert_eq!(item.rows_affected, 0);
+        let message = item.error_message.unwrap();
+        assert!(!message.contains("ada@example.com"));
+        assert!(!item.query.contains("ada@example.com"));
     }
 
     #[test]

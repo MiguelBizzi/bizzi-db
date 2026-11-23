@@ -3,7 +3,7 @@ use db_core::{
     CollectionKind, CollectionSchema, CollectionValidator, ConnectConfig, DatabaseDialect,
     DatabaseSchema, DocValue, DocumentAdapter, DocumentExportFormat, DocumentExportRequest,
     DocumentOp, DocumentSession, ExtJsonMode, FilterOperator, FindRequest, IndexDraft, Namespace,
-    Paradigm, QueryErrorCategory, SslMode, TableFilter,
+    Paradigm, QueryErrorCategory, SslMode, TableFilter, ValidatorKind,
 };
 use db_mongo::values::format_editable;
 use db_mongo::{client_options, query_error, MongoAdapter};
@@ -1019,6 +1019,7 @@ async fn sample_fields_summarizes_users() {
 
 fn validator(action: &str) -> CollectionValidator {
     CollectionValidator {
+        kind: ValidatorKind::JsonSchema,
         schema: r#"{ "bsonType": "object", "required": ["name"] }"#.into(),
         level: "moderate".into(),
         action: action.into(),
@@ -1215,5 +1216,51 @@ async fn set_validator_replaces_and_removes() {
         .insert(&target, r#"{ "other": 1 }"#)
         .await
         .expect("no validator, no rejection");
+    drop_scratch(&target.collection).await;
+}
+
+#[tokio::test]
+#[ignore = "requires local MongoDB (docker compose up -d --wait mongo)"]
+async fn query_validator_round_trips() {
+    let _scratch = SCRATCH.read().await;
+    let session = connect(&root("")).await;
+    let target = ns(SCRATCH_DB, "query_validator");
+    drop_scratch(&target.collection).await;
+    let query = CollectionValidator {
+        kind: ValidatorKind::Query,
+        schema: r#"{ "name": { "$type": "string" } }"#.into(),
+        level: "strict".into(),
+        action: "error".into(),
+    };
+    session
+        .create_collection(&target, Some(&query))
+        .await
+        .expect("create");
+    let read = find(
+        &session.introspect().await.unwrap(),
+        SCRATCH_DB,
+        "query_validator",
+    )
+    .validator
+    .clone()
+    .unwrap();
+    assert_eq!(read.kind, ValidatorKind::Query);
+    session
+        .set_validator(&target, Some(&read))
+        .await
+        .expect("saving the read validator unchanged");
+    let again = find(
+        &session.introspect().await.unwrap(),
+        SCRATCH_DB,
+        "query_validator",
+    )
+    .validator
+    .clone()
+    .unwrap();
+    assert_eq!(again, read);
+    session
+        .insert(&target, r#"{ "name": 5 }"#)
+        .await
+        .expect_err("name must be a string");
     drop_scratch(&target.collection).await;
 }

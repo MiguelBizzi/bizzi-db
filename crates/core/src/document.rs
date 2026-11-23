@@ -99,11 +99,20 @@ pub struct CollectionSchema {
     pub validator: Option<CollectionValidator>,
 }
 
-/// `schema` is the editable text of the `$jsonSchema` document, or of the
-/// whole validator when it is not a `$jsonSchema` one.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub enum ValidatorKind {
+    JsonSchema,
+    Query,
+}
+
+/// `schema` is the editable text of the `$jsonSchema` document for
+/// `JsonSchema`, or of the whole validator for `Query` (field-level query
+/// operators, `$expr`, `$and`).
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct CollectionValidator {
+    pub kind: ValidatorKind,
     pub schema: String,
     /// `"off"`, `"moderate"` or `"strict"`.
     pub level: String,

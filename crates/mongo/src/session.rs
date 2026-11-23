@@ -5,7 +5,7 @@ use db_core::{
     AdapterError, CollectionValidator, ConnectConfig, DatabaseSchema, DocValue, DocumentAdapter,
     DocumentCommandResult, DocumentExportRequest, DocumentOp, DocumentOpResult, DocumentPage,
     DocumentSession, FieldSample, FindRequest, HistoryQueryType, IndexDraft, Namespace, QueryError,
-    QueryErrorCategory, SqlRange,
+    QueryErrorCategory, SqlRange, ValidatorKind,
 };
 use futures_util::TryStreamExt;
 use mongodb::bson::{doc, Bson, Document};
@@ -167,10 +167,9 @@ const VALIDATION_ACTIONS: [&str; 2] = ["warn", "error"];
 /// The `validator`, `validationLevel` and `validationAction` fields shared by
 /// `create` and `collMod`.
 ///
-/// Text with a top-level `$` key (`$jsonSchema`, `$and`, `$expr`) is already a
-/// validator document, which is how a non-`$jsonSchema` validator read from
-/// the server is written back. A JSON Schema has no top-level `$` keys, so
-/// anything else is wrapped in `$jsonSchema`.
+/// `JsonSchema` text is wrapped in `$jsonSchema`; `Query` text is already the
+/// validator document (field operators, `$expr`, `$and`), so a validator read
+/// from the server is written back unchanged.
 fn validator_fields(validator: &CollectionValidator) -> Result<Document, AdapterError> {
     if !VALIDATION_LEVELS.contains(&validator.level.as_str()) {
         return Err(AdapterError::msg(
@@ -183,10 +182,9 @@ fn validator_fields(validator: &CollectionValidator) -> Result<Document, Adapter
         ));
     }
     let schema = parse_editable(&validator.schema).map_err(AdapterError::msg)?;
-    let body = if schema.keys().any(|key| key.starts_with('$')) {
-        schema
-    } else {
-        doc! { "$jsonSchema": schema }
+    let body = match validator.kind {
+        ValidatorKind::JsonSchema => doc! { "$jsonSchema": schema },
+        ValidatorKind::Query => schema,
     };
     Ok(doc! {
         "validator": body,
@@ -602,6 +600,7 @@ mod tests {
 
     fn validator(schema: &str) -> CollectionValidator {
         CollectionValidator {
+            kind: ValidatorKind::JsonSchema,
             schema: schema.into(),
             level: "moderate".into(),
             action: "warn".into(),
@@ -619,10 +618,12 @@ mod tests {
                 "validationAction": "warn",
             }
         );
-        let query = validator_fields(&validator(r#"{ "$expr": { "$gt": ["$a", 1] } }"#)).unwrap();
+        let mut query_validator = validator(r#"{ "name": { "$type": "string" } }"#);
+        query_validator.kind = ValidatorKind::Query;
+        let query = validator_fields(&query_validator).unwrap();
         assert_eq!(
             query.get_document("validator").unwrap(),
-            &doc! { "$expr": { "$gt": ["$a", 1] } }
+            &doc! { "name": { "$type": "string" } }
         );
     }
 

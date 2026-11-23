@@ -1,7 +1,7 @@
 use crate::values::{format_editable, to_doc_value};
 use db_core::{
     CollectionKind, CollectionSchema, CollectionValidator, ConnectionStatus, DatabaseDialect,
-    DatabaseSchema, DocumentIndex, Environment, Paradigm,
+    DatabaseSchema, DocumentIndex, Environment, Paradigm, ValidatorKind,
 };
 use futures_util::{stream, StreamExt, TryStreamExt};
 use mongodb::bson::{doc, Bson, Document};
@@ -118,11 +118,12 @@ fn validator_from_options(options: &Document) -> Option<CollectionValidator> {
         .get_document("validator")
         .ok()
         .filter(|v| !v.is_empty())?;
-    let schema = match validator.get("$jsonSchema") {
-        Some(schema) if validator.len() == 1 => schema.clone(),
-        _ => Bson::Document(validator.clone()),
+    let (kind, schema) = match validator.get("$jsonSchema") {
+        Some(schema) if validator.len() == 1 => (ValidatorKind::JsonSchema, schema.clone()),
+        _ => (ValidatorKind::Query, Bson::Document(validator.clone())),
     };
     Some(CollectionValidator {
+        kind,
         schema: format_editable(&to_doc_value(&schema)),
         level: options
             .get_str("validationLevel")
@@ -395,6 +396,7 @@ mod tests {
             "validationAction": "warn",
         };
         let read = validator_from_options(&options).unwrap();
+        assert_eq!(read.kind, ValidatorKind::JsonSchema);
         assert_eq!(read.schema, "{\n  \"bsonType\": \"object\"\n}");
         assert_eq!(
             (read.level.as_str(), read.action.as_str()),
