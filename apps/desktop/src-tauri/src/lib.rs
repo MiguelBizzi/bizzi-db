@@ -32,8 +32,9 @@ use db_storage::{
 };
 use documents::{
     collection_create, collection_drop, collection_index_create, collection_index_drop,
-    document_statement_ranges, documents_delete, documents_export, documents_find,
-    documents_insert, documents_replace, documents_run, documents_sample_fields,
+    collection_set_validator, document_statement_ranges, document_value_parse, documents_apply,
+    documents_delete, documents_export, documents_find, documents_insert, documents_replace,
+    documents_run, documents_sample_fields,
 };
 use ssh_tunnel::SshTunnel;
 use tauri::{AppHandle, Manager, State};
@@ -1000,10 +1001,13 @@ pub fn run() {
             documents_run,
             documents_insert,
             documents_replace,
+            documents_apply,
             documents_delete,
             documents_export,
             document_statement_ranges,
+            document_value_parse,
             collection_create,
+            collection_set_validator,
             collection_drop,
             collection_index_create,
             collection_index_drop
@@ -1183,9 +1187,24 @@ mod tests {
         ) -> Result<u64, db_core::AdapterError> {
             unimplemented!()
         }
+        async fn apply(
+            &self,
+            _ns: &db_core::Namespace,
+            _ops: &[db_core::DocumentOp],
+        ) -> Result<Vec<db_core::DocumentOpResult>, db_core::AdapterError> {
+            unimplemented!()
+        }
         async fn create_collection(
             &self,
             _ns: &db_core::Namespace,
+            _validator: Option<&db_core::CollectionValidator>,
+        ) -> Result<(), db_core::AdapterError> {
+            unimplemented!()
+        }
+        async fn set_validator(
+            &self,
+            _ns: &db_core::Namespace,
+            _validator: Option<&db_core::CollectionValidator>,
         ) -> Result<(), db_core::AdapterError> {
             unimplemented!()
         }

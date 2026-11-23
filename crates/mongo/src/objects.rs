@@ -1,6 +1,7 @@
+use crate::values::{format_editable, to_doc_value};
 use db_core::{
-    CollectionKind, CollectionSchema, ConnectionStatus, DatabaseDialect, DatabaseSchema,
-    DocumentIndex, Environment, Paradigm,
+    CollectionKind, CollectionSchema, CollectionValidator, ConnectionStatus, DatabaseDialect,
+    DatabaseSchema, DocumentIndex, Environment, Paradigm,
 };
 use futures_util::{stream, StreamExt, TryStreamExt};
 use mongodb::bson::{doc, Bson, Document};
@@ -102,9 +103,35 @@ pub fn listed(database: &str, listing: &Document, index_specs: Vec<Document>) ->
             document_count: None,
             size_mb: None,
             indexes: index_specs.iter().map(index_from_spec).collect(),
+            validator: validator_from_options(&options),
         },
         options,
         index_specs,
+    })
+}
+
+/// The server defaults a missing level to `strict` and a missing action to
+/// `error`.
+fn validator_from_options(options: &Document) -> Option<CollectionValidator> {
+    // Removing a validator leaves an empty document behind.
+    let validator = options
+        .get_document("validator")
+        .ok()
+        .filter(|v| !v.is_empty())?;
+    let schema = match validator.get("$jsonSchema") {
+        Some(schema) if validator.len() == 1 => schema.clone(),
+        _ => Bson::Document(validator.clone()),
+    };
+    Some(CollectionValidator {
+        schema: format_editable(&to_doc_value(&schema)),
+        level: options
+            .get_str("validationLevel")
+            .unwrap_or("strict")
+            .to_string(),
+        action: options
+            .get_str("validationAction")
+            .unwrap_or("error")
+            .to_string(),
     })
 }
 
@@ -360,6 +387,28 @@ pub async fn schema_fingerprint(client: &Client, default_db: Option<&str>) -> Re
 mod tests {
     use super::*;
     use mongodb::bson::{bson, doc};
+
+    #[test]
+    fn validator_reads_json_schema_or_the_whole_validator() {
+        let options = doc! {
+            "validator": { "$jsonSchema": { "bsonType": "object" } },
+            "validationAction": "warn",
+        };
+        let read = validator_from_options(&options).unwrap();
+        assert_eq!(read.schema, "{\n  \"bsonType\": \"object\"\n}");
+        assert_eq!(
+            (read.level.as_str(), read.action.as_str()),
+            ("strict", "warn")
+        );
+
+        let query = doc! { "validator": { "$expr": { "$gt": ["$a", 1] } } };
+        assert!(validator_from_options(&query)
+            .unwrap()
+            .schema
+            .contains("$expr"));
+        assert!(validator_from_options(&doc! { "validator": {} }).is_none());
+        assert!(validator_from_options(&doc! {}).is_none());
+    }
 
     fn users() -> Listed {
         listed(

@@ -527,6 +527,26 @@ export interface CollectionSchema {
   documentCount?: number | null;
   sizeMb?: number | null;
   indexes: DocumentIndex[];
+  validator?: CollectionValidator | null;
+}
+
+/** `schema` is the editable text of the `$jsonSchema` document, or of the whole validator when it is not one. */
+export interface CollectionValidator {
+  schema: string;
+  level: 'off' | 'moderate' | 'strict';
+  action: 'warn' | 'error';
+}
+
+export type DocumentOp =
+  | { kind: 'replace'; original: string; replacement: string }
+  | { kind: 'delete'; ids: string[] }
+  | { kind: 'deleteAll' }
+  | { kind: 'drop' };
+
+export interface DocumentOpResult {
+  ok: boolean;
+  affected?: number | null;
+  error?: string | null;
 }
 
 export interface IndexDraft {

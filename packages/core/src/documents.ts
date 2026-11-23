@@ -1,8 +1,11 @@
 import { invoke } from '@tauri-apps/api/core';
 import type {
+  CollectionValidator,
   DocValue,
   DocumentCommandResult,
   DocumentExportRequest,
+  DocumentOp,
+  DocumentOpResult,
   DocumentPage,
   FieldSample,
   FindRequest,
@@ -43,6 +46,16 @@ export function documentsReplace(
   return invoke('documents_replace', { connectionId, ns, original, replacement });
 }
 
+/** Runs the ops in order and stops after the first failure; one result per op attempted. */
+export function documentsApply(connectionId: string, ns: Namespace, ops: DocumentOp[]): Promise<DocumentOpResult[]> {
+  return invoke('documents_apply', { connectionId, ns, ops });
+}
+
+/** Rejects with the parse error message. */
+export function documentValueParse(text: string): Promise<DocValue> {
+  return invoke('document_value_parse', { text });
+}
+
 /** Resolves to the number of deleted documents. */
 export function documentsDelete(connectionId: string, ns: Namespace, ids: string[]): Promise<number> {
   return invoke('documents_delete', { connectionId, ns, ids });
@@ -57,8 +70,21 @@ export function documentStatementRanges(connectionId: string, text: string): Pro
   return invoke('document_statement_ranges', { connectionId, text });
 }
 
-export function collectionCreate(connectionId: string, ns: Namespace): Promise<void> {
-  return invoke('collection_create', { connectionId, ns });
+export function collectionCreate(
+  connectionId: string,
+  ns: Namespace,
+  validator?: CollectionValidator | null,
+): Promise<void> {
+  return invoke('collection_create', { connectionId, ns, validator: validator ?? null });
+}
+
+/** `null` removes the validator. */
+export function collectionSetValidator(
+  connectionId: string,
+  ns: Namespace,
+  validator: CollectionValidator | null,
+): Promise<void> {
+  return invoke('collection_set_validator', { connectionId, ns, validator });
 }
 
 export function collectionDrop(connectionId: string, ns: Namespace): Promise<void> {

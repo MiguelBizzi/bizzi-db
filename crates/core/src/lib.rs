@@ -13,9 +13,10 @@ pub use adapter::{
     SshTunnelConfig,
 };
 pub use document::{
-    CollectionKind, CollectionSchema, DocValue, DocumentAdapter, DocumentCommandResult,
-    DocumentExportFormat, DocumentExportRequest, DocumentIndex, DocumentPage, DocumentSession,
-    ExtJsonMode, FieldSample, FieldSummary, FindRequest, IndexDraft, Namespace,
+    CollectionKind, CollectionSchema, CollectionValidator, DocValue, DocumentAdapter,
+    DocumentCommandResult, DocumentExportFormat, DocumentExportRequest, DocumentIndex, DocumentOp,
+    DocumentOpResult, DocumentPage, DocumentSession, ExtJsonMode, FieldSample, FieldSummary,
+    FindRequest, IndexDraft, Namespace,
 };
 pub use engines::{
     dialect_from_label, engine_specs, paradigm_of, validate_params, EngineSpec, Paradigm,

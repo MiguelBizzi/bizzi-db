@@ -2,9 +2,10 @@ use std::time::{Duration, Instant};
 
 use async_trait::async_trait;
 use db_core::{
-    AdapterError, ConnectConfig, DatabaseSchema, DocValue, DocumentAdapter, DocumentCommandResult,
-    DocumentExportRequest, DocumentPage, DocumentSession, FieldSample, FindRequest,
-    HistoryQueryType, IndexDraft, Namespace, QueryError, QueryErrorCategory, SqlRange,
+    AdapterError, CollectionValidator, ConnectConfig, DatabaseSchema, DocValue, DocumentAdapter,
+    DocumentCommandResult, DocumentExportRequest, DocumentOp, DocumentOpResult, DocumentPage,
+    DocumentSession, FieldSample, FindRequest, HistoryQueryType, IndexDraft, Namespace, QueryError,
+    QueryErrorCategory, SqlRange,
 };
 use futures_util::TryStreamExt;
 use mongodb::bson::{doc, Bson, Document};
@@ -158,6 +159,40 @@ fn index_options(draft: &IndexDraft) -> Result<IndexOptions, AdapterError> {
         );
     }
     Ok(options)
+}
+
+const VALIDATION_LEVELS: [&str; 3] = ["off", "moderate", "strict"];
+const VALIDATION_ACTIONS: [&str; 2] = ["warn", "error"];
+
+/// The `validator`, `validationLevel` and `validationAction` fields shared by
+/// `create` and `collMod`.
+///
+/// Text with a top-level `$` key (`$jsonSchema`, `$and`, `$expr`) is already a
+/// validator document, which is how a non-`$jsonSchema` validator read from
+/// the server is written back. A JSON Schema has no top-level `$` keys, so
+/// anything else is wrapped in `$jsonSchema`.
+fn validator_fields(validator: &CollectionValidator) -> Result<Document, AdapterError> {
+    if !VALIDATION_LEVELS.contains(&validator.level.as_str()) {
+        return Err(AdapterError::msg(
+            "The validation level must be off, moderate or strict.",
+        ));
+    }
+    if !VALIDATION_ACTIONS.contains(&validator.action.as_str()) {
+        return Err(AdapterError::msg(
+            "The validation action must be warn or error.",
+        ));
+    }
+    let schema = parse_editable(&validator.schema).map_err(AdapterError::msg)?;
+    let body = if schema.keys().any(|key| key.starts_with('$')) {
+        schema
+    } else {
+        doc! { "$jsonSchema": schema }
+    };
+    Ok(doc! {
+        "validator": body,
+        "validationLevel": validator.level.as_str(),
+        "validationAction": validator.action.as_str(),
+    })
 }
 
 /// Matches the stored document only while it is still exactly `original`.
@@ -384,11 +419,85 @@ impl DocumentSession for MongoSession {
         Ok(result.deleted_count)
     }
 
-    async fn create_collection(&self, ns: &Namespace) -> Result<(), AdapterError> {
+    async fn apply(
+        &self,
+        ns: &Namespace,
+        ops: &[DocumentOp],
+    ) -> Result<Vec<DocumentOpResult>, AdapterError> {
+        let mut results = Vec::with_capacity(ops.len());
+        for op in ops {
+            let outcome = match op {
+                DocumentOp::Replace {
+                    original,
+                    replacement,
+                } => self.replace(ns, original, replacement).await.map(|()| None),
+                DocumentOp::Delete { ids } => self.delete(ns, ids).await.map(Some),
+                DocumentOp::DeleteAll => self
+                    .collection(ns)
+                    .delete_many(doc! {})
+                    .await
+                    .map(|result| Some(result.deleted_count))
+                    .map_err(adapter_error),
+                DocumentOp::Drop => self.drop_collection(ns).await.map(|()| None),
+            };
+            let failed = outcome.is_err();
+            results.push(match outcome {
+                Ok(affected) => DocumentOpResult {
+                    ok: true,
+                    affected,
+                    error: None,
+                },
+                Err(err) => DocumentOpResult {
+                    ok: false,
+                    affected: None,
+                    error: Some(err.to_string()),
+                },
+            });
+            if failed {
+                break;
+            }
+        }
+        Ok(results)
+    }
+
+    async fn create_collection(
+        &self,
+        ns: &Namespace,
+        validator: Option<&CollectionValidator>,
+    ) -> Result<(), AdapterError> {
+        let Some(validator) = validator else {
+            return self
+                .client
+                .database(&ns.database)
+                .create_collection(&ns.collection)
+                .await
+                .map_err(adapter_error);
+        };
+        let mut command = doc! { "create": &ns.collection };
+        command.extend(validator_fields(validator)?);
         self.client
             .database(&ns.database)
-            .create_collection(&ns.collection)
+            .run_command(command)
             .await
+            .map(|_| ())
+            .map_err(adapter_error)
+    }
+
+    async fn set_validator(
+        &self,
+        ns: &Namespace,
+        validator: Option<&CollectionValidator>,
+    ) -> Result<(), AdapterError> {
+        let mut command = doc! { "collMod": &ns.collection };
+        match validator {
+            Some(validator) => command.extend(validator_fields(validator)?),
+            None => command.extend(doc! { "validator": {}, "validationLevel": "off" }),
+        }
+        self.client
+            .database(&ns.database)
+            .run_command(command)
+            .await
+            .map(|_| ())
             .map_err(adapter_error)
     }
 
@@ -489,6 +598,43 @@ mod tests {
                 .to_string(),
             ID_CHANGED
         );
+    }
+
+    fn validator(schema: &str) -> CollectionValidator {
+        CollectionValidator {
+            schema: schema.into(),
+            level: "moderate".into(),
+            action: "warn".into(),
+        }
+    }
+
+    #[test]
+    fn validator_fields_wrap_a_json_schema_and_keep_a_query_validator() {
+        let wrapped = validator_fields(&validator(r#"{ "bsonType": "object" }"#)).unwrap();
+        assert_eq!(
+            wrapped,
+            doc! {
+                "validator": { "$jsonSchema": { "bsonType": "object" } },
+                "validationLevel": "moderate",
+                "validationAction": "warn",
+            }
+        );
+        let query = validator_fields(&validator(r#"{ "$expr": { "$gt": ["$a", 1] } }"#)).unwrap();
+        assert_eq!(
+            query.get_document("validator").unwrap(),
+            &doc! { "$expr": { "$gt": ["$a", 1] } }
+        );
+    }
+
+    #[test]
+    fn validator_fields_refuse_bad_input() {
+        assert!(validator_fields(&validator("[1]")).is_err());
+        let mut bad_level = validator("{}");
+        bad_level.level = "loose".into();
+        assert!(validator_fields(&bad_level).is_err());
+        let mut bad_action = validator("{}");
+        bad_action.action = "ignore".into();
+        assert!(validator_fields(&bad_action).is_err());
     }
 
     #[test]

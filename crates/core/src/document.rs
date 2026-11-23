@@ -95,6 +95,43 @@ pub struct CollectionSchema {
     pub document_count: Option<i64>,
     pub size_mb: Option<f64>,
     pub indexes: Vec<DocumentIndex>,
+    #[serde(default)]
+    pub validator: Option<CollectionValidator>,
+}
+
+/// `schema` is the editable text of the `$jsonSchema` document, or of the
+/// whole validator when it is not a `$jsonSchema` one.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct CollectionValidator {
+    pub schema: String,
+    /// `"off"`, `"moderate"` or `"strict"`.
+    pub level: String,
+    /// `"warn"` or `"error"`.
+    pub action: String,
+}
+
+/// `original`, `replacement` and `ids` are editable text.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum DocumentOp {
+    Replace {
+        original: String,
+        replacement: String,
+    },
+    Delete {
+        ids: Vec<String>,
+    },
+    DeleteAll,
+    Drop,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct DocumentOpResult {
+    pub ok: bool,
+    pub affected: Option<u64>,
+    pub error: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -235,7 +272,24 @@ pub trait DocumentSession: Send + Sync {
         replacement: &str,
     ) -> Result<(), AdapterError>;
     async fn delete(&self, ns: &Namespace, ids: &[String]) -> Result<u64, AdapterError>;
-    async fn create_collection(&self, ns: &Namespace) -> Result<(), AdapterError>;
+    /// Runs `ops` in order and stops after the first failure, so the result
+    /// holds one entry per op attempted.
+    async fn apply(
+        &self,
+        ns: &Namespace,
+        ops: &[DocumentOp],
+    ) -> Result<Vec<DocumentOpResult>, AdapterError>;
+    async fn create_collection(
+        &self,
+        ns: &Namespace,
+        validator: Option<&CollectionValidator>,
+    ) -> Result<(), AdapterError>;
+    /// `None` removes the validator.
+    async fn set_validator(
+        &self,
+        ns: &Namespace,
+        validator: Option<&CollectionValidator>,
+    ) -> Result<(), AdapterError>;
     async fn drop_collection(&self, ns: &Namespace) -> Result<(), AdapterError>;
     async fn create_index(
         &self,

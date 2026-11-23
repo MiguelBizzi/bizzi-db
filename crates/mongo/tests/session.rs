@@ -1,9 +1,9 @@
 use db_core::conformance::{assert_document_session, DocumentSeed};
 use db_core::{
-    CollectionKind, CollectionSchema, ConnectConfig, DatabaseDialect, DatabaseSchema, DocValue,
-    DocumentAdapter, DocumentExportFormat, DocumentExportRequest, DocumentSession, ExtJsonMode,
-    FilterOperator, FindRequest, IndexDraft, Namespace, Paradigm, QueryErrorCategory, SslMode,
-    TableFilter,
+    CollectionKind, CollectionSchema, CollectionValidator, ConnectConfig, DatabaseDialect,
+    DatabaseSchema, DocValue, DocumentAdapter, DocumentExportFormat, DocumentExportRequest,
+    DocumentOp, DocumentSession, ExtJsonMode, FilterOperator, FindRequest, IndexDraft, Namespace,
+    Paradigm, QueryErrorCategory, SslMode, TableFilter,
 };
 use db_mongo::values::format_editable;
 use db_mongo::{client_options, query_error, MongoAdapter};
@@ -789,7 +789,7 @@ async fn create_and_drop_ttl_index() {
     let target = ns(SCRATCH_DB, "indexes");
     drop_scratch(&target.collection).await;
     session
-        .create_collection(&target)
+        .create_collection(&target, None)
         .await
         .expect("create collection");
     let ttl = IndexDraft {
@@ -1015,4 +1015,205 @@ async fn sample_fields_summarizes_users() {
         .unwrap();
     assert_eq!(city.present_in, 24);
     assert!(sample.fields.iter().any(|f| f.path == "tags[]"));
+}
+
+fn validator(action: &str) -> CollectionValidator {
+    CollectionValidator {
+        schema: r#"{ "bsonType": "object", "required": ["name"] }"#.into(),
+        level: "moderate".into(),
+        action: action.into(),
+    }
+}
+
+#[tokio::test]
+#[ignore = "requires local MongoDB (docker compose up -d --wait mongo)"]
+async fn apply_runs_in_order_and_stops_at_failure() {
+    let _scratch = SCRATCH.read().await;
+    let session = connect(&root("")).await;
+    let target = scratch_copy(
+        "apply_order",
+        ("shop", "users"),
+        doc! { "_id": ObjectId::parse_str(ADA).unwrap() },
+    )
+    .await;
+    let loaded = load_one(session.as_ref(), &target).await;
+    let original = format_editable(&loaded);
+    let edited = original.replacen("\"Ada Lovelace\"", "\"Ada King\"", 1);
+    let results = session
+        .apply(
+            &target,
+            &[
+                DocumentOp::Replace {
+                    original: original.clone(),
+                    replacement: edited,
+                },
+                DocumentOp::Replace {
+                    original,
+                    replacement: "{ \"name\": \"stale\" }".into(),
+                },
+                DocumentOp::DeleteAll,
+            ],
+        )
+        .await
+        .expect("apply");
+    assert_eq!(results.len(), 2, "the third op is not attempted");
+    assert!(results[0].ok && results[0].error.is_none());
+    assert!(!results[1].ok);
+    assert!(results[1]
+        .error
+        .as_deref()
+        .unwrap()
+        .contains("changed on the server"));
+    let after = load_one(session.as_ref(), &target).await;
+    assert_eq!(
+        entry(&after, "name"),
+        &DocValue::String {
+            v: "Ada King".into()
+        }
+    );
+    drop_scratch(&target.collection).await;
+}
+
+#[tokio::test]
+#[ignore = "requires local MongoDB (docker compose up -d --wait mongo)"]
+async fn apply_replace_keeps_types() {
+    let _scratch = SCRATCH.read().await;
+    let session = connect(&root("")).await;
+    let target = scratch_copy(
+        "apply_types",
+        ("shop", "users"),
+        doc! { "_id": ObjectId::parse_str(ADA).unwrap() },
+    )
+    .await;
+    let loaded = load_one(session.as_ref(), &target).await;
+    let original = format_editable(&loaded);
+    let edited = original.replacen("\"Ada Lovelace\"", "\"Ada King\"", 1);
+    let results = session
+        .apply(
+            &target,
+            &[DocumentOp::Replace {
+                original,
+                replacement: edited,
+            }],
+        )
+        .await
+        .expect("apply");
+    assert!(results[0].ok, "{:?}", results[0].error);
+    let reloaded = load_one(session.as_ref(), &target).await;
+    assert!(matches!(
+        entry(&reloaded, "credits"),
+        DocValue::Int64 { .. }
+    ));
+    assert!(matches!(
+        entry(&reloaded, "balance"),
+        DocValue::Decimal128 { .. }
+    ));
+    assert!(matches!(
+        entry(&reloaded, "createdAt"),
+        DocValue::Date { .. }
+    ));
+    drop_scratch(&target.collection).await;
+}
+
+#[tokio::test]
+#[ignore = "requires local MongoDB (docker compose up -d --wait mongo)"]
+async fn apply_delete_all_and_drop() {
+    let _scratch = SCRATCH.read().await;
+    let session = connect(&root("")).await;
+    let target = scratch_copy("apply_delete", ("shop", "users"), doc! {}).await;
+    let results = session
+        .apply(
+            &target,
+            &[DocumentOp::Delete {
+                ids: vec![format!("{{ \"$oid\": \"{ADA}\" }}")],
+            }],
+        )
+        .await
+        .expect("apply");
+    assert_eq!(results[0].affected, Some(1));
+    let results = session
+        .apply(&target, &[DocumentOp::DeleteAll])
+        .await
+        .expect("apply");
+    assert!(results[0].ok && results[0].affected.unwrap() >= 1);
+    let page = session
+        .find(&find_request(target.clone(), ""))
+        .await
+        .unwrap();
+    assert!(page.documents.is_empty());
+    let results = session
+        .apply(&target, &[DocumentOp::Drop])
+        .await
+        .expect("apply");
+    assert!(results[0].ok, "{:?}", results[0].error);
+    let schema = session.introspect().await.unwrap();
+    assert!(!schema
+        .collections
+        .iter()
+        .any(|c| c.database == SCRATCH_DB && c.name == "apply_delete"));
+}
+
+#[tokio::test]
+#[ignore = "requires local MongoDB (docker compose up -d --wait mongo)"]
+async fn create_with_validator_and_read_it_back() {
+    let _scratch = SCRATCH.read().await;
+    let session = connect(&root("")).await;
+    let target = ns(SCRATCH_DB, "with_validator");
+    drop_scratch(&target.collection).await;
+    session
+        .create_collection(&target, Some(&validator("warn")))
+        .await
+        .expect("create");
+    let schema = session.introspect().await.unwrap();
+    let read = find(&schema, SCRATCH_DB, "with_validator")
+        .validator
+        .clone()
+        .expect("validator");
+    assert_eq!(read.action, "warn");
+    assert_eq!(read.level, "moderate");
+    assert!(read.schema.contains("\"required\""), "{}", read.schema);
+    drop_scratch("no_validator").await;
+    session
+        .create_collection(&ns(SCRATCH_DB, "no_validator"), None)
+        .await
+        .expect("create without validator");
+    drop_scratch("no_validator").await;
+    drop_scratch(&target.collection).await;
+}
+
+#[tokio::test]
+#[ignore = "requires local MongoDB (docker compose up -d --wait mongo)"]
+async fn set_validator_replaces_and_removes() {
+    let _scratch = SCRATCH.read().await;
+    let session = connect(&root("")).await;
+    let target = ns(SCRATCH_DB, "set_validator");
+    drop_scratch(&target.collection).await;
+    session.create_collection(&target, None).await.unwrap();
+    let before = session.schema_fingerprint().await.unwrap();
+    session
+        .set_validator(&target, Some(&validator("error")))
+        .await
+        .expect("set");
+    assert_ne!(before, session.schema_fingerprint().await.unwrap());
+    let schema = session.introspect().await.unwrap();
+    let read = find(&schema, SCRATCH_DB, "set_validator")
+        .validator
+        .clone()
+        .unwrap();
+    assert_eq!(read.action, "error");
+    session
+        .insert(&target, r#"{ "other": 1 }"#)
+        .await
+        .expect_err("validator rejects a document without name");
+
+    session.set_validator(&target, None).await.expect("remove");
+    let schema = session.introspect().await.unwrap();
+    assert!(find(&schema, SCRATCH_DB, "set_validator")
+        .validator
+        .is_none());
+    session
+        .insert(&target, r#"{ "other": 1 }"#)
+        .await
+        .expect("no validator, no rejection");
+    drop_scratch(&target.collection).await;
 }

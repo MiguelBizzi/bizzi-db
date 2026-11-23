@@ -2,9 +2,10 @@ use std::sync::Arc;
 use std::time::Instant;
 
 use db_core::{
-    ActivityLogItem, ConnectionProfile, DocValue, DocumentAdapter, DocumentCommandResult,
-    DocumentExportFormat, DocumentExportRequest, DocumentPage, DocumentSession, FieldSample,
-    FindRequest, HistoryQueryType, HistoryStatus, IndexDraft, Namespace, SqlRange,
+    ActivityLogItem, CollectionValidator, ConnectionProfile, DocValue, DocumentAdapter,
+    DocumentCommandResult, DocumentExportFormat, DocumentExportRequest, DocumentOp,
+    DocumentOpResult, DocumentPage, DocumentSession, FieldSample, FindRequest, HistoryQueryType,
+    HistoryStatus, IndexDraft, Namespace, SqlRange,
 };
 use tauri::State;
 use uuid::Uuid;
@@ -74,6 +75,22 @@ fn ns_label(ns: &Namespace) -> String {
 /// Takes no document text, so a replacement body cannot reach history.
 fn replace_description(ns: &Namespace) -> String {
     format!("replaceOne {} {{_id: …}}", ns_label(ns))
+}
+
+/// Never includes document text or ids' values, only counts.
+fn op_description(ns: &Namespace, op: &DocumentOp) -> (HistoryQueryType, String) {
+    match op {
+        DocumentOp::Replace { .. } => (HistoryQueryType::Update, replace_description(ns)),
+        DocumentOp::Delete { ids } => (
+            HistoryQueryType::Delete,
+            format!("deleteMany {} ({})", ns_label(ns), ids.len()),
+        ),
+        DocumentOp::DeleteAll => (
+            HistoryQueryType::Delete,
+            format!("deleteMany {} ({{}})", ns_label(ns)),
+        ),
+        DocumentOp::Drop => (HistoryQueryType::Ddl, format!("drop {}", ns_label(ns))),
+    }
 }
 
 fn insert_history(state: &AppState, item: &ActivityLogItem) -> Result<(), String> {
@@ -227,6 +244,41 @@ pub async fn documents_delete(
 }
 
 #[tauri::command]
+pub async fn documents_apply(
+    state: State<'_, AppState>,
+    connection_id: String,
+    ns: Namespace,
+    ops: Vec<DocumentOp>,
+) -> Result<Vec<DocumentOpResult>, String> {
+    let (session, profile) = session_and_profile(&state, &connection_id).await?;
+    let started = Instant::now();
+    let results = session.apply(&ns, &ops).await.map_err(map_err)?;
+    for (op, result) in ops.iter().zip(&results) {
+        let (query_type, description) = op_description(&ns, op);
+        let mut item = mutation_history_item(
+            &profile,
+            query_type,
+            description,
+            result.affected.unwrap_or(u64::from(result.ok)),
+            started,
+        );
+        if !result.ok {
+            item.status = HistoryStatus::Error;
+            item.rows_affected = 0;
+            item.error_message = result.error.clone();
+        }
+        insert_history(&state, &item)?;
+    }
+    Ok(results)
+}
+
+#[tauri::command]
+pub fn document_value_parse(text: String) -> Result<DocValue, String> {
+    db_mongo::values::parse_editable_value(&text)
+        .map(|value| db_mongo::values::to_doc_value(&value))
+}
+
+#[tauri::command]
 pub async fn documents_export(
     state: State<'_, AppState>,
     input: DocumentExportRequest,
@@ -252,14 +304,41 @@ pub async fn collection_create(
     state: State<'_, AppState>,
     connection_id: String,
     ns: Namespace,
+    validator: Option<CollectionValidator>,
 ) -> Result<(), String> {
     let (session, profile) = session_and_profile(&state, &connection_id).await?;
     let started = Instant::now();
-    session.create_collection(&ns).await.map_err(map_err)?;
+    session
+        .create_collection(&ns, validator.as_ref())
+        .await
+        .map_err(map_err)?;
     let item = mutation_history_item(
         &profile,
         HistoryQueryType::Ddl,
         format!("createCollection {}", ns_label(&ns)),
+        0,
+        started,
+    );
+    insert_history(&state, &item)
+}
+
+#[tauri::command]
+pub async fn collection_set_validator(
+    state: State<'_, AppState>,
+    connection_id: String,
+    ns: Namespace,
+    validator: Option<CollectionValidator>,
+) -> Result<(), String> {
+    let (session, profile) = session_and_profile(&state, &connection_id).await?;
+    let started = Instant::now();
+    session
+        .set_validator(&ns, validator.as_ref())
+        .await
+        .map_err(map_err)?;
+    let item = mutation_history_item(
+        &profile,
+        HistoryQueryType::Ddl,
+        format!("collMod {} validator", ns_label(&ns)),
         0,
         started,
     );
@@ -417,6 +496,60 @@ mod tests {
         assert_eq!(description, "replaceOne shop.users {_id: …}");
         assert!(!description.contains("hunter2"));
         assert!(!description.contains(replacement));
+    }
+
+    #[test]
+    fn op_descriptions_carry_counts_never_bodies() {
+        let ns = Namespace {
+            database: "shop".into(),
+            collection: "users".into(),
+        };
+        let replace = DocumentOp::Replace {
+            original: r#"{"_id": 1, "password": "hunter2"}"#.into(),
+            replacement: r#"{"password": "hunter3"}"#.into(),
+        };
+        assert_eq!(
+            op_description(&ns, &replace),
+            (
+                HistoryQueryType::Update,
+                "replaceOne shop.users {_id: …}".to_string()
+            )
+        );
+        let delete = DocumentOp::Delete {
+            ids: vec!["1".into(), "2".into(), "3".into()],
+        };
+        assert_eq!(
+            op_description(&ns, &delete),
+            (
+                HistoryQueryType::Delete,
+                "deleteMany shop.users (3)".to_string()
+            )
+        );
+        assert_eq!(
+            op_description(&ns, &DocumentOp::DeleteAll).1,
+            "deleteMany shop.users ({})"
+        );
+        assert_eq!(
+            op_description(&ns, &DocumentOp::Drop),
+            (HistoryQueryType::Ddl, "drop shop.users".to_string())
+        );
+    }
+
+    #[test]
+    fn value_parse_reads_editable_text_and_reports_errors() {
+        assert_eq!(
+            document_value_parse(r#"{"n": NumberLong("5")}"#.into()).unwrap(),
+            DocValue::Object {
+                entries: vec![("n".into(), DocValue::Int64 { v: "5".into() })]
+            }
+        );
+        assert_eq!(
+            document_value_parse(r#"{"$oid": "65a000000000000000000001"}"#.into()).unwrap(),
+            DocValue::ObjectId {
+                v: "65a000000000000000000001".into()
+            }
+        );
+        assert!(document_value_parse("{".into()).is_err());
     }
 
     #[test]
