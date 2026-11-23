@@ -255,7 +255,12 @@ impl DocumentSession for MongoSession {
 
     async fn find(&self, req: &FindRequest) -> Result<DocumentPage, AdapterError> {
         let started = Instant::now();
-        let (mut filter, mut options) = match find_args(&req.filter, &req.projection, &req.sort) {
+        let text = if req.filters.is_empty() {
+            req.filter.as_str()
+        } else {
+            ""
+        };
+        let (mut filter, mut options) = match find_args(text, &req.projection, &req.sort) {
             Ok(args) => args,
             Err(error) => return Ok(failed_page(*error, started)),
         };

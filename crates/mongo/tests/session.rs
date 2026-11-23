@@ -296,7 +296,7 @@ async fn find_with_filter_clauses() {
         database: "shop".into(),
         collection: "users".into(),
     };
-    let mut req = find_request(ns.clone(), "{ $nope: 1 }");
+    let mut req = find_request(ns.clone(), "{{");
     req.filters = vec![TableFilter {
         column: "age".into(),
         operator: FilterOperator::Gt,
@@ -310,6 +310,17 @@ async fn find_with_filter_clauses() {
     let page = session.find(&req).await.unwrap();
     assert!(page.error.is_none(), "{:?}", page.error);
     assert!(!page.documents.is_empty());
+
+    let mut req = find_request(ns.clone(), "");
+    req.filters = vec![TableFilter {
+        column: "age".into(),
+        operator: FilterOperator::Like,
+        value: "3".into(),
+    }];
+    req.filter_types = [("age".to_string(), vec!["int".to_string()])].into();
+    let page = session.find(&req).await.unwrap();
+    assert!(page.error.is_none(), "{:?}", page.error);
+    assert!(!page.documents.is_empty(), "int ages containing 3 match");
 
     let mut req = find_request(ns, "");
     req.filters = vec![TableFilter {

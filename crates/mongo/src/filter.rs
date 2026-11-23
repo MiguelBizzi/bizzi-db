@@ -55,8 +55,8 @@ fn condition(filter: &TableFilter, aliases: &[String]) -> Result<Option<Document
                 .collect();
             Some(one_or_all("$and", excluded))
         }
-        FilterOperator::Like => Some(doc! { field: like(&filter.value, false) }),
-        FilterOperator::ILike => Some(doc! { field: like(&filter.value, true) }),
+        FilterOperator::Like => Some(like_condition(field, &filter.value, false, aliases)),
+        FilterOperator::ILike => Some(like_condition(field, &filter.value, true, aliases)),
         FilterOperator::In => {
             let mut values: Vec<Bson> = Vec::new();
             for item in text.split(',').map(str::trim).filter(|i| !i.is_empty()) {
@@ -163,31 +163,62 @@ fn one_or_all(operator: &str, mut parts: Vec<Document>) -> Document {
     }
 }
 
-/// SQL `LIKE` as an anchored regex: a pattern without `%` or `_` matches the
-/// whole value, not a substring.
-fn like(pattern: &str, case_insensitive: bool) -> Bson {
+/// SQL `LIKE` as a regex, with the relational engines' rules: text without
+/// `%` or `_` means "contains" (backslashes literal), otherwise it is a
+/// pattern where a backslash escapes the next character. The `s` option lets
+/// `.` cross newlines, as `%` does in SQL.
+fn like(pattern: &str, case_insensitive: bool) -> (String, &'static str) {
     let mut out = String::from("^");
-    let mut chars = pattern.chars();
-    while let Some(c) = chars.next() {
-        match c {
-            '%' => out.push_str(".*"),
-            '_' => out.push('.'),
-            '\\' => match chars.next() {
-                Some(next @ ('%' | '_')) => out.push(next),
-                Some(next) => {
-                    out.push_str("\\\\");
-                    push_literal(&mut out, next);
-                }
-                None => out.push_str("\\\\"),
-            },
-            c => push_literal(&mut out, c),
+    if pattern.contains(['%', '_']) {
+        let mut chars = pattern.chars();
+        while let Some(c) = chars.next() {
+            match c {
+                '%' => out.push_str(".*"),
+                '_' => out.push('.'),
+                '\\' => push_literal(&mut out, chars.next().unwrap_or('\\')),
+                c => push_literal(&mut out, c),
+            }
         }
+    } else {
+        out.push_str(".*");
+        pattern.chars().for_each(|c| push_literal(&mut out, c));
+        out.push_str(".*");
     }
     out.push('$');
-    Bson::RegularExpression(Regex {
-        pattern: out,
-        options: if case_insensitive { "i" } else { "" }.to_string(),
-    })
+    (out, if case_insensitive { "is" } else { "s" })
+}
+
+/// A regex only matches string values, while SQL `LIKE` compares the value as
+/// text, so a field that may hold numbers, ids, dates or booleans also gets a
+/// stringified comparison. `null` input makes `$regexMatch` false for missing
+/// fields and for objects and arrays, which `$toString` cannot convert.
+fn like_condition(
+    field: &str,
+    pattern: &str,
+    case_insensitive: bool,
+    aliases: &[String],
+) -> Document {
+    let (regex, options) = like(pattern, case_insensitive);
+    let plain = doc! {
+        field: Bson::RegularExpression(Regex { pattern: regex.clone(), options: options.into() })
+    };
+    let scalar = [
+        "int", "long", "double", "decimal", "objectId", "date", "bool",
+    ];
+    if !aliases.is_empty() && !aliases.iter().any(|a| scalar.contains(&a.as_str())) {
+        return plain;
+    }
+    let path = format!("${field}");
+    let stringified = doc! { "$expr": { "$regexMatch": {
+        "input": { "$cond": [
+            { "$in": [{ "$type": path.clone() }, scalar.to_vec()] },
+            { "$toString": path },
+            Bson::Null,
+        ] },
+        "regex": regex,
+        "options": options,
+    } } };
+    doc! { "$or": [plain, stringified] }
 }
 
 fn push_literal(out: &mut String, c: char) {
@@ -236,27 +267,100 @@ mod tests {
         assert_eq!(got, doc! { "age": 30i32 });
     }
 
+    fn plain_like(field: &str, pattern: &str, options: &str) -> Document {
+        doc! { field: regex(pattern, options) }
+    }
+
+    fn stringified_like(field: &str, pattern: &str, options: &str) -> Document {
+        let path = format!("${field}");
+        doc! { "$expr": { "$regexMatch": {
+            "input": { "$cond": [
+                { "$in": [{ "$type": path.clone() }, ["int", "long", "double", "decimal", "objectId", "date", "bool"]] },
+                { "$toString": path },
+                Bson::Null,
+            ] },
+            "regex": pattern,
+            "options": options,
+        } } }
+    }
+
     #[test]
-    fn like_becomes_anchored_regex() {
-        let t = types(&[]);
+    fn like_on_string_field_is_a_plain_regex() {
+        let t = types(&[("name", &["string"])]);
         assert_eq!(
             one(filter("name", FilterOperator::Like, "Ad%"), &t),
-            doc! { "name": regex("^Ad.*$", "") }
+            plain_like("name", "^Ad.*$", "s")
         );
         assert_eq!(
             one(filter("name", FilterOperator::Like, "a.b_c"), &t),
-            doc! { "name": regex("^a\\.b.c$", "") }
+            plain_like("name", "^a\\.b.c$", "s")
         );
+    }
+
+    #[test]
+    fn like_without_wildcards_means_contains() {
+        let t = types(&[("name", &["string"])]);
         assert_eq!(
             one(filter("name", FilterOperator::Like, "Ada"), &t),
-            doc! { "name": regex("^Ada$", "") }
+            plain_like("name", "^.*Ada.*$", "s")
+        );
+        assert_eq!(
+            one(filter("name", FilterOperator::Like, "a\\b"), &t),
+            plain_like("name", "^.*a\\\\b.*$", "s")
+        );
+    }
+
+    #[test]
+    fn like_escapes_make_wildcards_literal() {
+        let t = types(&[("name", &["string"])]);
+        assert_eq!(
+            one(filter("name", FilterOperator::Like, "50\\%%"), &t),
+            plain_like("name", "^50%.*$", "s")
+        );
+        assert_eq!(
+            one(filter("name", FilterOperator::Like, "a\\\\b%"), &t),
+            plain_like("name", "^a\\\\b.*$", "s")
         );
     }
 
     #[test]
     fn ilike_is_case_insensitive() {
-        let got = one(filter("name", FilterOperator::ILike, "%ada%"), &types(&[]));
-        assert_eq!(got, doc! { "name": regex("^.*ada.*$", "i") });
+        let got = one(
+            filter("name", FilterOperator::ILike, "%ada%"),
+            &types(&[("name", &["string"])]),
+        );
+        assert_eq!(got, plain_like("name", "^.*ada.*$", "is"));
+    }
+
+    #[test]
+    fn like_on_non_string_or_unknown_field_also_matches_stringified() {
+        for t in [types(&[("age", &["int", "string"])]), types(&[])] {
+            assert_eq!(
+                one(filter("age", FilterOperator::Like, "3"), &t),
+                doc! { "$or": [
+                    plain_like("age", "^.*3.*$", "s"),
+                    stringified_like("age", "^.*3.*$", "s"),
+                ] }
+            );
+        }
+    }
+
+    #[test]
+    fn not_equal_with_null_text_is_an_ordinary_string() {
+        let got = one(
+            filter("x", FilterOperator::NotEq, "null"),
+            &types(&[("x", &["string"])]),
+        );
+        assert_eq!(got, doc! { "x": { "$ne": "null" } });
+    }
+
+    #[test]
+    fn in_with_an_empty_list_is_skipped() {
+        let t = types(&[]);
+        assert_eq!(
+            filter_document(&[filter("x", FilterOperator::In, " , ,")], &t).unwrap(),
+            Document::new()
+        );
     }
 
     #[test]
