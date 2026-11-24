@@ -94,4 +94,15 @@ describe("estimateColumnWidths", () => {
     expect(widths).toHaveLength(100);
     expect(performance.now() - t0).toBeLessThan(500);
   });
+
+  test("measures the text the codec displays", () => {
+    const codec = {
+      isJson: () => false,
+      display: (value: unknown) => ({ kind: "text" as const, text: "x".repeat((value as { len: number }).len) }),
+    };
+    const [narrow] = estimateColumnWidths([column("a")], [{ a: { len: 2 } }], { ...opts, codec });
+    const [wide] = estimateColumnWidths([column("a")], [{ a: { len: 60 } }], { ...opts, codec });
+    expect(wide).toBeGreaterThanOrEqual(60 * CHAR + CELL_PADDING_X);
+    expect(narrow).toBeLessThan(wide);
+  });
 });

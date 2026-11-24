@@ -1,8 +1,8 @@
 import { describe, expect, test } from 'bun:test';
 import type { ColumnDefinition } from '../types';
-import { CellParseError, sqlCellCodec } from './cellCodec';
+import { CellParseError, resolveCellEdit, sqlCellCodec, type CellCodec } from './cellCodec';
 import { formatCellValue, SET_COLUMN_DEFAULT } from './pendingChanges';
-import { cellClipboardText, filterFromCell } from './tableCellActions';
+import { cellClipboardText, filterFromCell, numericFilterOps } from './tableCellActions';
 
 const column: ColumnDefinition = { name: 'c', type: 'text' };
 const long = 'y'.repeat(200);
@@ -58,6 +58,15 @@ describe('sqlCellCodec matches legacy grid behaviour', () => {
       expect(sqlCellCodec.filterText(c.value)).toBe(filterFromCell('c', 'equals', c.value).value);
       expect(sqlCellCodec.insertText(c.value)).toBe(formatCellValue(c.value));
       expect(sqlCellCodec.searchText(c.value)).toBe(String(c.value ?? ''));
+      expect(sqlCellCodec.isNull(c.value)).toBe(c.value === null || c.value === undefined);
+      expect(sqlCellCodec.boolValue(c.value)).toBe(typeof c.value === 'boolean' ? c.value : null);
+      expect(sqlCellCodec.rowKey?.(c.value)).toBe(String(c.value));
+      for (const type of ['int4', 'numeric', 'text']) {
+        const typed = { ...column, type };
+        expect(sqlCellCodec.isNumeric(c.value, typed)).toBe(
+          c.value !== null && c.value !== undefined && numericFilterOps(typed).length > 0
+        );
+      }
     });
   }
 
@@ -97,5 +106,49 @@ describe('sqlCellCodec matches legacy grid behaviour', () => {
     const error = new CellParseError('Not a number');
     expect(error).toBeInstanceOf(Error);
     expect(error.message).toBe('Not a number');
+  });
+});
+
+describe('resolveCellEdit', () => {
+  const strict: CellCodec = {
+    ...sqlCellCodec,
+    parse(text) {
+      if (!/^\d+$/.test(text)) throw new CellParseError('Must be a number.');
+      return Number(text);
+    },
+    equal: (a, b) => a === b,
+  };
+
+  test('stages a changed value and skips an unchanged one', () => {
+    expect(resolveCellEdit(sqlCellCodec, column, 'a', 'b', 'enter')).toEqual({ kind: 'stage', value: 'b' });
+    expect(resolveCellEdit(sqlCellCodec, column, 'a', 'a', 'blur')).toEqual({ kind: 'unchanged' });
+    expect(resolveCellEdit(strict, column, 1, '2', 'blur')).toEqual({ kind: 'stage', value: 2 });
+  });
+
+  test('without a column the typed text is staged as is', () => {
+    expect(resolveCellEdit(strict, undefined, 1, 'x', 'enter')).toEqual({ kind: 'stage', value: 'x' });
+  });
+
+  test('Enter on bad text keeps the editor open; blur cancels it', () => {
+    expect(resolveCellEdit(strict, column, 1, 'x', 'enter')).toEqual({
+      kind: 'invalid',
+      message: 'Must be a number.',
+      keepEditing: true,
+    });
+    expect(resolveCellEdit(strict, column, 1, 'x', 'blur')).toEqual({
+      kind: 'invalid',
+      message: 'Must be a number.',
+      keepEditing: false,
+    });
+  });
+
+  test('other errors are not swallowed', () => {
+    const broken: CellCodec = {
+      ...sqlCellCodec,
+      parse() {
+        throw new TypeError('bug');
+      },
+    };
+    expect(() => resolveCellEdit(broken, column, 1, 'x', 'enter')).toThrow(TypeError);
   });
 });

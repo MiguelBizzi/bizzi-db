@@ -40,7 +40,7 @@ import {
   SET_COLUMN_DEFAULT,
 } from "../../lib/pendingChanges";
 import {
-  CellParseError,
+  resolveCellEdit,
   sqlCellCodec,
   type CellCodec,
   type CellSetAction,
@@ -63,10 +63,9 @@ import {
   canSetDefault,
   canSetEmpty,
   canSetNull,
+  cellFilterHint,
   filterFromCell,
-  numericFilterOps,
   tableFooterRange,
-  truncateLabel,
   type CellFilterOp,
 } from "../../lib/tableCellActions";
 import { copyExport, DATA_EXPORT_FORMATS } from "../../lib/dataExport";
@@ -381,9 +380,10 @@ export const TableDataGrid: React.FC<TableDataGridProps> = ({
     [rows, searchTerm, sort, cellCodec],
   );
 
+  const rowKey = cellCodec.rowKey ?? String;
   const selectedPkSet = useMemo(
-    () => new Set<unknown>(selectedRowPks),
-    [selectedRowPks],
+    () => new Set(selectedRowPks.map(rowKey)),
+    [selectedRowPks, rowKey],
   );
   const pendingByRow = useMemo(() => {
     const byRow = new Map<
@@ -391,25 +391,25 @@ export const TableDataGrid: React.FC<TableDataGridProps> = ({
       Record<string, (typeof pendingModifications.updates)[number]>
     >();
     for (const update of pendingModifications.updates) {
-      const pk = String(update.primaryKeyValue);
+      const pk = rowKey(update.primaryKeyValue);
       let cells = byRow.get(pk);
       if (!cells) byRow.set(pk, (cells = {}));
       if (!cells[update.columnName]) cells[update.columnName] = update;
     }
     return byRow;
-  }, [pendingModifications.updates]);
+  }, [pendingModifications.updates, rowKey]);
   const pendingDeletePks = useMemo(
     () =>
-      new Set(pendingModifications.deletes.map((d) => String(d.primaryKeyValue))),
-    [pendingModifications.deletes],
+      new Set(pendingModifications.deletes.map((d) => rowKey(d.primaryKeyValue))),
+    [pendingModifications.deletes, rowKey],
   );
 
   const exportRows = useMemo(
     () =>
       selectedPkSet.size > 0
-        ? filteredRows.filter((row) => selectedPkSet.has(row[pkCol]))
+        ? filteredRows.filter((row) => selectedPkSet.has(rowKey(row[pkCol])))
         : filteredRows,
-    [filteredRows, selectedPkSet, pkCol],
+    [filteredRows, selectedPkSet, pkCol, rowKey],
   );
 
   // Only rows and columns near the viewport are mounted, so column widths
@@ -493,7 +493,7 @@ export const TableDataGrid: React.FC<TableDataGridProps> = ({
 
   const allSelected =
     filteredRows.length > 0 &&
-    filteredRows.every((r) => selectedPkSet.has(r[pkCol]));
+    filteredRows.every((r) => selectedPkSet.has(rowKey(r[pkCol])));
 
   const handleToggleSelectAll = () => {
     if (loading) return;
@@ -505,8 +505,9 @@ export const TableDataGrid: React.FC<TableDataGridProps> = ({
   };
 
   const handleToggleRowSelect = (pkVal: any) => {
-    if (selectedRowPks.includes(pkVal)) {
-      setSelectedRowPks(selectedRowPks.filter((id) => id !== pkVal));
+    const key = rowKey(pkVal);
+    if (selectedPkSet.has(key)) {
+      setSelectedRowPks(selectedRowPks.filter((id) => rowKey(id) !== key));
     } else {
       setSelectedRowPks([...selectedRowPks, pkVal]);
     }
@@ -615,23 +616,24 @@ export const TableDataGrid: React.FC<TableDataGridProps> = ({
     activeCell !== null &&
     canChooseReferencedRow(activeColumnDef, {
       locked: isCellLocked(activeCell.column),
-      pendingDelete: pendingDeletePks.has(String(activeCell.rowPk)),
+      pendingDelete: pendingDeletePks.has(rowKey(activeCell.rowPk)),
     });
   useEffect(() => {
     scopeRef.current?.setContext({ foreignKeyTarget: activeCellIsForeignKey });
   }, [activeCellIsForeignKey]);
 
   const cellDisplayValue = (row: Record<string, unknown>, column: string) => {
-    const pending = pendingByRow.get(String(row[pkCol]))?.[column];
+    const pending = pendingByRow.get(rowKey(row[pkCol]))?.[column];
     return pending ? pending.newValue : row[column];
   };
 
   /** Opens the editor a double-click would: the referenced-row sheet for a foreign key. */
   const openCellEditor = (rowPk: unknown, columnName: string) => {
     const column = visibleColumns.find((c) => c.name === columnName);
-    const row = filteredRows.find((r) => r[pkCol] === rowPk);
+    const key = rowKey(rowPk);
+    const row = filteredRows.find((r) => rowKey(r[pkCol]) === key);
     if (!column || !row || isCellLocked(columnName)) return;
-    if (pendingDeletePks.has(String(rowPk))) return;
+    if (pendingDeletePks.has(key)) return;
     const display = cellDisplayValue(row, columnName);
     if (cellCodec.isJson(display, column)) {
       setJsonModalState({ isOpen: true, columnName, rowPk, value: display });
@@ -662,22 +664,17 @@ export const TableDataGrid: React.FC<TableDataGridProps> = ({
     colName: string,
     oldVal: any,
     newValStr: string,
+    trigger: "enter" | "blur" = "enter",
   ) => {
     const column = table.columns.find((c) => c.name === colName);
-    let parsed: unknown = newValStr;
-    if (column) {
-      try {
-        parsed = cellCodec.parse(newValStr, column, oldVal);
-      } catch (error) {
-        if (!(error instanceof CellParseError)) throw error;
-        setEditingCell({ rowPk, column: colName, value: newValStr, error: error.message });
-        return;
-      }
+    const outcome = resolveCellEdit(cellCodec, column, oldVal, newValStr, trigger);
+    if (outcome.kind === "invalid" && outcome.keepEditing) {
+      setEditingCell({ rowPk, column: colName, value: newValStr, error: outcome.message });
+      return;
     }
     setEditingCell(null);
-    if (!cellCodec.equal(oldVal, parsed)) {
-      onUpdateCell(rowPk, colName, oldVal, parsed);
-    }
+    if (outcome.kind === "invalid") toast.error(outcome.message);
+    if (outcome.kind === "stage") onUpdateCell(rowPk, colName, oldVal, outcome.value);
   };
 
 
@@ -854,7 +851,7 @@ export const TableDataGrid: React.FC<TableDataGridProps> = ({
     },
     changeEdit: (value) =>
       setEditingCell((prev) =>
-        prev ? { rowPk: prev.rowPk, column: prev.column, value } : prev,
+        prev ? { ...prev, value, error: undefined } : prev,
       ),
     submitEdit: handleCellEditSubmit,
     cancelEdit: () => setEditingCell(null),
@@ -869,7 +866,7 @@ export const TableDataGrid: React.FC<TableDataGridProps> = ({
       openJson: (c, pk, v) => latestActions.current.openJson(c, pk, v),
       startEdit: (pk, c, v) => latestActions.current.startEdit(pk, c, v),
       changeEdit: (v) => latestActions.current.changeEdit(v),
-      submitEdit: (pk, c, o, n) => latestActions.current.submitEdit(pk, c, o, n),
+      submitEdit: (pk, c, o, n, t) => latestActions.current.submitEdit(pk, c, o, n, t),
       cancelEdit: () => latestActions.current.cancelEdit(),
       openForeignKey: (e, fk, v) => latestActions.current.openForeignKey(e, fk, v),
     }),
@@ -1029,9 +1026,10 @@ export const TableDataGrid: React.FC<TableDataGridProps> = ({
 
                 {filteredRows.slice(dataRowStart, dataRowEnd).map((row, offset) => {
                   const rowPkVal = row[pkCol];
+                  const pkKey = rowKey(rowPkVal);
                   return (
                     <GridRow
-                      key={(rowPkVal as React.Key | undefined) ?? dataRowStart + offset}
+                      key={rowPkVal == null ? dataRowStart + offset : pkKey}
                       row={row}
                       pkCol={pkCol}
                       columns={visibleColumns}
@@ -1039,21 +1037,21 @@ export const TableDataGrid: React.FC<TableDataGridProps> = ({
                       colEnd={colEnd}
                       readOnly={readOnly}
                       readOnlyColumns={lockedColumns}
-                      isSelected={selectedPkSet.has(rowPkVal)}
-                      isPendingDelete={pendingDeletePks.has(String(rowPkVal))}
-                      rowPending={pendingByRow.get(String(rowPkVal))}
+                      isSelected={selectedPkSet.has(pkKey)}
+                      isPendingDelete={pendingDeletePks.has(pkKey)}
+                      rowPending={pendingByRow.get(pkKey)}
                       editing={
-                        editingCell && editingCell.rowPk === rowPkVal
+                        editingCell && rowKey(editingCell.rowPk) === pkKey
                           ? editingCell
                           : null
                       }
                       activeColumn={
-                        activeCell && activeCell.rowPk === rowPkVal
+                        activeCell && rowKey(activeCell.rowPk) === pkKey
                           ? activeCell.column
                           : null
                       }
                       isLinking={
-                        fkSheetOpen && fkSheet !== null && fkSheet.rowPk === rowPkVal
+                        fkSheetOpen && fkSheet !== null && rowKey(fkSheet.rowPk) === pkKey
                       }
                       actions={rowActions}
                       codec={cellCodec}
@@ -1343,22 +1341,17 @@ function TableSkeletonRows({
   );
 }
 
-function quotedFilterValue(value: unknown, codec: CellCodec): string {
-  if (value === null || value === undefined) return "NULL";
-  if (isSetColumnDefault(value)) return "DEFAULT";
-  const text =
-    typeof value === "object" ? codec.clipboardText(value) : String(value);
-  return `"${truncateLabel(text)}"`;
-}
-
 function overlayPendingRow(
   row: Record<string, unknown>,
   rowPk: unknown,
   pending: PendingModifications,
+  codec: CellCodec,
 ): Record<string, unknown> {
   const next = { ...row };
+  const rowKey = codec.rowKey ?? String;
+  const key = rowKey(rowPk);
   for (const cell of pending.updates) {
-    if (String(cell.primaryKeyValue) !== String(rowPk)) continue;
+    if (rowKey(cell.primaryKeyValue) !== key) continue;
     next[cell.columnName] = isSetColumnDefault(cell.newValue)
       ? null
       : cell.newValue;
@@ -1411,15 +1404,13 @@ function cellMenuItems(opts: {
     isView: Boolean(opts.table.isView) || opts.locked,
     isPendingDelete: opts.isPendingDelete,
   };
-  const quoted = quotedFilterValue(opts.displayValue, opts.codec);
-  const numeric =
-    opts.displayValue !== null &&
-    opts.displayValue !== undefined &&
-    numericFilterOps(opts.column).length > 0;
+  const quoted = cellFilterHint(opts.displayValue, opts.codec);
+  const numeric = opts.codec.isNumeric(opts.displayValue, opts.column);
   const exportRow = overlayPendingRow(
     opts.row,
     opts.rowPk,
     opts.pendingModifications,
+    opts.codec,
   );
   const exportInput = {
     columns: opts.table.columns.map((column) => column.name),
@@ -1447,7 +1438,7 @@ function cellMenuItems(opts: {
       id: "contains",
       label: "Contains",
       hint: quoted,
-      disabled: opts.displayValue === null || opts.displayValue === undefined,
+      disabled: opts.codec.isNull(opts.displayValue),
       onSelect: () =>
         opts.onFilter(opts.column.name, "contains", opts.displayValue),
     },

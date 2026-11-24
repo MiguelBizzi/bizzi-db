@@ -45,6 +45,7 @@ export interface GridRowActions {
     column: string,
     oldValue: unknown,
     newValue: string,
+    trigger?: "enter" | "blur",
   ) => void;
   cancelEdit: () => void;
   openForeignKey: (
@@ -218,7 +219,7 @@ function GridRowImpl({
                   value={editing.value}
                   onChange={(e) => actions.changeEdit(e.target.value)}
                   onBlur={() =>
-                    actions.submitEdit(rowPkVal, col.name, rawVal, editing.value)
+                    actions.submitEdit(rowPkVal, col.name, rawVal, editing.value, "blur")
                   }
                   onKeyDown={(e) => {
                     if (e.key === "Enter") {
@@ -257,14 +258,19 @@ function GridRowImpl({
                 <Code className="w-3 h-3 text-primary" />
                 <span>{display.text}</span>
               </button>
-            ) : display.kind === "null" ||
-              display.kind === "missing" ||
-              display.kind === "default" ? (
+            ) : display.kind === "missing" ? (
+              <span
+                className="inline-block w-full text-muted-foreground/50"
+                title="Not in this document"
+              >
+                {display.text}
+              </span>
+            ) : display.kind === "null" || display.kind === "default" ? (
               <span className="text-muted-foreground italic">{display.text}</span>
             ) : display.kind === "bool" ? (
               <span
                 className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${
-                  displayVal
+                  codec.boolValue(displayVal)
                     ? "bg-emerald-500/10 text-emerald-400 border border-emerald-500/30"
                     : "bg-rose-500/10 text-rose-400 border border-rose-500/30"
                 }`}

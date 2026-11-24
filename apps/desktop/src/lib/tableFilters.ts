@@ -54,13 +54,8 @@ export function applySort<T extends Record<string, unknown>>(
   if (!sort) return rows;
   const copy = [...rows];
   copy.sort((a, b) => {
-    const rawA = a[sort.column];
-    const rawB = b[sort.column];
-    if (rawA === rawB) return 0;
-    if (rawA == null) return sort.direction === 'ASC' ? -1 : 1;
-    if (rawB == null) return sort.direction === 'ASC' ? 1 : -1;
-    const valA = codec.sortKey(rawA);
-    const valB = codec.sortKey(rawB);
+    const valA = codec.sortKey(a[sort.column]);
+    const valB = codec.sortKey(b[sort.column]);
     if (valA === valB) return 0;
     if (valA == null) return sort.direction === 'ASC' ? -1 : 1;
     if (valB == null) return sort.direction === 'ASC' ? 1 : -1;

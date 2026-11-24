@@ -48,7 +48,7 @@ export function filterFromCell(
   op: CellFilterOp,
   value: unknown,
   id?: string,
-  codec: Pick<CellCodec, 'filterText'> = { filterText: stringifyFilterValue }
+  codec: Pick<CellCodec, 'filterText' | 'isNull'> = { filterText: stringifyFilterValue, isNull: cellIsNull }
 ): FilterClause {
   const base: FilterClause = {
     id: id ?? `f_${Date.now()}`,
@@ -58,10 +58,10 @@ export function filterFromCell(
     enabled: true,
   };
 
-  if (op === 'equals' && cellIsNull(value)) {
+  if (op === 'equals' && codec.isNull(value)) {
     return { ...base, operator: 'IS NULL', value: '' };
   }
-  if (op === 'notEquals' && cellIsNull(value)) {
+  if (op === 'notEquals' && codec.isNull(value)) {
     return { ...base, operator: 'IS NOT NULL', value: '' };
   }
 
@@ -77,6 +77,17 @@ export function filterFromCell(
     case 'lt':
       return { ...base, operator: '<' };
   }
+}
+
+/** The quoted value shown beside the cell menu's filter entries. */
+export function cellFilterHint(
+  value: unknown,
+  codec: Pick<CellCodec, 'isNull' | 'clipboardText'>
+): string {
+  if (codec.isNull(value)) return 'NULL';
+  if (isSetColumnDefault(value)) return 'DEFAULT';
+  const text = typeof value === 'object' ? codec.clipboardText(value) : String(value);
+  return `"${truncateLabel(text)}"`;
 }
 
 export function isNumericColumn(column: ColumnDefinition): boolean {

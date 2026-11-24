@@ -354,4 +354,14 @@ describe('valueHintsFromRows', () => {
     expect(hints.role).toEqual(['admin', 'staff']);
     expect(hints.name).toEqual(['Ada', 'Alan']);
   });
+
+  test('reads hint text through the codec', () => {
+    const hints = valueHintsFromRows(
+      [col('name')],
+      [{ name: { v: 'Ada' } }, { name: { v: 'Alan' } }, { name: { v: 'Ada' } }],
+      20,
+      { searchText: (value) => (value as { v: string }).v }
+    );
+    expect(hints.name).toEqual(['Ada', 'Alan']);
+  });
 });

@@ -1,6 +1,6 @@
 import type { ColumnDefinition } from '../types';
 import { formatCellValue, isSetColumnDefault } from './pendingChanges';
-import { cellClipboardText, stringifyFilterValue } from './tableCellActions';
+import { cellClipboardText, isNumericColumn, stringifyFilterValue } from './tableCellActions';
 
 export type CellKind = 'text' | 'null' | 'missing' | 'default' | 'bool' | 'json';
 
@@ -31,6 +31,14 @@ export interface CellCodec {
   insertText(value: unknown): string;
   /** Extra "Set as" entries beyond Empty/NULL/Default. */
   extraSetActions?(column: ColumnDefinition): CellSetAction[];
+  /** Whether "Filter → Equals" on this cell means `IS NULL`. */
+  isNull(value: unknown): boolean;
+  /** The value behind a `bool` display, for the badge colour; null when not a boolean. */
+  boolValue(value: unknown): boolean | null;
+  /** Whether the cell menu offers Greater than / Less than. */
+  isNumeric(value: unknown, column: ColumnDefinition): boolean;
+  /** A primary key value as a stable string, for selection, pending-change and React keys; `String` when absent. */
+  rowKey?(value: unknown): string;
 }
 
 export class CellParseError extends Error {
@@ -88,4 +96,45 @@ export const sqlCellCodec: CellCodec = {
   filterText: stringifyFilterValue,
   clipboardText: cellClipboardText,
   insertText: formatCellValue,
+  isNull(value) {
+    return value === null || value === undefined;
+  },
+  boolValue(value) {
+    return typeof value === 'boolean' ? value : null;
+  },
+  isNumeric(value, column) {
+    return value !== null && value !== undefined && isNumericColumn(column);
+  },
+  rowKey(value) {
+    return String(value);
+  },
 };
+
+export type CellEditOutcome =
+  | { kind: 'stage'; value: unknown }
+  | { kind: 'unchanged' }
+  | { kind: 'invalid'; message: string; keepEditing: boolean };
+
+/**
+ * What submitting the inline editor does. Enter on text the codec refuses keeps
+ * the editor open with the message; losing focus cancels the edit instead, as
+ * an editor reopened without focus could not be left except by Escape.
+ */
+export function resolveCellEdit(
+  codec: Pick<CellCodec, 'parse' | 'equal'>,
+  column: ColumnDefinition | undefined,
+  previous: unknown,
+  text: string,
+  trigger: 'enter' | 'blur'
+): CellEditOutcome {
+  let value: unknown = text;
+  if (column) {
+    try {
+      value = codec.parse(text, column, previous);
+    } catch (error) {
+      if (!(error instanceof CellParseError)) throw error;
+      return { kind: 'invalid', message: error.message, keepEditing: trigger === 'enter' };
+    }
+  }
+  return codec.equal(previous, value) ? { kind: 'unchanged' } : { kind: 'stage', value };
+}
