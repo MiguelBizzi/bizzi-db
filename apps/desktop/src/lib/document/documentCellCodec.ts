@@ -1,0 +1,139 @@
+import type { ColumnDefinition, DocValue } from '@db/shared';
+import { CellParseError, type CellCodec } from '../cellCodec';
+import { convertScalar, DocEditError, scalarText, scalarTypeOf, type ScalarType } from './docEdit';
+import { formatEditable, previewText, typeLabel } from './docTree';
+
+/**
+ * A field the document does not have. Distinct from BSON null: `{ a: null }`
+ * and `{}` are different documents, and saving one as the other would add or
+ * drop a key.
+ */
+export const MISSING_FIELD = Object.freeze({ cell: 'missingField' as const });
+/** Staged by "Remove field": the key is dropped from the document on apply. */
+export const REMOVE_FIELD = Object.freeze({ cell: 'removeField' as const });
+
+type Absent = typeof MISSING_FIELD | typeof REMOVE_FIELD;
+export type DocumentCell = DocValue | Absent;
+
+const isAbsent = (v: DocumentCell): v is Absent => v === MISSING_FIELD || v === REMOVE_FIELD;
+
+/**
+ * A grid cell as BSON. The grid's own "Set as" entries stage `null` (NULL) and
+ * `''` (Empty), so those raw values are read as BSON null and an empty string.
+ */
+export function cellDocValue(value: unknown): DocumentCell {
+  if (value === MISSING_FIELD || value === REMOVE_FIELD) return value as Absent;
+  if (value === null || value === undefined) return { t: 'null' };
+  if (typeof value === 'string') return { t: 'string', v: value };
+  if (typeof value === 'object' && typeof (value as { t?: unknown }).t === 'string') return value as DocValue;
+  return { t: 'string', v: String(value) };
+}
+
+const COLUMN_SCALAR_TYPES: Record<string, ScalarType> = {
+  int: 'int32',
+  long: 'int64',
+  double: 'double',
+  decimal: 'decimal128',
+  bool: 'bool',
+  date: 'date',
+  objectId: 'objectId',
+};
+
+/** The editor type for a cell with no typed value yet, from the column's BSON alias. */
+export function scalarTypeForColumn(column: ColumnDefinition): ScalarType {
+  return COLUMN_SCALAR_TYPES[column.type] ?? 'string';
+}
+
+const NUMERIC = new Set<DocValue['t']>(['int32', 'int64', 'double', 'decimal128']);
+
+function key(cell: DocumentCell): string {
+  // NUL cannot start the editable text of any value, so these never collide.
+  if (isAbsent(cell)) return cell === MISSING_FIELD ? '\u0000missing' : '\u0000remove';
+  return formatEditable(cell);
+}
+
+function plainText(cell: DocumentCell): string {
+  if (isAbsent(cell) || cell.t === 'null') return '';
+  return scalarTypeOf(cell) ? scalarText(cell) : formatEditable(cell);
+}
+
+export const documentCellCodec: CellCodec = {
+  display(value) {
+    const cell = cellDocValue(value);
+    if (isAbsent(cell)) return { kind: 'missing', text: '' };
+    switch (cell.t) {
+      case 'null':
+        return { kind: 'null', text: 'NULL' };
+      case 'bool':
+        return { kind: 'bool', text: cell.v ? 'true' : 'false' };
+      case 'object':
+      case 'array':
+        return { kind: 'json', text: previewText(cell) };
+      default:
+        return { kind: 'text', text: previewText(cell) };
+    }
+  },
+  editText(value) {
+    const cell = cellDocValue(value);
+    return isAbsent(cell) ? '' : scalarText(cell);
+  },
+  parse(text, column, previous) {
+    const cell = cellDocValue(previous);
+    const empty = isAbsent(cell) || cell.t === 'null';
+    // The editor opens empty on these, so leaving it untouched is no change.
+    if (empty && text === '') return cell;
+    const type = empty ? scalarTypeForColumn(column) : scalarTypeOf(cell);
+    if (!type) {
+      // Binary, regex, timestamp and the like open with empty text too.
+      if (text === '') return cell;
+      throw new CellParseError(`${typeLabel(cell as DocValue)} values can't be edited in the grid. Use Edit Document….`);
+    }
+    try {
+      return convertScalar(text, type);
+    } catch (error) {
+      if (error instanceof DocEditError) throw new CellParseError(error.message);
+      throw error;
+    }
+  },
+  equal(a, b) {
+    return key(cellDocValue(a)) === key(cellDocValue(b));
+  },
+  isJson(value) {
+    const cell = cellDocValue(value);
+    return !isAbsent(cell) && (cell.t === 'object' || cell.t === 'array');
+  },
+  searchText: (value) => plainText(cellDocValue(value)),
+  // Numbers become `Number` only to order the page; the stored value keeps its text.
+  sortKey(value) {
+    const cell = cellDocValue(value);
+    if (isAbsent(cell) || cell.t === 'null') return null;
+    if (NUMERIC.has(cell.t)) return Number((cell as { v: string }).v);
+    if (cell.t === 'date') return cell.v;
+    return previewText(cell);
+  },
+  filterText: (value) => plainText(cellDocValue(value)),
+  clipboardText: (value) => plainText(cellDocValue(value)),
+  insertText(value) {
+    const cell = cellDocValue(value);
+    return isAbsent(cell) ? '' : previewText(cell);
+  },
+  extraSetActions(column) {
+    return column.name === '_id' ? [] : [{ id: 'remove-field', label: 'Remove field', value: REMOVE_FIELD }];
+  },
+  // MongoDB's `{ field: null }` matches missing fields too, so both filter as IS NULL.
+  isNull(value) {
+    const cell = cellDocValue(value);
+    return isAbsent(cell) || cell.t === 'null';
+  },
+  boolValue(value) {
+    const cell = cellDocValue(value);
+    return !isAbsent(cell) && cell.t === 'bool' ? cell.v : null;
+  },
+  isNumeric(value) {
+    const cell = cellDocValue(value);
+    return !isAbsent(cell) && NUMERIC.has(cell.t);
+  },
+  // Rows hold `_id` as a DocValue, never a bare string, so a string is a key
+  // already: the `_id` text a staged change carries.
+  rowKey: (value) => (typeof value === 'string' ? value : key(cellDocValue(value))),
+};
