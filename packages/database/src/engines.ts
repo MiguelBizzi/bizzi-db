@@ -54,4 +54,6 @@ export interface DocumentEngineMeta extends EngineMeta {
   emptyEditorText: string;
   indexKeyKinds: { value: string; label: string }[];
   documentCapabilities: DocumentCapabilities;
+  /** Quotes a field path for the shared filter expression text; the server reads clauses, not this text. */
+  quoteIdent: (name: string) => string;
 }

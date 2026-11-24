@@ -122,10 +122,6 @@ import { collectionDatabases } from "./lib/document/explorer";
 import { CollectionView } from "./components/DocumentView/CollectionView";
 import { savedQueriesFor } from "./lib/savedQueries";
 import { DocumentQueryTab } from "./components/DocumentView/DocumentQueryTab";
-import {
-  retainTabEdits,
-  type DocumentEdits,
-} from "./lib/document/documentEdits";
 import { dialectModule, documentEngine, engineMeta } from "@db/database";
 import { objectDdlFor, tableDdlFor } from "./lib/ddl/registry";
 import { planScript } from "./lib/ddl/types";
@@ -244,7 +240,6 @@ const ROOT_PANE_ID = "pane_root";
 // Lets the workspace paint before the drawer slides in after an update.
 const WHATS_NEW_DELAY_MS = 700;
 
-const NO_DOCUMENT_EDITS: DocumentEdits = {};
 
 // Loaded on demand so launch does not parse every release's notes.
 async function loadChangelog(): Promise<ChangelogEntry[]> {
@@ -288,10 +283,6 @@ export default function App() {
   >({});
   const [pendingByTable, setPendingByTable] = useState<
     Record<string, PendingModifications>
-  >({});
-  /** Unsaved document tree edits per collection tab; dropped when the tab closes. */
-  const [documentEditsByTab, setDocumentEditsByTab] = useState<
-    Readonly<Record<string, DocumentEdits>>
   >({});
   /** Staged schema edits and deletes, for every connection; see currentSchemaChanges. */
   const [schemaQueue, setSchemaQueue] = useState<StagedSchemaChange[]>([]);
@@ -951,38 +942,13 @@ export default function App() {
     () => setInsertDocumentForCollectionId(null),
     [],
   );
-  useEffect(() => {
-    setDocumentEditsByTab((prev) =>
-      retainTabEdits(
-        prev,
-        tabs.map((tab) => tab.id),
-      ),
-    );
-  }, [tabs]);
-  const updateDocumentEdits = useCallback(
-    (tabId: string, update: (prev: DocumentEdits) => DocumentEdits) =>
-      setDocumentEditsByTab((prev) => ({
-        ...prev,
-        [tabId]: update(prev[tabId] ?? NO_DOCUMENT_EDITS),
-      })),
-    [],
-  );
 
   const handleInsertDocumentInCollection = (collection: CollectionSchema) => {
     handleOpenCollection(collection);
     setInsertDocumentForCollectionId(collection.id);
   };
-  /** The collection whose tab should show Indexes with the new-index drawer open, once. */
-  const [newIndexForCollectionId, setNewIndexForCollectionId] = useState<
-    string | null
-  >(null);
-  const clearNewCollectionIndexRequest = useCallback(
-    () => setNewIndexForCollectionId(null),
-    [],
-  );
   const handleNewCollectionIndex = (collection: CollectionSchema) => {
     handleOpenCollection(collection);
-    setNewIndexForCollectionId(collection.id);
   };
 
   const handleCreateCollection = async (
@@ -2191,8 +2157,7 @@ export default function App() {
     switch (tab.type) {
       case "collection_documents": {
         const collection = findCollection(tab.tableId);
-        const documentCaps = documentEngine(currentDatabase.dialect);
-        if (!collection || !documentCaps) {
+        if (!collection || !documentEngine(currentDatabase.dialect)) {
           return (
             <div className="flex-1 flex items-center justify-center text-muted-foreground text-sm">
               Collection not found in the current schema.
@@ -2203,17 +2168,17 @@ export default function App() {
           <CollectionView
             key={tab.id}
             connectionId={currentDatabase.id}
+            dialect={currentDatabase.dialect}
             collection={collection}
             isFocusedPane={tab.id === activeTabId}
             onSchemaChanged={() => void refreshSchemas()}
-            edits={documentEditsByTab[tab.id] ?? NO_DOCUMENT_EDITS}
-            onEditsChange={(update) => updateDocumentEdits(tab.id, update)}
             insertRequested={insertDocumentForCollectionId === collection.id}
             onInsertRequestHandled={clearInsertDocumentRequest}
-            capabilities={documentCaps.documentCapabilities}
-            indexKeyKinds={documentCaps.indexKeyKinds}
-            indexRequested={newIndexForCollectionId === collection.id}
-            onIndexRequestHandled={clearNewCollectionIndexRequest}
+            pendingModifications={getPending(collection.id)}
+            onUpdateCell={(pk, column, oldValue, newValue) =>
+              handleUpdateCell(collection.id, pk, column, oldValue, newValue)
+            }
+            onDeleteRows={stageRowDeletes}
           />
         );
       }

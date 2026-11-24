@@ -11,7 +11,7 @@ export const UPCOMING: UpcomingEntry | null = {
     },
     {
       "kind": "new",
-      "text": "Browse a MongoDB collection's documents as an expandable tree with a type badge on every value, or as JSON. Filter, project and sort with shell syntax such as `{ age: { $gt: 30 } }` and press Enter to apply. Open Fields to see which fields a sample of documents has, how often, and with which types; click one to add it to the filter. Views and time-series collections open read-only."
+      "text": "Browse a MongoDB collection in the same grid as a SQL table, one column per field, or switch to JSON. Filter with the table filter bar (`age > 30 AND address.city = 'Lisbon'`), with suggestions for fields, including nested ones; turn on Advanced to filter with shell syntax such as `{ age: { $gt: 30 } }` instead. Sort by clicking a column header, search the page, and hide columns as in a table. Open Fields to see which fields a sample of documents has, how often, and with which types. Views and time-series collections open read-only."
     },
     {
       "kind": "new",

@@ -1,4 +1,11 @@
-import type { CollectionSchema, DocValue, DocumentPage, QueryExecutionResult } from '@db/shared';
+import type {
+  CollectionSchema,
+  DocValue,
+  DocumentPage,
+  FilterClause,
+  FindRequest,
+  QueryExecutionResult,
+} from '@db/shared';
 import { documentId, formatEditable } from './docTree';
 
 export const DOCUMENT_PAGE_SIZES = [20, 50, 100] as const;
@@ -96,5 +103,42 @@ export function pageErrorResult(page: DocumentPage, inputs: FindInputs): QueryEx
     executionTimeMs: page.executionTimeMs,
     error: page.error,
     errorInfo: page.errorInfo ?? undefined,
+  };
+}
+
+export interface GridFindQuery {
+  connectionId: string;
+  limit: number;
+  skip: number;
+  filters: FilterClause[];
+  /** `filterTypes` of the collection table: the BSON types each filtered field has held. */
+  filterTypes: Record<string, string[]>;
+}
+
+/** The shell-syntax filter behind the Advanced switch; while enabled it is the only filter. */
+export interface AdvancedFilter {
+  enabled: boolean;
+  text: string;
+}
+
+/**
+ * Documents are always fetched whole: a projected page would make every save look like a
+ * conflict, and sorting is the grid's own, page-local as in SQL.
+ */
+export function findRequestFor(
+  collection: Pick<CollectionSchema, 'database' | 'name'>,
+  query: GridFindQuery,
+  advanced: AdvancedFilter,
+): FindRequest {
+  return {
+    connectionId: query.connectionId,
+    ns: { database: collection.database, collection: collection.name },
+    filter: advanced.enabled ? advanced.text : '',
+    projection: '',
+    sort: '',
+    limit: query.limit,
+    skip: query.skip,
+    filters: advanced.enabled ? [] : query.filters,
+    filterTypes: advanced.enabled ? {} : query.filterTypes,
   };
 }

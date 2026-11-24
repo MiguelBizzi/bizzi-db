@@ -1,7 +1,7 @@
 import React, { useMemo, useState, type Ref, type RefObject } from 'react';
 import { Check, Filter, Plus, Trash2, Search, RefreshCw, X } from 'lucide-react';
 import { dialectModule } from '@db/database';
-import { TableSchema, FilterClause, type DatabaseDialect } from '../../types';
+import { TableSchema, FilterClause, type ColumnDefinition, type DatabaseDialect } from '../../types';
 import { Select, SelectOption } from '../ui/Select';
 import { Checkbox } from '../ui/Checkbox';
 import { DataExportMenu } from '../DataExport/DataExportMenu';
@@ -51,6 +51,12 @@ interface TableToolbarProps {
   /** Receives the Export menu's default CSV export (see `DataExportMenu`). */
   exportTriggerRef?: RefObject<(() => void) | null>;
   cellCodec?: CellCodec;
+  /** Fields the filter bar names and suggests; `table.columns` when unset. */
+  filterColumns?: ColumnDefinition[];
+  /** Hides the Filters button and panel, for a view that filters some other way. */
+  filterBarHidden?: boolean;
+  /** Replaces the row Copy/Export menu. */
+  exportMenu?: React.ReactNode;
 }
 
 export const TableToolbar: React.FC<TableToolbarProps> = ({
@@ -81,8 +87,13 @@ export const TableToolbar: React.FC<TableToolbarProps> = ({
   filterInputRef,
   exportTriggerRef,
   cellCodec = sqlCellCodec,
+  filterColumns,
+  filterBarHidden = false,
+  exportMenu,
 }) => {
   const isQuery = variant === 'query';
+  const showFilterBar = !isQuery && !filterBarHidden;
+  const fields = filterColumns ?? table.columns;
   const insertBlocked = table.isView || readOnly;
   const insertTitle = readOnly
     ? (readOnlyReason ?? 'This result is read-only')
@@ -92,10 +103,10 @@ export const TableToolbar: React.FC<TableToolbarProps> = ({
   const loadingHint = 'Unavailable while table data is loading';
   const [draft, setDraft] = useState('');
   const [expressionError, setExpressionError] = useState<string | null>(null);
-  const columnNames = table.columns.map((column) => column.name);
+  const columnNames = fields.map((column) => column.name);
   const valueHints = useMemo(
-    () => valueHintsFromRows(table.columns, exportRows, undefined, cellCodec),
-    [table.columns, exportRows, cellCodec]
+    () => valueHintsFromRows(fields, exportRows, undefined, cellCodec),
+    [fields, exportRows, cellCodec]
   );
 
   const submitExpression = (text: string): boolean => {
@@ -126,7 +137,7 @@ export const TableToolbar: React.FC<TableToolbarProps> = ({
   };
 
   const addCondition = () => {
-    const condition = createDefaultFilter(table.columns[0]?.name ?? 'id');
+    const condition = createDefaultFilter(fields[0]?.name ?? 'id');
     onSetFilters([...filters, condition]);
     setEditingId(condition.id);
   };
@@ -169,7 +180,7 @@ export const TableToolbar: React.FC<TableToolbarProps> = ({
           </div>
           )}
 
-          {!isQuery && (
+          {showFilterBar && (
           <button
             type="button"
             onClick={() => (showFilters ? onShowFiltersChange(false) : openFilters())}
@@ -231,6 +242,7 @@ export const TableToolbar: React.FC<TableToolbarProps> = ({
             <RefreshCw className={`w-3.5 h-3.5 ${isLoading ? 'animate-spin' : ''}`} />
           </button>
 
+          {exportMenu ?? (
           <DataExportMenu
             columns={table.columns.map((column) => column.name)}
             rows={exportRows}
@@ -243,10 +255,11 @@ export const TableToolbar: React.FC<TableToolbarProps> = ({
             disabledReason={loadingHint}
             exportTriggerRef={exportTriggerRef}
           />
+          )}
         </div>
       </div>
 
-      {!isQuery && showFilters && (
+      {showFilterBar && showFilters && (
         <div className="p-2.5 bg-background border border-border rounded-xl space-y-2 field-message">
           <div className="flex items-start gap-2">
             <div className="flex-1 min-w-0">
@@ -258,7 +271,7 @@ export const TableToolbar: React.FC<TableToolbarProps> = ({
                   setExpressionError(null);
                 }}
                 onSubmit={submitExpression}
-                columns={table.columns}
+                columns={fields}
                 dialect={dialect}
                 valueHints={valueHints}
                 error={expressionError}
@@ -299,7 +312,7 @@ export const TableToolbar: React.FC<TableToolbarProps> = ({
                         className="w-40"
                         searchable
                         value={f.column}
-                        options={table.columns.map((c) => ({ value: c.name, label: c.name }))}
+                        options={fields.map((c) => ({ value: c.name, label: c.name }))}
                         onChange={(value) => onUpdateFilter(f.id, 'column', value)}
                         aria-label="Filter column"
                       />

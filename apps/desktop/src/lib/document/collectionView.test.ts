@@ -1,7 +1,8 @@
 import { describe, expect, test } from 'bun:test';
-import type { DocValue, DocumentPage } from '@db/shared';
+import type { CollectionSchema, DocValue, DocumentPage, FilterClause } from '@db/shared';
 import {
   canPageForward,
+  findRequestFor,
   collectionIndexesManageable,
   collectionWritable,
   documentSelectionKey,
@@ -131,5 +132,40 @@ describe('pageErrorResult', () => {
   test('shows no excerpt when several inputs have text', () => {
     const result = pageErrorResult(failed({}), { filter: '{a: 1}', projection: '{b: 1}', sort: '' });
     expect(result?.query).toBe('');
+  });
+});
+
+describe('findRequestFor', () => {
+  const collection = { database: 'shop', name: 'users' } as CollectionSchema;
+  const filters: FilterClause[] = [{ id: 'f1', column: 'age', operator: '>', value: '30', enabled: true }];
+  const query = { connectionId: 'c1', limit: 50, skip: 100, filters, filterTypes: { age: ['int'] } };
+
+  test('grid filters travel with their types and the raw filter stays empty', () => {
+    expect(findRequestFor(collection, query, { enabled: false, text: '{ age: 1 }' })).toEqual({
+      connectionId: 'c1',
+      ns: { database: 'shop', collection: 'users' },
+      filter: '',
+      projection: '',
+      sort: '',
+      limit: 50,
+      skip: 100,
+      filters,
+      filterTypes: { age: ['int'] },
+    });
+  });
+
+  test('advanced filter replaces grid filters in the request', () => {
+    const request = findRequestFor(collection, query, { enabled: true, text: '{ age: { $gt: 30 } }' });
+    expect(request.filter).toBe('{ age: { $gt: 30 } }');
+    expect(request.filters).toEqual([]);
+    expect(request.filterTypes).toEqual({});
+  });
+
+  test('grid request never carries projection or sort', () => {
+    for (const enabled of [false, true]) {
+      const request = findRequestFor(collection, query, { enabled, text: '{}' });
+      expect(request.projection).toBe('');
+      expect(request.sort).toBe('');
+    }
   });
 });

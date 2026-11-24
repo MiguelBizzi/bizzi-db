@@ -184,6 +184,18 @@ interface TableDataGridProps {
   exportTriggerRef?: RefObject<(() => void) | null>;
   /** How cell values are shown, edited and compared; pass a module constant. */
   cellCodec?: CellCodec;
+  /** Fields the filter bar names and suggests; `table.columns` when unset. */
+  filterColumns?: ColumnDefinition[];
+  /** Hides the filter bar; Find then does nothing. */
+  filterBarHidden?: boolean;
+  /** Replaces the toolbar's row Copy/Export menu. */
+  exportMenu?: React.ReactNode;
+  /** Shown in place of the rows, with the toolbar and pagination kept. */
+  body?: React.ReactNode;
+  /** Add Row and Insert Row call this instead of opening the SQL insert drawer. */
+  onInsertRequest?: () => void;
+  /** The primary key values of the selected rows, after each change. */
+  onSelectionChange?: (selectedRowPkValues: unknown[]) => void;
 }
 
 interface GridContextMenu {
@@ -238,6 +250,12 @@ export const TableDataGrid: React.FC<TableDataGridProps> = ({
   isFocusedPane = false,
   exportTriggerRef,
   cellCodec = sqlCellCodec,
+  filterColumns,
+  filterBarHidden = false,
+  exportMenu,
+  body,
+  onInsertRequest,
+  onSelectionChange,
 }) => {
   const isQuery = variant === "query";
   const paged = !isQuery || pagination !== undefined;
@@ -248,6 +266,11 @@ export const TableDataGrid: React.FC<TableDataGridProps> = ({
   );
   const [sort, setSort] = useState<SortClause | null>(null);
   const [selectedRowPks, setSelectedRowPks] = useState<any[]>([]);
+  const onSelectionChangeRef = useRef(onSelectionChange);
+  onSelectionChangeRef.current = onSelectionChange;
+  useEffect(() => {
+    onSelectionChangeRef.current?.(selectedRowPks);
+  }, [selectedRowPks]);
   const [activeCell, setActiveCell] = useState<{
     rowPk: unknown;
     column: string;
@@ -522,7 +545,13 @@ export const TableDataGrid: React.FC<TableDataGridProps> = ({
 
   // Menu bar commands, read through a ref: the scope below registers once per scope id.
   const insertBlocked = Boolean(table.isView) || readOnly;
+  const openInsert = () => {
+    if (insertBlocked) return;
+    if (onInsertRequest) onInsertRequest();
+    else setInsertOpen(true);
+  };
   const menuActions = useRef({
+    refresh: () => {},
     find: () => {},
     insertRow: () => {},
     deleteRows: () => {},
@@ -530,8 +559,9 @@ export const TableDataGrid: React.FC<TableDataGridProps> = ({
     chooseReferencedRow: () => {},
   });
   menuActions.current = {
+    refresh: () => void handleRefresh(),
     find: () => {
-      if (isQuery) return;
+      if (isQuery || filterBarHidden) return;
       if (showFilters) {
         filterInputRef.current?.focus();
         return;
@@ -540,9 +570,7 @@ export const TableDataGrid: React.FC<TableDataGridProps> = ({
       focusFilterOnShow.current = true;
       setShowFilters(true);
     },
-    insertRow: () => {
-      if (!insertBlocked) setInsertOpen(true);
-    },
+    insertRow: openInsert,
     deleteRows: handleDeleteSelected,
     exportCsv: () => exportRef.current?.(),
     chooseReferencedRow: () => {
@@ -577,6 +605,7 @@ export const TableDataGrid: React.FC<TableDataGridProps> = ({
   useEffect(() => {
     if (!registerMenuScope) return;
     const scope = registerScope("grid:" + scopeId, {
+      "conn.refreshTable": () => menuActions.current.refresh(),
       "edit.find": () => menuActions.current.find(),
       "edit.insertRow": () => menuActions.current.insertRow(),
       "edit.deleteRows": () => menuActions.current.deleteRows(),
@@ -902,7 +931,7 @@ export const TableDataGrid: React.FC<TableDataGridProps> = ({
         readOnlyReason={readOnlyReason}
         leading={toolbarLeading}
         trailing={toolbarTrailing}
-        onInsertRow={() => setInsertOpen(true)}
+        onInsertRow={openInsert}
         onDeleteSelectedRows={handleDeleteSelected}
         exportRows={exportRows}
         fetchAllRows={onFetchAllRows}
@@ -913,10 +942,18 @@ export const TableDataGrid: React.FC<TableDataGridProps> = ({
         filterInputRef={filterInputRef}
         exportTriggerRef={exportRef}
         cellCodec={cellCodec}
+        filterColumns={filterColumns}
+        filterBarHidden={filterBarHidden}
+        exportMenu={exportMenu}
       />
+
+      {body !== undefined && (
+        <div className="flex-1 min-h-0 flex flex-col">{body}</div>
+      )}
 
       <div
         ref={portRef}
+        hidden={body !== undefined}
         tabIndex={-1}
         onKeyDown={(event) => {
           if (!activeCell || editingCell || event.target !== event.currentTarget) return;

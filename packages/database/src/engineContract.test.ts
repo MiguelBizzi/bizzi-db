@@ -53,6 +53,7 @@ describe('engine contract', () => {
       expect(engine.emptyEditorText.length).toBeGreaterThan(0);
       expect(engine.indexKeyKinds.length).toBeGreaterThan(0);
       expect(Object.keys(engine.documentCapabilities).length).toBe(7);
+      expect(engine.quoteIdent('a.b')).not.toBe('a.b');
       for (const flag of Object.values(engine.documentCapabilities)) {
         expect(typeof flag).toBe('boolean');
       }

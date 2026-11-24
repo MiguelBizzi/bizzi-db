@@ -1,248 +1,280 @@
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import { AnimatePresence } from 'motion/react';
-import { ChevronLeft, ChevronRight, Loader2 } from 'lucide-react';
-import { documentsFind } from '@db/core';
-import type { DocumentCapabilities } from '@db/database';
-import type { CollectionSchema, DocumentPage } from '@db/shared';
+import { Loader2 } from 'lucide-react';
+import { documentsFind, documentsInsert, documentsReplace, documentsSampleFields } from '@db/core';
+import type {
+  CollectionSchema,
+  DocValue,
+  DocumentPage,
+  FieldSample,
+  FilterClause,
+  FindRequest,
+  PendingModifications,
+  TableSchema,
+} from '@db/shared';
+import type { DatabaseDialect } from '../../types';
 import {
-  DEFAULT_DOCUMENT_PAGE_SIZE,
-  DOCUMENT_PAGE_SIZES,
-  canPageForward,
   collectionIndexesManageable,
   collectionWritable,
   documentSelectionKey,
+  findRequestFor,
   insertFieldFilter,
   pageErrorResult,
-  pageRangeLabel,
   readOnlyBadge,
-  retainSelection,
-  selectDocument,
-  selectedIndices,
-  type FindInputs,
 } from '../../lib/document/collectionView';
+import { collectionTable, filterColumns, filterTypes } from '../../lib/document/collectionTable';
+import { documentCellCodec } from '../../lib/document/documentCellCodec';
+import { newDocumentTemplate } from '../../lib/document/docEdit';
+import { documentId, formatEditable } from '../../lib/document/docTree';
+import { idFilter } from '../../lib/document/documentEdits';
 import type { DocumentExportTarget } from '../../lib/dataExport';
 import { registerScope, type CommandScope } from '../../lib/commands/commandBus';
+import { useMenuModalGate } from '../../lib/commands/useMenuModalGate';
 import { invokeErrorMessage } from '../../lib/invokeError';
+import { toast } from '../../lib/toast';
 import { QueryErrorCard } from '../SqlEditor/QueryErrorCard';
-import { Select, type SelectOption } from '../ui/Select';
-import { CollectionIndexes } from './CollectionIndexes';
-import { CollectionToolbar, type DocumentViewMode } from './CollectionToolbar';
-import { DeleteDocumentsModal } from './DeleteDocumentsModal';
-import { DocumentEditorDrawer } from './DocumentEditorDrawer';
+import { DataExportMenu } from '../DataExport/DataExportMenu';
+import { TableDataGrid } from '../TableView/TableDataGrid';
+import { AdvancedFilterInput, CollectionToolbar, type DocumentViewMode } from './CollectionToolbar';
+import { DocumentEditorDrawer, type DocumentEditorRequest } from './DocumentEditorDrawer';
 import { DocumentJsonView } from './DocumentJsonView';
-import { DocumentList } from './DocumentList';
 import { FieldsPanel } from './FieldsPanel';
 import type { ShellInputHandle } from './ShellInput';
-import { useDocumentEdits } from './useDocumentEdits';
-import type { DocumentEdits } from '../../lib/document/documentEdits';
 
-const EMPTY_INPUTS: FindInputs = { filter: '', projection: '', sort: '' };
-
-const PAGE_SIZE_OPTIONS: SelectOption[] = DOCUMENT_PAGE_SIZES.map((size) => ({
-  value: String(size),
-  label: String(size),
-}));
+const SAMPLE_SIZE = 200;
 
 interface CollectionViewProps {
   connectionId: string;
+  dialect: DatabaseDialect;
   collection: CollectionSchema;
   isFocusedPane: boolean;
-  /** Called after the view changes the collection's schema or its document count. */
+  /** Called after the view changes the collection's document count. */
   onSchemaChanged: () => void;
-  edits: DocumentEdits;
-  onEditsChange: (update: (prev: DocumentEdits) => DocumentEdits) => void;
   /** The sidebar's Insert Document… opened this tab; the view opens the insert drawer once. */
   insertRequested?: boolean;
   onInsertRequestHandled?: () => void;
-  capabilities: DocumentCapabilities;
-  indexKeyKinds: { value: string; label: string }[];
-  /** The sidebar's or menu's New Index… opened this tab; the view shows Indexes with the drawer open. */
-  indexRequested?: boolean;
-  onIndexRequestHandled?: () => void;
+  pendingModifications: PendingModifications;
+  /** `primaryKeyValue` is the document's `_id` as editable text. */
+  onUpdateCell: (primaryKeyValue: string, columnName: string, oldValue: unknown, newValue: unknown) => void;
+  onDeleteRows: (table: TableSchema, primaryKeyValues: string[], rows: Record<string, unknown>[]) => void;
 }
 
-interface Query {
-  inputs: FindInputs;
-  skip: number;
-  pageSize: number;
-  /** Bumped by Refresh so the same query runs again. */
-  revision: number;
+interface EditorState extends DocumentEditorRequest {
+  /** Edit mode only: the stored document's text, sent as the replace guard. */
+  original?: string;
+  id?: DocValue;
 }
+
+interface Loaded {
+  page: DocumentPage;
+  request: FindRequest;
+}
+
+// Rows keep `_id` as a DocValue; staged changes carry its editable text, which `rowKey` maps both to.
+const pkText = (pk: unknown): string => documentCellCodec.rowKey?.(pk) ?? String(pk);
+
+const noLookup = async () => ({ rows: [] as Record<string, unknown>[] });
+const noOpenTable = () => {};
+const noSqlInsert = async () => ({ error: 'Documents are inserted with the document editor.' });
 
 export function CollectionView({
   connectionId,
+  dialect,
   collection,
   isFocusedPane,
   onSchemaChanged,
-  edits,
-  onEditsChange,
   insertRequested,
   onInsertRequestHandled,
-  capabilities,
-  indexKeyKinds,
-  indexRequested,
-  onIndexRequestHandled,
+  pendingModifications,
+  onUpdateCell,
+  onDeleteRows,
 }: CollectionViewProps) {
-  const [section, setSection] = useState<'documents' | 'indexes'>('documents');
-  const [indexOverlayOpen, setIndexOverlayOpen] = useState(false);
-  const [createIndexPending, setCreateIndexPending] = useState(false);
-  const [draft, setDraft] = useState<FindInputs>(EMPTY_INPUTS);
-  // Enter can arrive before React re-renders with the last keystroke, so Apply reads the ref.
-  const draftRef = useRef(draft);
-  const [query, setQuery] = useState<Query>({
-    inputs: EMPTY_INPUTS,
-    skip: 0,
-    pageSize: DEFAULT_DOCUMENT_PAGE_SIZE,
-    revision: 0,
-  });
-  // The page keeps the query that produced it, so a request in flight never pairs the shown
-  // documents with the new query's skip or inputs.
-  const [loaded, setLoaded] = useState<{ page: DocumentPage; query: Query } | null>(null);
-  const [loading, setLoading] = useState(false);
-  const [viewMode, setViewMode] = useState<DocumentViewMode>('list');
+  // Every page loaded in this tab, so a column never disappears because the current page lacks it.
+  const [pages, setPages] = useState<DocValue[][]>([]);
+  const [loaded, setLoaded] = useState<Loaded | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [sample, setSample] = useState<FieldSample | null>(null);
+  const [viewMode, setViewMode] = useState<DocumentViewMode>('grid');
   const [fieldsOpen, setFieldsOpen] = useState(false);
-  const [selected, setSelected] = useState<string[]>([]);
-  const filterRef = useRef<ShellInputHandle>(null);
+  const [advanced, setAdvanced] = useState({ enabled: false, draft: '', applied: '', revision: 0 });
+  const [selected, setSelected] = useState<unknown[]>([]);
+  const [editor, setEditor] = useState<EditorState | null>(null);
+  const advancedRef = useRef<ShellInputHandle>(null);
   const requestRef = useRef(0);
+  const exportTriggerRef = useRef<(() => void) | null>(null);
   const ns = useMemo(
     () => ({ database: collection.database, collection: collection.name }),
     [collection.database, collection.name],
   );
-
-  useEffect(() => {
-    const request = ++requestRef.current;
-    setLoading(true);
-    documentsFind({
-      connectionId,
-      ns: { database: collection.database, collection: collection.name },
-      ...query.inputs,
-      limit: query.pageSize,
-      skip: query.skip,
-    })
-      .catch(
-        (err: unknown): DocumentPage => ({
-          documents: [],
-          executionTimeMs: 0,
-          error: invokeErrorMessage(err, 'Could not load documents'),
-        }),
-      )
-      .then((next) => {
-        // A slower earlier request must not overwrite the page the user asked for last.
-        if (request !== requestRef.current) return;
-        setLoaded({ page: next, query });
-        setSelected((prev) => retainSelection(prev, next.documents));
-        setLoading(false);
-      });
-  }, [connectionId, collection.database, collection.name, query]);
-
-  const changeDraft = (patch: Partial<FindInputs>) => {
-    draftRef.current = { ...draftRef.current, ...patch };
-    setDraft(draftRef.current);
-  };
-
-  const reload = useCallback(() => {
-    setQuery((prev) => ({ ...prev, revision: prev.revision + 1 }));
-  }, []);
-
   const writable = collectionWritable(collection);
   const indexesManageable = collectionIndexesManageable(collection);
-  const loadedDocuments = useMemo(() => loaded?.page.documents ?? [], [loaded]);
-  // Edits are kept per document with the original they were made on, so paging, filtering and
-  // refreshing do not lose them and need no confirmation.
-  const docEdits = useDocumentEdits({
-    connectionId,
-    ns,
-    edits,
-    setEdits: onEditsChange,
-    documents: loadedDocuments,
-    reload,
-    onCountChanged: onSchemaChanged,
-    writable,
-  });
 
-  const apply = () => {
-    setQuery((prev) => ({ ...prev, inputs: draftRef.current, skip: 0, revision: prev.revision + 1 }));
+  useEffect(() => {
+    let cancelled = false;
+    setSample(null);
+    documentsSampleFields(connectionId, ns, SAMPLE_SIZE).then(
+      (next) => !cancelled && setSample(next),
+      () => {
+        // Without a sample the filter bar offers the fields of the loaded pages only.
+      },
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [connectionId, ns]);
+
+  const built = useMemo(() => collectionTable(collection, pages, sample), [collection, pages, sample]);
+  const total = loaded?.page.total ?? undefined;
+  // The page's own count also covers an Advanced filter, which the grid knows nothing about.
+  const table = useMemo(
+    () => (total == null ? built.table : { ...built.table, rowCount: total }),
+    [built.table, total],
+  );
+  const fields = useMemo(() => filterColumns(built.table, sample), [built.table, sample]);
+  const latest = useRef({ table: built.table, sample, pages, advanced });
+  latest.current = { table: built.table, sample, pages, advanced };
+
+  const runFind = useCallback(async (request: FindRequest) => {
+    const id = ++requestRef.current;
+    setLoading(true);
+    const page = await documentsFind(request).catch(
+      (err: unknown): DocumentPage => ({
+        documents: [],
+        executionTimeMs: 0,
+        error: invokeErrorMessage(err, 'Could not load documents'),
+      }),
+    );
+    // A slower earlier request must not overwrite the page the user asked for last.
+    if (id !== requestRef.current) return;
+    setLoaded({ page, request });
+    setPages((prev) => [...prev, page.documents]);
+    setLoading(false);
+  }, []);
+
+  const loadRows = useCallback(
+    (limit: number, skip: number, filters: FilterClause[]) => {
+      const { table: current, sample: sampled, pages: seen, advanced: adv } = latest.current;
+      const request = findRequestFor(
+        collection,
+        { connectionId, limit, skip, filters, filterTypes: filterTypes(current, sampled, seen) },
+        { enabled: adv.enabled, text: adv.applied },
+      );
+      return runFind(request);
+    },
+    [collection, connectionId, runFind],
+  );
+
+  const lastRequest = loaded?.request;
+  const reload = useCallback(() => {
+    if (lastRequest) void runFind(lastRequest);
+  }, [lastRequest, runFind]);
+
+  const applyAdvanced = () =>
+    setAdvanced((prev) => ({ ...prev, applied: prev.draft, revision: prev.revision + 1 }));
+
+  const toggleAdvanced = () =>
+    setAdvanced((prev) => ({ ...prev, enabled: !prev.enabled, applied: prev.draft, revision: prev.revision + 1 }));
+
+  useEffect(() => {
+    if (advanced.enabled) advancedRef.current?.focus();
+  }, [advanced.enabled]);
+
+  const pickPath = (path: string) => {
+    if (advanced.enabled) {
+      const { text, caret } = insertFieldFilter(advanced.draft, path);
+      advancedRef.current?.setText(text, caret);
+      return;
+    }
+    void navigator.clipboard
+      .writeText(path)
+      .then(() => toast(`Copied ${path}`))
+      .catch(() => toast.error('Could not copy to clipboard'));
   };
 
-  const refresh = reload;
-
-  const goTo = (skip: number) => setQuery((prev) => ({ ...prev, skip: Math.max(0, skip) }));
+  const openInsert = useCallback(() => {
+    if (writable) setEditor({ mode: 'insert', text: newDocumentTemplate(), revision: 0 });
+  }, [writable]);
 
   useEffect(() => {
     if (!insertRequested) return;
-    docEdits.openInsert();
+    openInsert();
     onInsertRequestHandled?.();
     // Only a new request matters; the handlers are allowed to change identity.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [insertRequested]);
 
-  useEffect(() => {
-    if (!indexRequested) return;
-    setSection('indexes');
-    // CollectionIndexes ignores the request for a view, which has no indexes of its own.
-    setCreateIndexPending(true);
-    onIndexRequestHandled?.();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [indexRequested]);
-  const clearCreateIndexPending = useCallback(() => setCreateIndexPending(false), []);
+  const openEdit = () => {
+    if (!writable || selected.length !== 1) return;
+    const key = pkText(selected[0]);
+    const doc = loaded?.page.documents.find((candidate) => documentSelectionKey(candidate) === key);
+    if (!doc) return;
+    const text = formatEditable(doc);
+    setEditor({ mode: 'edit', text, revision: 0, original: text, id: documentId(doc) });
+  };
 
-  const page = loaded?.page ?? null;
-  const shownQuery = loaded?.query ?? query;
-  const documents = useMemo(() => page?.documents ?? [], [page]);
-  const total = page ? (page.total ?? null) : null;
-  const errorResult = page ? pageErrorResult(page, shownQuery.inputs) : null;
-  const shown = documents.length;
-  const listKey = JSON.stringify([shownQuery.inputs, shownQuery.skip, shownQuery.pageSize]);
-  const selectedRows = useMemo(() => selectedIndices(selected, documents), [selected, documents]);
+  const saveEditor = async (text: string): Promise<string | null> => {
+    if (!editor) return null;
+    try {
+      if (editor.mode === 'edit') {
+        await documentsReplace(connectionId, ns, editor.original ?? '', text);
+        toast.success('Document saved');
+      } else {
+        await documentsInsert(connectionId, ns, text);
+        toast.success('Document inserted');
+        onSchemaChanged();
+      }
+      setEditor(null);
+      reload();
+      return null;
+    } catch (err) {
+      return invokeErrorMessage(err, 'Could not save the document');
+    }
+  };
 
-  const exportTriggerRef = useRef<(() => void) | null>(null);
-  const exportTarget = useMemo<DocumentExportTarget | null>(
-    () => (loaded ? { connectionId, collection, inputs: loaded.query.inputs } : null),
-    [connectionId, collection, loaded],
-  );
+  const reloadEditor = async () => {
+    const id = editor?.id;
+    if (!id) return;
+    try {
+      const found = await documentsFind({
+        connectionId,
+        ns,
+        filter: idFilter(id),
+        projection: '',
+        sort: '',
+        limit: 1,
+        skip: 0,
+      });
+      const doc = found.documents[0];
+      if (found.error || !doc) {
+        toast.error(found.error ?? 'The document no longer exists.');
+        return;
+      }
+      const text = formatEditable(doc);
+      setEditor((prev) => prev && { ...prev, text, original: text, revision: prev.revision + 1 });
+      reload();
+    } catch (err) {
+      toast.error(invokeErrorMessage(err, 'Could not reload the document'));
+    }
+  };
 
   const scopeId = useId();
+  useMenuModalGate('collection-editor:' + scopeId, editor !== null);
   const scopeRef = useRef<CommandScope | null>(null);
-  const menuActionsNow = {
-    refresh,
-    find: () => filterRef.current?.focus(),
-    insert: docEdits.openInsert,
-    editDocument: () => {
-      if (selectedRows.length === 1) docEdits.openEdit(selectedRows[0]);
-    },
-    deleteDocuments: () => docEdits.askDelete(selected),
-  };
-  const menuActions = useRef(menuActionsNow);
-  menuActions.current = menuActionsNow;
+  const openEditRef = useRef(openEdit);
+  openEditRef.current = openEdit;
   const isFocusedPaneRef = useRef(isFocusedPane);
   isFocusedPaneRef.current = isFocusedPane;
-  const selectedCountRef = useRef(selected.length);
-  selectedCountRef.current = selected.length;
-  // The editor drawer and delete confirmation count as modals for the menu bar, so its commands
-  // do not act on the collection behind them.
-  const overlayOpenRef = useRef(docEdits.overlayOpen);
-  const overlayOpen = docEdits.overlayOpen || indexOverlayOpen;
-  overlayOpenRef.current = overlayOpen;
   const readOnlyContext = { collectionReadOnly: !writable, collectionIndexesReadOnly: !indexesManageable };
   const readOnlyContextRef = useRef(readOnlyContext);
   readOnlyContextRef.current = readOnlyContext;
 
   useEffect(() => {
     const scope = registerScope('collection:' + scopeId, {
-      'conn.refreshTable': () => menuActions.current.refresh(),
-      'file.export': () => exportTriggerRef.current?.(),
-      'edit.find': () => menuActions.current.find(),
-      'edit.insertRow': () => menuActions.current.insert(),
-      'edit.editDocument': () => menuActions.current.editDocument(),
-      'edit.deleteRows': () => menuActions.current.deleteDocuments(),
+      'edit.editDocument': () => openEditRef.current(),
     });
     // Only the focused pane's view is active, whatever order the panes mount in.
     scope.setActive(isFocusedPaneRef.current);
-    scope.setContext({
-      selectedRowCount: selectedCountRef.current,
-      modalOpen: overlayOpenRef.current,
-      ...readOnlyContextRef.current,
-    });
+    scope.setContext(readOnlyContextRef.current);
     if (isFocusedPaneRef.current) scope.claim();
     scopeRef.current = scope;
     return () => {
@@ -259,222 +291,108 @@ export function CollectionView({
   }, [isFocusedPane]);
 
   useEffect(() => {
-    scopeRef.current?.setContext({ selectedRowCount: selected.length });
-  }, [selected.length]);
-
-  useEffect(() => {
-    scopeRef.current?.setContext({ modalOpen: overlayOpen });
-  }, [overlayOpen]);
-
-  useEffect(() => {
     scopeRef.current?.setContext({ collectionReadOnly: !writable, collectionIndexesReadOnly: !indexesManageable });
   }, [writable, indexesManageable]);
 
-  const pickPath = (path: string) => {
-    const { text, caret } = insertFieldFilter(draftRef.current.filter, path);
-    filterRef.current?.setText(text, caret);
-  };
+  const exportTarget = useMemo<DocumentExportTarget | null>(
+    () =>
+      loaded ? { connectionId, collection, inputs: { filter: loaded.request.filter, projection: '', sort: '' } } : null,
+    [connectionId, collection, loaded],
+  );
 
-  const selectRow = (index: number, toggle: boolean) => {
-    // The old page stays on screen while the next one loads; a click there would select a
-    // document the new page may not show.
-    if (loading) return;
-    const key = documentSelectionKey(documents[index]);
-    if (key === undefined) return;
-    setSelected((prev) => selectDocument(prev, key, toggle));
-  };
+  const errorResult = loaded
+    ? pageErrorResult(loaded.page, { filter: loaded.request.filter, projection: '', sort: '' })
+    : null;
+  let body: ReactNode;
+  if (errorResult) {
+    body = (
+      <div className="p-4 overflow-auto">
+        <QueryErrorCard result={errorResult} />
+      </div>
+    );
+  } else if (viewMode === 'json') {
+    body = loaded ? (
+      <DocumentJsonView documents={loaded.page.documents} />
+    ) : (
+      <div className="flex-1 flex items-center justify-center gap-2 text-sm text-muted-foreground">
+        <Loader2 className="w-4 h-4 animate-spin" /> Loading documents…
+      </div>
+    );
+  }
 
   return (
-    <div className="flex flex-col h-full min-h-0 min-w-0 bg-background overflow-hidden">
-      <div role="tablist" aria-label="Collection sections" className="flex items-center gap-1 px-3 pt-1.5 border-b border-border shrink-0">
-        {(['documents', 'indexes'] as const).map((id) => (
-          <button
-            key={id}
-            type="button"
-            role="tab"
-            aria-selected={section === id}
-            onClick={() => setSection(id)}
-            className={`px-2.5 py-1 text-xs rounded-t-md border-b-2 -mb-px transition-colors ${
-              section === id
-                ? 'border-primary text-foreground font-medium'
-                : 'border-transparent text-muted-foreground hover:text-foreground'
-            }`}
-          >
-            {id === 'documents' ? 'Documents' : `Indexes (${collection.indexes.length})`}
-          </button>
-        ))}
-      </div>
-
-      {section === 'indexes' && (
-        <CollectionIndexes
-          connectionId={connectionId}
-          collection={collection}
-          capabilities={capabilities}
-          keyKinds={indexKeyKinds}
-          onSchemaChanged={onSchemaChanged}
-          createRequested={createIndexPending}
-          onCreateHandled={clearCreateIndexPending}
-          onOverlayChange={setIndexOverlayOpen}
+    <div className="flex h-full min-h-0 min-w-0 bg-background overflow-hidden">
+      <div className="flex flex-col flex-1 min-w-0 min-h-0">
+        <TableDataGrid
+          key={advanced.enabled ? `advanced:${advanced.revision}` : 'grid'}
+          registerMenuScope
+          isFocusedPane={isFocusedPane}
+          table={table}
+          rows={built.rows}
+          dialect={dialect}
+          cellCodec={documentCellCodec}
+          isLoading={loading}
+          matchCount={total}
+          pendingModifications={pendingModifications}
+          tables={[]}
+          onLoadRows={loadRows}
+          onUpdateCell={(pk, column, oldValue, newValue) => onUpdateCell(pkText(pk), column, oldValue, newValue)}
+          onDeleteSelectedRows={(pks) => onDeleteRows(built.table, pks.map(pkText), built.rows)}
+          onInsertRow={noSqlInsert}
+          onInsertRequest={openInsert}
+          onSelectionChange={setSelected}
+          onLookup={noLookup}
+          onOpenTable={noOpenTable}
+          readOnly={!writable}
+          readOnlyReason={readOnlyBadge(collection) ?? undefined}
+          filterColumns={fields}
+          filterBarHidden={advanced.enabled}
+          exportMenu={<DataExportMenu documentTarget={exportTarget} exportTriggerRef={exportTriggerRef} />}
+          exportTriggerRef={exportTriggerRef}
+          body={body}
+          toolbarLeading={
+            advanced.enabled ? (
+              <AdvancedFilterInput
+                value={advanced.draft}
+                onChange={(draft) => setAdvanced((prev) => ({ ...prev, draft }))}
+                onApply={applyAdvanced}
+                inputRef={advancedRef}
+                loading={loading}
+              />
+            ) : undefined
+          }
+          toolbarTrailing={
+            <CollectionToolbar
+              viewMode={viewMode}
+              onViewModeChange={setViewMode}
+              fieldsOpen={fieldsOpen}
+              onToggleFields={() => setFieldsOpen((open) => !open)}
+              advanced={advanced.enabled}
+              onToggleAdvanced={toggleAdvanced}
+              readOnlyLabel={readOnlyBadge(collection)}
+            />
+          }
         />
-      )}
-
-      {section === 'documents' && (
-      <>
-      <CollectionToolbar
-        draft={draft}
-        onDraftChange={changeDraft}
-        onApply={apply}
-        filterRef={filterRef}
-        viewMode={viewMode}
-        onViewModeChange={setViewMode}
-        fieldsOpen={fieldsOpen}
-        onToggleFields={() => setFieldsOpen((open) => !open)}
-        onRefresh={refresh}
-        loading={loading}
-        exportTarget={exportTarget}
-        exportTriggerRef={exportTriggerRef}
-        readOnlyLabel={readOnlyBadge(collection)}
-      />
-
-      <div className="flex flex-1 min-h-0">
-        <div
-          className={`flex flex-col flex-1 min-w-0 min-h-0 transition-opacity ${
-            loading && page ? 'opacity-60' : ''
-          }`}
-        >
-          {!page && (
-            <div className="flex-1 flex items-center justify-center gap-2 text-sm text-muted-foreground">
-              <Loader2 className="w-4 h-4 animate-spin" /> Loading documents…
-            </div>
-          )}
-          {errorResult && (
-            <div className="p-4 overflow-auto">
-              <QueryErrorCard result={errorResult} />
-            </div>
-          )}
-          {page && !errorResult && shown === 0 && (
-            <div className="flex-1 flex items-center justify-center text-sm text-muted-foreground">
-              {shownQuery.skip > 0
-                ? 'No more documents.'
-                : shownQuery.inputs.filter.trim()
-                  ? 'No documents match the filter.'
-                  : 'This collection is empty.'}
-            </div>
-          )}
-          {page && !errorResult && shown > 0 && viewMode === 'list' && (
-            <DocumentList
-              key={listKey}
-              documents={docEdits.shown}
-              selected={selectedRows}
-              dirty={docEdits.dirty}
-              savingIndex={docEdits.savingIndex}
-              onSelect={selectRow}
-              onChange={docEdits.change}
-              onSave={(index) => void docEdits.save(index)}
-              onDiscard={docEdits.discard}
-              actions={{ edit: docEdits.openEdit, clone: docEdits.openClone, remove: docEdits.askDeleteAt }}
-              readOnly={!writable}
-              aria-label={`Documents in ${collection.name}`}
-            />
-          )}
-          {page && !errorResult && shown > 0 && viewMode === 'json' && (
-            <DocumentJsonView documents={docEdits.shown} />
-          )}
-        </div>
-
-        <AnimatePresence>
-          {fieldsOpen && (
-            <FieldsPanel
-              key={collection.id}
-              connectionId={connectionId}
-              ns={ns}
-              onPickPath={pickPath}
-              onClose={() => setFieldsOpen(false)}
-            />
-          )}
-        </AnimatePresence>
       </div>
 
-      <div className="px-3 py-1.5 bg-card border-t border-border text-xs font-mono text-muted-foreground flex items-center justify-between gap-3 shrink-0">
-        <div className="min-w-0 truncate">
-          {page && !errorResult ? pageRangeLabel(shownQuery.skip, shown, total) : '—'}
-          {selected.length > 0 && ` (${selected.length} selected)`}
-          {docEdits.offPageCount > 0 && (
-            <span className="ml-3 text-amber-400">
-              {docEdits.offPageCount} unsaved {docEdits.offPageCount === 1 ? 'edit' : 'edits'} on other pages
-              <button
-                type="button"
-                onClick={docEdits.discardOffPage}
-                className="ml-1.5 underline underline-offset-2 hover:text-amber-300"
-              >
-                Discard
-              </button>
-            </span>
-          )}
-          {page && !errorResult && <span className="ml-3 opacity-70">{page.executionTimeMs} ms</span>}
-        </div>
-        <div className="flex items-center gap-3 shrink-0">
-          <div className="flex items-center gap-1.5">
-            <span className="text-[11px] hidden sm:inline">Documents</span>
-            <Select
-              size="sm"
-              placement="top"
-              className="w-[4.25rem]"
-              value={String(query.pageSize)}
-              options={PAGE_SIZE_OPTIONS}
-              onChange={(value) => {
-                setQuery((prev) => ({ ...prev, pageSize: Number(value), skip: 0 }));
-              }}
-              aria-label="Documents per page"
-              disabled={loading}
-            />
-          </div>
-          <div className="flex items-center gap-0.5">
-            <button
-              type="button"
-              onClick={() => goTo(shownQuery.skip - shownQuery.pageSize)}
-              disabled={shownQuery.skip === 0 || loading}
-              title="Previous page"
-              aria-label="Previous page"
-              className="p-1 rounded-md hover:bg-accent text-foreground disabled:opacity-30 disabled:pointer-events-none"
-            >
-              <ChevronLeft className="w-3.5 h-3.5" />
-            </button>
-            <button
-              type="button"
-              onClick={() => goTo(shownQuery.skip + shownQuery.pageSize)}
-              disabled={
-                !page ||
-                Boolean(errorResult) ||
-                loading ||
-                !canPageForward(shownQuery.skip, shown, shownQuery.pageSize, total)
-              }
-              title="Next page"
-              aria-label="Next page"
-              className="p-1 rounded-md hover:bg-accent text-foreground disabled:opacity-30 disabled:pointer-events-none"
-            >
-              <ChevronRight className="w-3.5 h-3.5" />
-            </button>
-          </div>
-        </div>
-      </div>
-
-      </>
-      )}
+      <AnimatePresence>
+        {fieldsOpen && (
+          <FieldsPanel
+            key={collection.id}
+            connectionId={connectionId}
+            ns={ns}
+            onPickPath={pickPath}
+            onClose={() => setFieldsOpen(false)}
+          />
+        )}
+      </AnimatePresence>
 
       <DocumentEditorDrawer
-        request={docEdits.editor}
+        request={editor}
         namespace={collection.id}
-        onSave={docEdits.saveEditor}
-        onReload={docEdits.reloadEditor}
-        onClose={docEdits.closeEditor}
-      />
-      <DeleteDocumentsModal
-        count={docEdits.deleteCount}
-        namespace={collection.id}
-        busy={docEdits.deleting}
-        onClose={docEdits.cancelDelete}
-        onConfirm={() => void docEdits.confirmDelete()}
+        onSave={saveEditor}
+        onReload={reloadEditor}
+        onClose={() => setEditor(null)}
       />
     </div>
   );

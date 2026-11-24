@@ -62,6 +62,7 @@ export const MONGODB: DocumentEngineMeta = {
     { value: '2dsphere', label: '2dsphere' },
     { value: 'hashed', label: 'Hashed' },
   ],
+  quoteIdent: (name) => `"${name.replace(/"/g, '""')}"`,
   documentCapabilities: {
     views: true,
     textIndexes: true,
