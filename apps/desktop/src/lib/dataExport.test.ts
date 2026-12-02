@@ -5,11 +5,14 @@ import {
   DOCUMENT_EXPORT_FORMATS,
   documentExportFileName,
   documentExportRequest,
+  documentExportTargetFor,
   exportFileName,
   formatExport,
   inferQualifiedTable,
   sqlLiteral,
 } from './dataExport';
+import { findRequestFor } from './document/collectionView';
+import type { FilterClause } from '@db/shared';
 
 const sample = {
   columns: ['id', 'name', 'active', 'note'],
@@ -187,6 +190,32 @@ describe('document export', () => {
       format: 'csv',
       mode: 'canonical',
       fileName: 'users_export.csv',
+      filters: [],
+      filterTypes: {},
+    });
+  });
+
+  describe('export target of the grid', () => {
+    const filters: FilterClause[] = [{ id: 'f1', column: 'age', operator: '>', value: '30', enabled: true }];
+    const query = { connectionId: 'c1', limit: 50, skip: 100, filters, filterTypes: { age: ['int'] } };
+
+    test('carries the filter-bar filters and their types when Advanced is off', () => {
+      const find = findRequestFor(coll('users'), query, { enabled: false, text: '{ name: 1 }' });
+      const target = documentExportTargetFor('c1', coll('users'), find);
+      expect(target.inputs).toEqual({ filter: '', projection: '', sort: '' });
+      expect(target.filters).toEqual(filters);
+      expect(target.filterTypes).toEqual({ age: ['int'] });
+      const request = documentExportRequest(target, 'ndjson', 'relaxed');
+      expect(request.filters).toEqual(filters);
+      expect(request.filterTypes).toEqual({ age: ['int'] });
+    });
+
+    test('carries only the raw filter when Advanced is on', () => {
+      const find = findRequestFor(coll('users'), query, { enabled: true, text: '{ age: { $gt: 30 } }' });
+      const request = documentExportRequest(documentExportTargetFor('c1', coll('users'), find), 'csv', 'relaxed');
+      expect(request.filter).toBe('{ age: { $gt: 30 } }');
+      expect(request.filters).toEqual([]);
+      expect(request.filterTypes).toEqual({});
     });
   });
 });

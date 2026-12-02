@@ -621,4 +621,7 @@ export interface DocumentExportRequest {
   format: DocumentExportFormat;
   mode: ExtJsonMode;
   fileName: string;
+  /** When non-empty they replace `filter`, as in `FindRequest`. */
+  filters?: FilterClause[];
+  filterTypes?: Record<string, string[]>;
 }

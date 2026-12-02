@@ -4,6 +4,8 @@ import type {
   DocumentExportFormat,
   DocumentExportRequest,
   ExtJsonMode,
+  FilterClause,
+  FindRequest,
 } from '@db/shared';
 import type { FindInputs } from './document/collectionView';
 import type { DatabaseDialect } from '../types';
@@ -57,6 +59,23 @@ export interface DocumentExportTarget {
   collection: CollectionSchema;
   /** The query that produced the documents on screen, not the text in the inputs. */
   inputs: FindInputs;
+  filters?: FilterClause[];
+  filterTypes?: Record<string, string[]>;
+}
+
+/** Exports what the grid's last find read: its filter-bar clauses, or the Advanced filter. */
+export function documentExportTargetFor(
+  connectionId: string,
+  collection: CollectionSchema,
+  request: FindRequest,
+): DocumentExportTarget {
+  return {
+    connectionId,
+    collection,
+    inputs: { filter: request.filter, projection: request.projection, sort: request.sort },
+    filters: request.filters ?? [],
+    filterTypes: request.filterTypes ?? {},
+  };
 }
 
 export function documentExportRequest(
@@ -74,6 +93,8 @@ export function documentExportRequest(
     format,
     mode,
     fileName: documentExportFileName(collection, format),
+    filters: target.filters ?? [],
+    filterTypes: target.filterTypes ?? {},
   };
 }
 

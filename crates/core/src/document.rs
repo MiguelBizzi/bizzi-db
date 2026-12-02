@@ -255,6 +255,11 @@ pub struct DocumentExportRequest {
     pub format: DocumentExportFormat,
     pub mode: ExtJsonMode,
     pub file_name: String,
+    /// Grid filter clauses; when non-empty they replace the `filter` text, as in `FindRequest`.
+    #[serde(default)]
+    pub filters: Vec<TableFilter>,
+    #[serde(default)]
+    pub filter_types: BTreeMap<String, Vec<String>>,
 }
 
 /// `document`, `original`, `replacement` and `ids` are editable text.

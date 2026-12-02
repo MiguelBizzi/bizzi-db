@@ -27,7 +27,7 @@ import { documentCellCodec } from '../../lib/document/documentCellCodec';
 import { newDocumentTemplate } from '../../lib/document/docEdit';
 import { documentId, formatEditable } from '../../lib/document/docTree';
 import { idFilter } from '../../lib/document/documentEdits';
-import type { DocumentExportTarget } from '../../lib/dataExport';
+import { documentExportTargetFor, type DocumentExportTarget } from '../../lib/dataExport';
 import { registerScope, type CommandScope } from '../../lib/commands/commandBus';
 import { useMenuModalGate } from '../../lib/commands/useMenuModalGate';
 import { invokeErrorMessage } from '../../lib/invokeError';
@@ -295,8 +295,7 @@ export function CollectionView({
   }, [writable, indexesManageable]);
 
   const exportTarget = useMemo<DocumentExportTarget | null>(
-    () =>
-      loaded ? { connectionId, collection, inputs: { filter: loaded.request.filter, projection: '', sort: '' } } : null,
+    () => (loaded ? documentExportTargetFor(connectionId, collection, loaded.request) : null),
     [connectionId, collection, loaded],
   );
 

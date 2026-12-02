@@ -955,6 +955,8 @@ async fn export_ndjson_counts_documents() {
         format,
         mode: ExtJsonMode::Canonical,
         file_name: "users.json".into(),
+        filters: Vec::new(),
+        filter_types: Default::default(),
     };
     let bytes = session
         .export(&request("", DocumentExportFormat::Ndjson))

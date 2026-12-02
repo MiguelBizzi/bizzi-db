@@ -1,3 +1,4 @@
+use std::collections::BTreeMap;
 use std::time::{Duration, Instant};
 
 use async_trait::async_trait;
@@ -5,7 +6,7 @@ use db_core::{
     AdapterError, CollectionValidator, ConnectConfig, DatabaseSchema, DocValue, DocumentAdapter,
     DocumentCommandResult, DocumentExportRequest, DocumentOp, DocumentOpResult, DocumentPage,
     DocumentSession, FieldSample, FindRequest, HistoryQueryType, IndexDraft, Namespace, QueryError,
-    QueryErrorCategory, SqlRange, ValidatorKind,
+    QueryErrorCategory, SqlRange, TableFilter, ValidatorKind,
 };
 use futures_util::TryStreamExt;
 use mongodb::bson::{doc, Bson, Document};
@@ -115,6 +116,33 @@ fn find_args(
     options.projection = Some(projection).filter(|p| !p.is_empty());
     options.sort = Some(sort).filter(|s| !s.is_empty());
     Ok((filter, options))
+}
+
+/// Non-empty grid `filters` replace the `filter` text, so the grid and its export read the same documents.
+fn filtered_find_args(
+    text: &str,
+    filters: &[TableFilter],
+    types: &BTreeMap<String, Vec<String>>,
+    projection: &str,
+    sort: &str,
+) -> Result<(Document, FindOptions), Box<QueryError>> {
+    if filters.is_empty() {
+        return find_args(text, projection, sort);
+    }
+    let (_, options) = find_args("", projection, sort)?;
+    let filter = filter_document(filters, types)
+        .map_err(|message| Box::new(QueryError::new(QueryErrorCategory::Syntax, message)))?;
+    Ok((filter, options))
+}
+
+fn export_args(req: &DocumentExportRequest) -> Result<(Document, FindOptions), Box<QueryError>> {
+    filtered_find_args(
+        &req.filter,
+        &req.filters,
+        &req.filter_types,
+        &req.projection,
+        &req.sort,
+    )
 }
 
 fn failed_page(error: QueryError, started: Instant) -> DocumentPage {
@@ -288,26 +316,16 @@ impl DocumentSession for MongoSession {
 
     async fn find(&self, req: &FindRequest) -> Result<DocumentPage, AdapterError> {
         let started = Instant::now();
-        let text = if req.filters.is_empty() {
-            req.filter.as_str()
-        } else {
-            ""
-        };
-        let (mut filter, mut options) = match find_args(text, &req.projection, &req.sort) {
+        let (filter, mut options) = match filtered_find_args(
+            &req.filter,
+            &req.filters,
+            &req.filter_types,
+            &req.projection,
+            &req.sort,
+        ) {
             Ok(args) => args,
             Err(error) => return Ok(failed_page(*error, started)),
         };
-        if !req.filters.is_empty() {
-            filter = match filter_document(&req.filters, &req.filter_types) {
-                Ok(filter) => filter,
-                Err(message) => {
-                    return Ok(failed_page(
-                        QueryError::new(QueryErrorCategory::Syntax, message),
-                        started,
-                    ))
-                }
-            };
-        }
         options.limit = Some(req.limit.clamp(1, MAX_DOCUMENTS));
         options.skip = Some(req.skip.max(0) as u64);
         let found = self
@@ -531,8 +549,8 @@ impl DocumentSession for MongoSession {
     }
 
     async fn export(&self, req: &DocumentExportRequest) -> Result<Vec<u8>, AdapterError> {
-        let (filter, options) = find_args(&req.filter, &req.projection, &req.sort)
-            .map_err(|err| AdapterError::msg(err.message.clone()))?;
+        let (filter, options) =
+            export_args(req).map_err(|err| AdapterError::msg(err.message.clone()))?;
         let mut cursor = self
             .collection(&req.ns)
             .find(filter)
@@ -550,6 +568,39 @@ impl DocumentSession for MongoSession {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn export_request(filter: &str, filters: Vec<db_core::TableFilter>) -> DocumentExportRequest {
+        DocumentExportRequest {
+            connection_id: String::new(),
+            ns: Namespace {
+                database: "shop".into(),
+                collection: "users".into(),
+            },
+            filter: filter.into(),
+            projection: String::new(),
+            sort: "{ _id: 1 }".into(),
+            format: db_core::DocumentExportFormat::Ndjson,
+            mode: db_core::ExtJsonMode::Relaxed,
+            file_name: "users.ndjson".into(),
+            filters,
+            filter_types: [("age".to_string(), vec!["int".to_string()])].into(),
+        }
+    }
+
+    #[test]
+    fn export_uses_grid_filters_over_the_filter_text() {
+        let age = db_core::TableFilter {
+            column: "age".into(),
+            operator: db_core::FilterOperator::Gt,
+            value: "30".into(),
+        };
+        let (filter, options) = export_args(&export_request("{ name: \"x\" }", vec![age])).unwrap();
+        assert_eq!(filter, doc! { "age": { "$gt": 30 } });
+        assert_eq!(options.sort, Some(doc! { "_id": 1 }));
+
+        let (filter, _) = export_args(&export_request("{ name: \"x\" }", vec![])).unwrap();
+        assert_eq!(filter, doc! { "name": "x" });
+    }
 
     #[test]
     fn unchanged_filter_compares_the_whole_document() {
