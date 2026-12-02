@@ -1,6 +1,7 @@
 import type { Ref } from 'react';
 import { Braces, Lock, Play, Table2, TableProperties, Terminal } from 'lucide-react';
 import { ShellInput, type ShellInputHandle } from './ShellInput';
+import type { ShellField } from '../../lib/document/shellComplete';
 
 export type DocumentViewMode = 'grid' | 'json';
 
@@ -86,9 +87,10 @@ interface AdvancedFilterInputProps {
   onApply: () => void;
   inputRef: Ref<ShellInputHandle>;
   loading: boolean;
+  fields: ShellField[];
 }
 
-export function AdvancedFilterInput({ value, onChange, onApply, inputRef, loading }: AdvancedFilterInputProps) {
+export function AdvancedFilterInput({ value, onChange, onApply, inputRef, loading, fields }: AdvancedFilterInputProps) {
   return (
     <div className="flex items-center gap-2 min-w-[18rem] flex-1">
       <ShellInput
@@ -97,6 +99,7 @@ export function AdvancedFilterInput({ value, onChange, onApply, inputRef, loadin
         onChange={onChange}
         onSubmit={onApply}
         placeholder="{ field: value }"
+        fields={fields}
         aria-label="Filter"
         className="flex-1"
       />

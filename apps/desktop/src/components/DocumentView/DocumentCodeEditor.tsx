@@ -1,15 +1,17 @@
 import { useEffect, useImperativeHandle, useMemo, useRef, type Ref } from 'react';
 import CodeMirror from '@uiw/react-codemirror';
 import { javascript } from '@codemirror/lang-javascript';
-import { autocompletion, type Completion } from '@codemirror/autocomplete';
+import { autocompletion } from '@codemirror/autocomplete';
 import { EditorSelection, Prec } from '@codemirror/state';
 import { EditorView, keymap } from '@codemirror/view';
 import { syntaxHighlighting } from '@codemirror/language';
-import { sqlHighlightStyle } from '../../lib/sqlSyntaxTheme';
+import { documentHighlightStyle } from '../../lib/sqlSyntaxTheme';
 import { BASIC_SETUP_WITHOUT_KEYMAPS, EDITOR_KEYMAP, editorShortcuts } from '../../lib/editorKeymap';
-import type { ShellCompletion, ShellCompletionType } from '../../lib/document/shellComplete';
+import type { ShellCompletion } from '../../lib/document/shellComplete';
 import type { RunMode, RunSelection } from '../../lib/runTarget';
 import { sqlEditorTheme } from '../SqlEditor/editorTheme';
+import { shellMarks } from './shellMarks';
+import { shellCompletionSource } from './shellCompletion';
 
 export interface DocumentRunRequest {
   mode: RunMode;
@@ -33,14 +35,6 @@ interface DocumentCodeEditorProps {
   onViewReady: (view: EditorView | null) => void;
   onSelectionChange: (hasSelection: boolean) => void;
 }
-
-const COMPLETION_TYPE: Record<ShellCompletionType, string> = {
-  collection: 'class',
-  method: 'method',
-  operator: 'keyword',
-  field: 'property',
-  keyword: 'keyword',
-};
 
 export function DocumentCodeEditor({
   ref,
@@ -95,31 +89,11 @@ export function DocumentCodeEditor({
   const extensions = useMemo(
     () => [
       javascript(),
-      syntaxHighlighting(sqlHighlightStyle),
+      syntaxHighlighting(documentHighlightStyle),
+      shellMarks,
       autocompletion({
         activateOnTyping: true,
-        override: [
-          async (context) => {
-            const found = await completeRef.current(context.state.doc.toString(), context.pos);
-            if (!found) return null;
-            if (found.from === context.pos && !context.explicit && !/[.$({,]\s*$/.test(context.state.sliceDoc(0, context.pos))) {
-              return null;
-            }
-            return {
-              from: found.from,
-              // The completions are already filtered; CodeMirror's fuzzy matcher would also
-              // reject the quoted form of a field path.
-              filter: false,
-              options: found.options.map(
-                (option): Completion => ({
-                  label: option.label,
-                  apply: option.apply,
-                  type: COMPLETION_TYPE[option.type],
-                }),
-              ),
-            };
-          },
-        ],
+        override: [shellCompletionSource((text, caret) => completeRef.current(text, caret))],
       }),
       // The page sees Mod-Enter before the native menu, so the editor runs the statement itself and
       // consumes the key; the menu's Run item then does not also fire.

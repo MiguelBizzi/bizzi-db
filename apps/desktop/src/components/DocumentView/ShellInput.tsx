@@ -4,9 +4,13 @@ import { javascript } from '@codemirror/lang-javascript';
 import { EditorSelection, EditorState, Prec } from '@codemirror/state';
 import { EditorView, keymap } from '@codemirror/view';
 import { syntaxHighlighting } from '@codemirror/language';
-import { sqlHighlightStyle } from '../../lib/sqlSyntaxTheme';
+import { autocompletion } from '@codemirror/autocomplete';
+import { documentHighlightStyle } from '../../lib/sqlSyntaxTheme';
+import { filterCompletions, type ShellField } from '../../lib/document/shellComplete';
 import { BASIC_SETUP_WITHOUT_KEYMAPS, EDITOR_KEYMAP } from '../../lib/editorKeymap';
 import { sqlEditorTheme } from '../SqlEditor/editorTheme';
+import { shellCompletionSource } from './shellCompletion';
+import { shellMarks } from './shellMarks';
 
 export interface ShellInputHandle {
   focus(): void;
@@ -20,6 +24,8 @@ interface ShellInputProps {
   onChange: (value: string) => void;
   onSubmit: () => void;
   placeholder: string;
+  /** Field paths offered as filter keys, with the types they hold. */
+  fields?: ShellField[];
   'aria-label': string;
   className?: string;
 }
@@ -58,12 +64,15 @@ export function ShellInput({
   onChange,
   onSubmit,
   placeholder,
+  fields = [],
   'aria-label': ariaLabel,
   className,
 }: ShellInputProps) {
   const viewRef = useRef<EditorView | null>(null);
   const onSubmitRef = useRef(onSubmit);
   onSubmitRef.current = onSubmit;
+  const fieldsRef = useRef(fields);
+  fieldsRef.current = fields;
 
   useImperativeHandle(
     ref,
@@ -85,7 +94,13 @@ export function ShellInput({
   const extensions = useMemo(
     () => [
       javascript(),
-      syntaxHighlighting(sqlHighlightStyle),
+      syntaxHighlighting(documentHighlightStyle),
+      shellMarks,
+      // Listed before the Enter keymap below so Enter picks an open completion instead of applying.
+      autocompletion({
+        activateOnTyping: true,
+        override: [shellCompletionSource((text, caret) => filterCompletions(text, caret, fieldsRef.current))],
+      }),
       sqlEditorTheme,
       singleLineTheme,
       singleLine,

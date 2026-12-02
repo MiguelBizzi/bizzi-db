@@ -23,6 +23,10 @@ export const UPCOMING: UpcomingEntry | null = {
     },
     {
       "kind": "new",
+      "text": "The MongoDB query tab and the Advanced filter color operators such as `$gt`, `db`, methods and helpers such as `ObjectId(…)`. Suggestions show each field's types, each method's arguments and what each operator does, and snippets such as `find({})` put the cursor inside the braces. The Advanced filter also suggests fields and operators as you type."
+    },
+    {
+      "kind": "new",
       "text": "Create MongoDB collections. New Collection… (⌘⇧N or Ctrl+Shift+N) creates a collection in an existing or new database and opens it, and the sidebar updates right away."
     },
     {

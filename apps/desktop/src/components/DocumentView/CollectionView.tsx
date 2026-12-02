@@ -141,6 +141,10 @@ export function CollectionView({
     [built.table, total],
   );
   const fields = useMemo(() => filterColumns(built.table, sample), [built.table, sample]);
+  const shellFields = useMemo(
+    () => Object.entries(filterTypes(built.table, sample, pages)).map(([path, types]) => ({ path, types })),
+    [built.table, sample, pages],
+  );
   const insertTable = useMemo(() => documentInsertTable(built.table), [built.table]);
   const insertFields = useMemo(() => documentInsertFields(insertTable.columns), [insertTable]);
   const latest = useRef({ table: built.table, sample, pages, advanced });
@@ -377,6 +381,7 @@ export function CollectionView({
                 onApply={applyAdvanced}
                 inputRef={advancedRef}
                 loading={loading}
+                fields={shellFields}
               />
             ) : undefined
           }

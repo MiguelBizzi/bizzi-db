@@ -14,7 +14,7 @@ import {
   defaultQueryDatabase,
   type DocumentQueryState,
 } from '../../lib/document/documentResults';
-import { shellCollectionAt, shellCompletions } from '../../lib/document/shellComplete';
+import { sampleShellFields, shellCollectionAt, shellCompletions, type ShellField } from '../../lib/document/shellComplete';
 import { invokeErrorMessage } from '../../lib/invokeError';
 import { hasRunnableSelection, type RunMode } from '../../lib/runTarget';
 import {
@@ -87,7 +87,7 @@ export function DocumentQueryTab({
   const database = state.databasePicked
     ? state.database
     : defaultQueryDatabase(profileDatabase, collections);
-  const samples = useRef(new Map<string, Promise<string[]>>());
+  const samples = useRef(new Map<string, Promise<ShellField[]>>());
 
   const textRef = useRef(text);
   textRef.current = text;
@@ -211,12 +211,12 @@ export function DocumentQueryTab({
     scopeRef.current?.setContext({ modalOpen: isSaveOpen });
   }, [isSaveOpen]);
 
-  const sampleFields = (collection: string): Promise<string[]> => {
+  const sampleFields = (collection: string): Promise<ShellField[]> => {
     const key = `${database}.${collection}`;
     let sample = samples.current.get(key);
     if (!sample) {
       sample = documentsSampleFields(connectionId, { database, collection }, SAMPLE_SIZE).then(
-        (found) => found.fields.map((field) => field.path),
+        sampleShellFields,
         () => {
           samples.current.delete(key);
           return [];
