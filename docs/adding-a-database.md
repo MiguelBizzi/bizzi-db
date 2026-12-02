@@ -15,7 +15,12 @@ The engine boundary has a paradigm axis. Pick the side that matches how the data
 
 The rest of this guide describes the relational path. A document engine follows sections 1, 3 (with `assert_document_session`) and 4, implements `DocumentAdapter` and `DocumentSession` in place of the SQL contract, and fills in a `DocumentEngineMeta`. `crates/mongo` and `packages/database/src/mongo.ts` are the reference.
 
-The document UI in `apps/desktop/src/lib/document` and `components/DocumentView` is MongoDB-flavoured: the editable text is Extended JSON, completion follows the Mongo shell (`shellComplete.ts`), and a save conflict is recognised by MongoDB's message (`isConflictError`). A second document engine supplies its own editable-text format, completion and conflict detection rather than reusing those as they are.
+A collection opens in the same `TableDataGrid` and Pending Changes drawer as a SQL table, through two seams:
+
+- **Cell codec** (`CellCodec` in `apps/desktop/src/lib/cellCodec.ts`): how a cell is displayed, edited, parsed back, compared, sorted, searched, filtered and copied. `sqlCellCodec` is the SQL behaviour; `documentCellCodec` (`lib/document/documentCellCodec.ts`) reads `DocValue` cells, keeps a missing field distinct from null, and adds "Remove field". `lib/document/collectionTable.ts` builds the synthetic `TableSchema` and rows the grid reads.
+- **Change plan and preview** (`lib/document/documentPlan.ts`): turns a collection's staged bundle into the ordered operations `documents_apply` runs, and renders each as shell text for the drawer where SQL shows SQL. `remainingAfterApply` keeps the failed change and everything after it staged.
+
+These and the rest of `lib/document` and `components/DocumentView` are MongoDB-flavoured: the editable text is Extended JSON, completion follows the Mongo shell (`shellComplete.ts`), and the preview is shell syntax. A second document engine supplies its own codec, editable-text format, operation preview and completion rather than reusing those as they are.
 
 A new paradigm (key-value, graph) adds a trait pair in `db-core`, a `LiveSession` and `EngineKind` variant, an `EngineMeta` subtype, a tab type, and its own view. Shared UI reads `EngineMeta.paradigm` and nouns, never an engine name. Relational-only features (Create, routines, the ERD, schema designer, Pending Changes, metrics) are gated on `paradigm === 'relational'` (`isRelational` in `lib/commands/registry.ts`, `isRelational` in `Sidebar.tsx`), so a new paradigm starts without them and gates its own features on its paradigm.
 

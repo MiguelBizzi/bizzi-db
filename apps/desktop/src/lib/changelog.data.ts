@@ -27,7 +27,7 @@ export const UPCOMING: UpcomingEntry | null = {
     },
     {
       "kind": "new",
-      "text": "Create MongoDB collections. New Collection… (⌘⇧N or Ctrl+Shift+N) creates a collection in an existing or new database and opens it, and the sidebar updates right away."
+      "text": "Create MongoDB collections. New Collection… (⌘⇧N or Ctrl+Shift+N) creates a collection in an existing or new database and opens it, and the sidebar updates right away. It uses the same designer as New Table: add fields with a type and a required flag to give the collection validation rules. MongoDB then logs a warning for documents that break them, or rejects those documents if you check Reject documents that break these rules."
     },
     {
       "kind": "new",

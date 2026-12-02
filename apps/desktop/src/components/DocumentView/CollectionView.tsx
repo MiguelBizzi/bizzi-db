@@ -69,8 +69,8 @@ interface CollectionViewProps {
 }
 
 interface EditorState extends DocumentEditorRequest {
-  /** Edit mode only: the document the editor opened on, staged edits included. */
-  shown?: DocValue;
+  /** The document the editor opened on, staged edits included. */
+  shown: DocValue;
 }
 
 interface Loaded {
@@ -254,11 +254,11 @@ export function CollectionView({
     const rowId = formatEditable(id);
     const cells = pendingModifications.updates.filter((u) => String(u.primaryKeyValue) === rowId);
     const shown = cells.length > 0 ? applyCells(pendingModifications.documentOriginals?.[rowId] ?? doc, cells) : doc;
-    setEditor({ mode: 'edit', text: formatEditable(shown), revision: 0, shown });
+    setEditor({ text: formatEditable(shown), shown });
   };
 
   const saveEditor = async (text: string): Promise<string | null> => {
-    if (!editor?.shown) return null;
+    if (!editor) return null;
     try {
       const shown = editor.shown;
       const edited = await documentValueParse(text);

@@ -24,8 +24,6 @@ interface DocumentResultsViewProps {
   onJump: (position: QueryErrorPosition) => void;
 }
 
-const noop = () => {};
-
 function ReadOnlyTree({ result }: { result: DocumentCommandResult }) {
   const portRef = useRef<HTMLDivElement>(null);
   const [toggled, setToggled] = useState<ReadonlySet<string>>(NO_TOGGLES);
@@ -62,20 +60,7 @@ function ReadOnlyTree({ result }: { result: DocumentCommandResult }) {
       <div style={{ height: rows.length * DOCUMENT_ROW_HEIGHT }}>
         <div style={{ height: start * DOCUMENT_ROW_HEIGHT }} />
         {rows.slice(start, end).map((row) => (
-          <DocumentTreeRow
-            key={treeKey(row.docIndex, row.path)}
-            row={row}
-            selected={false}
-            active={false}
-            onToggle={toggle}
-            onSelect={noop}
-            onActivate={noop}
-            onContextMenu={noop}
-            onCommitEdit={() => null}
-            onCancelEdit={noop}
-            onSave={noop}
-            onDiscard={noop}
-          />
+          <DocumentTreeRow key={treeKey(row.docIndex, row.path)} row={row} onToggle={toggle} />
         ))}
       </div>
     </div>

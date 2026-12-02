@@ -43,7 +43,7 @@ Success: users connect to MongoDB, browse collections, inspect and edit document
 - Documents cross IPC as a typed ordered tree with numbers as strings, so `Int64`, `Decimal128` and doubles survive. Edits travel as text and are parsed in Rust.
 - Profiles may omit username and password for servers without authentication. Once a username is set, the password is required, in the form and in Rust (`password_required`).
 - A pasted URI may carry `retryWrites`, `retryReads`, `w` and `appName`, which Atlas puts in every "Connect → Drivers" string. They are ignored (the driver defaults apply and the app sets its own name), and the form lists them under the connection string. Any other option outside the connection params is rejected.
-- Saving a whole-document replace is guarded by `{ _id, $expr: { $eq: ["$$ROOT", { $literal: original }] } }` with simple collation. Field order, added fields, odd keys and case-insensitive collations are all handled, and a concurrent change stops the save and offers a reload.
+- Saving a whole-document replace is guarded by `{ _id, $expr: { $eq: ["$$ROOT", { $literal: original }] } }` with simple collation. Field order, added fields, odd keys and case-insensitive collations are all handled. The original is the document as it was when its first edit was staged, so a change someone else makes before Apply stops that replace; it stays staged and the message says to reload.
 - A user without `listDatabases`, `collStats` or `listIndexes` still gets a working sidebar, with unknown counts.
 - The query editor parses shell syntax in Rust and never evaluates JavaScript. `runCommand` and `adminCommand` pass the command unchanged.
 
@@ -53,16 +53,18 @@ Success: users connect to MongoDB, browse collections, inspect and edit document
 |---|---|
 | Connect, TLS modes, SCRAM auth, SRV, replica set seed list, SSH (single host, direct) | Implemented |
 | Browse databases and collections, views, time-series | Implemented. Views and time-series are read-only: no inline edit, insert, clone, edit or delete, and the menu commands are disabled on their tabs, which show a read-only badge. Time-series collections still take secondary indexes; views have none of their own, so New Index and index drops are hidden there |
-| View documents (tree, JSON), filter/projection/sort, paging, field sampling | Implemented |
-| Edit, insert, clone, delete documents | Implemented; whole-document replace guarded by the loaded values |
+| View documents in the table grid or as JSON, paging, field sampling | Implemented. One column per top-level field (`_id` first); nested objects and arrays are JSON cells, not flattened columns. A field a document lacks is a missing cell, distinct from null |
+| Filter, sort, columns | Implemented with the SQL filter bar. Values are typed from the BSON types the field has held. `IS NULL` matches null and missing fields, MongoDB's own meaning; `IS NOT NULL` is `$ne: null`. An Advanced switch swaps the bar for a raw shell filter. Sort is the grid's header sort, page-local as in SQL. Hiding columns is UI-only: documents are always fetched whole, so there is no projection, which keeps the save guard and JSON mode complete |
+| Edit, insert, clone, delete documents | Implemented. Cell edits (set, add, remove field), Edit Document… and deletes stage in Pending Changes; insert and clone run immediately, as SQL inserts do. Each edited document applies as one whole-document replace guarded by its original |
 | Query editor | Implemented: shell syntax parsed in Rust, not evaluated; `runCommand`/`adminCommand` unrestricted |
-| Indexes: single, compound, text, 2dsphere, hashed, unique, sparse, partial, TTL, hidden | Implemented |
+| Indexes: single, compound, text, 2dsphere, hashed, unique, sparse, partial, TTL, hidden | Implemented in the Structure view. Creating runs immediately; dropping stages in Pending Changes. `_id_` cannot be dropped |
+| Collection Structure view: fields found in the data, validation rules, indexes | Implemented. Validation rules edit in the same field grid as the create designer and stage as a `collMod`; a validator the grid cannot read is shown as JSON |
+| New Collection designer with validation rules | Implemented: optional fields with a type and required flag become a `$jsonSchema` validator with `validationLevel: "moderate"`; `validationAction` is `warn` unless "Reject documents that break these rules" is checked |
 | Export JSON array, NDJSON, CSV (relaxed or canonical EJSON) | Implemented |
-| Pending Changes review | Excluded: writes apply per document; standalone servers have no multi-document transactions. The command, toolbar button and palette action are disabled or hidden on MongoDB |
+| Pending Changes review | Implemented: document edits, deletes, truncate, drop, validation changes and index drops stage like SQL changes, with shell-syntax previews. Apply runs them in order and stops at the first failure: what succeeded leaves staging, the failed change and everything after it stay staged. Not transactional, since standalone servers have no multi-document transactions, so changes applied before a failure stay applied |
 | Database metrics | Not available for MongoDB yet: the command, toolbar button and palette action are disabled or hidden |
-| ERD, schema designer, view designer, routines | Excluded: no relational schema; `views` designer deferred |
+| ERD, relational schema designer (columns, foreign keys), view designer, routines | Excluded: no relational schema; collections use the New Collection designer and Structure view instead; `views` designer deferred |
 | JavaScript functions (`$where`, `$function`, `mapReduce` bodies, shell loops) | Excluded: nothing typed is evaluated |
-| Table (flattened) view of documents | Deferred: list and JSON views cover parity |
 | Kerberos, LDAP, X.509, AWS IAM, OIDC auth | Excluded: SCRAM only in this release |
 
 ## Deliberate limits

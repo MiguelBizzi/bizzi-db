@@ -1,18 +1,13 @@
 import { describe, expect, test } from 'bun:test';
 import type { CollectionSchema, DocValue, DocumentPage, FilterClause } from '@db/shared';
 import {
-  canPageForward,
   findRequestFor,
   collectionIndexesManageable,
   collectionWritable,
   documentSelectionKey,
-  retainSelection,
-  selectedIndices,
   insertFieldFilter,
   pageErrorResult,
-  pageRangeLabel,
   readOnlyBadge,
-  selectDocument,
 } from './collectionView';
 
 describe('collection kinds', () => {
@@ -56,58 +51,17 @@ describe('insertFieldFilter', () => {
   });
 });
 
-describe('selectDocument', () => {
-  test('a plain click selects only that document', () => {
-    expect(selectDocument(['a', 'b'], 'd', false)).toEqual(['d']);
-  });
-
-  test('a modifier click toggles it in the selection', () => {
-    expect(selectDocument(['a'], 'c', true)).toEqual(['a', 'c']);
-    expect(selectDocument(['a', 'c'], 'a', true)).toEqual(['c']);
-  });
-});
-
-describe('document selection by id', () => {
+describe('documentSelectionKey', () => {
   const doc = (id: number): DocValue => ({ t: 'object', entries: [['_id', { t: 'int32', v: String(id) }]] });
-  const noId: DocValue = { t: 'object', entries: [['name', { t: 'string', v: 'x' }]] };
 
-  test('selection survives a refresh by id', () => {
-    const selected = [documentSelectionKey(doc(2))!];
-    const refreshed = [doc(9), doc(1), doc(2)];
-    expect(retainSelection(selected, refreshed)).toEqual(selected);
-    expect(selectedIndices(selected, refreshed)).toEqual([2]);
-  });
-
-  test('selection drops ids missing from the new page', () => {
-    const selected = [documentSelectionKey(doc(1))!, documentSelectionKey(doc(2))!];
-    expect(retainSelection(selected, [doc(2), doc(3)])).toEqual([documentSelectionKey(doc(2))]);
-  });
-
-  test('documents without _id are not selectable', () => {
-    expect(documentSelectionKey(noId)).toBeUndefined();
-    expect(selectedIndices([documentSelectionKey(doc(1))!], [noId, doc(1)])).toEqual([1]);
+  test('a document without _id has no key', () => {
+    expect(documentSelectionKey({ t: 'object', entries: [['name', { t: 'string', v: 'x' }]] })).toBeUndefined();
   });
 
   test('keys tell apart ids of different types', () => {
     expect(documentSelectionKey(doc(1))).not.toBe(
       documentSelectionKey({ t: 'object', entries: [['_id', { t: 'int64', v: '1' }]] }),
     );
-  });
-});
-
-describe('page range', () => {
-  test('labels the shown range and the total', () => {
-    expect(pageRangeLabel(0, 50, 1234)).toBe('1–50 of 1,234');
-    expect(pageRangeLabel(50, 20, null)).toBe('51–70 of many');
-    expect(pageRangeLabel(0, 0, 0)).toBe('No documents');
-    expect(pageRangeLabel(50, 0, null)).toBe('No more documents');
-  });
-
-  test('goes forward while more documents exist', () => {
-    expect(canPageForward(0, 50, 50, 120)).toBe(true);
-    expect(canPageForward(100, 20, 50, 120)).toBe(false);
-    expect(canPageForward(0, 50, 50, null)).toBe(true);
-    expect(canPageForward(0, 12, 50, null)).toBe(false);
   });
 });
 

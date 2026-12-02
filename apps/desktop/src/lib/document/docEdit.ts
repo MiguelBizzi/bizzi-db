@@ -1,7 +1,6 @@
 import type { DocValue } from '@db/shared';
-import type { TreePath } from './docTree';
 
-/** A tree edit or value conversion the user asked for that cannot be applied; `message` is shown as is. */
+/** A value conversion or document edit the user asked for that cannot be applied; `message` is shown as is. */
 export class DocEditError extends Error {
   constructor(message: string) {
     super(message);
@@ -32,172 +31,11 @@ export const SCALAR_TYPES: { type: ScalarType; label: string }[] = [
   { type: 'date', label: 'Date' },
 ];
 
-type ObjectValue = Extract<DocValue, { t: 'object' }>;
-type ArrayValue = Extract<DocValue, { t: 'array' }>;
-
-const pathLabel = (path: TreePath) => (path.length === 0 ? 'the document' : path.join('.'));
-
-function child(v: DocValue, segment: string | number, path: TreePath): DocValue {
-  if (typeof segment === 'number' && v.t === 'array' && segment >= 0 && segment < v.items.length) {
-    return v.items[segment];
-  }
-  if (typeof segment === 'string' && v.t === 'object') {
-    const entry = v.entries.find(([k]) => k === segment);
-    if (entry) return entry[1];
-  }
-  throw new DocEditError(`There is no ${pathLabel(path)} in this document.`);
-}
-
-export function getValue(doc: DocValue, path: TreePath): DocValue {
-  let v = doc;
-  path.forEach((segment, i) => {
-    v = child(v, segment, path.slice(0, i + 1));
-  });
-  return v;
-}
-
-function updateAt(v: DocValue, path: TreePath, update: (target: DocValue) => DocValue, depth = 0): DocValue {
-  if (depth === path.length) return update(v);
-  const segment = path[depth];
-  const current = child(v, segment, path.slice(0, depth + 1));
-  const next = updateAt(current, path, update, depth + 1);
-  if (v.t === 'array') {
-    return { t: 'array', items: v.items.map((item, i) => (i === segment ? next : item)) };
-  }
-  const object = v as ObjectValue;
-  return { t: 'object', entries: object.entries.map(([k, val]) => [k, k === segment ? next : val]) };
-}
-
-function asObject(v: DocValue, path: TreePath): ObjectValue {
-  if (v.t !== 'object') throw new DocEditError(`${pathLabel(path)} is not an object.`);
-  return v;
-}
-
-function asArray(v: DocValue, path: TreePath): ArrayValue {
-  if (v.t !== 'array') throw new DocEditError(`${pathLabel(path)} is not an array.`);
-  return v;
-}
-
-const isRootId = (path: TreePath) => path.length === 1 && path[0] === '_id';
-
-function splitLast(path: TreePath): [TreePath, string | number] {
-  if (path.length === 0) throw new DocEditError('Choose a field inside the document.');
-  return [path.slice(0, -1), path[path.length - 1]];
-}
-
-function checkNewKey(parent: ObjectValue, key: string, parentPath: TreePath): void {
-  if (key === '') throw new DocEditError('A field name cannot be empty.');
-  if (parent.entries.some(([k]) => k === key)) {
-    throw new DocEditError(`${pathLabel([...parentPath, key])} already exists.`);
-  }
-}
-
-export function setValue(doc: DocValue, path: TreePath, value: DocValue): DocValue {
-  splitLast(path);
-  return updateAt(doc, path, () => value);
-}
-
-export function removeField(doc: DocValue, path: TreePath): DocValue {
-  const [parentPath, last] = splitLast(path);
-  if (typeof last === 'number') return removeItem(doc, parentPath, last);
-  if (isRootId(path)) throw new DocEditError('_id cannot be removed.');
-  getValue(doc, path);
-  return updateAt(doc, parentPath, (parent) => ({
-    t: 'object',
-    entries: asObject(parent, parentPath).entries.filter(([k]) => k !== last),
-  }));
-}
-
-/** Renames in place, so the field keeps its position among its siblings. */
-export function renameField(doc: DocValue, path: TreePath, newKey: string): DocValue {
-  const [parentPath, last] = splitLast(path);
-  if (typeof last === 'number') throw new DocEditError('Array items have no name to change.');
-  if (isRootId(path)) throw new DocEditError('_id cannot be renamed.');
-  getValue(doc, path);
-  if (newKey === last) return doc;
-  return updateAt(doc, parentPath, (parent) => {
-    const object = asObject(parent, parentPath);
-    checkNewKey(object, newKey, parentPath);
-    return { t: 'object', entries: object.entries.map(([k, v]) => [k === last ? newKey : k, v]) };
-  });
-}
-
-/** Without `afterKey` the field is appended. */
-export function addField(
-  doc: DocValue,
-  parentPath: TreePath,
-  key: string,
-  value: DocValue,
-  afterKey?: string,
-): DocValue {
-  return updateAt(doc, parentPath, (parent) => {
-    const object = asObject(parent, parentPath);
-    checkNewKey(object, key, parentPath);
-    const entries = [...object.entries];
-    let at = entries.length;
-    if (afterKey !== undefined) {
-      const index = entries.findIndex(([k]) => k === afterKey);
-      if (index === -1) throw new DocEditError(`There is no ${pathLabel([...parentPath, afterKey])} in this document.`);
-      at = index + 1;
-    }
-    entries.splice(at, 0, [key, value]);
-    return { t: 'object', entries };
-  });
-}
-
-/** `index` may equal the length, which appends. */
-export function insertItem(doc: DocValue, arrayPath: TreePath, index: number, value: DocValue): DocValue {
-  return updateAt(doc, arrayPath, (target) => {
-    const array = asArray(target, arrayPath);
-    if (!Number.isInteger(index) || index < 0 || index > array.items.length) {
-      throw new DocEditError(`${pathLabel(arrayPath)} has no position ${index}.`);
-    }
-    const items = [...array.items];
-    items.splice(index, 0, value);
-    return { t: 'array', items };
-  });
-}
-
-export function removeItem(doc: DocValue, arrayPath: TreePath, index: number): DocValue {
-  return updateAt(doc, arrayPath, (target) => {
-    const array = asArray(target, arrayPath);
-    if (!Number.isInteger(index) || index < 0 || index >= array.items.length) {
-      throw new DocEditError(`${pathLabel(arrayPath)} has no item ${index}.`);
-    }
-    return { t: 'array', items: array.items.filter((_, i) => i !== index) };
-  });
-}
-
-export function uniqueFieldKey(parent: DocValue, base = 'newField'): string {
-  const taken = new Set(parent.t === 'object' ? parent.entries.map(([k]) => k) : []);
-  if (!taken.has(base)) return base;
-  let n = 1;
-  while (taken.has(`${base}${n}`)) n++;
-  return `${base}${n}`;
-}
-
-export type AddTarget =
-  | { kind: 'field'; parentPath: TreePath; afterKey?: string }
-  | { kind: 'item'; arrayPath: TreePath; index: number };
-
-/**
- * Where Add Field puts a new value for the row at `path`: inside an object or at the end of an
- * array, otherwise right after the row among its siblings.
- */
-export function addFieldTarget(doc: DocValue, path: TreePath): AddTarget {
-  const value = getValue(doc, path);
-  if (value.t === 'object') return { kind: 'field', parentPath: path };
-  if (value.t === 'array') return { kind: 'item', arrayPath: path, index: value.items.length };
-  const [parentPath, last] = splitLast(path);
-  if (typeof last === 'number') return { kind: 'item', arrayPath: parentPath, index: last + 1 };
-  return { kind: 'field', parentPath, afterKey: last };
-}
-
 export function scalarTypeOf(v: DocValue): ScalarType | undefined {
   return SCALAR_TYPES.some(({ type }) => type === v.t) ? (v.t as ScalarType) : undefined;
 }
 
-/** The text the inline editor starts with; `convertScalar` reads it back to the same value. */
+/** The text a cell editor starts with; `convertScalar` reads it back to the same value. */
 export function scalarText(v: DocValue): string {
   switch (v.t) {
     case 'bool':
@@ -313,51 +151,4 @@ export function convertScalar(text: string, type: ScalarType): DocValue {
     case 'date':
       return { t: 'date', v: dateText(text) };
   }
-}
-
-export function newDocumentTemplate(): string {
-  return '{\n  \n}';
-}
-
-export interface RowEditCapabilities {
-  editValue: boolean;
-  rename: boolean;
-  remove: boolean;
-  duplicate: boolean;
-}
-
-/** The tree edits a row offers. The document's own `_id` is fixed: the server refuses to change it. */
-export function rowEditCapabilities(doc: DocValue, path: TreePath): RowEditCapabilities {
-  if (path.length === 0 || isRootId(path)) {
-    return { editValue: false, rename: false, remove: false, duplicate: false };
-  }
-  const last = path[path.length - 1];
-  return {
-    editValue: scalarTypeOf(getValue(doc, path)) !== undefined,
-    rename: typeof last === 'string',
-    remove: true,
-    duplicate: typeof last === 'number',
-  };
-}
-
-/**
- * The document after an inline edit commits: a rename (for `rename` and `field`) and then the
- * value (for `value` and `field`). Throws `DocEditError` when the key or the value is refused, so
- * the editor stays open with the message instead of losing what was typed.
- */
-export function commitInlineEdit(
-  doc: DocValue,
-  path: TreePath,
-  mode: 'rename' | 'value' | 'field',
-  initialKey: string,
-  values: { key: string; text: string; type: ScalarType },
-): { doc: DocValue; path: TreePath } {
-  let next = doc;
-  let target = path;
-  if (mode !== 'value' && values.key !== initialKey) {
-    next = renameField(next, path, values.key);
-    target = [...path.slice(0, -1), values.key];
-  }
-  if (mode !== 'rename') next = setValue(next, target, convertScalar(values.text, values.type));
-  return { doc: next, path: target };
 }

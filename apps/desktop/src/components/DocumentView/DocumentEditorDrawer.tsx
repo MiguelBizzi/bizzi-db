@@ -4,8 +4,7 @@ import { javascript } from '@codemirror/lang-javascript';
 import { Prec } from '@codemirror/state';
 import { EditorView, keymap } from '@codemirror/view';
 import { syntaxHighlighting } from '@codemirror/language';
-import { Check, FileJson, Loader2, RotateCcw, X } from 'lucide-react';
-import { isConflictError } from '../../lib/document/documentEdits';
+import { Check, FileJson, Loader2, X } from 'lucide-react';
 import { sqlHighlightStyle } from '../../lib/sqlSyntaxTheme';
 import { BASIC_SETUP_WITHOUT_KEYMAPS, EDITOR_KEYMAP } from '../../lib/editorKeymap';
 import { formatAccelerator } from '../../lib/commands/accelerator';
@@ -15,34 +14,21 @@ import { Drawer, DrawerPanel } from '../ui/Drawer';
 import { ErrorNotice } from '../ui/ErrorNotice';
 import { OverlayPresence } from '../ui/OverlayPresence';
 
-export type DocumentEditorMode = 'edit' | 'insert' | 'clone';
-
 export interface DocumentEditorRequest {
-  mode: DocumentEditorMode;
   text: string;
-  /** Bumped when the text is replaced from the server, so the editor drops what was typed. */
-  revision: number;
 }
 
 interface DocumentEditorDrawerProps {
   request: DocumentEditorRequest | null;
   namespace: string;
-  /** Resolves to the server's error, or `null` once saved. */
+  /** Resolves to the error to show, or `null` once the edit is staged. */
   onSave: (text: string) => Promise<string | null>;
-  /** Loads the stored document again after a conflict. Without it, a save never conflicts (it only stages). */
-  onReload?: () => Promise<void>;
   onClose: () => void;
 }
 
-const TITLES: Record<DocumentEditorMode, string> = {
-  edit: 'Edit document',
-  insert: 'Insert document',
-  clone: 'Clone document',
-};
-
 const SAVE_KEY = 'CmdOrCtrl+Enter';
 
-function Body({ request, namespace, onSave, onReload, onClose }: DocumentEditorDrawerProps & { request: DocumentEditorRequest }) {
+function Body({ request, namespace, onSave, onClose }: DocumentEditorDrawerProps & { request: DocumentEditorRequest }) {
   const [text, setText] = useState(request.text);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -52,7 +38,7 @@ function Body({ request, namespace, onSave, onReload, onClose }: DocumentEditorD
   useEffect(() => {
     setText(request.text);
     setError(null);
-  }, [request.text, request.revision]);
+  }, [request.text]);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -74,16 +60,6 @@ function Body({ request, namespace, onSave, onReload, onClose }: DocumentEditorD
   };
   const saveRef = useRef(save);
   saveRef.current = save;
-
-  const reload = async () => {
-    if (!onReload) return;
-    setBusy(true);
-    try {
-      await onReload();
-    } finally {
-      setBusy(false);
-    }
-  };
 
   const extensions = useMemo(
     () => [
@@ -109,8 +85,6 @@ function Body({ request, namespace, onSave, onReload, onClose }: DocumentEditorD
     [],
   );
 
-  const conflict = error !== null && request.mode === 'edit' && onReload !== undefined && isConflictError(error);
-  const saveLabel = request.mode === 'edit' ? (onReload ? 'Save' : 'Stage changes') : 'Insert';
   return (
     <Drawer onScrimClick={busy ? undefined : onClose}>
       <DrawerPanel
@@ -124,7 +98,7 @@ function Body({ request, namespace, onSave, onReload, onClose }: DocumentEditorD
             <FileJson className="w-4 h-4 text-emerald-400 shrink-0" />
             <div className="min-w-0">
               <div id="document-editor-title" className="font-mono text-xs font-bold text-foreground">
-                {TITLES[request.mode]}
+                Edit document
               </div>
               <div className="text-[10px] text-muted-foreground font-mono truncate">{namespace}</div>
             </div>
@@ -142,16 +116,6 @@ function Body({ request, namespace, onSave, onReload, onClose }: DocumentEditorD
         {error && (
           <div className="border-b bg-rose-500/10 border-rose-500/20 px-4 py-2 flex items-start gap-3">
             <ErrorNotice message={error} className="flex-1 text-[11px] font-mono text-rose-300" />
-            {conflict && (
-              <button
-                type="button"
-                onClick={() => void reload()}
-                disabled={busy}
-                className="shrink-0 flex items-center gap-1 px-2 py-1 rounded-lg bg-background border border-border hover:bg-accent text-foreground text-[11px] font-medium disabled:opacity-50"
-              >
-                <RotateCcw className="w-3 h-3" /> Reload
-              </button>
-            )}
           </div>
         )}
 
@@ -194,7 +158,7 @@ function Body({ request, namespace, onSave, onReload, onClose }: DocumentEditorD
               className="pressable flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold shadow-md transition-colors disabled:opacity-50 bg-emerald-600 hover:bg-emerald-500 text-white"
             >
               {busy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Check className="w-3.5 h-3.5" />}
-              <span>{saveLabel}</span>
+              <span>Stage changes</span>
             </button>
           </div>
         </footer>
@@ -203,7 +167,7 @@ function Body({ request, namespace, onSave, onReload, onClose }: DocumentEditorD
   );
 }
 
-/** Edits a document as editable text; the server error stays inline and the drawer stays open. */
+/** Edits a whole document as text and stages it; a refused edit stays inline and the drawer stays open. */
 export function DocumentEditorDrawer(props: DocumentEditorDrawerProps) {
   return (
     <OverlayPresence isOpen={props.request !== null}>
