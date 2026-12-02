@@ -1,0 +1,148 @@
+import { describe, expect, test } from 'bun:test';
+import type { ColumnDefinition, DocValue, TableSchema } from '@db/shared';
+import { initialFields } from '../insertRow';
+import {
+  cloneInsertFields,
+  documentInsertFields,
+  documentInsertTable,
+  insertDocumentText,
+  type ExtraField,
+} from './documentInsert';
+
+const columns: ColumnDefinition[] = [
+  { name: '_id', type: 'objectId', isPrimary: true, isNullable: false },
+  { name: 'name', type: 'string', isNullable: true },
+  { name: 'age', type: 'int', isNullable: true },
+  { name: 'score', type: 'double', isNullable: true },
+  { name: 'active', type: 'bool', isNullable: true },
+  { name: 'address', type: 'object', isNullable: true },
+  { name: 'seen', type: 'date', isNullable: true },
+];
+
+const value = (input: string) => ({ mode: 'value' as const, input });
+
+describe('insertDocumentText', () => {
+  test('default mode omits field and _id', () => {
+    const fields = documentInsertFields(columns);
+    expect(insertDocumentText(columns, fields, [])).toBe('{}');
+    const text = insertDocumentText(columns, { ...fields, name: value('Ada') }, []);
+    expect(text).toBe('{\n  "name": "Ada"\n}');
+  });
+
+  test('typed values follow the column type', () => {
+    const fields = {
+      ...documentInsertFields(columns),
+      _id: value('507f1f77bcf86cd799439011'),
+      name: value('42'),
+      age: value('42'),
+      score: value('1.5'),
+      active: value('true'),
+      address: value('{"city": "Lisbon"}'),
+      seen: value('2024-01-31'),
+    };
+    expect(insertDocumentText(columns, fields, [])).toBe(
+      [
+        '{',
+        '  "_id": {"$oid": "507f1f77bcf86cd799439011"},',
+        '  "name": "42",',
+        '  "age": 42,',
+        '  "score": 1.5,',
+        '  "active": true,',
+        '  "address": {"city": "Lisbon"},',
+        '  "seen": {"$date": "2024-01-31T00:00:00.000Z"}',
+        '}',
+      ].join('\n'),
+    );
+  });
+
+  test('null and now modes', () => {
+    const now = new Date('2025-03-04T05:06:07.000Z');
+    const fields = { ...documentInsertFields(columns), name: { mode: 'null' as const, input: '' }, seen: { mode: 'now' as const, input: '' } };
+    expect(insertDocumentText(columns, fields, [], now)).toBe(
+      '{\n  "name": null,\n  "seen": {"$date": "2025-03-04T05:06:07.000Z"}\n}',
+    );
+  });
+
+  test('a field type chosen in the drawer overrides the column type', () => {
+    const fields = { ...documentInsertFields(columns), name: { mode: 'value' as const, input: '7', valueType: 'int64' } };
+    expect(insertDocumentText(columns, fields, [])).toBe('{\n  "name": {"$numberLong": "7"}\n}');
+  });
+
+  test('extra fields appended in order', () => {
+    const fields = { ...documentInsertFields(columns), name: value('Ada') };
+    const extra: ExtraField[] = [
+      { name: 'zeta', type: 'int32', value: '1' },
+      { name: 'alpha', type: 'string', value: 'x' },
+      { name: 'gone', type: 'null', value: '' },
+      { name: 'tags', type: 'ejson', value: '["a", "b"]' },
+    ];
+    expect(insertDocumentText(columns, fields, extra)).toBe(
+      '{\n  "name": "Ada",\n  "zeta": 1,\n  "alpha": "x",\n  "gone": null,\n  "tags": ["a", "b"]\n}',
+    );
+  });
+
+  test('a value that does not fit its type names the field', () => {
+    const fields = { ...documentInsertFields(columns), age: value('old') };
+    expect(() => insertDocumentText(columns, fields, [])).toThrow('age: Int32 must be a whole number.');
+  });
+
+  test('extra fields need a unique name', () => {
+    const fields = documentInsertFields(columns);
+    expect(() => insertDocumentText(columns, fields, [{ name: ' ', type: 'string', value: '' }])).toThrow(
+      'New fields need a name.',
+    );
+    expect(() => insertDocumentText(columns, fields, [{ name: 'age', type: 'string', value: '' }])).toThrow(
+      'age is already a field.',
+    );
+  });
+
+  test('an empty object/array value is refused', () => {
+    const fields = { ...documentInsertFields(columns), address: value('  ') };
+    expect(() => insertDocumentText(columns, fields, [])).toThrow('address: Enter a JSON value.');
+  });
+});
+
+describe('documentInsertFields', () => {
+  test('every field starts omitted, typed from its column', () => {
+    const fields = documentInsertFields(columns);
+    expect(fields._id).toEqual({ mode: 'default', input: '', valueType: 'objectId' });
+    expect(fields.age).toEqual({ mode: 'default', input: '', valueType: 'int32' });
+    expect(fields.address).toEqual({ mode: 'default', input: '', valueType: 'ejson' });
+    expect(fields.name.valueType).toBe('string');
+  });
+});
+
+describe('documentInsertTable', () => {
+  test('columns get a default so the drawer offers omitting them and requires none', () => {
+    const table = { id: 'db.people', name: 'people', schema: 'db', columns } as TableSchema;
+    const insertTable = documentInsertTable(table);
+    expect(insertTable.columns.map((c) => c.name)).toEqual(columns.map((c) => c.name));
+    expect(insertTable.columns.every((c) => Boolean(c.defaultValue))).toBe(true);
+    expect(Object.values(initialFields(insertTable.columns)).every((f) => f.mode === 'default')).toBe(true);
+  });
+});
+
+describe('cloneInsertFields', () => {
+  test('clone fields drop _id', () => {
+    const doc: DocValue = {
+      t: 'object',
+      entries: [
+        ['_id', { t: 'objectId', v: '507f1f77bcf86cd799439011' }],
+        ['name', { t: 'string', v: 'Ada' }],
+        ['age', { t: 'int64', v: '36' }],
+        ['active', { t: 'null' }],
+        ['address', { t: 'object', entries: [['city', { t: 'string', v: 'Lisbon' }]] }],
+      ],
+    };
+    const fields = cloneInsertFields(columns, doc);
+    expect(fields._id.mode).toBe('default');
+    expect(fields.name).toEqual({ mode: 'value', input: 'Ada', valueType: 'string' });
+    expect(fields.age).toEqual({ mode: 'value', input: '36', valueType: 'int64' });
+    expect(fields.active.mode).toBe('null');
+    expect(fields.address).toEqual({ mode: 'value', input: '{\n  "city": "Lisbon"\n}', valueType: 'ejson' });
+    expect(fields.score.mode).toBe('default');
+    expect(insertDocumentText(columns, fields, [])).toBe(
+      '{\n  "name": "Ada",\n  "age": {"$numberLong": "36"},\n  "active": null,\n  "address": {\n    "city": "Lisbon"\n  }\n}',
+    );
+  });
+});

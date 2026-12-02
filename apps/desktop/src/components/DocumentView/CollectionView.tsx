@@ -11,7 +11,8 @@ import type {
   FindRequest,
   PendingModifications,
 } from '@db/shared';
-import type { DatabaseDialect } from '../../types';
+import type { DatabaseDialect, TableSchema } from '../../types';
+import type { InsertExtraField, InsertFieldState } from '../../lib/insertRow';
 import {
   collectionIndexesManageable,
   collectionWritable,
@@ -21,9 +22,16 @@ import {
   pageErrorResult,
   readOnlyBadge,
 } from '../../lib/document/collectionView';
-import { collectionTable, filterColumns, filterTypes } from '../../lib/document/collectionTable';
+import { collectionTable, filterColumns, filterTypes, rowDocument } from '../../lib/document/collectionTable';
 import { documentCellCodec } from '../../lib/document/documentCellCodec';
-import { DocEditError, newDocumentTemplate } from '../../lib/document/docEdit';
+import { DocEditError } from '../../lib/document/docEdit';
+import {
+  cloneInsertFields,
+  documentInsertFields,
+  documentInsertTable,
+  INSERT_VALUE_TYPES,
+  insertDocumentText,
+} from '../../lib/document/documentInsert';
 import { documentId, formatEditable } from '../../lib/document/docTree';
 import { stageDocumentCell, stageDocumentDeletes, stageDocumentReplace } from '../../lib/document/documentPending';
 import { applyCells } from '../../lib/document/documentPlan';
@@ -50,7 +58,7 @@ interface CollectionViewProps {
   isFocusedPane: boolean;
   /** Called after the view changes the collection's document count. */
   onSchemaChanged: () => void;
-  /** The sidebar's Insert Document… opened this tab; the view opens the insert drawer once. */
+  /** The sidebar's Insert Document… opened this tab; the grid opens its insert drawer once. */
   insertRequested?: boolean;
   onInsertRequestHandled?: () => void;
   pendingModifications: PendingModifications;
@@ -75,7 +83,9 @@ const pkText = (pk: unknown): string => documentCellCodec.rowKey?.(pk) ?? String
 
 const noLookup = async () => ({ rows: [] as Record<string, unknown>[] });
 const noOpenTable = () => {};
-const noSqlInsert = async () => ({ error: 'Documents are inserted with the document editor.' });
+const insertExtraFields = { types: INSERT_VALUE_TYPES };
+const insertStatementFor = (table: TableSchema, fields: Record<string, InsertFieldState>, extra: InsertExtraField[]) =>
+  insertDocumentText(table.columns, fields, extra);
 
 export function CollectionView({
   connectionId,
@@ -131,6 +141,8 @@ export function CollectionView({
     [built.table, total],
   );
   const fields = useMemo(() => filterColumns(built.table, sample), [built.table, sample]);
+  const insertTable = useMemo(() => documentInsertTable(built.table), [built.table]);
+  const insertFields = useMemo(() => documentInsertFields(insertTable.columns), [insertTable]);
   const latest = useRef({ table: built.table, sample, pages, advanced });
   latest.current = { table: built.table, sample, pages, advanced };
 
@@ -214,17 +226,20 @@ export function CollectionView({
       .catch(() => toast.error('Could not copy to clipboard'));
   };
 
-  const openInsert = useCallback(() => {
-    if (writable) setEditor({ mode: 'insert', text: newDocumentTemplate(), revision: 0 });
-  }, [writable]);
+  const insertDocument = async (text: string): Promise<{ error?: string }> => {
+    try {
+      await documentsInsert(connectionId, ns, text);
+    } catch (err) {
+      return { error: invokeErrorMessage(err, 'Could not insert the document') };
+    }
+    toast.success('Document inserted');
+    onSchemaChanged();
+    reload();
+    return {};
+  };
 
-  useEffect(() => {
-    if (!insertRequested) return;
-    openInsert();
-    onInsertRequestHandled?.();
-    // Only a new request matters; the handlers are allowed to change identity.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [insertRequested]);
+  // The row's own document, not its cells: row keys are not in document order.
+  const cloneRowFields = (row: Record<string, unknown>) => cloneInsertFields(insertTable.columns, rowDocument(row));
 
   const openEdit = () => {
     if (!writable || selected.length !== 1) return;
@@ -239,23 +254,15 @@ export function CollectionView({
   };
 
   const saveEditor = async (text: string): Promise<string | null> => {
-    if (!editor) return null;
+    if (!editor?.shown) return null;
     try {
-      if (editor.mode === 'edit' && editor.shown) {
-        const shown = editor.shown;
-        const edited = await documentValueParse(text);
-        // Run once here so a refused edit (a changed _id) is reported and nothing is staged.
-        stageDocumentReplace(pendingModifications, shown, edited);
-        onStagePending((pending) => stageDocumentReplace(pending, shown, edited));
-        toast.success('Edit staged in Pending Changes');
-        setEditor(null);
-        return null;
-      }
-      await documentsInsert(connectionId, ns, text);
-      toast.success('Document inserted');
-      onSchemaChanged();
+      const shown = editor.shown;
+      const edited = await documentValueParse(text);
+      // Run once here so a refused edit (a changed _id) is reported and nothing is staged.
+      stageDocumentReplace(pendingModifications, shown, edited);
+      onStagePending((pending) => stageDocumentReplace(pending, shown, edited));
+      toast.success('Edit staged in Pending Changes');
       setEditor(null);
-      reload();
       return null;
     } catch (err) {
       if (err instanceof DocEditError) return err.message;
@@ -343,8 +350,15 @@ export function CollectionView({
           onLoadRows={loadRows}
           onUpdateCell={stageCell}
           onDeleteSelectedRows={stageDeletes}
-          onInsertRow={noSqlInsert}
-          onInsertRequest={openInsert}
+          onInsertRow={insertDocument}
+          insertTable={insertTable}
+          insertRequested={insertRequested}
+          onInsertRequestHandled={onInsertRequestHandled}
+          insertStatementFor={insertStatementFor}
+          insertStatementLabel="Document preview"
+          insertExtraFields={insertExtraFields}
+          insertInitialFields={insertFields}
+          cloneRowFields={cloneRowFields}
           onSelectionChange={setSelected}
           onLookup={noLookup}
           onOpenTable={noOpenTable}

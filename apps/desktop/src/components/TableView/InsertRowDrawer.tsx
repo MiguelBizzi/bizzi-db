@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { OverlayPresence } from "../ui/OverlayPresence";
 import { Drawer, DrawerPanel } from "../ui/Drawer";
-import { Check, Clock, Key, Link, Plus, X } from "lucide-react";
+import { Check, Clock, Key, Link, Plus, Trash2, X } from "lucide-react";
 import { ErrorNotice } from "../ui/ErrorNotice";
 import type { ColumnDefinition, DatabaseDialect, TableSchema } from "../../types";
 import { Select } from "../ui/Select";
@@ -11,6 +11,7 @@ import { insertSqlFor } from "../../lib/ddl/registry";
 import {
   enumValuesFor,
   hasDefault,
+  initialFieldState,
   initialFields,
   isBooleanType,
   isLongTextType,
@@ -18,6 +19,7 @@ import {
   isRequired,
   isTimestampType,
   validateFields,
+  type InsertExtraField,
   type InsertFieldMode,
   type InsertFieldState,
 } from "../../lib/insertRow";
@@ -32,7 +34,24 @@ interface InsertRowDrawerProps {
   onClose: () => void;
   onInsert: (sql: string) => Promise<{ error?: string }>;
   onLookup: FkLookupFn;
+  /** Builds the statement the preview shows and `onInsert` runs; may throw to report an invalid value. */
+  statementFor?: (
+    table: TableSchema,
+    fields: Record<string, InsertFieldState>,
+    extra: InsertExtraField[],
+  ) => string;
+  statementLabel?: string;
+  /** Offers "Add field" rows and a value type per field, from `types`. */
+  extraFields?: { types: TypeOption[] };
+  initialFields?: Record<string, InsertFieldState>;
 }
+
+interface TypeOption {
+  value: string;
+  label: string;
+}
+
+type Statement = { text: string; error?: undefined } | { text?: undefined; error: string };
 
 const inputClass =
   "w-full px-3 py-2 bg-background border border-border rounded-xl text-xs font-mono text-foreground placeholder-muted-foreground focus:outline-none focus:border-primary disabled:opacity-50 disabled:cursor-not-allowed";
@@ -45,10 +64,14 @@ const InsertRowDrawerBody: React.FC<InsertRowDrawerProps> = ({
   onClose,
   onInsert,
   onLookup,
+  statementFor,
+  statementLabel = "SQL preview",
+  extraFields,
+  initialFields: startFields,
 }) => {
-  const [fields, setFields] = useState<Record<string, InsertFieldState>>(() =>
-    initialFields(table.columns),
-  );
+  const freshFields = () => startFields ?? initialFields(table.columns);
+  const [fields, setFields] = useState<Record<string, InsertFieldState>>(freshFields);
+  const [extra, setExtra] = useState<InsertExtraField[]>([]);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
@@ -57,12 +80,15 @@ const InsertRowDrawerBody: React.FC<InsertRowDrawerProps> = ({
 
   useEffect(() => {
     if (!isOpen) return;
-    setFields(initialFields(table.columns));
+    setFields(freshFields());
+    setExtra([]);
     setErrors({});
     setSubmitError(null);
     setSubmitting(false);
     setArmed(false);
     requestAnimationFrame(() => panelRef.current?.focus());
+    // A new open or another table resets the form; fields passed while it is open do not.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isOpen, table.id]);
 
   useEffect(() => {
@@ -80,7 +106,14 @@ const InsertRowDrawerBody: React.FC<InsertRowDrawerProps> = ({
     return () => window.clearTimeout(timeout);
   }, [armed]);
 
-  const sql = useMemo(() => insertSqlFor(table, fields, dialect), [table, fields, dialect]);
+  const statement = useMemo<Statement>(() => {
+    if (!statementFor) return { text: insertSqlFor(table, fields, dialect) };
+    try {
+      return { text: statementFor(table, fields, extra) };
+    } catch (error: unknown) {
+      return { error: error instanceof Error ? error.message : String(error) };
+    }
+  }, [statementFor, table, fields, extra, dialect]);
   const requiredCount = table.columns.filter(isRequired).length;
   const missingRequired = table.columns.filter((column) => {
     const field = fields[column.name];
@@ -108,10 +141,27 @@ const InsertRowDrawerBody: React.FC<InsertRowDrawerProps> = ({
     patchField(name, { mode });
   };
 
+  const patchExtra = (index: number, next: Partial<InsertExtraField>) => {
+    setArmed(false);
+    setExtra((prev) => prev.map((field, i) => (i === index ? { ...field, ...next } : field)));
+  };
+
+  const addExtra = () => {
+    setArmed(false);
+    setExtra((prev) => [...prev, { name: "", type: extraFields?.types[0]?.value ?? "", value: "" }]);
+    requestAnimationFrame(() => document.getElementById(`insert-extra-${extra.length}`)?.focus());
+  };
+
+  const removeExtra = (index: number) => {
+    setArmed(false);
+    setExtra((prev) => prev.filter((_, i) => i !== index));
+  };
+
   const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
     if (submitting) return;
-    const nextErrors = validateFields(table.columns, fields);
+    // A custom builder checks values itself and reports through `statement.error`.
+    const nextErrors = statementFor ? {} : validateFields(table.columns, fields);
     setErrors(nextErrors);
     setSubmitError(null);
     if (Object.keys(nextErrors).length > 0) {
@@ -122,13 +172,18 @@ const InsertRowDrawerBody: React.FC<InsertRowDrawerProps> = ({
       }
       return;
     }
+    if (statement.error !== undefined) {
+      setSubmitError(statement.error);
+      setArmed(false);
+      return;
+    }
     if (!armed) {
       setArmed(true);
       return;
     }
     setSubmitting(true);
     try {
-      const result = await onInsert(sql);
+      const result = await onInsert(statement.text);
       if (result.error) {
         setSubmitError(result.error);
         setArmed(false);
@@ -196,25 +251,52 @@ const InsertRowDrawerBody: React.FC<InsertRowDrawerProps> = ({
                 sourceTable={table}
                 tables={tables}
                 dialect={dialect}
-                field={fields[column.name] ?? { mode: "value", input: "" }}
+                valueTypes={extraFields?.types}
+                field={fields[column.name] ?? startFields?.[column.name] ?? initialFieldState(column)}
                 error={errors[column.name]}
                 onModeChange={(mode) => setMode(column.name, mode)}
                 onInputChange={(input) =>
                   patchField(column.name, { mode: "value", input })
                 }
+                onValueTypeChange={(valueType) => patchField(column.name, { valueType })}
                 onLookup={onLookup}
               />
             ))}
+            {extraFields &&
+              extra.map((field, index) => (
+                <ExtraFieldRow
+                  key={index}
+                  index={index}
+                  field={field}
+                  types={extraFields.types}
+                  onChange={(next) => patchExtra(index, next)}
+                  onRemove={() => removeExtra(index)}
+                />
+              ))}
+            {extraFields && (
+              <button
+                type="button"
+                onClick={addExtra}
+                className="w-full flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl border border-dashed border-border text-xs font-medium text-muted-foreground hover:text-foreground hover:bg-accent transition-colors"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                Add field
+              </button>
+            )}
           </div>
 
           <footer className="px-4 py-3 border-t border-border bg-background/60 space-y-2.5 shrink-0">
             <div className="rounded-xl bg-background border border-emerald-500/20 p-2.5 space-y-1">
               <div className="text-[10px] font-bold uppercase tracking-wider text-emerald-400">
-                SQL preview
+                {statementLabel}
               </div>
-              <pre className="text-[11px] font-mono text-foreground/90 whitespace-pre-wrap break-all leading-relaxed">
-                {sql}
-              </pre>
+              {statement.error !== undefined ? (
+                <p className="field-message text-[11px] font-mono text-rose-300">{statement.error}</p>
+              ) : (
+                <pre className="text-[11px] font-mono text-foreground/90 whitespace-pre-wrap break-all leading-relaxed">
+                  {statement.text}
+                </pre>
+              )}
             </div>
             <div className="flex items-center justify-between gap-2">
               <span className="text-[10px] text-muted-foreground font-mono">
@@ -272,8 +354,10 @@ function ColumnField({
   dialect,
   field,
   error,
+  valueTypes,
   onModeChange,
   onInputChange,
+  onValueTypeChange,
   onLookup,
 }: {
   column: ColumnDefinition;
@@ -282,17 +366,21 @@ function ColumnField({
   dialect: DatabaseDialect;
   field: InsertFieldState;
   error?: string;
+  valueTypes?: TypeOption[];
   onModeChange: (mode: InsertFieldMode) => void;
   onInputChange: (input: string) => void;
+  onValueTypeChange: (valueType: string) => void;
   onLookup: FkLookupFn;
 }) {
   const required = isRequired(column);
   const nullable = isNullable(column);
   const withDefault = hasDefault(column) || column.identity != null;
-  const timestamp = isTimestampType(column.type);
-  const enums = enumValuesFor(column);
-  const booleanField = isBooleanType(column.type);
-  const longText = isLongTextType(column.type);
+  // With per-field value types the input follows the picked type, not the column's.
+  const typed = valueTypes !== undefined;
+  const timestamp = isTimestampType(typed ? field.valueType ?? column.type : column.type);
+  const enums = typed ? [] : enumValuesFor(column);
+  const booleanField = !typed && isBooleanType(column.type);
+  const longText = typed ? isJsonValueType(field.valueType) : isLongTextType(column.type);
   const disabled = field.mode !== "value";
   const fieldId = `insert-field-${column.name}`;
   const invalid = Boolean(error);
@@ -338,6 +426,17 @@ function ColumnField({
           </div>
         </label>
         <div className="flex items-center gap-1 shrink-0 flex-wrap justify-end">
+          {valueTypes && (
+            <div className="w-32">
+              <Select
+                value={field.valueType ?? ""}
+                options={valueTypes}
+                onChange={onValueTypeChange}
+                placeholder="Type"
+                aria-label={`${column.name} type`}
+              />
+            </div>
+          )}
           {withDefault && (
             <ModeChip
               active={field.mode === "default"}
@@ -369,7 +468,7 @@ function ColumnField({
         </div>
       </div>
 
-      {column.foreignKey && referencedTable ? (
+      {column.foreignKey && referencedTable && !typed ? (
         <ForeignKeyField
           id={fieldId}
           value={field.input}
@@ -411,7 +510,7 @@ function ColumnField({
         <textarea
           id={fieldId}
           disabled={disabled}
-          rows={column.type.toLowerCase().includes("json") ? 4 : 3}
+          rows={typed || column.type.toLowerCase().includes("json") ? 4 : 3}
           value={disabled ? modePlaceholder(field.mode, column) : field.input}
           onChange={(event) => onInputChange(event.target.value)}
           placeholder={placeholderFor(column)}
@@ -430,6 +529,78 @@ function ColumnField({
       )}
 
       {error && <p className="field-message text-[11px] text-rose-300 font-mono">{error}</p>}
+    </div>
+  );
+}
+
+const isJsonValueType = (type: string | undefined) => type === "ejson";
+
+function ExtraFieldRow({
+  index,
+  field,
+  types,
+  onChange,
+  onRemove,
+}: {
+  index: number;
+  field: InsertExtraField;
+  types: TypeOption[];
+  onChange: (next: Partial<InsertExtraField>) => void;
+  onRemove: () => void;
+}) {
+  const noValue = field.type === "null";
+  const valueId = `insert-extra-value-${index}`;
+  return (
+    <div className="rounded-xl border border-border bg-background p-3 space-y-2">
+      <div className="flex items-center gap-2">
+        <input
+          id={`insert-extra-${index}`}
+          type="text"
+          value={field.name}
+          onChange={(event) => onChange({ name: event.target.value })}
+          placeholder="Field name"
+          aria-label="New field name"
+          className={inputClass}
+        />
+        <div className="w-32 shrink-0">
+          <Select
+            value={field.type}
+            options={types}
+            onChange={(type) => onChange({ type })}
+            aria-label="New field type"
+          />
+        </div>
+        <button
+          type="button"
+          onClick={onRemove}
+          className="p-1.5 rounded-lg hover:bg-accent text-muted-foreground hover:text-foreground shrink-0"
+          aria-label="Remove field"
+        >
+          <Trash2 className="w-3.5 h-3.5" />
+        </button>
+      </div>
+      {isJsonValueType(field.type) ? (
+        <textarea
+          id={valueId}
+          rows={4}
+          value={field.value}
+          onChange={(event) => onChange({ value: event.target.value })}
+          placeholder='{"key": "value"} or [1, 2]'
+          aria-label="New field value"
+          className={`${inputClass} resize-y min-h-18`}
+        />
+      ) : (
+        <input
+          id={valueId}
+          type="text"
+          disabled={noValue}
+          value={noValue ? "null" : field.value}
+          onChange={(event) => onChange({ value: event.target.value })}
+          placeholder="Value"
+          aria-label="New field value"
+          className={inputClass}
+        />
+      )}
     </div>
   );
 }

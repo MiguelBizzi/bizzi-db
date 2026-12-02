@@ -6,6 +6,15 @@ export type InsertFieldMode = 'default' | 'null' | 'now' | 'value';
 export interface InsertFieldState {
   mode: InsertFieldMode;
   input: string;
+  /** The value type picked in the drawer, for builders that offer one (documents); SQL ignores it. */
+  valueType?: string;
+}
+
+/** A field the table has no column for yet, added in the drawer ("Add field"); `type` is one the builder offers. */
+export interface InsertExtraField {
+  name: string;
+  type: string;
+  value: string;
 }
 
 export type InsertSqlValue =

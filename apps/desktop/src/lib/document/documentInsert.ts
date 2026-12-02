@@ -1,0 +1,115 @@
+import type { ColumnDefinition, DocValue, TableSchema } from '@db/shared';
+import type { InsertExtraField, InsertFieldState } from '../insertRow';
+import { convertScalar, DocEditError, SCALAR_TYPES, scalarText, scalarTypeOf, type ScalarType } from './docEdit';
+import { scalarTypeForColumn } from './documentCellCodec';
+import { formatEditable } from './docTree';
+
+/** `ejson`: the input is editable JSON text, sent as typed (objects, arrays, and any other BSON value). */
+export type InsertValueType = ScalarType | 'ejson';
+
+export type ExtraField = InsertExtraField;
+
+export const INSERT_VALUE_TYPES: { value: InsertValueType; label: string }[] = [
+  ...SCALAR_TYPES.map(({ type, label }) => ({ value: type as InsertValueType, label })),
+  { value: 'ejson', label: 'Object / Array' },
+];
+
+const JSON_COLUMNS = new Set(['object', 'array']);
+
+export function valueTypeForColumn(column: ColumnDefinition): InsertValueType {
+  return JSON_COLUMNS.has(column.type) ? 'ejson' : scalarTypeForColumn(column);
+}
+
+const isValueType = (type: string | undefined): type is InsertValueType =>
+  type !== undefined && INSERT_VALUE_TYPES.some(({ value }) => value === type);
+
+/**
+ * The drawer reads a column default as "may be left out" and starts the field
+ * in Default mode, which for a document means the key is omitted (and `_id`
+ * is then assigned by the server). Without one, `_id` would be required and
+ * every other field would start as null.
+ */
+export function documentInsertTable(table: TableSchema): TableSchema {
+  return {
+    ...table,
+    columns: table.columns.map((column) => ({
+      ...column,
+      defaultValue: column.name === '_id' ? 'new ObjectId' : 'field left out',
+    })),
+  };
+}
+
+export function documentInsertFields(columns: ColumnDefinition[]): Record<string, InsertFieldState> {
+  return Object.fromEntries(
+    columns.map((column) => [column.name, { mode: 'default', input: '', valueType: valueTypeForColumn(column) }]),
+  );
+}
+
+/** The drawer's fields for a copy of `doc`: each value keeps its own type, and `_id` is left to the server. */
+export function cloneInsertFields(columns: ColumnDefinition[], doc: DocValue): Record<string, InsertFieldState> {
+  const entries = doc.t === 'object' ? doc.entries : [];
+  const fields = documentInsertFields(columns);
+  for (const column of columns) {
+    if (column.name === '_id') continue;
+    const value = entries.find(([key]) => key === column.name)?.[1];
+    if (!value) continue;
+    if (value.t === 'null') {
+      fields[column.name] = { ...fields[column.name], mode: 'null' };
+      continue;
+    }
+    const scalar = scalarTypeOf(value);
+    fields[column.name] = scalar
+      ? { mode: 'value', input: scalarText(value), valueType: scalar }
+      : { mode: 'value', input: formatEditable(value), valueType: 'ejson' };
+  }
+  return fields;
+}
+
+function valueText(name: string, type: InsertValueType, input: string): string {
+  if (type === 'ejson') {
+    const trimmed = input.trim();
+    if (trimmed === '') throw new DocEditError(`${name}: Enter a JSON value.`);
+    return trimmed.replaceAll('\n', '\n  ');
+  }
+  try {
+    return formatEditable(convertScalar(input, type));
+  } catch (error) {
+    if (error instanceof DocEditError) throw new DocEditError(`${name}: ${error.message}`);
+    throw error;
+  }
+}
+
+/**
+ * The editable text of the document the Insert Row drawer describes. Throws
+ * `DocEditError` when a value does not fit its type or a new field's name is
+ * empty or taken.
+ */
+export function insertDocumentText(
+  columns: ColumnDefinition[],
+  fields: Record<string, InsertFieldState>,
+  extra: ExtraField[],
+  now: Date = new Date(),
+): string {
+  const lines: string[] = [];
+  for (const column of columns) {
+    const field = fields[column.name];
+    if (!field || field.mode === 'default') continue;
+    const key = JSON.stringify(column.name);
+    if (field.mode === 'null') lines.push(`${key}: null`);
+    else if (field.mode === 'now') lines.push(`${key}: ${formatEditable({ t: 'date', v: now.toISOString() })}`);
+    else {
+      const type = isValueType(field.valueType) ? field.valueType : valueTypeForColumn(column);
+      lines.push(`${key}: ${valueText(column.name, type, field.input)}`);
+    }
+  }
+  const names = new Set(columns.map((column) => column.name));
+  for (const field of extra) {
+    const name = field.name.trim();
+    if (name === '') throw new DocEditError('New fields need a name.');
+    if (names.has(name)) throw new DocEditError(`${name} is already a field.`);
+    names.add(name);
+    const type = isValueType(field.type) ? field.type : 'string';
+    lines.push(`${JSON.stringify(name)}: ${valueText(name, type, field.value)}`);
+  }
+  return lines.length === 0 ? '{}' : `{\n  ${lines.join(',\n  ')}\n}`;
+}

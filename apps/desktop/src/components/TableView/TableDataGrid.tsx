@@ -69,7 +69,11 @@ import {
   type CellFilterOp,
 } from "../../lib/tableCellActions";
 import { copyExport, DATA_EXPORT_FORMATS } from "../../lib/dataExport";
-import { isReadOnlyColumn } from "../../lib/insertRow";
+import {
+  isReadOnlyColumn,
+  type InsertExtraField,
+  type InsertFieldState,
+} from "../../lib/insertRow";
 import { toast } from "../../lib/toast";
 import { FORMAT_ICONS } from "../DataExport/DataExportMenu";
 import { useDebouncedValue } from "../../lib/useDebouncedValue";
@@ -192,8 +196,20 @@ interface TableDataGridProps {
   exportMenu?: React.ReactNode;
   /** Shown in place of the rows, with the toolbar and pagination kept. */
   body?: React.ReactNode;
-  /** Add Row and Insert Row call this instead of opening the SQL insert drawer. */
-  onInsertRequest?: () => void;
+  /** Opens the insert drawer once (the sidebar's insert item opened this tab). */
+  insertRequested?: boolean;
+  onInsertRequestHandled?: () => void;
+  /** Replaces the drawer's SQL; see `InsertRowDrawer` `statementFor`. */
+  insertStatementFor?: (
+    table: TableSchema,
+    fields: Record<string, InsertFieldState>,
+    extra: InsertExtraField[],
+  ) => string;
+  insertStatementLabel?: string;
+  insertExtraFields?: { types: { value: string; label: string }[] };
+  insertInitialFields?: Record<string, InsertFieldState>;
+  /** The drawer's fields for a copy of `row`; when set, the row menu offers Clone Row…. */
+  cloneRowFields?: (row: Record<string, unknown>) => Record<string, InsertFieldState>;
   /** The primary key values of the selected rows, after each change. */
   onSelectionChange?: (selectedRowPkValues: unknown[]) => void;
 }
@@ -254,7 +270,13 @@ export const TableDataGrid: React.FC<TableDataGridProps> = ({
   filterBarHidden = false,
   exportMenu,
   body,
-  onInsertRequest,
+  insertRequested,
+  onInsertRequestHandled,
+  insertStatementFor,
+  insertStatementLabel,
+  insertExtraFields,
+  insertInitialFields,
+  cloneRowFields,
   onSelectionChange,
 }) => {
   const isQuery = variant === "query";
@@ -314,6 +336,10 @@ export const TableDataGrid: React.FC<TableDataGridProps> = ({
     pagination?.pageSize ?? DEFAULT_PAGE_SIZE,
   );
   const [insertOpen, setInsertOpen] = useState(false);
+  // Clone Row…'s prefilled fields; undefined opens the drawer on `insertInitialFields`.
+  const [insertFields, setInsertFields] = useState<
+    Record<string, InsertFieldState> | undefined
+  >();
   const [pendingLoad, setPendingLoad] = useState(false);
   const [fkFloater, setFkFloater] = useState<ForeignKeyFloaterState | null>(
     null,
@@ -545,10 +571,10 @@ export const TableDataGrid: React.FC<TableDataGridProps> = ({
 
   // Menu bar commands, read through a ref: the scope below registers once per scope id.
   const insertBlocked = Boolean(table.isView) || readOnly;
-  const openInsert = () => {
+  const openInsert = (fields?: Record<string, InsertFieldState>) => {
     if (insertBlocked) return;
-    if (onInsertRequest) onInsertRequest();
-    else setInsertOpen(true);
+    setInsertFields(fields);
+    setInsertOpen(true);
   };
   const menuActions = useRef({
     refresh: () => {},
@@ -570,7 +596,7 @@ export const TableDataGrid: React.FC<TableDataGridProps> = ({
       focusFilterOnShow.current = true;
       setShowFilters(true);
     },
-    insertRow: openInsert,
+    insertRow: () => openInsert(),
     deleteRows: handleDeleteSelected,
     exportCsv: () => exportRef.current?.(),
     chooseReferencedRow: () => {
@@ -586,6 +612,14 @@ export const TableDataGrid: React.FC<TableDataGridProps> = ({
     // Only a new request matters; the handler is allowed to change identity.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [filterRequest]);
+
+  useEffect(() => {
+    if (!insertRequested) return;
+    menuActions.current.insertRow();
+    onInsertRequestHandled?.();
+    // Only a new request matters; the handler is allowed to change identity.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [insertRequested]);
 
   useEffect(() => {
     if (!showFilters || !focusFilterOnShow.current) return;
@@ -781,6 +815,11 @@ export const TableDataGrid: React.FC<TableDataGridProps> = ({
                   openCellEditor(contextMenu.rowPk, contextMenu.column.name);
                 }
               : undefined,
+          onClone:
+            cloneRowFields && contextMenu.row
+              ? () => openInsert(cloneRowFields(contextMenu.row ?? {}))
+              : undefined,
+          cloneDisabled: insertBlocked,
           onSetValue: (newValue) => {
             if (contextMenu.rowPk === undefined) return;
             onUpdateCell(
@@ -1255,6 +1294,10 @@ export const TableDataGrid: React.FC<TableDataGridProps> = ({
         onClose={() => setInsertOpen(false)}
         onInsert={onInsertRow}
         onLookup={onLookup}
+        statementFor={insertStatementFor}
+        statementLabel={insertStatementLabel}
+        extraFields={insertExtraFields}
+        initialFields={insertFields ?? insertInitialFields}
       />
 
       {fkSheet && (
@@ -1436,6 +1479,8 @@ function cellMenuItems(opts: {
   onSetValue: (value: unknown) => void;
   /** Set when the cell is an editable foreign key. */
   onChooseReferenced?: () => void;
+  onClone?: () => void;
+  cloneDisabled: boolean;
 }): ContextMenuItem[] {
   const ctx = {
     isView: Boolean(opts.table.isView) || opts.locked,
@@ -1562,6 +1607,16 @@ function cellMenuItems(opts: {
         })),
       ],
     },
+    ...(opts.onClone
+      ? [
+          {
+            id: "clone-row",
+            label: "Clone Row…",
+            disabled: opts.cloneDisabled,
+            onSelect: opts.onClone,
+          },
+        ]
+      : []),
     {
       id: "copy-row",
       label: "Copy row as",
