@@ -142,6 +142,18 @@ export function sameRef(a: PendingChangeRef, b: PendingChangeRef): boolean {
   return true;
 }
 
+// The Rust session's conflict text advises reloading, which suits an
+// immediate save; a staged edit keeps its load-time snapshot, so reloading the
+// grid alone would fail the guard again.
+const SERVER_CONFLICT = 'The document changed on the server after it was loaded.';
+const STAGED_CONFLICT =
+  'The document changed on the server after you edited it. Discard this change, then edit the reloaded document.';
+
+function applyError(error: string | null | undefined): string {
+  if (!error) return 'Operation failed';
+  return error.startsWith(SERVER_CONFLICT) ? STAGED_CONFLICT : error;
+}
+
 /**
  * Staging after `documentsApply`: each op that succeeded is removed, the
  * failed one and those never attempted stay. `results` is shorter than
@@ -155,8 +167,14 @@ export function remainingAfterApply(
   let next = pending;
   let failure: string | null = null;
   results.forEach((result, i) => {
-    if (result.ok) next = removeChange(next, refs[i]);
-    else failure ??= result.error || 'Operation failed';
+    if (!result.ok) {
+      failure ??= applyError(result.error);
+      return;
+    }
+    const ref = refs[i];
+    next = removeChange(next, ref);
+    // An edit of a deleted document can never match again.
+    if (ref.kind === 'delete') next = removeChange(next, { ...ref, kind: 'update' });
   });
   return { pending: next, failure };
 }

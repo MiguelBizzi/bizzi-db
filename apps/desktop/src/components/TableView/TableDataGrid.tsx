@@ -190,8 +190,10 @@ interface TableDataGridProps {
   cellCodec?: CellCodec;
   /** Fields the filter bar names and suggests; `table.columns` when unset. */
   filterColumns?: ColumnDefinition[];
-  /** Hides the filter bar; Find then does nothing. */
+  /** Hides the filter bar; Find then does nothing unless `onFind` is set. */
   filterBarHidden?: boolean;
+  /** Replaces Find's default of opening and focusing the filter bar. */
+  onFind?: () => void;
   /** Replaces the toolbar's row Copy/Export menu. */
   exportMenu?: React.ReactNode;
   /** Shown in place of the rows, with the toolbar and pagination kept. */
@@ -268,6 +270,7 @@ export const TableDataGrid: React.FC<TableDataGridProps> = ({
   cellCodec = sqlCellCodec,
   filterColumns,
   filterBarHidden = false,
+  onFind,
   exportMenu,
   body,
   insertRequested,
@@ -587,6 +590,10 @@ export const TableDataGrid: React.FC<TableDataGridProps> = ({
   menuActions.current = {
     refresh: () => void handleRefresh(),
     find: () => {
+      if (onFind) {
+        onFind();
+        return;
+      }
       if (isQuery || filterBarHidden) return;
       if (showFilters) {
         filterInputRef.current?.focus();

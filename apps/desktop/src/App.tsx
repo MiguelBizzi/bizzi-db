@@ -56,6 +56,7 @@ import {
 } from "./types";
 import { ResizeHandles } from "./components/ResizeHandles";
 import { DEFAULT_APP_SETTINGS, DEFAULT_PREVIEW_LIMIT } from "@db/shared";
+import type { Namespace } from "@db/shared";
 import {
   connectionsConnect,
   connectionsDelete,
@@ -64,7 +65,6 @@ import {
   connectionsMove,
   connectionsSave,
   collectionCreate,
-  collectionDrop,
   collectionIndexDrop,
   collectionSetValidator,
   connectionsTest,
@@ -120,13 +120,19 @@ import {
   EMPTY_DOCUMENT_QUERY_STATE,
   type DocumentQueryState,
 } from "./lib/document/documentResults";
-import { DropCollectionModal } from "./components/DocumentView/DropCollectionModal";
+import { CollectionActionModal } from "./components/DocumentView/CollectionActionModal";
 import { collectionDatabases } from "./lib/document/explorer";
 import { CollectionView } from "./components/DocumentView/CollectionView";
 import { CollectionStructure } from "./components/DocumentView/CollectionStructure";
-import { applyDocumentSchemaChanges } from "./lib/document/collectionStructure";
+import {
+  applyDocumentSchemaChanges,
+  withoutCollectionSchemaOps,
+} from "./lib/document/collectionStructure";
 import { collectionIndexesManageable } from "./lib/document/collectionView";
-import { collectionTable } from "./lib/document/collectionTable";
+import {
+  collectionTable,
+  NO_FIELDS_SEEN,
+} from "./lib/document/collectionTable";
 import { documentValueLabel } from "./lib/document/documentPending";
 import {
   documentChangePreview,
@@ -398,9 +404,10 @@ export default function App() {
   const [routineToDrop, setRoutineToDrop] = useState<RoutineDefinition | null>(
     null,
   );
-  const [collectionToDrop, setCollectionToDrop] =
-    useState<CollectionSchema | null>(null);
-  const [droppingCollection, setDroppingCollection] = useState(false);
+  const [collectionActionConfirm, setCollectionActionConfirm] = useState<{
+    collection: CollectionSchema;
+    action: "truncate" | "drop";
+  } | null>(null);
   const [tableActionConfirm, setTableActionConfirm] = useState<{
     table: TableSchema;
     action: "truncate" | "drop";
@@ -442,7 +449,8 @@ export default function App() {
   // Pending Changes reads a collection's bundle through the same table shape as the grid.
   const pendingTables: TableSchema[] = documentConnection
     ? (currentDatabase?.collections ?? []).map(
-        (collection) => collectionTable(collection, [], null).table,
+        (collection) =>
+          collectionTable(collection, NO_FIELDS_SEEN, [], null).table,
       )
     : currentDatabase?.tables || [];
 
@@ -943,6 +951,11 @@ export default function App() {
       ? currentDatabase?.collections?.find((c) => c.id === collectionId)
       : undefined;
 
+  const collectionNs = (collection: CollectionSchema): Namespace => ({
+    database: collection.database,
+    collection: collection.name,
+  });
+
   const handleOpenCollection = (collection: CollectionSchema) => {
     if (!currentDatabase) return;
     const { tabs: next, activeId } = openCollectionTab(
@@ -1020,28 +1033,18 @@ export default function App() {
     return {};
   };
 
-  const handleConfirmDropCollection = async () => {
-    const collection = collectionToDrop;
-    if (!collection || !currentDatabase || droppingCollection) return;
-    setDroppingCollection(true);
-    try {
-      await collectionDrop(currentDatabase.id, {
-        database: collection.database,
-        collection: collection.name,
-      });
-      const closing = new Set(
-        closableCollectionTabIds(tabs, collection.id, currentDatabase.id),
-      );
-      closeTabsWhere((tab) => closing.has(tab.id));
-      setCollectionToDrop(null);
-      toast.success(`Dropped ${collection.id}`);
-    } catch (error) {
-      toast.error(invokeErrorMessage(error, "Could not drop the collection"));
-      return;
-    } finally {
-      setDroppingCollection(false);
-    }
-    await refreshSchemas();
+  const handleConfirmCollectionAction = () => {
+    if (!collectionActionConfirm) return;
+    const { collection, action } = collectionActionConfirm;
+    setPendingByTable((prev) => ({
+      ...prev,
+      [collection.id]: stageTableAction(
+        prev[collection.id] || emptyPending(),
+        action,
+      ),
+    }));
+    setCollectionActionConfirm(null);
+    openPendingChanges();
   };
 
   const handleSelectTableSchema = (table: TableSchema) => {
@@ -1672,57 +1675,83 @@ export default function App() {
   const applyDocumentChanges = async (
     bundles: TablePendingBundle[],
     only: PendingChangeRef | null,
-  ): Promise<{ applied: number; failure: string | null }> => {
-    if (!currentDatabase) return { applied: 0, failure: null };
+  ): Promise<{
+    applied: number;
+    failure: string | null;
+    dropped: Namespace[];
+  }> => {
+    if (!currentDatabase) return { applied: 0, failure: null, dropped: [] };
     const connectionId = currentDatabase.id;
     let applied = 0;
     let failure: string | null = null;
     const touched: string[] = [];
-    const dropped: string[] = [];
-    for (const bundle of bundles) {
-      const collection = findCollection(bundle.tableId);
-      if (!collection) continue;
-      const planned = documentOpsForBundle(
-        bundle,
-        pendingByTable[bundle.tableId]?.documentOriginals ?? {},
-      ).filter((item) => !only || sameRef(item.ref, only));
-      if (planned.length === 0) continue;
-      const refs = planned.map((item) => item.ref);
-      const results = await documentsApply(
-        connectionId,
-        { database: collection.database, collection: collection.name },
-        planned.map((item) => item.op),
-      );
-      stagePending(
-        bundle.tableId,
-        (current) => remainingAfterApply(current, refs, results).pending,
-      );
-      const succeeded = results.filter((result) => result.ok).length;
-      applied += succeeded;
-      if (succeeded > 0) touched.push(bundle.tableId);
-      if (planned.some((item, i) => item.op.kind === "drop" && results[i]?.ok)) {
-        dropped.push(collection.id);
+    const dropped: CollectionSchema[] = [];
+    try {
+      for (const bundle of bundles) {
+        const collection = findCollection(bundle.tableId);
+        if (!collection) {
+          failure = `${bundle.tableId}: Collection no longer exists. Discard its changes.`;
+          break;
+        }
+        const planned = documentOpsForBundle(
+          bundle,
+          pendingByTable[bundle.tableId]?.documentOriginals ?? {},
+        ).filter((item) => !only || sameRef(item.ref, only));
+        if (planned.length === 0) continue;
+        const refs = planned.map((item) => item.ref);
+        const results = await documentsApply(
+          connectionId,
+          { database: collection.database, collection: collection.name },
+          planned.map((item) => item.op),
+        );
+        stagePending(
+          bundle.tableId,
+          (current) => remainingAfterApply(current, refs, results).pending,
+        );
+        const succeeded = results.filter((result) => result.ok).length;
+        applied += succeeded;
+        if (succeeded > 0) touched.push(bundle.tableId);
+        if (planned.some((item, i) => item.op.kind === "drop" && results[i]?.ok)) {
+          dropped.push(collection);
+        }
+        failure = remainingAfterApply(getPending(bundle.tableId), refs, results)
+          .failure;
+        if (failure) break;
       }
-      failure = remainingAfterApply(getPending(bundle.tableId), refs, results)
-        .failure;
-      if (failure) break;
+    } finally {
+      if (dropped.length > 0) {
+        const droppedIds = new Set(dropped.map((collection) => collection.id));
+        // Edits staged after the drop, or left behind by approving only the drop, target nothing now.
+        setPendingByTable((prev) =>
+          Object.fromEntries(
+            Object.entries(prev).filter(([tableId]) => !droppedIds.has(tableId)),
+          ),
+        );
+        setSchemaQueue((prev) =>
+          withoutCollectionSchemaOps(prev, connectionId, dropped.map(collectionNs)),
+        );
+        const closing = new Set(
+          [...droppedIds].flatMap((id) =>
+            closableCollectionTabIds(tabs, id, connectionId),
+          ),
+        );
+        closeTabsWhere((tab) => closing.has(tab.id));
+      }
+      bumpDataRevisions(touched);
+      await refreshHistory();
     }
-    if (dropped.length > 0) {
-      const closing = new Set(
-        dropped.flatMap((id) => closableCollectionTabIds(tabs, id, connectionId)),
-      );
-      closeTabsWhere((tab) => closing.has(tab.id));
-      await loadSchema(connectionId);
-    }
-    bumpDataRevisions(touched);
-    await refreshHistory();
+    if (dropped.length > 0) await loadSchema(connectionId);
     if (failure) setPendingError(failure);
     if (applied > 0) {
       setPendingStatus(
         only ? "Change applied" : `Applied ${applied} change${applied === 1 ? "" : "s"}`,
       );
     }
-    return { applied, failure };
+    return {
+      applied,
+      failure,
+      dropped: dropped.map(collectionNs),
+    };
   };
 
   const runDocumentSchemaOp = (connectionId: string) => (op: DocumentSchemaOp) =>
@@ -1812,11 +1841,17 @@ export default function App() {
       setPendingError(null);
       try {
         const rows = await applyDocumentChanges(bundles, null);
-        if (rows.failure || collectionChanges.length === 0) return;
-        const { applied, failure } = await applyDocumentSchemaChanges(
+        const remaining = withoutCollectionSchemaOps(
           collectionChanges,
+          connectionId,
+          rows.dropped,
+        );
+        if (rows.failure || remaining.length === 0) return;
+        const { applied, failure } = await applyDocumentSchemaChanges(
+          remaining,
           runDocumentSchemaOp(connectionId),
         );
+        await refreshHistory();
         if (applied.length > 0) {
           setSchemaQueue((prev) =>
             prev.filter((entry) => !applied.includes(entry)),
@@ -2006,6 +2041,7 @@ export default function App() {
           [change],
           runDocumentSchemaOp(currentDatabase.id),
         );
+        await refreshHistory();
         if (failure) {
           setPendingError(failure);
           return;
@@ -2779,7 +2815,7 @@ export default function App() {
           isActivityLogOpen,
           tableActionConfirm: Boolean(tableActionConfirm),
           routineToDrop: Boolean(routineToDrop),
-          collectionToDrop: Boolean(collectionToDrop),
+          collectionActionConfirm: Boolean(collectionActionConfirm),
         },
       }),
     [
@@ -2798,7 +2834,7 @@ export default function App() {
       isActivityLogOpen,
       tableActionConfirm,
       routineToDrop,
-      collectionToDrop,
+      collectionActionConfirm,
       currentDatabase?.dialect,
     ],
   );
@@ -3019,7 +3055,13 @@ export default function App() {
                     onEdit: handleSelectCollectionStructure,
                     onInsertDocument: handleInsertDocumentInCollection,
                     onNewIndex: handleNewCollectionIndex,
-                    onDrop: setCollectionToDrop,
+                    onEmpty: (collection) =>
+                      setCollectionActionConfirm({
+                        collection,
+                        action: "truncate",
+                      }),
+                    onDrop: (collection) =>
+                      setCollectionActionConfirm({ collection, action: "drop" }),
                   }}
                   onOpenTableSql={handleOpenTableSql}
                   onCopyTableSchema={handleCopyTableSchema}
@@ -3159,11 +3201,11 @@ export default function App() {
           />
         )}
 
-        <DropCollectionModal
-          collection={collectionToDrop}
-          busy={droppingCollection}
-          onClose={() => setCollectionToDrop(null)}
-          onConfirm={() => void handleConfirmDropCollection()}
+        <CollectionActionModal
+          collection={collectionActionConfirm?.collection ?? null}
+          action={collectionActionConfirm?.action ?? "drop"}
+          onClose={() => setCollectionActionConfirm(null)}
+          onConfirm={handleConfirmCollectionAction}
         />
 
         <ConfirmTableActionModal

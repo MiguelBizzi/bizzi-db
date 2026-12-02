@@ -59,7 +59,7 @@ There is no Redux, Zustand, or context store. Open-session UI state is `useState
 
 Persisted workspace (tabs, active tab per connection) goes through `workspaceLoad` / `workspaceSave` into SQLite. Sidebar width and collapsed state use `localStorage` (`lib/sidebarLayout.ts`). Motion preference does too.
 
-Pending row edits (`pendingByTable`) and staged schema changes (`schemaQueue`) stay in memory until the user applies them from the Pending Changes drawer. Creating a new object runs immediately. Altering or dropping an existing object is staged and reviewed with the row changes. Apply builds one script and sends it through `query_execute`.
+Pending row edits (`pendingByTable`) and staged schema changes (`schemaQueue`) stay in memory until the user applies them from the Pending Changes drawer. Creating a new object runs immediately. Altering or dropping an existing object is staged and reviewed with the row changes. On a SQL connection Apply builds one script and sends it through `query_execute`; on a document connection it sends each collection's row changes through `documents_apply` and each staged index drop or validator change through `collection_index_drop` or `collection_set_validator`.
 
 The menu does not read React state directly. `useAppMenu` derives a `CommandContext`. Grids and SQL editors `registerScope` on the command bus so the focused pane receives Run, Find, and Delete. A scope registers once per id and reads changing state through refs. Overlays must set the modal gate (`modals` in `App.tsx`, or `useMenuModalGate`) or menu shortcuts fire on the window behind the dialog.
 

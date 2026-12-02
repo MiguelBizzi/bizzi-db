@@ -93,38 +93,68 @@ export function rowDocument(row: Record<string, unknown>): DocValue {
 }
 
 /**
- * The grid's view of a collection. Columns are every top-level field seen on
- * any loaded page and in the sample, so a column never disappears because the
- * current page lacks it. Rows are the documents of the last page in `pages`,
- * the one on screen.
+ * What the loaded pages have shown of a collection, kept in place of the
+ * pages themselves so a long paging session holds one page of documents.
+ */
+export interface SeenFields {
+  /** Top-level field names, first seen first. */
+  names: string[];
+  /** The `$type` aliases each top-level field has held. */
+  values: Record<string, string[]>;
+  /** `values` plus array element aliases, which a filter condition also matches. */
+  matches: Record<string, string[]>;
+}
+
+export const NO_FIELDS_SEEN: SeenFields = Object.freeze({ names: [], values: {}, matches: {} }) as SeenFields;
+
+/** `seen` with `documents` folded in; the same object when they add nothing, so a reload re-renders nothing. */
+export function mergeSeenFields(seen: SeenFields, documents: readonly DocValue[]): SeenFields {
+  let next: SeenFields | null = null;
+  const add = (key: 'values' | 'matches', name: string, alias: string) => {
+    const current = (next ?? seen)[key][name];
+    if (current?.includes(alias)) return;
+    next ??= { names: [...seen.names], values: { ...seen.values }, matches: { ...seen.matches } };
+    next[key] = { ...next[key], [name]: [...(current ?? []), alias] };
+  };
+  for (const doc of documents) {
+    for (const [name, value] of topLevelFields(doc)) {
+      if (!(next ?? seen).names.includes(name)) {
+        next ??= { names: [...seen.names], values: { ...seen.values }, matches: { ...seen.matches } };
+        next.names.push(name);
+      }
+      const alias = bsonAlias(value);
+      add('values', name, alias);
+      add('matches', name, alias);
+      if (value.t === 'array') for (const item of value.items) add('matches', name, bsonAlias(item));
+    }
+  }
+  return next ?? seen;
+}
+
+/**
+ * The grid's view of a collection. Columns are every top-level field in
+ * `seen`, in `documents` and in the sample, so a column never disappears
+ * because the current page lacks it. Rows are `documents`, the page on screen.
  */
 export function collectionTable(
   collection: CollectionSchema,
-  pages: DocValue[][],
+  seen: SeenFields,
+  documents: DocValue[],
   sample: FieldSample | null
 ): { table: TableSchema; rows: Record<string, unknown>[] } {
-  const names = ['_id'];
-  const seen = new Map<string, string[]>();
-  for (const page of pages) {
-    for (const doc of page) {
-      for (const [name, value] of topLevelFields(doc)) {
-        if (!names.includes(name)) names.push(name);
-        addTo(seen, name, bsonAlias(value));
-      }
-    }
-  }
+  const all = mergeSeenFields(seen, documents);
+  const names = ['_id', ...all.names.filter((name) => name !== '_id')];
   const sampled = sampleAliases(sample, isTopLevel);
   for (const name of sampled.keys()) {
     if (!names.includes(name)) names.push(name);
   }
 
   const columns: ColumnDefinition[] = names.map((name) => {
-    const type = columnType(seen.get(name) ?? sampled.get(name));
+    const type = columnType(all.values[name] ?? sampled.get(name));
     return name === '_id' ? { name, type, isPrimary: true, isNullable: false } : { name, type, isNullable: true };
   });
 
-  const current = pages.at(-1) ?? [];
-  const rows = current.map((doc) => {
+  const rows = documents.map((doc) => {
     const fields = topLevelFields(doc);
     const row: Record<string, unknown> = {};
     for (const name of names) row[name] = fields.find(([key]) => key === name)?.[1] ?? MISSING_FIELD;
@@ -136,7 +166,7 @@ export function collectionTable(
     id: collection.id,
     name: collection.name,
     schema: collection.database,
-    rowCount: collection.documentCount ?? current.length,
+    rowCount: collection.documentCount ?? documents.length,
     sizeMb: collection.sizeMb ?? 0,
     tags: [],
     columns,
@@ -168,16 +198,11 @@ export function filterColumns(table: TableSchema, sample: FieldSample | null): C
 export function filterTypes(
   table: TableSchema,
   sample: FieldSample | null,
-  pages: DocValue[][]
+  seen: SeenFields
 ): Record<string, string[]> {
   const types = new Map<string, string[]>();
-  for (const page of pages) {
-    for (const doc of page) {
-      for (const [name, value] of topLevelFields(doc)) {
-        addTo(types, name, bsonAlias(value));
-        if (value.t === 'array') for (const item of value.items) addTo(types, name, bsonAlias(item));
-      }
-    }
+  for (const name of seen.names) {
+    for (const alias of seen.matches[name] ?? []) addTo(types, name, alias);
   }
   for (const [name, aliases] of sampleAliases(sample, () => true)) {
     for (const alias of aliases) addTo(types, name, alias);

@@ -22,7 +22,14 @@ import {
   pageErrorResult,
   readOnlyBadge,
 } from '../../lib/document/collectionView';
-import { collectionTable, filterColumns, filterTypes, rowDocument } from '../../lib/document/collectionTable';
+import {
+  collectionTable,
+  filterColumns,
+  filterTypes,
+  mergeSeenFields,
+  NO_FIELDS_SEEN,
+  rowDocument,
+} from '../../lib/document/collectionTable';
 import { documentCellCodec } from '../../lib/document/documentCellCodec';
 import { DocEditError } from '../../lib/document/docEdit';
 import {
@@ -99,8 +106,8 @@ export function CollectionView({
   onStagePending,
   dataRevision,
 }: CollectionViewProps) {
-  // Every page loaded in this tab, so a column never disappears because the current page lacks it.
-  const [pages, setPages] = useState<DocValue[][]>([]);
+  // Fields of every page loaded in this tab, so a column never disappears because the current page lacks it.
+  const [seen, setSeen] = useState(NO_FIELDS_SEEN);
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   const [loading, setLoading] = useState(true);
   const [sample, setSample] = useState<FieldSample | null>(null);
@@ -133,7 +140,11 @@ export function CollectionView({
     };
   }, [connectionId, ns]);
 
-  const built = useMemo(() => collectionTable(collection, pages, sample), [collection, pages, sample]);
+  const documents = loaded?.page.documents;
+  const built = useMemo(
+    () => collectionTable(collection, seen, documents ?? [], sample),
+    [collection, seen, documents, sample],
+  );
   const total = loaded?.page.total ?? undefined;
   // The page's own count also covers an Advanced filter, which the grid knows nothing about.
   const table = useMemo(
@@ -142,13 +153,13 @@ export function CollectionView({
   );
   const fields = useMemo(() => filterColumns(built.table, sample), [built.table, sample]);
   const shellFields = useMemo(
-    () => Object.entries(filterTypes(built.table, sample, pages)).map(([path, types]) => ({ path, types })),
-    [built.table, sample, pages],
+    () => Object.entries(filterTypes(built.table, sample, seen)).map(([path, types]) => ({ path, types })),
+    [built.table, sample, seen],
   );
   const insertTable = useMemo(() => documentInsertTable(built.table), [built.table]);
   const insertFields = useMemo(() => documentInsertFields(insertTable.columns), [insertTable]);
-  const latest = useRef({ table: built.table, sample, pages, advanced });
-  latest.current = { table: built.table, sample, pages, advanced };
+  const latest = useRef({ table: built.table, sample, seen, advanced });
+  latest.current = { table: built.table, sample, seen, advanced };
 
   const runFind = useCallback(async (request: FindRequest) => {
     const id = ++requestRef.current;
@@ -163,16 +174,16 @@ export function CollectionView({
     // A slower earlier request must not overwrite the page the user asked for last.
     if (id !== requestRef.current) return;
     setLoaded({ page, request });
-    setPages((prev) => [...prev, page.documents]);
+    setSeen((prev) => mergeSeenFields(prev, page.documents));
     setLoading(false);
   }, []);
 
   const loadRows = useCallback(
     (limit: number, skip: number, filters: FilterClause[]) => {
-      const { table: current, sample: sampled, pages: seen, advanced: adv } = latest.current;
+      const { table: current, sample: sampled, seen: fieldsSeen, advanced: adv } = latest.current;
       const request = findRequestFor(
         collection,
-        { connectionId, limit, skip, filters, filterTypes: filterTypes(current, sampled, seen) },
+        { connectionId, limit, skip, filters, filterTypes: filterTypes(current, sampled, fieldsSeen) },
         { enabled: adv.enabled, text: adv.applied },
       );
       return runFind(request);
@@ -214,9 +225,11 @@ export function CollectionView({
   const toggleAdvanced = () =>
     setAdvanced((prev) => ({ ...prev, enabled: !prev.enabled, applied: prev.draft, revision: prev.revision + 1 }));
 
+  const focusAdvanced = useCallback(() => advancedRef.current?.focus(), []);
+
   useEffect(() => {
-    if (advanced.enabled) advancedRef.current?.focus();
-  }, [advanced.enabled]);
+    if (advanced.enabled) focusAdvanced();
+  }, [advanced.enabled, focusAdvanced]);
 
   const pickPath = (path: string) => {
     if (advanced.enabled) {
@@ -370,6 +383,7 @@ export function CollectionView({
           readOnlyReason={readOnlyBadge(collection) ?? undefined}
           filterColumns={fields}
           filterBarHidden={advanced.enabled}
+          onFind={advanced.enabled ? focusAdvanced : undefined}
           exportMenu={<DataExportMenu documentTarget={exportTarget} exportTriggerRef={exportTriggerRef} />}
           exportTriggerRef={exportTriggerRef}
           body={body}

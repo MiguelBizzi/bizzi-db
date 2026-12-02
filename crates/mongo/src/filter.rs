@@ -166,26 +166,58 @@ fn one_or_all(operator: &str, mut parts: Vec<Document>) -> Document {
 /// SQL `LIKE` as a regex, with the relational engines' rules: text without
 /// `%` or `_` means "contains" (backslashes literal), otherwise it is a
 /// pattern where a backslash escapes the next character. The `s` option lets
-/// `.` cross newlines, as `%` does in SQL.
+/// `.` cross newlines, as `%` does in SQL; with it a leading or trailing `.*`
+/// matches whatever its anchor would, so both are dropped rather than make
+/// the regex engine backtrack through them.
 fn like(pattern: &str, case_insensitive: bool) -> (String, &'static str) {
-    let mut out = String::from("^");
-    if pattern.contains(['%', '_']) {
-        let mut chars = pattern.chars();
-        while let Some(c) = chars.next() {
-            match c {
-                '%' => out.push_str(".*"),
-                '_' => out.push('.'),
-                '\\' => push_literal(&mut out, chars.next().unwrap_or('\\')),
-                c => push_literal(&mut out, c),
-            }
-        }
-    } else {
-        out.push_str(".*");
+    let options = if case_insensitive { "is" } else { "s" };
+    if !pattern.contains(['%', '_']) {
+        let mut out = String::new();
         pattern.chars().for_each(|c| push_literal(&mut out, c));
-        out.push_str(".*");
+        return (out, options);
     }
-    out.push('$');
-    (out, if case_insensitive { "is" } else { "s" })
+    enum Token {
+        Any,
+        One,
+        Literal(char),
+    }
+    let mut tokens = Vec::new();
+    let mut chars = pattern.chars();
+    while let Some(c) = chars.next() {
+        let token = match c {
+            '%' => Token::Any,
+            '_' => Token::One,
+            '\\' => Token::Literal(chars.next().unwrap_or('\\')),
+            c => Token::Literal(c),
+        };
+        if matches!(token, Token::Any) && matches!(tokens.last(), Some(Token::Any)) {
+            continue;
+        }
+        tokens.push(token);
+    }
+    let starts_open = matches!(tokens.first(), Some(Token::Any));
+    let ends_open = matches!(tokens.last(), Some(Token::Any));
+    let mut out = String::new();
+    if !starts_open {
+        out.push('^');
+    }
+    let inner = &tokens[usize::from(starts_open)..];
+    let inner = if ends_open && !inner.is_empty() {
+        &inner[..inner.len() - 1]
+    } else {
+        inner
+    };
+    for token in inner {
+        match token {
+            Token::Any => out.push_str(".*"),
+            Token::One => out.push('.'),
+            Token::Literal(c) => push_literal(&mut out, *c),
+        }
+    }
+    if !ends_open {
+        out.push('$');
+    }
+    (out, options)
 }
 
 /// A regex only matches string values, while SQL `LIKE` compares the value as
@@ -289,7 +321,7 @@ mod tests {
         let t = types(&[("name", &["string"])]);
         assert_eq!(
             one(filter("name", FilterOperator::Like, "Ad%"), &t),
-            plain_like("name", "^Ad.*$", "s")
+            plain_like("name", "^Ad", "s")
         );
         assert_eq!(
             one(filter("name", FilterOperator::Like, "a.b_c"), &t),
@@ -302,11 +334,11 @@ mod tests {
         let t = types(&[("name", &["string"])]);
         assert_eq!(
             one(filter("name", FilterOperator::Like, "Ada"), &t),
-            plain_like("name", "^.*Ada.*$", "s")
+            plain_like("name", "Ada", "s")
         );
         assert_eq!(
             one(filter("name", FilterOperator::Like, "a\\b"), &t),
-            plain_like("name", "^.*a\\\\b.*$", "s")
+            plain_like("name", "a\\\\b", "s")
         );
     }
 
@@ -315,12 +347,35 @@ mod tests {
         let t = types(&[("name", &["string"])]);
         assert_eq!(
             one(filter("name", FilterOperator::Like, "50\\%%"), &t),
-            plain_like("name", "^50%.*$", "s")
+            plain_like("name", "^50%", "s")
         );
         assert_eq!(
             one(filter("name", FilterOperator::Like, "a\\\\b%"), &t),
-            plain_like("name", "^a\\\\b.*$", "s")
+            plain_like("name", "^a\\\\b", "s")
         );
+    }
+
+    #[test]
+    fn like_collapses_runs_of_percent_and_drops_redundant_anchors() {
+        let t = types(&[("name", &["string"])]);
+        let cases = [
+            ("a%%b", "^a.*b$"),
+            ("%%a%%%", "a"),
+            ("%", ""),
+            ("%%", ""),
+            ("a%_%b", "^a.*..*b$"),
+            ("%_", ".$"),
+            ("_%", "^."),
+            ("a\\%%", "^a%"),
+            ("%a\\%", "a%$"),
+        ];
+        for (pattern, regex) in cases {
+            assert_eq!(
+                one(filter("name", FilterOperator::Like, pattern), &t),
+                plain_like("name", regex, "s"),
+                "{pattern}"
+            );
+        }
     }
 
     #[test]
@@ -329,7 +384,7 @@ mod tests {
             filter("name", FilterOperator::ILike, "%ada%"),
             &types(&[("name", &["string"])]),
         );
-        assert_eq!(got, plain_like("name", "^.*ada.*$", "is"));
+        assert_eq!(got, plain_like("name", "ada", "is"));
     }
 
     #[test]
@@ -338,8 +393,8 @@ mod tests {
             assert_eq!(
                 one(filter("age", FilterOperator::Like, "3"), &t),
                 doc! { "$or": [
-                    plain_like("age", "^.*3.*$", "s"),
-                    stringified_like("age", "^.*3.*$", "s"),
+                    plain_like("age", "3", "s"),
+                    stringified_like("age", "3", "s"),
                 ] }
             );
         }

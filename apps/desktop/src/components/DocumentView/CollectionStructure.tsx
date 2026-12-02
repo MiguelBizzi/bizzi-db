@@ -5,6 +5,7 @@ import type { DocumentCapabilities } from '@db/database';
 import type { CollectionSchema, CollectionValidator, DocumentIndex, FieldSample, IndexDraft } from '@db/shared';
 import { useMenuModalGate } from '../../lib/commands/useMenuModalGate';
 import {
+  collectionIndexChangeKey,
   indexDroppable,
   parseValidatorEdit,
   sampledFieldRows,
@@ -15,7 +16,7 @@ import { collectionIndexesManageable, collectionWritable, readOnlyBadge } from '
 import { indexKeysLabel } from '../../lib/document/indexDraft';
 import { fieldErrors, validatorFromFields, type ValidatorField } from '../../lib/document/validator';
 import { invokeErrorMessage } from '../../lib/invokeError';
-import { indexChangeKey, validatorChangeKey, type StagedSchemaChange } from '../../lib/schemaQueue';
+import { validatorChangeKey, type StagedSchemaChange } from '../../lib/schemaQueue';
 import { toast } from '../../lib/toast';
 import { DocumentIndexDrawer } from './DocumentIndexDrawer';
 import { DropDocumentIndexModal } from './DropDocumentIndexModal';
@@ -186,7 +187,7 @@ export function CollectionStructure({
                         <td className="p-3">
                           <div className="flex items-center gap-1.5 flex-wrap">
                             <span className="font-bold text-foreground">{index.name}</span>
-                            {stagedKeys?.has(indexChangeKey({ schema: collection.id }, index.name)) && (
+                            {stagedKeys?.has(collectionIndexChangeKey(collection, index.name)) && (
                               <span
                                 className={PENDING_BADGE}
                                 title="A change to this index is waiting in Pending Changes"

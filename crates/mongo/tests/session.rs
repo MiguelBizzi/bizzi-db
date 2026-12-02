@@ -336,6 +336,104 @@ async fn find_with_filter_clauses() {
     );
 }
 
+/// The regex LIKE produced before leading and trailing `%` dropped their
+/// anchors, kept here as the reference the shorter form must agree with.
+fn anchored_like(pattern: &str) -> String {
+    let lit = |out: &mut String, c: char| {
+        if "\\.+*?()|[]{}^$#-&~".contains(c) {
+            out.push('\\');
+        }
+        out.push(c);
+    };
+    let mut out = String::from("^");
+    if pattern.contains(['%', '_']) {
+        let mut chars = pattern.chars();
+        while let Some(c) = chars.next() {
+            match c {
+                '%' => out.push_str(".*"),
+                '_' => out.push('.'),
+                '\\' => lit(&mut out, chars.next().unwrap_or('\\')),
+                c => lit(&mut out, c),
+            }
+        }
+    } else {
+        out.push_str(".*");
+        pattern.chars().for_each(|c| lit(&mut out, c));
+        out.push_str(".*");
+    }
+    out.push('$');
+    out
+}
+
+#[tokio::test]
+#[ignore = "requires local MongoDB (docker compose up -d --wait mongo)"]
+async fn like_matches_what_the_anchored_regex_matched() {
+    let _scratch = SCRATCH.read().await;
+    let session = connect(&root("")).await;
+    let target = ns(SCRATCH_DB, "like_shapes");
+    drop_scratch(&target.collection).await;
+    let values = [
+        "",
+        "a",
+        "Ada",
+        "ada lovelace",
+        "x\nAda\ny",
+        "Ada\n",
+        "\n",
+        "a\nb",
+        "50%",
+        "50% off",
+        "ab",
+        "aXb",
+    ];
+    let coll = raw_client()
+        .database(SCRATCH_DB)
+        .collection::<Document>(&target.collection);
+    coll.insert_many(
+        values
+            .iter()
+            .enumerate()
+            .map(|(i, v)| doc! { "_id": i as i32, "v": *v }),
+    )
+    .await
+    .unwrap();
+    let patterns = [
+        "Ada", "%", "%%", "Ada%", "%Ada", "%Ada%", "%%Ada%%", "a%%b", "a%b", "a_b", "%_", "_%",
+        "_", "50\\%%", "%\\%", "a\nb", "%\n",
+    ];
+    for pattern in patterns {
+        for (operator, options) in [(FilterOperator::Like, "s"), (FilterOperator::ILike, "is")] {
+            let mut req = find_request(target.clone(), "");
+            req.filters = vec![TableFilter {
+                column: "v".into(),
+                operator,
+                value: pattern.into(),
+            }];
+            req.filter_types = [("v".to_string(), vec!["string".to_string()])].into();
+            let page = session.find(&req).await.unwrap();
+            assert!(page.error.is_none(), "{pattern}: {:?}", page.error);
+            let got: Vec<String> = page.documents.iter().map(format_editable).collect();
+            let expected: Vec<String> = coll
+                .find(doc! { "v": { "$regex": anchored_like(pattern), "$options": options } })
+                .sort(doc! { "_id": 1 })
+                .await
+                .unwrap()
+                .try_collect::<Vec<Document>>()
+                .await
+                .unwrap()
+                .into_iter()
+                .map(|d| {
+                    format_editable(&db_mongo::values::to_doc_value(
+                        &mongodb::bson::Bson::Document(d),
+                    ))
+                })
+                .collect();
+            assert_eq!(got, expected, "{pattern} ({options})");
+        }
+    }
+    drop_scratch(&target.collection).await;
+}
+
 /// Copies seed documents into a fresh scratch collection so tests that edit
 /// documents never touch the seed and can run again.
 async fn scratch_copy(collection: &str, from: (&str, &str), filter: Document) -> Namespace {

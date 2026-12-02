@@ -22,7 +22,7 @@ A collection opens in the same `TableDataGrid` and Pending Changes drawer as a S
 
 These and the rest of `lib/document` and `components/DocumentView` are MongoDB-flavoured: the editable text is Extended JSON, completion follows the Mongo shell (`shellComplete.ts`), and the preview is shell syntax. A second document engine supplies its own codec, editable-text format, operation preview and completion rather than reusing those as they are.
 
-A new paradigm (key-value, graph) adds a trait pair in `db-core`, a `LiveSession` and `EngineKind` variant, an `EngineMeta` subtype, a tab type, and its own view. Shared UI reads `EngineMeta.paradigm` and nouns, never an engine name. Relational-only features (Create, routines, the ERD, schema designer, Pending Changes, metrics) are gated on `paradigm === 'relational'` (`isRelational` in `lib/commands/registry.ts`, `isRelational` in `Sidebar.tsx`), so a new paradigm starts without them and gates its own features on its paradigm.
+A new paradigm (key-value, graph) adds a trait pair in `db-core`, a `LiveSession` and `EngineKind` variant, an `EngineMeta` subtype, a tab type, and its own view. Shared UI reads `EngineMeta.paradigm` and nouns, never an engine name. Relational-only features (views, routines, the ERD, metrics) are gated on `paradigm === 'relational'` (`isRelational` in `lib/commands/registry.ts`, `isRelational` in `Sidebar.tsx`), so a new paradigm starts without them and gates its own features on its paradigm.
 
 ## 1. Register it in two places
 

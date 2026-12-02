@@ -67,6 +67,7 @@ export interface CollectionMenuHandlers {
   onEdit: (collection: CollectionSchema) => void;
   onInsertDocument: (collection: CollectionSchema) => void;
   onNewIndex: (collection: CollectionSchema) => void;
+  onEmpty: (collection: CollectionSchema) => void;
   onDrop: (collection: CollectionSchema) => void;
 }
 
@@ -107,6 +108,14 @@ export function collectionMenuItems(
       onSelect: () => handlers.onNewIndex(collection),
     },
     { id: 'sep-drop', label: '', separator: true },
+    {
+      id: 'empty',
+      label: 'Empty Collection…',
+      danger: true,
+      icon: <Eraser className="w-3.5 h-3.5" />,
+      disabled: !writable,
+      onSelect: () => handlers.onEmpty(collection),
+    },
     {
       id: 'drop',
       label: 'Drop Collection…',

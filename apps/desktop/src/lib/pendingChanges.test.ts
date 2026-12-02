@@ -22,6 +22,7 @@ import {
   sqlForUpdateRow,
   stageTableAction,
   type TablePendingBundle,
+  tableActionCopy,
 } from './pendingChanges';
 
 function table(name: string, extras: Partial<TableSchema> = {}): TableSchema {
@@ -394,5 +395,30 @@ describe('menu confirmations', () => {
     expect(armedKeyForConfirm('discard')).toBe('cancel-all');
     expect(armedKeyForConfirm(null)).toBeNull();
     expect(armedKeyForConfirm(undefined)).toBeNull();
+  });
+});
+
+describe('tableActionCopy', () => {
+  test('names the table and its rows by default', () => {
+    expect(tableActionCopy('drop')).toEqual({
+      group: 'Drop table',
+      title: 'Delete table',
+      detail: 'Permanently drop the table and all of its data.',
+    });
+    expect(tableActionCopy('truncate').detail).toBe('Remove all rows. The table structure is kept.');
+  });
+
+  test('uses the engine nouns for a collection', () => {
+    const nouns = { container: 'Collection', records: 'Documents' };
+    expect(tableActionCopy('drop', nouns)).toEqual({
+      group: 'Drop collection',
+      title: 'Delete collection',
+      detail: 'Permanently drop the collection and all of its data.',
+    });
+    expect(tableActionCopy('truncate', nouns)).toEqual({
+      group: 'Empty collection',
+      title: 'Empty collection',
+      detail: 'Remove all documents. The collection structure is kept.',
+    });
   });
 });

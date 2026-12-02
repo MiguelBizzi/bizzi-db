@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import type { CollectionSchema, DocValue } from '@db/shared';
 import { emptyPending } from '../pendingChanges';
-import { collectionTable } from './collectionTable';
+import { collectionTable, NO_FIELDS_SEEN } from './collectionTable';
 import { MISSING_FIELD, REMOVE_FIELD } from './documentCellCodec';
 import { formatEditable } from './docTree';
 import { documentValueLabel, stageDocumentCell, stageDocumentDeletes, stageDocumentReplace } from './documentPending';
@@ -20,7 +20,7 @@ const doc = (...entries: [string, DocValue][]): DocValue => ({ t: 'object', entr
 const str = (v: string): DocValue => ({ t: 'string', v });
 const int = (v: string): DocValue => ({ t: 'int32', v });
 
-const rowsOf = (...docs: DocValue[]) => collectionTable(collection, [docs], null).rows;
+const rowsOf = (...docs: DocValue[]) => collectionTable(collection, NO_FIELDS_SEEN, docs, null).rows;
 
 describe('stageDocumentCell', () => {
   test('keys the change by _id text', () => {

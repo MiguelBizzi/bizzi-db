@@ -790,9 +790,9 @@ describe('paradigm gating', () => {
     expect(label('file.newTable', ctx())).toBe('New Table…');
   });
 
-  const RELATIONAL_ONLY = ['file.newView', 'file.newFunction', 'view.erd', 'view.metrics', 'query.review'];
+  const RELATIONAL_ONLY = ['file.newView', 'file.newFunction', 'view.erd', 'view.metrics'];
 
-  test('views, functions, the ERD, metrics and Pending Changes are disabled for document engines', () => {
+  test('views, functions, the ERD and metrics are disabled for document engines', () => {
     for (const id of RELATIONAL_ONLY) {
       expect(on(id, doc())).toBe(false);
       expect(on(id, rel())).toBe(true);
@@ -803,6 +803,14 @@ describe('paradigm gating', () => {
     const other = ctx({ connectionOpen: true, paradigm: 'keyvalue' as Paradigm });
     for (const id of RELATIONAL_ONLY) expect(on(id, other)).toBe(false);
     for (const id of RELATIONAL_ONLY) expect(on(id, ctx({ connectionOpen: false, paradigm: 'relational' }))).toBe(false);
+  });
+
+  test('Review Pending Changes opens for any open connection', () => {
+    expect(on('query.review', doc())).toBe(true);
+    expect(on('query.review', doc({ activeTabType: 'document_query' }))).toBe(true);
+    expect(on('query.review', rel())).toBe(true);
+    expect(on('query.review', ctx({ connectionOpen: true, paradigm: 'keyvalue' as Paradigm }))).toBe(true);
+    expect(on('query.review', ctx({ connectionOpen: false, paradigm: 'relational' }))).toBe(false);
   });
 
   test('New Index works on collection tabs', () => {
@@ -865,7 +873,7 @@ describe('paradigm gating', () => {
     for (const id of ['query.run', 'query.runAll', 'file.saveQuery', 'edit.toggleComment']) {
       expect(on(id, q)).toBe(true);
     }
-    for (const id of ['edit.formatSql', 'query.commit', 'query.review']) {
+    for (const id of ['edit.formatSql', 'query.commit']) {
       expect(on(id, doc({ activeTabType: 'document_query' }))).toBe(false);
     }
     expect(on('edit.find', q)).toBe(false);

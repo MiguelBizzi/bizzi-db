@@ -1,8 +1,9 @@
 import { describe, expect, test } from 'bun:test';
 import type { CollectionSchema, CollectionValidator } from '@db/shared';
-import { indexChangeKey, type StagedSchemaChange } from '../schemaQueue';
+import { type StagedSchemaChange } from '../schemaQueue';
 import {
   applyDocumentSchemaChanges,
+  collectionIndexChangeKey,
   createIndexPreview,
   documentSchemaOpPreview,
   indexDroppable,
@@ -11,6 +12,7 @@ import {
   stagedIndexDrop,
   stagedValidatorChange,
   validatorEditState,
+  withoutCollectionSchemaOps,
 } from './collectionStructure';
 
 const users: CollectionSchema = {
@@ -33,7 +35,7 @@ describe('stagedIndexDrop', () => {
   test('index drop staged not executed', () => {
     const change = stagedIndexDrop(users, 'email_1');
     expect(change).toMatchObject({
-      key: indexChangeKey({ schema: 'shop.users' }, 'email_1'),
+      key: collectionIndexChangeKey(users, 'email_1'),
       objectKind: 'index',
       action: 'drop',
       schema: 'shop',
@@ -214,5 +216,30 @@ describe('createIndexPreview', () => {
     ).toBe(
       'db.users.createIndex({ email: 1, bio: "text" }, { name: "by_email", unique: true, sparse: true, hidden: true, expireAfterSeconds: 60, partialFilterExpression: { active: true } })',
     );
+  });
+});
+
+describe('collectionIndexChangeKey', () => {
+  test('dots in collection and index names cannot make two indexes share a key', () => {
+    const nested: CollectionSchema = { ...users, id: 'shop.users.address', name: 'users.address' };
+    expect(collectionIndexChangeKey(users, 'address.city_1')).not.toBe(collectionIndexChangeKey(nested, 'city_1'));
+    expect(stagedIndexDrop(users, 'address.city_1').key).not.toBe(stagedIndexDrop(nested, 'city_1').key);
+  });
+});
+
+describe('withoutCollectionSchemaOps', () => {
+  const orders: CollectionSchema = { ...users, id: 'shop.orders', name: 'orders' };
+  const on = (change: StagedSchemaChange, connectionId: string): StagedSchemaChange => ({ ...change, connectionId });
+
+  test('drops the staged index and validator changes of a dropped collection only', () => {
+    const queue = [
+      on(stagedIndexDrop(users, 'email_1'), 'c1'),
+      on(stagedValidatorChange(users, null), 'c1'),
+      on(stagedIndexDrop(orders, 'total_1'), 'c1'),
+      on(stagedIndexDrop(users, 'email_1'), 'c2'),
+      on({ ...stagedIndexDrop(users, 'x'), document: undefined }, 'c1'),
+    ];
+    const kept = withoutCollectionSchemaOps(queue, 'c1', [{ database: 'shop', collection: 'users' }]);
+    expect(kept).toEqual([queue[2], queue[3], queue[4]]);
   });
 });

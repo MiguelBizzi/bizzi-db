@@ -21,7 +21,7 @@ import {
   AlertTriangle,
 } from 'lucide-react';
 import type { DatabaseDialect, PendingModifications, TableSchema } from '../../types';
-import { dialectModule } from '@db/database';
+import { dialectModule, engineMeta } from '@db/database';
 import {
   PendingChangeRef,
   TablePendingBundle,
@@ -33,6 +33,7 @@ import {
   primaryKeyColumn,
   rowStatementsForAll,
   sqlForChange,
+  tableActionCopy,
   type PendingConfirm,
 } from '../../lib/pendingChanges';
 import {
@@ -400,6 +401,7 @@ const PendingChangesDrawerBody: React.FC<PendingChangesDrawerProps> = ({
                   onArmApprove={armOrRun}
                   onApprove={onApprove}
                   onCancel={onCancel}
+                  nouns={dialect ? engineMeta(dialect)?.nouns : undefined}
                 />
               ) : null}
             </section>
@@ -514,9 +516,11 @@ function TableActionCard({
   onArmApprove,
   onApprove,
   onCancel,
+  nouns,
 }: {
   tableId: string;
   action: 'truncate' | 'drop';
+  nouns?: { container: string; records: string };
   sql: string;
   mode: ReviewMode;
   busy: boolean;
@@ -528,11 +532,12 @@ function TableActionCard({
 }) {
   const ref: PendingChangeRef = { kind: action, tableId };
   const key = changeKey(ref);
+  const copy = tableActionCopy(action, nouns);
   return (
-    <KindGroup kind={action} label={action === 'drop' ? 'Drop table' : 'Empty table'}>
+    <KindGroup kind={action} label={copy.group}>
       <ChangeCard
         kind={action}
-        title={action === 'drop' ? 'Delete table' : 'Empty table'}
+        title={copy.title}
         sql={sql}
         mode={mode}
         busy={busy}
@@ -541,11 +546,7 @@ function TableActionCard({
         onArmApprove={() => onArmApprove(key, () => onApprove(ref))}
         onCancel={() => onCancel(ref)}
       >
-        <p className="text-[11px] text-rose-200/90">
-          {action === 'drop'
-            ? 'Permanently drop the table and all of its data.'
-            : 'Remove all rows. The table structure is kept.'}
-        </p>
+        <p className="text-[11px] text-rose-200/90">{copy.detail}</p>
       </ChangeCard>
     </KindGroup>
   );

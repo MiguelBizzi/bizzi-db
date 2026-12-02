@@ -158,7 +158,7 @@ export const COMMANDS: readonly Command[] = [
     enabled: hasPendingChanges,
   },
   { id: 'query.discard', label: 'Discard Pending Changes', enabled: hasPendingChanges },
-  { id: 'query.review', label: 'Review Pending Changes', accelerator: 'CmdOrCtrl+Shift+P', enabled: relationalOpen },
+  { id: 'query.review', label: 'Review Pending Changes', accelerator: 'CmdOrCtrl+Shift+P', enabled: connectionOpen },
   // Switch and Back stay enabled without a connection; their handlers are no-ops there.
   { id: 'conn.switch', label: 'Switch Connection…', enabled: () => true },
   { id: 'conn.back', label: 'Back to Connections', enabled: () => true },

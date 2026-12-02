@@ -180,11 +180,33 @@ describe('remainingAfterApply', () => {
     expect(next.deletes).toHaveLength(1);
   });
 
-  test('conflict keeps change staged', () => {
+  test('conflict keeps change staged and says how to recover from a staged edit', () => {
     const conflict = 'The document changed on the server after it was loaded. Reload it and apply your edit again.';
     const { pending: next, failure } = remainingAfterApply(pending, refs, [{ ok: false, error: conflict }]);
-    expect(failure).toBe(conflict);
+    expect(failure).toBe(
+      'The document changed on the server after you edited it. Discard this change, then edit the reloaded document.',
+    );
     expect(next).toEqual(pending);
+  });
+
+  test('other errors pass through unchanged', () => {
+    const { failure } = remainingAfterApply(pending, refs, [{ ok: false, error: 'E11000 duplicate key' }]);
+    expect(failure).toBe('E11000 duplicate key');
+  });
+
+  test('a delete that succeeds also unstages the edit of the same document', () => {
+    const both: PendingModifications = {
+      ...emptyPending(),
+      updates: [update('name', str('Ada'), str('Grace'))],
+      deletes: [{ rowId: idText, primaryKeyValue: idText, rowData: {} }],
+      documentOriginals: { [idText]: original },
+    };
+    const deleteRef: PendingChangeRef = { kind: 'delete', tableId: 'shop.users', rowId: idText };
+    const { pending: next, failure } = remainingAfterApply(both, [deleteRef], [{ ok: true }]);
+    expect(failure).toBeNull();
+    expect(next.deletes).toEqual([]);
+    expect(next.updates).toEqual([]);
+    expect(next.documentOriginals).toEqual({});
   });
 
   test('a failure later in the list removes the ops before it', () => {

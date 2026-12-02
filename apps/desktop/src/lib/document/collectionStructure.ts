@@ -1,7 +1,6 @@
 import type { CollectionSchema, CollectionValidator, FieldSample, IndexDraft, Namespace } from '@db/shared';
 import { invokeErrorMessage } from '../invokeError';
 import {
-  indexChangeKey,
   validatorChangeKey,
   type DocumentSchemaOp,
   type StagedSchemaChange,
@@ -59,11 +58,32 @@ export function createIndexPreview(ns: Namespace, draft: IndexDraft): string {
   return options.length > 0 ? `${call}, { ${options.join(', ')} })` : `${call})`;
 }
 
+/**
+ * Collection and index names may both contain dots, so the SQL key's
+ * `schema.index` shape would let `users` + `address.city_1` collide with
+ * `users.address` + `city_1`.
+ */
+export function collectionIndexChangeKey(collection: Pick<CollectionSchema, 'id'>, name: string): string {
+  return `index:${JSON.stringify([collection.id, name])}`;
+}
+
+/** `queue` without the collection changes staged on `connectionId` for any of `dropped`. */
+export function withoutCollectionSchemaOps(
+  queue: StagedSchemaChange[],
+  connectionId: string,
+  dropped: Namespace[],
+): StagedSchemaChange[] {
+  return queue.filter((change) => {
+    const ns = change.document?.ns;
+    if (!ns || change.connectionId !== connectionId) return true;
+    return !dropped.some((d) => d.database === ns.database && d.collection === ns.collection);
+  });
+}
+
 export function stagedIndexDrop(collection: CollectionSchema, name: string): StagedSchemaChange {
   const document: DocumentSchemaOp = { kind: 'dropIndex', ns: nsOf(collection), name };
   return {
-    // Index names are unique per collection, not per database.
-    key: indexChangeKey({ schema: collection.id }, name),
+    key: collectionIndexChangeKey(collection, name),
     objectKind: 'index',
     action: 'drop',
     schema: collection.database,

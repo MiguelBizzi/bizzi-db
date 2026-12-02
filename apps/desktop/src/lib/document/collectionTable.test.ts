@@ -1,6 +1,14 @@
 import { describe, expect, test } from 'bun:test';
 import type { CollectionSchema, DocValue, FieldSample } from '@db/shared';
-import { bsonAlias, collectionTable, filterColumns, filterTypes } from './collectionTable';
+import {
+  bsonAlias,
+  collectionTable as tableFor,
+  filterColumns,
+  filterTypes as typesFor,
+  mergeSeenFields,
+  NO_FIELDS_SEEN,
+  type SeenFields,
+} from './collectionTable';
 import { canSetNull } from '../tableCellActions';
 import { MISSING_FIELD } from './documentCellCodec';
 
@@ -18,6 +26,16 @@ const oid = (n: number): DocValue => ({ t: 'objectId', v: String(n).padStart(24,
 const doc = (...entries: [string, DocValue][]): DocValue => ({ t: 'object', entries });
 const str = (v: string): DocValue => ({ t: 'string', v });
 const int = (v: string): DocValue => ({ t: 'int32', v });
+
+const seenOf = (pages: DocValue[][]): SeenFields => pages.reduce(mergeSeenFields, NO_FIELDS_SEEN);
+/** The table after loading `pages` in order, with the last one on screen. */
+const collectionTable = (c: CollectionSchema, pages: DocValue[][], s: FieldSample | null) =>
+  tableFor(c, seenOf(pages), pages.at(-1) ?? [], s);
+const filterTypes = (
+  table: ReturnType<typeof collectionTable>['table'],
+  s: FieldSample | null,
+  pages: DocValue[][],
+) => typesFor(table, s, seenOf(pages));
 
 const sample: FieldSample = {
   sampled: 10,
@@ -123,5 +141,35 @@ describe('filter bar columns and types', () => {
     expect(types['address.city']).toEqual(['string']);
     expect(types['items.sku']).toEqual(['string', 'int']);
     expect(types.address).toEqual(['object']);
+  });
+});
+
+describe('mergeSeenFields', () => {
+  const page = [
+    doc(['_id', oid(1)], ['price', int('5')], ['tags', { t: 'array', items: [str('a')] }]),
+    doc(['_id', oid(2)], ['note', { t: 'null' }]),
+  ];
+
+  test('reloading the same documents changes nothing, so no column drifts to mixed', () => {
+    const once = mergeSeenFields(NO_FIELDS_SEEN, page);
+    let again = once;
+    for (let i = 0; i < 5; i++) again = mergeSeenFields(again, page);
+    expect(again).toBe(once);
+    const types = Object.fromEntries(tableFor(collection, again, page, null).table.columns.map((c) => [c.name, c.type]));
+    expect(types).toEqual({ _id: 'objectId', price: 'int', tags: 'array', note: 'null' });
+  });
+
+  test('a field seen only on an earlier page keeps its column and filter types', () => {
+    const later = [doc(['_id', oid(3)], ['price', int('7')])];
+    const seen = mergeSeenFields(mergeSeenFields(NO_FIELDS_SEEN, page), later);
+    const { table, rows } = tableFor(collection, seen, later, null);
+    expect(table.columns.map((c) => c.name)).toEqual(['_id', 'price', 'tags', 'note']);
+    expect(rows).toHaveLength(1);
+    expect(typesFor(table, null, seen).tags).toEqual(['array', 'string']);
+  });
+
+  test('the documents on screen count even when not merged yet', () => {
+    const { table } = tableFor(collection, NO_FIELDS_SEEN, page, null);
+    expect(table.columns.map((c) => c.name)).toEqual(['_id', 'price', 'tags', 'note']);
   });
 });

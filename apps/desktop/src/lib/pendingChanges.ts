@@ -54,6 +54,26 @@ export function stageTableAction(
   };
 }
 
+/** The drawer's wording for a staged empty or drop; `nouns` are the engine's (`Collection`, `Documents`). */
+export function tableActionCopy(
+  action: 'truncate' | 'drop',
+  nouns: { container: string; records: string } = { container: 'Table', records: 'Rows' },
+): { group: string; title: string; detail: string } {
+  const container = nouns.container.toLowerCase();
+  if (action === 'drop') {
+    return {
+      group: `Drop ${container}`,
+      title: `Delete ${container}`,
+      detail: `Permanently drop the ${container} and all of its data.`,
+    };
+  }
+  return {
+    group: `Empty ${container}`,
+    title: `Empty ${container}`,
+    detail: `Remove all ${nouns.records.toLowerCase()}. The ${container} structure is kept.`,
+  };
+}
+
 export function changeKey(ref: PendingChangeRef): string {
   if (ref.kind === 'insert') return `insert:${ref.tableId}:${ref.tempId}`;
   if (ref.kind === 'truncate' || ref.kind === 'drop') return `${ref.kind}:${ref.tableId}`;

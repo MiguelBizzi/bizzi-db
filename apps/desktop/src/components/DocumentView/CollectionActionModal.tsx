@@ -1,33 +1,36 @@
 import React, { useEffect, useState } from 'react';
-import { AlertTriangle, Trash2, X } from 'lucide-react';
+import { AlertTriangle, Eraser, Trash2, X } from 'lucide-react';
 import type { CollectionSchema } from '../../types';
 import { canConfirmDelete } from '../../lib/schemaChange';
 import { Modal, ModalPanel } from '../ui/Modal';
 import { OverlayPresence } from '../ui/OverlayPresence';
 
-interface DropCollectionModalProps {
+interface CollectionActionModalProps {
   collection: CollectionSchema | null;
-  busy: boolean;
+  action: 'truncate' | 'drop';
   onClose: () => void;
   onConfirm: () => void;
 }
 
-const Body: React.FC<DropCollectionModalProps> = ({ collection, busy, onClose, onConfirm }) => {
+const Body: React.FC<CollectionActionModalProps> = ({ collection, action, onClose, onConfirm }) => {
   const [typed, setTyped] = useState('');
 
-  useEffect(() => setTyped(''), [collection?.id]);
+  useEffect(() => setTyped(''), [collection?.id, action]);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape' && !busy) onClose();
+      if (event.key === 'Escape') onClose();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [onClose, busy]);
+  }, [onClose]);
 
   if (!collection) return null;
-  const matched = canConfirmDelete(typed, collection.name) && !busy;
+  const matched = canConfirmDelete(typed, collection.name);
   const noun = collection.kind === 'view' ? 'view' : 'collection';
+  const isDrop = action === 'drop';
+  const title = isDrop ? `Drop ${noun}` : `Empty ${noun}`;
+  const Icon = isDrop ? Trash2 : Eraser;
 
   return (
     <Modal>
@@ -39,16 +42,16 @@ const Body: React.FC<DropCollectionModalProps> = ({ collection, busy, onClose, o
       >
         <header className="px-4 py-3 border-b border-border flex items-center justify-between bg-background/60">
           <div className="flex items-center gap-2 min-w-0">
-            <Trash2 className="w-4 h-4 text-rose-500 shrink-0" aria-hidden="true" />
+            <Icon className="w-4 h-4 text-rose-500 shrink-0" aria-hidden="true" />
             <span id="drop-collection-title" className="font-mono text-xs font-bold text-foreground truncate">
-              Drop {noun}
+              {title}
             </span>
           </div>
           <button
             type="button"
             onClick={onClose}
             className="p-1 rounded-lg hover:bg-accent text-muted-foreground hover:text-foreground"
-            aria-label="Close drop collection"
+            aria-label={`Close ${title.toLowerCase()}`}
           >
             <X className="w-4 h-4" />
           </button>
@@ -63,12 +66,19 @@ const Body: React.FC<DropCollectionModalProps> = ({ collection, busy, onClose, o
         >
           <div className="p-2.5 rounded-lg bg-rose-500/10 border border-rose-500/30 text-rose-200 text-[11px] font-mono flex items-start gap-2">
             <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
-            <span>
-              This cannot be undone. Dropping <span className="font-bold">{collection.id}</span>{' '}
-              {collection.kind === 'view'
-                ? 'removes the view; the collection it reads is not affected.'
-                : 'permanently deletes the collection, its documents and its indexes.'}
-            </span>
+            {isDrop ? (
+              <span>
+                This cannot be undone. Dropping <span className="font-bold">{collection.id}</span>{' '}
+                {collection.kind === 'view'
+                  ? 'removes the view; the collection it reads is not affected.'
+                  : 'permanently deletes the collection, its documents and its indexes.'}
+              </span>
+            ) : (
+              <span>
+                Emptying <span className="font-bold">{collection.id}</span> deletes every document. Its indexes and
+                validation rules are kept.
+              </span>
+            )}
           </div>
           <div>
             <label
@@ -102,8 +112,8 @@ const Body: React.FC<DropCollectionModalProps> = ({ collection, busy, onClose, o
               disabled={!matched}
               className="pressable flex items-center gap-1.5 px-4 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-500 text-white text-xs font-semibold shadow-md transition-colors disabled:opacity-50"
             >
-              <Trash2 className="w-3.5 h-3.5" />
-              <span>{busy ? 'Dropping…' : `Drop ${noun}`}</span>
+              <Icon className="w-3.5 h-3.5" />
+              <span>{title}</span>
             </button>
           </div>
         </form>
@@ -112,7 +122,7 @@ const Body: React.FC<DropCollectionModalProps> = ({ collection, busy, onClose, o
   );
 };
 
-export const DropCollectionModal: React.FC<DropCollectionModalProps> = (props) => (
+export const CollectionActionModal: React.FC<CollectionActionModalProps> = (props) => (
   <OverlayPresence isOpen={props.collection != null}>
     <Body {...props} />
   </OverlayPresence>
