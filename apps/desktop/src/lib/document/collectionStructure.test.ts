@@ -1,0 +1,218 @@
+import { describe, expect, test } from 'bun:test';
+import type { CollectionSchema, CollectionValidator } from '@db/shared';
+import { indexChangeKey, type StagedSchemaChange } from '../schemaQueue';
+import {
+  applyDocumentSchemaChanges,
+  createIndexPreview,
+  documentSchemaOpPreview,
+  indexDroppable,
+  parseValidatorEdit,
+  sampledFieldRows,
+  stagedIndexDrop,
+  stagedValidatorChange,
+  validatorEditState,
+} from './collectionStructure';
+
+const users: CollectionSchema = {
+  id: 'shop.users',
+  database: 'shop',
+  name: 'users',
+  kind: 'collection',
+  capped: false,
+  indexes: [],
+};
+
+const simple: CollectionValidator = {
+  kind: 'jsonSchema',
+  schema: '{ "bsonType": "object", "required": ["email"], "properties": { "email": { "bsonType": "string" } } }',
+  level: 'moderate',
+  action: 'warn',
+};
+
+describe('stagedIndexDrop', () => {
+  test('index drop staged not executed', () => {
+    const change = stagedIndexDrop(users, 'email_1');
+    expect(change).toMatchObject({
+      key: indexChangeKey({ schema: 'shop.users' }, 'email_1'),
+      objectKind: 'index',
+      action: 'drop',
+      schema: 'shop',
+      name: 'email_1',
+      parent: 'shop.users',
+      sql: 'db.users.dropIndex("email_1")',
+      transactional: false,
+      warnings: [],
+      document: { kind: 'dropIndex', ns: { database: 'shop', collection: 'users' }, name: 'email_1' },
+    });
+  });
+
+  test('keys indexes of same-named collections in different databases apart', () => {
+    const other = { ...users, id: 'crm.users', database: 'crm' };
+    expect(stagedIndexDrop(users, 'email_1').key).not.toBe(stagedIndexDrop(other, 'email_1').key);
+  });
+
+  test('uses getCollection for names the shell cannot dot into', () => {
+    const odd = { ...users, id: 'shop.my-users', name: 'my-users' };
+    expect(stagedIndexDrop(odd, 'a_1').sql).toBe('db.getCollection("my-users").dropIndex("a_1")');
+  });
+});
+
+describe('stagedValidatorChange', () => {
+  test('validator change staged with collMod preview', () => {
+    const change = stagedValidatorChange(users, simple);
+    expect(change).toMatchObject({
+      key: 'validator:shop.users',
+      objectKind: 'table',
+      action: 'alter',
+      schema: 'shop',
+      name: 'users',
+      transactional: false,
+      document: { kind: 'setValidator', ns: { database: 'shop', collection: 'users' }, validator: simple },
+    });
+    expect(change.title).toBe('Edit validation rules on users');
+    expect(change.sql).toBe(
+      [
+        'db.runCommand({',
+        '  collMod: "users",',
+        `  validator: { $jsonSchema: ${simple.schema} },`,
+        '  validationLevel: "moderate",',
+        '  validationAction: "warn"',
+        '})',
+      ].join('\n'),
+    );
+  });
+
+  test('a query validator is the whole validator document and keeps its kind', () => {
+    const query: CollectionValidator = { kind: 'query', schema: '{ "age": { "$gte": 0 } }', level: 'strict', action: 'error' };
+    const change = stagedValidatorChange(users, query);
+    expect(change.sql).toContain('  validator: { "age": { "$gte": 0 } },');
+    expect(change.document).toEqual({ kind: 'setValidator', ns: { database: 'shop', collection: 'users' }, validator: query });
+  });
+
+  test('removing the rules turns validation off', () => {
+    const change = stagedValidatorChange(users, null);
+    expect(change.title).toBe('Remove validation rules from users');
+    expect(change.action).toBe('drop');
+    expect(change.sql).toBe('db.runCommand({ collMod: "users", validator: {}, validationLevel: "off" })');
+  });
+});
+
+describe('documentSchemaOpPreview', () => {
+  test('matches the staged text', () => {
+    const change = stagedIndexDrop(users, 'email_1');
+    expect(documentSchemaOpPreview(change.document!)).toBe(change.sql);
+  });
+});
+
+describe('indexDroppable', () => {
+  test('_id_ cannot be dropped', () => {
+    expect(indexDroppable({ name: '_id_' })).toBe(false);
+    expect(indexDroppable({ name: 'email_1' })).toBe(true);
+  });
+});
+
+describe('validatorEditState', () => {
+  test('a simple validator opens in the field grid', () => {
+    expect(validatorEditState(simple)).toEqual({
+      mode: 'fields',
+      fields: [{ name: 'email', bsonType: 'string', required: true }],
+      reject: false,
+    });
+  });
+
+  test('no validator opens an empty field grid', () => {
+    expect(validatorEditState(null)).toEqual({ mode: 'fields', fields: [], reject: false });
+    expect(validatorEditState(undefined)).toEqual({ mode: 'fields', fields: [], reject: false });
+  });
+
+  test('anything else opens as JSON text', () => {
+    const strict = { ...simple, level: 'strict' as const };
+    expect(validatorEditState(strict)).toEqual({ mode: 'json', validator: strict });
+  });
+});
+
+describe('parseValidatorEdit', () => {
+  test('keeps kind, level and action and stages the edited text', () => {
+    const query: CollectionValidator = { kind: 'query', schema: '{}', level: 'strict', action: 'error' };
+    expect(parseValidatorEdit(query, '  { age: { $gte: 0 } }  ')).toEqual({
+      validator: { ...query, schema: '{ age: { $gte: 0 } }' },
+    });
+  });
+
+  test('refuses text that is not a document', () => {
+    expect(parseValidatorEdit(simple, '')).toEqual({ error: 'Enter the validator as a document, such as { "bsonType": "object" }.' });
+    expect(parseValidatorEdit(simple, '[1]').error).toBeDefined();
+  });
+});
+
+describe('sampledFieldRows', () => {
+  test('type share of the documents with the field, presence of all sampled', () => {
+    const rows = sampledFieldRows({
+      sampled: 4,
+      fields: [
+        { path: 'age', types: [['int', 3], ['string', 1]], presentIn: 4 },
+        { path: 'nick', types: [['string', 1]], presentIn: 1 },
+      ],
+    });
+    expect(rows).toEqual([
+      { path: 'age', types: [{ alias: 'int', label: 'Int32', share: 75 }, { alias: 'string', label: 'String', share: 25 }], presence: 100 },
+      { path: 'nick', types: [{ alias: 'string', label: 'String', share: 100 }], presence: 25 },
+    ]);
+  });
+
+  test('an empty sample has no rows', () => {
+    expect(sampledFieldRows({ sampled: 0, fields: [] })).toEqual([]);
+  });
+});
+
+describe('applyDocumentSchemaChanges', () => {
+  const drop = stagedIndexDrop(users, 'a_1');
+  const rules = stagedValidatorChange(users, simple);
+  const sqlChange = { ...drop, key: 'sql', document: undefined } as StagedSchemaChange;
+
+  test('runs each op in order and reports what applied', async () => {
+    const ran: string[] = [];
+    const result = await applyDocumentSchemaChanges([drop, sqlChange, rules], async (op) => {
+      ran.push(op.kind);
+    });
+    expect(ran).toEqual(['dropIndex', 'setValidator']);
+    expect(result).toEqual({ applied: [drop, rules], failure: null });
+  });
+
+  test('stops at the first failure and keeps the rest staged', async () => {
+    const ran: string[] = [];
+    const result = await applyDocumentSchemaChanges([drop, rules], async (op) => {
+      ran.push(op.kind);
+      throw new Error('index not found with name [a_1]');
+    });
+    expect(ran).toEqual(['dropIndex']);
+    expect(result.applied).toEqual([]);
+    expect(result.failure).toBe(`${drop.title}: index not found with name [a_1]`);
+  });
+});
+
+describe('createIndexPreview', () => {
+  const ns = { database: 'shop', collection: 'users' };
+  const draft = { name: null, keys: [['email', '1']] as [string, string][], unique: false, sparse: false, hidden: false, ttlSeconds: null, partialFilter: '' };
+
+  test('keys only', () => {
+    expect(createIndexPreview(ns, draft)).toBe('db.users.createIndex({ email: 1 })');
+  });
+
+  test('with every option set', () => {
+    expect(
+      createIndexPreview(ns, {
+        ...draft,
+        name: 'by_email',
+        keys: [['email', '1'], ['bio', 'text']],
+        unique: true,
+        sparse: true,
+        hidden: true,
+        ttlSeconds: 60,
+        partialFilter: ' { active: true } ',
+      }),
+    ).toBe(
+      'db.users.createIndex({ email: 1, bio: "text" }, { name: "by_email", unique: true, sparse: true, hidden: true, expireAfterSeconds: 60, partialFilterExpression: { active: true } })',
+    );
+  });
+});

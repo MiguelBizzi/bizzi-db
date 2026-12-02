@@ -27,6 +27,10 @@ export const UPCOMING: UpcomingEntry | null = {
     },
     {
       "kind": "new",
+      "text": "See and change a MongoDB collection's structure. Edit Collection in the sidebar's right-click menu opens its Structure view, laid out like a table's schema: Fields lists the fields a sample of documents has, with the types seen and how often each field is present; Validation rules edits the field types, required fields and the reject option from New Collection, or shows other rules as text you can edit as JSON; Indexes lists the collection's indexes. New Index… (⌘⇧I or Ctrl+Shift+I) opens the same kind of drawer as for a table, with keys (ascending, descending, text, 2dsphere or hashed), unique, sparse, hidden, expiry (TTL) and partial filter, and creates the index right away. Deleting an index and changing validation rules wait in Pending Changes, shown as shell commands such as `db.users.dropIndex(\"email_1\")`, until you approve them. The `_id_` index cannot be deleted."
+    },
+    {
+      "kind": "new",
       "text": "Export a MongoDB collection as a JSON array, NDJSON, or CSV, with relaxed or canonical Extended JSON so numbers, dates and ids round-trip."
     },
     {

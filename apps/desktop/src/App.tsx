@@ -65,6 +65,8 @@ import {
   connectionsSave,
   collectionCreate,
   collectionDrop,
+  collectionIndexDrop,
+  collectionSetValidator,
   connectionsTest,
   documentsApply,
   foldersDelete,
@@ -121,6 +123,9 @@ import {
 import { DropCollectionModal } from "./components/DocumentView/DropCollectionModal";
 import { collectionDatabases } from "./lib/document/explorer";
 import { CollectionView } from "./components/DocumentView/CollectionView";
+import { CollectionStructure } from "./components/DocumentView/CollectionStructure";
+import { applyDocumentSchemaChanges } from "./lib/document/collectionStructure";
+import { collectionIndexesManageable } from "./lib/document/collectionView";
 import { collectionTable } from "./lib/document/collectionTable";
 import { documentValueLabel } from "./lib/document/documentPending";
 import {
@@ -159,6 +164,7 @@ import {
   stageSchemaChange,
   stagedFromPlan,
   viewChangeKey,
+  type DocumentSchemaOp,
   type StagedSchemaChange,
 } from "./lib/schemaQueue";
 import {
@@ -966,8 +972,24 @@ export default function App() {
     handleOpenCollection(collection);
     setInsertDocumentForCollectionId(collection.id);
   };
+  const handleSelectCollectionStructure = (collection: CollectionSchema) => {
+    revealTabInPane(
+      activePaneId,
+      (tab) => tab.type === "schema_designer" && tab.tableId === collection.id,
+      () => ({
+        id: "tab_schema_" + collection.id + "_" + Date.now(),
+        type: "schema_designer",
+        title: `${collection.name} (Structure)`,
+        tableId: collection.id,
+        tableName: collection.name,
+        databaseId: currentDatabase?.id,
+      }),
+    );
+    void enqueueSchemaCheck();
+  };
   const handleNewCollectionIndex = (collection: CollectionSchema) => {
-    handleOpenCollection(collection);
+    handleSelectCollectionStructure(collection);
+    setNewIndexForTableId(collection.id);
   };
 
   const handleCreateCollection = async (
@@ -1379,17 +1401,22 @@ export default function App() {
     const popped = popReopenable(closedTabs, (tab) => {
       if (!currentDatabase || openIds.has(tab.id)) return false;
       if (tab.databaseId && tab.databaseId !== currentDatabase.id) return false;
-      if (tab.type === "table_data" || tab.type === "schema_designer") {
+      const collectionExists = (id?: string) =>
+        Boolean(id && currentDatabase.collections?.some((c) => c.id === id));
+      if (tab.type === "table_data") {
         return Boolean(tab.tableId && tableIds.has(tab.tableId));
+      }
+      if (tab.type === "schema_designer") {
+        return Boolean(
+          tab.tableId &&
+            (tableIds.has(tab.tableId) || collectionExists(tab.tableId)),
+        );
       }
       if (tab.type === "view_designer" && tab.tableId) {
         return tableIds.has(tab.tableId);
       }
       if (tab.type === "collection_documents") {
-        return Boolean(
-          tab.tableId &&
-            currentDatabase.collections?.some((c) => c.id === tab.tableId),
-        );
+        return collectionExists(tab.tableId);
       }
       if (tab.type === "function_designer" && tab.routineId) {
         return Boolean(
@@ -1645,8 +1672,8 @@ export default function App() {
   const applyDocumentChanges = async (
     bundles: TablePendingBundle[],
     only: PendingChangeRef | null,
-  ) => {
-    if (!currentDatabase) return;
+  ): Promise<{ applied: number; failure: string | null }> => {
+    if (!currentDatabase) return { applied: 0, failure: null };
     const connectionId = currentDatabase.id;
     let applied = 0;
     let failure: string | null = null;
@@ -1695,7 +1722,13 @@ export default function App() {
         only ? "Change applied" : `Applied ${applied} change${applied === 1 ? "" : "s"}`,
       );
     }
+    return { applied, failure };
   };
+
+  const runDocumentSchemaOp = (connectionId: string) => (op: DocumentSchemaOp) =>
+    op.kind === "dropIndex"
+      ? collectionIndexDrop(connectionId, op.ns, op.name)
+      : collectionSetValidator(connectionId, op.ns, op.validator);
 
   const handleApproveChange = async (ref: PendingChangeRef) => {
     if (!currentDatabase) {
@@ -1770,11 +1803,29 @@ export default function App() {
       dialectModule(currentDatabase.dialect)?.defaultSchema,
     );
     if (documentConnection) {
-      if (bundles.length === 0) return;
+      const collectionChanges = currentSchemaChanges.filter(
+        (change) => change.document,
+      );
+      if (bundles.length === 0 && collectionChanges.length === 0) return;
+      const connectionId = currentDatabase.id;
       setApplyingAllChanges(true);
       setPendingError(null);
       try {
-        await applyDocumentChanges(bundles, null);
+        const rows = await applyDocumentChanges(bundles, null);
+        if (rows.failure || collectionChanges.length === 0) return;
+        const { applied, failure } = await applyDocumentSchemaChanges(
+          collectionChanges,
+          runDocumentSchemaOp(connectionId),
+        );
+        if (applied.length > 0) {
+          setSchemaQueue((prev) =>
+            prev.filter((entry) => !applied.includes(entry)),
+          );
+          await loadSchema(connectionId);
+          const count = rows.applied + applied.length;
+          setPendingStatus(`Applied ${count} change${count === 1 ? "" : "s"}`);
+        }
+        if (failure) setPendingError(failure);
       } catch (e: unknown) {
         setPendingError(invokeErrorMessage(e, "Failed to apply changes"));
       } finally {
@@ -1950,6 +2001,20 @@ export default function App() {
     setApplyingChangeKey(`schema:${key}`);
     setPendingError(null);
     try {
+      if (change.document) {
+        const { failure } = await applyDocumentSchemaChanges(
+          [change],
+          runDocumentSchemaOp(currentDatabase.id),
+        );
+        if (failure) {
+          setPendingError(failure);
+          return;
+        }
+        setSchemaQueue((prev) => prev.filter((entry) => entry !== change));
+        await loadSchema(currentDatabase.id);
+        setPendingStatus("Change applied");
+        return;
+      }
       const res = await queryExecute({
         connectionId: currentDatabase.id,
         sql: schemaChangeScript(change, currentDatabase.dialect),
@@ -2495,6 +2560,25 @@ export default function App() {
           />
         );
       case "schema_designer": {
+        const structureOf = findCollection(tab.tableId);
+        const documentMeta = documentEngine(currentDatabase.dialect);
+        if (structureOf && documentMeta) {
+          return (
+            <CollectionStructure
+              key={tab.id}
+              connectionId={currentDatabase.id}
+              collection={structureOf}
+              capabilities={documentMeta.documentCapabilities}
+              keyKinds={documentMeta.indexKeyKinds}
+              disabled={currentDatabase.status !== "connected"}
+              newIndexRequested={newIndexForTableId === structureOf.id}
+              onNewIndexRequestHandled={clearNewIndexRequest}
+              onStage={stageSchema}
+              stagedKeys={stagedKeys}
+              onSchemaChanged={() => void loadSchema(currentDatabase.id)}
+            />
+          );
+        }
         const table = findTable(tab.tableId);
         if (!tab.tableId && documentConnection) {
           return (
@@ -2758,7 +2842,15 @@ export default function App() {
         const collection = activeTab?.tableId
           ? findCollection(activeTab.tableId)
           : undefined;
-        if (collection && activeTab?.type === "collection_documents") {
+        if (
+          collection &&
+          (activeTab?.type === "collection_documents" ||
+            activeTab?.type === "schema_designer")
+        ) {
+          if (!collectionIndexesManageable(collection)) {
+            toast.error("A view has no indexes of its own. Open a collection to add one.");
+            return;
+          }
           handleNewCollectionIndex(collection);
           return;
         }
@@ -2924,6 +3016,7 @@ export default function App() {
                   }}
                   collectionHandlers={{
                     onOpen: handleOpenCollection,
+                    onEdit: handleSelectCollectionStructure,
                     onInsertDocument: handleInsertDocumentInCollection,
                     onNewIndex: handleNewCollectionIndex,
                     onDrop: setCollectionToDrop,
@@ -3095,7 +3188,12 @@ export default function App() {
           }
           scriptPreview={
             documentConnection
-              ? (bundles) => documentScriptPreview(bundles, pendingByTable)
+              ? (bundles) =>
+                  documentScriptPreview(
+                    bundles,
+                    pendingByTable,
+                    currentSchemaChanges,
+                  )
               : undefined
           }
           formatValue={documentConnection ? documentValueLabel : undefined}

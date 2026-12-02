@@ -7,6 +7,7 @@ import type {
   PendingModifications,
 } from '@db/shared';
 import { removeChange, type PendingChangeRef, type TablePendingBundle } from '../pendingChanges';
+import type { StagedSchemaChange } from '../schemaQueue';
 import { cellDocValue, MISSING_FIELD, REMOVE_FIELD } from './documentCellCodec';
 import { formatEditable } from './docTree';
 
@@ -60,7 +61,7 @@ export function documentOpsForBundle(
 
 const SHELL_IDENTIFIER = /^[A-Za-z_][A-Za-z0-9_]*$/;
 
-function collectionExpr(ns: Namespace): string {
+export function collectionExpr(ns: Namespace): string {
   return SHELL_IDENTIFIER.test(ns.collection)
     ? `db.${ns.collection}`
     : `db.getCollection(${JSON.stringify(ns.collection)})`;
@@ -116,17 +117,20 @@ export function documentChangePreview(
   return match ? documentOpPreview(namespaceOf(bundle), match.op) : null;
 }
 
+/** Every staged change in apply order: row changes first, then collection changes. */
 export function documentScriptPreview(
   bundles: TablePendingBundle[],
   pendingByTable: Record<string, PendingModifications>,
+  schemaChanges: readonly StagedSchemaChange[] = [],
 ): string {
-  return bundles
-    .flatMap((bundle) =>
+  return [
+    ...bundles.flatMap((bundle) =>
       documentOpsForBundle(bundle, pendingByTable[bundle.tableId]?.documentOriginals ?? {}).map(({ op }) =>
         documentOpPreview(namespaceOf(bundle), op),
       ),
-    )
-    .join('\n');
+    ),
+    ...schemaChanges.filter((change) => change.document).map((change) => change.sql),
+  ].join('\n');
 }
 
 export function sameRef(a: PendingChangeRef, b: PendingChangeRef): boolean {

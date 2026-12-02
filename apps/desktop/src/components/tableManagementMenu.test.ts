@@ -14,6 +14,7 @@ const collection = (kind: CollectionKind): CollectionSchema => ({
 
 const handlers = (calls: string[]): CollectionMenuHandlers => ({
   onOpen: () => calls.push('open'),
+  onEdit: () => calls.push('edit'),
   onInsertDocument: () => calls.push('insert'),
   onNewIndex: () => calls.push('index'),
   onDrop: () => calls.push('drop'),
@@ -28,12 +29,21 @@ describe('collectionMenuItems', () => {
   test('a collection offers every entry with its shortcut', () => {
     const calls: string[] = [];
     const items = collectionMenuItems(collection('collection'), handlers(calls));
-    expect(items.map((item) => item.id)).toEqual(['open', 'insertDocument', 'newIndex', 'sep-drop', 'drop']);
+    expect(items.map((item) => item.id)).toEqual(['open', 'edit', 'insertDocument', 'newIndex', 'sep-drop', 'drop']);
     expect(disabledIds('collection')).toEqual([]);
     expect(items.find((item) => item.id === 'insertDocument')?.hint).toBe(shortcutLabel('edit.insertRow'));
     expect(items.find((item) => item.id === 'newIndex')?.hint).toBe(shortcutLabel('file.newIndex'));
     for (const item of items) item.onSelect?.();
-    expect(calls).toEqual(['open', 'insert', 'index', 'drop']);
+    expect(calls).toEqual(['open', 'edit', 'insert', 'index', 'drop']);
+  });
+
+  test('edit collection item opens structure', () => {
+    const calls: string[] = [];
+    const edit = collectionMenuItems(collection('view'), handlers(calls)).find((item) => item.id === 'edit');
+    expect(edit?.label).toBe('Edit Collection');
+    expect(edit?.disabled).toBeFalsy();
+    edit?.onSelect?.();
+    expect(calls).toEqual(['edit']);
   });
 
   test('a view takes no documents and no indexes', () => {

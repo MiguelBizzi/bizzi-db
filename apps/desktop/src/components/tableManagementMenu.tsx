@@ -64,6 +64,7 @@ export function tableManagementMenuItems(
 
 export interface CollectionMenuHandlers {
   onOpen: (collection: CollectionSchema) => void;
+  onEdit: (collection: CollectionSchema) => void;
   onInsertDocument: (collection: CollectionSchema) => void;
   onNewIndex: (collection: CollectionSchema) => void;
   onDrop: (collection: CollectionSchema) => void;
@@ -82,6 +83,12 @@ export function collectionMenuItems(
       label: 'Open',
       icon: <Table className="w-3.5 h-3.5" />,
       onSelect: () => handlers.onOpen(collection),
+    },
+    {
+      id: 'edit',
+      label: 'Edit Collection',
+      icon: <Edit3 className="w-3.5 h-3.5" />,
+      onSelect: () => handlers.onEdit(collection),
     },
     {
       id: 'insertDocument',

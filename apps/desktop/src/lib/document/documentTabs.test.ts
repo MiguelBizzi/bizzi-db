@@ -59,6 +59,15 @@ describe('closableCollectionTabIds', () => {
     expect(closableCollectionTabIds(tabs, 'shop.users', 'conn1')).toEqual(['a']);
   });
 
+  test('closes the collection Structure tab too', () => {
+    const tabs = [
+      tab({ id: 'a', type: 'collection_documents', tableId: 'shop.users', databaseId: 'conn1' }),
+      tab({ id: 'b', type: 'schema_designer', tableId: 'shop.users', databaseId: 'conn1' }),
+      tab({ id: 'c', type: 'schema_designer', tableId: 'shop.orders', databaseId: 'conn1' }),
+    ];
+    expect(closableCollectionTabIds(tabs, 'shop.users', 'conn1')).toEqual(['a', 'b']);
+  });
+
   test('leaves same-named collections of other connections open', () => {
     const tabs = [
       tab({ id: 'a', type: 'collection_documents', tableId: 'shop.users', databaseId: 'conn1' }),

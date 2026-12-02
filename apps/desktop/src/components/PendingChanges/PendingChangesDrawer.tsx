@@ -760,7 +760,7 @@ function SchemaChangeVisual({ change }: { change: StagedSchemaChange }) {
     <div className="space-y-1">
       <div className="flex items-baseline gap-2 font-mono text-[11px]">
         <span className="text-muted-foreground w-24 truncate shrink-0">
-          {OBJECT_LABEL[change.objectKind]}
+          {change.document?.kind === 'setValidator' ? 'Validation' : OBJECT_LABEL[change.objectKind]}
         </span>
         <span className="text-foreground break-all">
           {change.parent ? `${change.parent} · ` : `${change.schema}.`}

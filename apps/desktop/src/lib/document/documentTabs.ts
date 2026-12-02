@@ -37,5 +37,11 @@ export function closableCollectionTabIds(
   collectionId: string,
   databaseId: string,
 ): string[] {
-  return tabs.filter((tab) => isCollectionTab(tab, collectionId, databaseId)).map((tab) => tab.id);
+  return tabs
+    .filter(
+      (tab) =>
+        isCollectionTab(tab, collectionId, databaseId) ||
+        (tab.type === 'schema_designer' && tab.tableId === collectionId && tab.databaseId === databaseId),
+    )
+    .map((tab) => tab.id);
 }

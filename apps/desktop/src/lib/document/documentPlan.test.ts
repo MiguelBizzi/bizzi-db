@@ -134,6 +134,29 @@ describe('documentOpPreview', () => {
       'db.users.deleteOne({ _id: {"$oid": "000000000000000000000001"} })\ndb.logs.drop()',
     );
   });
+
+  test('staged collection changes follow the row changes, as they apply', () => {
+    const pending = { ...emptyPending(), tableAction: 'truncate' as const };
+    const bundles = flattenPending({ 'shop.users': pending }, [], 'shop').map((bundle) => ({ ...bundle, tableName: 'users' }));
+    const dropIndex = {
+      key: 'index:shop.users.a_1',
+      objectKind: 'index' as const,
+      action: 'drop' as const,
+      schema: 'shop',
+      name: 'a_1',
+      title: 'Delete index a_1',
+      sql: 'db.users.dropIndex("a_1")',
+      transactional: false,
+      warnings: [],
+      document: { kind: 'dropIndex' as const, ns, name: 'a_1' },
+    };
+    expect(documentScriptPreview(bundles, { 'shop.users': pending }, [dropIndex])).toBe(
+      'db.users.deleteMany({})\ndb.users.dropIndex("a_1")',
+    );
+    expect(documentScriptPreview([], {}, [dropIndex, { ...dropIndex, key: 'sql', document: undefined, sql: 'DROP INDEX x;' }])).toBe(
+      'db.users.dropIndex("a_1")',
+    );
+  });
 });
 
 describe('remainingAfterApply', () => {

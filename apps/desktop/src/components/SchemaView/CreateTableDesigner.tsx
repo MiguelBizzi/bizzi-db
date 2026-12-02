@@ -12,8 +12,6 @@ import {
   validateDatabaseName,
 } from "../../lib/document/collectionName";
 import {
-  MONGO_FIELD_TYPES,
-  emptyValidatorField,
   fieldErrors,
   validatorFromFields,
   type ValidatorField,
@@ -27,6 +25,7 @@ import {
 import { Checkbox } from "../ui/Checkbox";
 import { Select } from "../ui/Select";
 import { ColumnDraftFields } from "./ColumnDraftFields";
+import { ValidatorFieldsEditor } from "../DocumentView/ValidatorFieldsEditor";
 import { useTabFormState } from "../../lib/tabFormState";
 
 interface SqlTableDesignerProps {
@@ -387,9 +386,6 @@ const CollectionDesigner: React.FC<{
   );
   const readOnly = Boolean(disabled);
 
-  const updateField = (index: number, next: ValidatorField) =>
-    setFields((prev) => prev.map((f, i) => (i === index ? next : f)));
-
   const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
     if (submitting || readOnly) return;
@@ -508,114 +504,15 @@ const CollectionDesigner: React.FC<{
           </div>
         </div>
 
-        <div className="space-y-3">
-          <div className="flex items-center justify-between">
-            <div className={labelClass}>Fields</div>
-            <button
-              type="button"
-              disabled={readOnly}
-              onClick={() => setFields((prev) => [...prev, emptyValidatorField()])}
-              className="pressable flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-background hover:bg-accent border border-border text-xs font-medium disabled:opacity-50"
-            >
-              <Plus className="w-3.5 h-3.5" />
-              <span>Add field</span>
-            </button>
-          </div>
-          {fields.length === 0 && (
-            <div className="text-[11px] text-muted-foreground">
-              No fields: documents of any shape are accepted.
-            </div>
-          )}
-
-          {fields.map((field, index) => {
-            const error = showErrors ? rowErrors[index] : null;
-            return (
-              <div
-                key={index}
-                className="rounded-xl border border-border bg-card p-3"
-              >
-                <div className="flex items-end gap-3">
-                  <div className="flex-1 min-w-0">
-                    <label
-                      className={labelClass}
-                      htmlFor={`new-field-name-${index}`}
-                    >
-                      Field name
-                    </label>
-                    <input
-                      id={`new-field-name-${index}`}
-                      type="text"
-                      value={field.name}
-                      disabled={readOnly}
-                      placeholder="field_name"
-                      autoComplete="off"
-                      autoCapitalize="off"
-                      spellCheck={false}
-                      onChange={(event) =>
-                        updateField(index, { ...field, name: event.target.value })
-                      }
-                      className={inputClass}
-                    />
-                  </div>
-                  <div className="w-40 shrink-0">
-                    <label
-                      className={labelClass}
-                      htmlFor={`new-field-type-${index}`}
-                    >
-                      Type
-                    </label>
-                    <Select
-                      id={`new-field-type-${index}`}
-                      className="font-mono"
-                      value={field.bsonType}
-                      disabled={readOnly}
-                      aria-label="Field type"
-                      options={MONGO_FIELD_TYPES}
-                      onChange={(bsonType) =>
-                        updateField(index, { ...field, bsonType })
-                      }
-                    />
-                  </div>
-                  <label className="flex items-center gap-2 text-xs font-mono pb-2.5 shrink-0">
-                    <Checkbox
-                      checked={field.required}
-                      aria-label="Required"
-                      onCheckedChange={(required) =>
-                        updateField(index, { ...field, required })
-                      }
-                    />
-                    Required
-                  </label>
-                  <button
-                    type="button"
-                    disabled={readOnly}
-                    onClick={() =>
-                      setFields((prev) => prev.filter((_, i) => i !== index))
-                    }
-                    aria-label="Remove field"
-                    className="p-2 mb-0.5 rounded-lg hover:bg-accent text-muted-foreground hover:text-rose-300 disabled:opacity-40"
-                  >
-                    <Trash2 className="w-4 h-4" />
-                  </button>
-                </div>
-                {error && (
-                  <div className="mt-1 text-[11px] text-rose-300">{error}</div>
-                )}
-              </div>
-            );
-          })}
-
-          {fields.length > 0 && (
-            <label className="flex items-center gap-2 text-xs">
-              <Checkbox
-                checked={reject}
-                aria-label="Reject documents that break these rules"
-                onCheckedChange={setReject}
-              />
-              Reject documents that break these rules
-            </label>
-          )}
-        </div>
+        <ValidatorFieldsEditor
+          idPrefix="new-collection"
+          fields={fields}
+          reject={reject}
+          disabled={readOnly}
+          showErrors={showErrors}
+          onFieldsChange={setFields}
+          onRejectChange={setReject}
+        />
 
         <div className="rounded-xl bg-background border border-primary/20 p-2.5 space-y-1">
           <div className="text-[10px] font-bold uppercase tracking-wider text-primary">
