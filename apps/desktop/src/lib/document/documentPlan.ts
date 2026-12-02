@@ -1,0 +1,158 @@
+import type {
+  DocValue,
+  DocumentOp,
+  DocumentOpResult,
+  Namespace,
+  PendingCellUpdate,
+  PendingModifications,
+} from '@db/shared';
+import { removeChange, type PendingChangeRef, type TablePendingBundle } from '../pendingChanges';
+import { cellDocValue, MISSING_FIELD, REMOVE_FIELD } from './documentCellCodec';
+import { formatEditable } from './docTree';
+
+/** `original` with staged cells applied: existing keys change in place, new keys follow in staging order. */
+export function applyCells(original: DocValue, cells: readonly PendingCellUpdate[]): DocValue {
+  let entries = original.t === 'object' ? [...original.entries] : [];
+  for (const cell of cells) {
+    const value = cellDocValue(cell.newValue);
+    if (value === MISSING_FIELD || value === REMOVE_FIELD) {
+      entries = entries.filter(([key]) => key !== cell.columnName);
+      continue;
+    }
+    const at = entries.findIndex(([key]) => key === cell.columnName);
+    if (at === -1) entries.push([cell.columnName, value as DocValue]);
+    else entries[at] = [cell.columnName, value as DocValue];
+  }
+  return { t: 'object', entries };
+}
+
+/** A collection bundle as the ordered ops `documentsApply` runs, each with the change it applies. */
+export function documentOpsForBundle(
+  bundle: TablePendingBundle,
+  originals: Record<string, DocValue>,
+): { ref: PendingChangeRef; op: DocumentOp }[] {
+  const { tableId } = bundle;
+  const out: { ref: PendingChangeRef; op: DocumentOp }[] = [];
+  for (const row of bundle.updateRows) {
+    const original = originals[row.rowId];
+    // Every staged document edit stores its snapshot; without one there is no guard to send.
+    if (!original) continue;
+    out.push({
+      ref: { kind: 'update', tableId, rowId: row.rowId },
+      op: {
+        kind: 'replace',
+        original: formatEditable(original),
+        replacement: formatEditable(applyCells(original, row.cells)),
+      },
+    });
+  }
+  for (const row of bundle.deletes) {
+    const rowId = String(row.primaryKeyValue);
+    out.push({ ref: { kind: 'delete', tableId, rowId }, op: { kind: 'delete', ids: [rowId] } });
+  }
+  if (bundle.tableAction === 'truncate') {
+    out.push({ ref: { kind: 'truncate', tableId }, op: { kind: 'deleteAll' } });
+  } else if (bundle.tableAction === 'drop') {
+    out.push({ ref: { kind: 'drop', tableId }, op: { kind: 'drop' } });
+  }
+  return out;
+}
+
+const SHELL_IDENTIFIER = /^[A-Za-z_][A-Za-z0-9_]*$/;
+
+function collectionExpr(ns: Namespace): string {
+  return SHELL_IDENTIFIER.test(ns.collection)
+    ? `db.${ns.collection}`
+    : `db.getCollection(${JSON.stringify(ns.collection)})`;
+}
+
+/**
+ * The `_id` value inside a document's editable text. `formatEditable` puts each
+ * top-level field on its own line at two spaces and nested ones deeper, and
+ * escapes newlines inside strings, so a line of exactly two spaces then a quote
+ * starts a top-level field.
+ */
+function topLevelIdText(text: string): string | null {
+  const marker = '\n  "_id": ';
+  const start = text.indexOf(marker);
+  if (start === -1) return null;
+  const rest = text.slice(start + marker.length);
+  const end = rest.search(/,\n {2}"|\n\}$/);
+  return end === -1 ? null : rest.slice(0, end);
+}
+
+export function documentOpPreview(ns: Namespace, op: DocumentOp): string {
+  const coll = collectionExpr(ns);
+  switch (op.kind) {
+    case 'replace': {
+      const id = topLevelIdText(op.original);
+      const filter = id === null ? op.original : `{ _id: ${id} }`;
+      return `${coll}.replaceOne(${filter}, ${op.replacement})`;
+    }
+    case 'delete':
+      return op.ids.length === 1
+        ? `${coll}.deleteOne({ _id: ${op.ids[0]} })`
+        : `${coll}.deleteMany({ _id: { $in: [${op.ids.join(', ')}] } })`;
+    case 'deleteAll':
+      return `${coll}.deleteMany({})`;
+    case 'drop':
+      return `${coll}.drop()`;
+  }
+}
+
+const namespaceOf = (bundle: TablePendingBundle): Namespace => ({
+  database: bundle.schema,
+  collection: bundle.tableName,
+});
+
+/** The drawer's per-change preview for a collection bundle; null when the change is not staged. */
+export function documentChangePreview(
+  bundle: TablePendingBundle,
+  ref: PendingChangeRef,
+  pendingByTable: Record<string, PendingModifications>,
+): string | null {
+  const ops = documentOpsForBundle(bundle, pendingByTable[bundle.tableId]?.documentOriginals ?? {});
+  const match = ops.find((item) => sameRef(item.ref, ref));
+  return match ? documentOpPreview(namespaceOf(bundle), match.op) : null;
+}
+
+export function documentScriptPreview(
+  bundles: TablePendingBundle[],
+  pendingByTable: Record<string, PendingModifications>,
+): string {
+  return bundles
+    .flatMap((bundle) =>
+      documentOpsForBundle(bundle, pendingByTable[bundle.tableId]?.documentOriginals ?? {}).map(({ op }) =>
+        documentOpPreview(namespaceOf(bundle), op),
+      ),
+    )
+    .join('\n');
+}
+
+export function sameRef(a: PendingChangeRef, b: PendingChangeRef): boolean {
+  if (a.kind !== b.kind || a.tableId !== b.tableId) return false;
+  if (a.kind === 'insert' && b.kind === 'insert') return a.tempId === b.tempId;
+  if ((a.kind === 'update' || a.kind === 'delete') && (b.kind === 'update' || b.kind === 'delete')) {
+    return a.rowId === b.rowId;
+  }
+  return true;
+}
+
+/**
+ * Staging after `documentsApply`: each op that succeeded is removed, the
+ * failed one and those never attempted stay. `results` is shorter than
+ * `refs` when apply stopped at a failure.
+ */
+export function remainingAfterApply(
+  pending: PendingModifications,
+  refs: PendingChangeRef[],
+  results: DocumentOpResult[],
+): { pending: PendingModifications; failure: string | null } {
+  let next = pending;
+  let failure: string | null = null;
+  results.forEach((result, i) => {
+    if (result.ok) next = removeChange(next, refs[i]);
+    else failure ??= result.error || 'Operation failed';
+  });
+  return { pending: next, failure };
+}

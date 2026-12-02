@@ -1537,7 +1537,9 @@ function cellMenuItems(opts: {
         {
           id: "empty",
           label: "Empty",
-          disabled: !canSetEmpty(ctx),
+          disabled:
+            !canSetEmpty(ctx) ||
+            opts.codec.allowsEmpty?.(opts.displayValue, opts.column) === false,
           onSelect: () => opts.onSetValue(""),
         },
         {

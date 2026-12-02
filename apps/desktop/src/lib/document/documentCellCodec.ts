@@ -44,6 +44,9 @@ export function scalarTypeForColumn(column: ColumnDefinition): ScalarType {
   return COLUMN_SCALAR_TYPES[column.type] ?? 'string';
 }
 
+/** Columns whose empty cells edit as a string (see `scalarTypeForColumn`). */
+const STRING_LIKE_COLUMNS = new Set(['string', 'mixed', 'null']);
+
 const NUMERIC = new Set<DocValue['t']>(['int32', 'int64', 'double', 'decimal128']);
 
 function key(cell: DocumentCell): string {
@@ -119,6 +122,12 @@ export const documentCellCodec: CellCodec = {
   },
   extraSetActions(column) {
     return column.name === '_id' ? [] : [{ id: 'remove-field', label: 'Remove field', value: REMOVE_FIELD }];
+  },
+  // Empty stages '', which would turn a number, date or object field into a string.
+  allowsEmpty(value, column) {
+    const cell = cellDocValue(value);
+    if (isAbsent(cell) || cell.t === 'null') return STRING_LIKE_COLUMNS.has(column.type);
+    return cell.t === 'string';
   },
   // MongoDB's `{ field: null }` matches missing fields too, so both filter as IS NULL.
   isNull(value) {

@@ -86,6 +86,16 @@ describe('documentCellCodec', () => {
     expect(codec.extraSetActions?.({ name: '_id', type: 'objectId', isPrimary: true })).toEqual([]);
   });
 
+  test('Set as Empty only where an empty string keeps the field a string', () => {
+    expect(codec.allowsEmpty?.(str('x'), col('name'))).toBe(true);
+    expect(codec.allowsEmpty?.(NULL, col('name'))).toBe(true);
+    expect(codec.allowsEmpty?.(MISSING_FIELD, col('name'))).toBe(true);
+    expect(codec.allowsEmpty?.(int32('1'), col('n', 'int'))).toBe(false);
+    expect(codec.allowsEmpty?.(NULL, col('n', 'int'))).toBe(false);
+    expect(codec.allowsEmpty?.(MISSING_FIELD, col('n', 'long'))).toBe(false);
+    expect(codec.allowsEmpty?.(obj, col('o', 'object'))).toBe(false);
+  });
+
   test('values the grid stages itself read as BSON', () => {
     // "Set as NULL" and "Set as Empty" stage raw null and ''.
     expect(cellDocValue(null)).toEqual(NULL);

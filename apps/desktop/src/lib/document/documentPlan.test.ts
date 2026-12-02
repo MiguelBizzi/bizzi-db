@@ -1,0 +1,173 @@
+import { describe, expect, test } from 'bun:test';
+import type { DocValue, Namespace, PendingModifications } from '@db/shared';
+import { emptyPending, flattenPending, type PendingChangeRef, type TablePendingBundle } from '../pendingChanges';
+import { MISSING_FIELD, REMOVE_FIELD } from './documentCellCodec';
+import { formatEditable } from './docTree';
+import { applyCells, documentOpPreview, documentOpsForBundle, documentScriptPreview, remainingAfterApply } from './documentPlan';
+
+const oid = (n: number): DocValue => ({ t: 'objectId', v: String(n).padStart(24, '0') });
+const doc = (...entries: [string, DocValue][]): DocValue => ({ t: 'object', entries });
+const str = (v: string): DocValue => ({ t: 'string', v });
+const int = (v: string): DocValue => ({ t: 'int32', v });
+const ns: Namespace = { database: 'shop', collection: 'users' };
+
+const idText = formatEditable(oid(1));
+
+function update(columnName: string, oldValue: unknown, newValue: unknown, rowId = idText) {
+  return { rowId, primaryKeyValue: rowId, columnName, oldValue, newValue };
+}
+
+function bundleOf(pending: PendingModifications): TablePendingBundle {
+  return flattenPending({ 'shop.users': pending }, [], 'shop')[0];
+}
+
+describe('applyCells', () => {
+  test('added field appended, removed field dropped, order kept', () => {
+    const original = doc(['_id', oid(1)], ['a', int('1')], ['b', int('2')], ['c', int('3')]);
+    const next = applyCells(original, [
+      update('c', int('3'), int('30')),
+      update('z', MISSING_FIELD, str('new')),
+      update('a', int('1'), REMOVE_FIELD),
+    ]);
+    expect(next).toEqual(doc(['_id', oid(1)], ['b', int('2')], ['c', int('30')], ['z', str('new')]));
+  });
+
+  test('the raw Set as values become BSON null and an empty string', () => {
+    const original = doc(['_id', oid(1)], ['a', int('1')], ['b', str('x')]);
+    expect(applyCells(original, [update('a', int('1'), null), update('b', str('x'), '')])).toEqual(
+      doc(['_id', oid(1)], ['a', { t: 'null' }], ['b', str('')]),
+    );
+  });
+});
+
+describe('documentOpsForBundle', () => {
+  test('documentOpsForBundle keeps untouched field types', () => {
+    const original = doc(
+      ['_id', oid(1)],
+      ['n', { t: 'int64', v: '9007199254740993' }],
+      ['price', { t: 'decimal128', v: '0.10' }],
+      ['at', { t: 'date', v: '2024-01-02T03:04:05.006Z' }],
+      ['name', str('Ada')],
+    );
+    const pending = { ...emptyPending(), updates: [update('name', str('Ada'), str('Grace'))], documentOriginals: { [idText]: original } };
+    const [{ ref, op }] = documentOpsForBundle(bundleOf(pending), pending.documentOriginals);
+    expect(ref).toEqual({ kind: 'update', tableId: 'shop.users', rowId: idText });
+    expect(op.kind).toBe('replace');
+    if (op.kind !== 'replace') return;
+    expect(op.original).toBe(formatEditable(original));
+    expect(op.replacement).toContain('"n": {"$numberLong": "9007199254740993"}');
+    expect(op.replacement).toContain('"price": {"$numberDecimal": "0.10"}');
+    expect(op.replacement).toContain('"at": {"$date": "2024-01-02T03:04:05.006Z"}');
+    expect(op.replacement).toContain('"name": "Grace"');
+  });
+
+  test('odd keys survive', () => {
+    const original = doc(['_id', oid(1)], ['10', int('1')], ['2', int('2')], ['a.b', int('3')], ['', int('4')]);
+    const pending = { ...emptyPending(), updates: [update('a.b', int('3'), int('33'))], documentOriginals: { [idText]: original } };
+    const [{ op }] = documentOpsForBundle(bundleOf(pending), pending.documentOriginals);
+    expect(op).toEqual({
+      kind: 'replace',
+      original: formatEditable(original),
+      replacement: formatEditable(doc(['_id', oid(1)], ['10', int('1')], ['2', int('2')], ['a.b', int('33')], ['', int('4')])),
+    });
+  });
+
+  test('one delete per row, then the table action', () => {
+    const pending: PendingModifications = {
+      ...emptyPending(),
+      deletes: [
+        { rowId: idText, primaryKeyValue: idText, rowData: {} },
+        { rowId: '"k"', primaryKeyValue: '"k"', rowData: {} },
+      ],
+    };
+    expect(documentOpsForBundle(bundleOf(pending), {})).toEqual([
+      { ref: { kind: 'delete', tableId: 'shop.users', rowId: idText }, op: { kind: 'delete', ids: [idText] } },
+      { ref: { kind: 'delete', tableId: 'shop.users', rowId: '"k"' }, op: { kind: 'delete', ids: ['"k"'] } },
+    ]);
+    expect(documentOpsForBundle(bundleOf({ ...emptyPending(), tableAction: 'truncate' }), {})).toEqual([
+      { ref: { kind: 'truncate', tableId: 'shop.users' }, op: { kind: 'deleteAll' } },
+    ]);
+    expect(documentOpsForBundle(bundleOf({ ...emptyPending(), tableAction: 'drop' }), {})).toEqual([
+      { ref: { kind: 'drop', tableId: 'shop.users' }, op: { kind: 'drop' } },
+    ]);
+  });
+});
+
+describe('documentOpPreview', () => {
+  test('preview text per op', () => {
+    const original = doc(['_id', oid(1)], ['name', str('Ada')]);
+    const replacement = doc(['_id', oid(1)], ['name', str('Grace')]);
+    expect(
+      documentOpPreview(ns, { kind: 'replace', original: formatEditable(original), replacement: formatEditable(replacement) }),
+    ).toBe(`db.users.replaceOne({ _id: {"$oid": "000000000000000000000001"} }, ${formatEditable(replacement)})`);
+    expect(documentOpPreview(ns, { kind: 'delete', ids: [idText] })).toBe(
+      'db.users.deleteOne({ _id: {"$oid": "000000000000000000000001"} })',
+    );
+    expect(documentOpPreview(ns, { kind: 'deleteAll' })).toBe('db.users.deleteMany({})');
+    expect(documentOpPreview(ns, { kind: 'drop' })).toBe('db.users.drop()');
+  });
+
+  test('collection names that are not identifiers use getCollection', () => {
+    expect(documentOpPreview({ database: 'shop', collection: 'order-items' }, { kind: 'drop' })).toBe(
+      'db.getCollection("order-items").drop()',
+    );
+    expect(documentOpPreview({ database: 'shop', collection: 'a.b' }, { kind: 'deleteAll' })).toBe(
+      'db.getCollection("a.b").deleteMany({})',
+    );
+  });
+
+  test('an _id that is a document is found among nested fields', () => {
+    const original = doc(['_id', doc(['k', int('1')], ['v', str('x')])], ['nested', doc(['_id', int('9')])]);
+    expect(documentOpPreview(ns, { kind: 'replace', original: formatEditable(original), replacement: '{}' })).toBe(
+      `db.users.replaceOne({ _id: ${formatEditable(doc(['k', int('1')], ['v', str('x')])).replaceAll('\n', '\n  ')} }, {})`,
+    );
+  });
+
+  test('the script lists every op of every bundle in order', () => {
+    const pending = { ...emptyPending(), deletes: [{ rowId: idText, primaryKeyValue: idText, rowData: {} }], tableAction: null };
+    const other: PendingModifications = { ...emptyPending(), tableAction: 'drop' };
+    const bundles = flattenPending({ 'shop.users': pending, 'shop.logs': other }, [], 'shop').map((bundle) => ({
+      ...bundle,
+      tableName: bundle.tableId.split('.')[1],
+    }));
+    expect(documentScriptPreview(bundles, { 'shop.users': pending, 'shop.logs': other })).toBe(
+      'db.users.deleteOne({ _id: {"$oid": "000000000000000000000001"} })\ndb.logs.drop()',
+    );
+  });
+});
+
+describe('remainingAfterApply', () => {
+  const original = doc(['_id', oid(1)], ['name', str('Ada')]);
+  const pending: PendingModifications = {
+    ...emptyPending(),
+    updates: [update('name', str('Ada'), str('Grace'))],
+    deletes: [{ rowId: '"k"', primaryKeyValue: '"k"', rowData: {} }],
+    documentOriginals: { [idText]: original },
+  };
+  const refs: PendingChangeRef[] = [
+    { kind: 'update', tableId: 'shop.users', rowId: idText },
+    { kind: 'delete', tableId: 'shop.users', rowId: '"k"' },
+  ];
+
+  test('partial apply keeps the rest staged', () => {
+    const { pending: next, failure } = remainingAfterApply(pending, refs, [{ ok: true }]);
+    expect(failure).toBeNull();
+    expect(next.updates).toEqual([]);
+    expect(next.documentOriginals).toEqual({});
+    expect(next.deletes).toHaveLength(1);
+  });
+
+  test('conflict keeps change staged', () => {
+    const conflict = 'The document changed on the server after it was loaded. Reload it and apply your edit again.';
+    const { pending: next, failure } = remainingAfterApply(pending, refs, [{ ok: false, error: conflict }]);
+    expect(failure).toBe(conflict);
+    expect(next).toEqual(pending);
+  });
+
+  test('a failure later in the list removes the ops before it', () => {
+    const { pending: next, failure } = remainingAfterApply(pending, refs, [{ ok: true }, { ok: false, error: null }]);
+    expect(failure).toBe('Operation failed');
+    expect(next.updates).toEqual([]);
+    expect(next.deletes).toHaveLength(1);
+  });
+});

@@ -230,6 +230,12 @@ export interface PendingModifications {
   inserts: PendingRowInsert[];
   deletes: PendingRowDelete[];
   tableAction?: 'truncate' | 'drop' | null;
+  /**
+   * Collections only: each edited document as it was when its first edit was
+   * staged, keyed by `_id` text. Apply sends it as the replace guard, so it is
+   * never refreshed while the edit is staged.
+   */
+  documentOriginals?: Record<string, DocValue>;
 }
 
 export interface FilterClause {

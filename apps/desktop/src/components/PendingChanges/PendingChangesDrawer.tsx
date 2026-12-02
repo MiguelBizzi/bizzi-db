@@ -61,6 +61,12 @@ interface PendingChangesDrawerProps {
   onApproveSchema: (key: string) => void;
   onCancelSchema: (key: string) => void;
   initialConfirm?: PendingConfirm | null;
+  /** A change's preview text in Query mode; SQL for the connection's dialect when absent. */
+  changePreview?: (bundle: TablePendingBundle, ref: PendingChangeRef) => string | null;
+  /** The Query mode script for every row change; the SQL apply script when absent. */
+  scriptPreview?: (bundles: TablePendingBundle[]) => string;
+  /** How a staged cell value reads; `formatCellValue` when absent. */
+  formatValue?: (value: unknown) => string;
 }
 
 const PendingChangesDrawerBody: React.FC<PendingChangesDrawerProps> = ({
@@ -81,6 +87,9 @@ const PendingChangesDrawerBody: React.FC<PendingChangesDrawerProps> = ({
   onApproveSchema,
   onCancelSchema,
   initialConfirm,
+  changePreview,
+  scriptPreview,
+  formatValue = formatCellValue,
 }) => {
   const [mode, setMode] = useState<ReviewMode>('visual');
   const [copied, setCopied] = useState(false);
@@ -95,12 +104,15 @@ const PendingChangesDrawerBody: React.FC<PendingChangesDrawerProps> = ({
   const total = countPendingChanges(pendingByTable) + schemaChanges.length;
   const transactionalDdl = dialect ? dialectModule(dialect)?.capabilities.transactionalDdl !== false : true;
   const allSql = useMemo(() => {
+    if (scriptPreview) return scriptPreview(bundles);
     if (!dialect) return '';
     return applyAllScripts(rowStatementsForAll(bundles, dialect), schemaChanges, {
       transactionalDdl,
       dialect,
     }).join('\n\n');
-  }, [bundles, schemaChanges, dialect, transactionalDdl]);
+  }, [bundles, schemaChanges, dialect, transactionalDdl, scriptPreview]);
+  const preview = (bundle: TablePendingBundle, ref: PendingChangeRef): string =>
+    (changePreview ? changePreview(bundle, ref) : dialect && sqlForChange(bundle, ref, dialect)) || '';
   const busy = applyingAll || applyingKey !== null;
 
   useEffect(() => {
@@ -283,7 +295,7 @@ const PendingChangesDrawerBody: React.FC<PendingChangesDrawerProps> = ({
                         key={changeKey(ref)}
                         kind="insert"
                         title="New row"
-                        sql={(dialect && sqlForChange(bundle, ref, dialect)) || ''}
+                        sql={preview(bundle, ref)}
                         mode={mode}
                         busy={busy}
                         applying={applyingKey === changeKey(ref)}
@@ -293,7 +305,7 @@ const PendingChangesDrawerBody: React.FC<PendingChangesDrawerProps> = ({
                         }
                         onCancel={() => onCancel(ref)}
                       >
-                        <InsertVisual data={insert.data} />
+                        <InsertVisual data={insert.data} formatValue={formatValue} />
                       </ChangeCard>
                     );
                   })}
@@ -317,7 +329,7 @@ const PendingChangesDrawerBody: React.FC<PendingChangesDrawerProps> = ({
                         key={changeKey(ref)}
                         kind="update"
                         title={`${pk} = ${formatCellValue(row.primaryKeyValue)}`}
-                        sql={(dialect && sqlForChange(bundle, ref, dialect)) || ''}
+                        sql={preview(bundle, ref)}
                         mode={mode}
                         busy={busy}
                         applying={applyingKey === changeKey(ref)}
@@ -327,7 +339,7 @@ const PendingChangesDrawerBody: React.FC<PendingChangesDrawerProps> = ({
                         }
                         onCancel={() => onCancel(ref)}
                       >
-                        <UpdateVisual cells={row.cells} />
+                        <UpdateVisual cells={row.cells} formatValue={formatValue} />
                       </ChangeCard>
                     );
                   })}
@@ -351,7 +363,7 @@ const PendingChangesDrawerBody: React.FC<PendingChangesDrawerProps> = ({
                         key={changeKey(ref)}
                         kind="delete"
                         title={`${pk} = ${formatCellValue(row.primaryKeyValue)}`}
-                        sql={(dialect && sqlForChange(bundle, ref, dialect)) || ''}
+                        sql={preview(bundle, ref)}
                         mode={mode}
                         busy={busy}
                         applying={applyingKey === changeKey(ref)}
@@ -365,6 +377,7 @@ const PendingChangesDrawerBody: React.FC<PendingChangesDrawerProps> = ({
                           data={row.rowData}
                           fallbackPk={pk}
                           fallbackValue={row.primaryKeyValue}
+                          formatValue={formatValue}
                         />
                       </ChangeCard>
                     );
@@ -376,18 +389,10 @@ const PendingChangesDrawerBody: React.FC<PendingChangesDrawerProps> = ({
                 <TableActionCard
                   tableId={bundle.tableId}
                   action={bundle.tableAction}
-                  sql={
-                    (dialect &&
-                      sqlForChange(
-                        bundle,
-                        {
-                          kind: bundle.tableAction,
-                          tableId: bundle.tableId,
-                        },
-                        dialect,
-                      )) ||
-                    ''
-                  }
+                  sql={preview(bundle, {
+                    kind: bundle.tableAction,
+                    tableId: bundle.tableId,
+                  })}
                   mode={mode}
                   busy={busy}
                   applyingKey={applyingKey}
@@ -668,7 +673,13 @@ function ChangeCard({
   );
 }
 
-function InsertVisual({ data }: { data: Record<string, unknown> }) {
+function InsertVisual({
+  data,
+  formatValue,
+}: {
+  data: Record<string, unknown>;
+  formatValue: (value: unknown) => string;
+}) {
   const entries = Object.entries(data);
   if (entries.length === 0) {
     return <p className="text-[11px] text-muted-foreground italic">Empty row</p>;
@@ -678,7 +689,7 @@ function InsertVisual({ data }: { data: Record<string, unknown> }) {
       {entries.map(([column, value]) => (
         <div key={column} className="flex items-baseline gap-2 font-mono text-[11px]">
           <span className="text-muted-foreground w-24 truncate shrink-0">{column}</span>
-          <span className="text-emerald-300 break-all">{formatCellValue(value)}</span>
+          <span className="text-emerald-300 break-all">{formatValue(value)}</span>
         </div>
       ))}
     </div>
@@ -687,8 +698,10 @@ function InsertVisual({ data }: { data: Record<string, unknown> }) {
 
 function UpdateVisual({
   cells,
+  formatValue,
 }: {
   cells: TablePendingBundle['updateRows'][number]['cells'];
+  formatValue: (value: unknown) => string;
 }) {
   return (
     <div className="space-y-0.5">
@@ -696,10 +709,10 @@ function UpdateVisual({
         <div key={cell.columnName} className="flex items-baseline gap-2 font-mono text-[11px]">
           <span className="text-muted-foreground w-24 truncate shrink-0">{cell.columnName}</span>
           <span className="text-muted-foreground/80 line-through break-all">
-            {formatCellValue(cell.oldValue)}
+            {formatValue(cell.oldValue)}
           </span>
           <ArrowRight className="w-3 h-3 text-amber-400 shrink-0" />
-          <span className="text-amber-200 break-all">{formatCellValue(cell.newValue)}</span>
+          <span className="text-amber-200 break-all">{formatValue(cell.newValue)}</span>
         </div>
       ))}
     </div>
@@ -710,10 +723,12 @@ function DeleteVisual({
   data,
   fallbackPk,
   fallbackValue,
+  formatValue,
 }: {
   data: Record<string, unknown>;
   fallbackPk: string;
   fallbackValue: unknown;
+  formatValue: (value: unknown) => string;
 }) {
   const entries = Object.entries(data);
   const rows = entries.length > 0 ? entries : [[fallbackPk, fallbackValue] as const];
@@ -723,7 +738,7 @@ function DeleteVisual({
         <div key={column} className="flex items-baseline gap-2 font-mono text-[11px]">
           <span className="text-muted-foreground w-24 truncate shrink-0">{column}</span>
           <span className="text-rose-300/90 line-through break-all">
-            {formatCellValue(value)}
+            {formatValue(value)}
           </span>
         </div>
       ))}

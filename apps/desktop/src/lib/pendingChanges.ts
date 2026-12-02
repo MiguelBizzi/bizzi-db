@@ -296,10 +296,14 @@ export function removeChange(
     return { ...pending, inserts: pending.inserts.filter((row) => row.tempId !== ref.tempId) };
   }
   if (ref.kind === 'update') {
-    return {
+    const next = {
       ...pending,
       updates: pending.updates.filter((cell) => String(cell.primaryKeyValue) !== ref.rowId),
     };
+    if (!pending.documentOriginals) return next;
+    // A later edit of this document must snapshot it afresh.
+    const { [ref.rowId]: _, ...originals } = pending.documentOriginals;
+    return { ...next, documentOriginals: originals };
   }
   if (ref.kind === 'truncate' || ref.kind === 'drop') {
     return { ...pending, tableAction: null };

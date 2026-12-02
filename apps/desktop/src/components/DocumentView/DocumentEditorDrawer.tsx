@@ -29,8 +29,8 @@ interface DocumentEditorDrawerProps {
   namespace: string;
   /** Resolves to the server's error, or `null` once saved. */
   onSave: (text: string) => Promise<string | null>;
-  /** Loads the stored document again after a conflict. */
-  onReload: () => Promise<void>;
+  /** Loads the stored document again after a conflict. Without it, a save never conflicts (it only stages). */
+  onReload?: () => Promise<void>;
   onClose: () => void;
 }
 
@@ -76,6 +76,7 @@ function Body({ request, namespace, onSave, onReload, onClose }: DocumentEditorD
   saveRef.current = save;
 
   const reload = async () => {
+    if (!onReload) return;
     setBusy(true);
     try {
       await onReload();
@@ -108,8 +109,8 @@ function Body({ request, namespace, onSave, onReload, onClose }: DocumentEditorD
     [],
   );
 
-  const conflict = error !== null && request.mode === 'edit' && isConflictError(error);
-  const saveLabel = request.mode === 'edit' ? 'Save' : 'Insert';
+  const conflict = error !== null && request.mode === 'edit' && onReload !== undefined && isConflictError(error);
+  const saveLabel = request.mode === 'edit' ? (onReload ? 'Save' : 'Stage changes') : 'Insert';
   return (
     <Drawer onScrimClick={busy ? undefined : onClose}>
       <DrawerPanel

@@ -31,6 +31,8 @@ export interface CellCodec {
   insertText(value: unknown): string;
   /** Extra "Set as" entries beyond Empty/NULL/Default. */
   extraSetActions?(column: ColumnDefinition): CellSetAction[];
+  /** Whether "Set as → Empty" applies to this value; offered everywhere when absent. */
+  allowsEmpty?(value: unknown, column: ColumnDefinition): boolean;
   /** Whether "Filter → Equals" on this cell means `IS NULL`. */
   isNull(value: unknown): boolean;
   /** The value behind a `bool` display, for the badge colour; null when not a boolean. */

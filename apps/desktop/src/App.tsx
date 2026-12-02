@@ -65,6 +65,7 @@ import {
   collectionCreate,
   collectionDrop,
   connectionsTest,
+  documentsApply,
   foldersDelete,
   foldersList,
   foldersSave,
@@ -120,6 +121,15 @@ import { DropCollectionModal } from "./components/DocumentView/DropCollectionMod
 import { CreateCollectionModal } from "./components/DocumentView/CreateCollectionModal";
 import { collectionDatabases } from "./lib/document/explorer";
 import { CollectionView } from "./components/DocumentView/CollectionView";
+import { collectionTable } from "./lib/document/collectionTable";
+import { documentValueLabel } from "./lib/document/documentPending";
+import {
+  documentChangePreview,
+  documentOpsForBundle,
+  documentScriptPreview,
+  remainingAfterApply,
+  sameRef,
+} from "./lib/document/documentPlan";
 import { savedQueriesFor } from "./lib/savedQueries";
 import { DocumentQueryTab } from "./components/DocumentView/DocumentQueryTab";
 import { dialectModule, documentEngine, engineMeta } from "@db/database";
@@ -139,6 +149,7 @@ import {
   stageTableAction,
   type PendingChangeRef,
   type PendingConfirm,
+  type TablePendingBundle,
 } from "./lib/pendingChanges";
 import {
   applyAllScripts,
@@ -420,6 +431,15 @@ export default function App() {
   const relationalConnection = currentDatabase
     ? engineMeta(currentDatabase.dialect)?.paradigm === "relational"
     : false;
+  const documentConnection = currentDatabase
+    ? engineMeta(currentDatabase.dialect)?.paradigm === "document"
+    : false;
+  // Pending Changes reads a collection's bundle through the same table shape as the grid.
+  const pendingTables: TableSchema[] = documentConnection
+    ? (currentDatabase?.collections ?? []).map(
+        (collection) => collectionTable(collection, [], null).table,
+      )
+    : currentDatabase?.tables || [];
 
   const activePaneId = resolveFocusedPaneId(layout, focusedPaneId);
   const activeTabId = focusedActiveTabId(layout, activePaneId);
@@ -1434,6 +1454,20 @@ export default function App() {
   const getPending = (tableId: string) =>
     pendingByTable[tableId] || emptyPending();
 
+  const stagePending = (
+    tableId: string,
+    update: (pending: PendingModifications) => PendingModifications,
+  ) => {
+    setPendingByTable((prev) => {
+      const next = update(prev[tableId] ?? emptyPending());
+      if (!hasPending(next)) {
+        const { [tableId]: _, ...rest } = prev;
+        return rest;
+      }
+      return { ...prev, [tableId]: next };
+    });
+  };
+
   useEffect(() => {
     // Tabs parked under other connections keep their query results for the session.
     const parked = workspaceRef.current?.tabs ?? [];
@@ -1600,6 +1634,66 @@ export default function App() {
     setPendingError(null);
   };
 
+  /**
+   * Applies collection bundles in drawer order, one `documentsApply` call per
+   * collection, and stops at the first failed op (`only` limits it to one
+   * change). What succeeded leaves staging; the rest stays for another try.
+   */
+  const applyDocumentChanges = async (
+    bundles: TablePendingBundle[],
+    only: PendingChangeRef | null,
+  ) => {
+    if (!currentDatabase) return;
+    const connectionId = currentDatabase.id;
+    let applied = 0;
+    let failure: string | null = null;
+    const touched: string[] = [];
+    const dropped: string[] = [];
+    for (const bundle of bundles) {
+      const collection = findCollection(bundle.tableId);
+      if (!collection) continue;
+      const planned = documentOpsForBundle(
+        bundle,
+        pendingByTable[bundle.tableId]?.documentOriginals ?? {},
+      ).filter((item) => !only || sameRef(item.ref, only));
+      if (planned.length === 0) continue;
+      const refs = planned.map((item) => item.ref);
+      const results = await documentsApply(
+        connectionId,
+        { database: collection.database, collection: collection.name },
+        planned.map((item) => item.op),
+      );
+      stagePending(
+        bundle.tableId,
+        (current) => remainingAfterApply(current, refs, results).pending,
+      );
+      const succeeded = results.filter((result) => result.ok).length;
+      applied += succeeded;
+      if (succeeded > 0) touched.push(bundle.tableId);
+      if (planned.some((item, i) => item.op.kind === "drop" && results[i]?.ok)) {
+        dropped.push(collection.id);
+      }
+      failure = remainingAfterApply(getPending(bundle.tableId), refs, results)
+        .failure;
+      if (failure) break;
+    }
+    if (dropped.length > 0) {
+      const closing = new Set(
+        dropped.flatMap((id) => closableCollectionTabIds(tabs, id, connectionId)),
+      );
+      closeTabsWhere((tab) => closing.has(tab.id));
+      await loadSchema(connectionId);
+    }
+    bumpDataRevisions(touched);
+    await refreshHistory();
+    if (failure) setPendingError(failure);
+    if (applied > 0) {
+      setPendingStatus(
+        only ? "Change applied" : `Applied ${applied} change${applied === 1 ? "" : "s"}`,
+      );
+    }
+  };
+
   const handleApproveChange = async (ref: PendingChangeRef) => {
     if (!currentDatabase) {
       setPendingError("Reconnect to a database to apply changes.");
@@ -1607,11 +1701,23 @@ export default function App() {
     }
     const bundles = flattenPending(
       pendingByTable,
-      currentDatabase.tables,
+      pendingTables,
       dialectModule(currentDatabase.dialect)?.defaultSchema,
     );
     const bundle = bundles.find((item) => item.tableId === ref.tableId);
     if (!bundle) return;
+    if (documentConnection) {
+      setApplyingChangeKey(changeKey(ref));
+      setPendingError(null);
+      try {
+        await applyDocumentChanges([bundle], ref);
+      } catch (e: unknown) {
+        setPendingError(invokeErrorMessage(e, "Failed to apply change"));
+      } finally {
+        setApplyingChangeKey(null);
+      }
+      return;
+    }
     const sql = sqlForChange(bundle, ref, currentDatabase.dialect);
     if (!sql) return;
     setApplyingChangeKey(changeKey(ref));
@@ -1657,9 +1763,22 @@ export default function App() {
     }
     const bundles = flattenPending(
       pendingByTable,
-      currentDatabase.tables,
+      pendingTables,
       dialectModule(currentDatabase.dialect)?.defaultSchema,
     );
+    if (documentConnection) {
+      if (bundles.length === 0) return;
+      setApplyingAllChanges(true);
+      setPendingError(null);
+      try {
+        await applyDocumentChanges(bundles, null);
+      } catch (e: unknown) {
+        setPendingError(invokeErrorMessage(e, "Failed to apply changes"));
+      } finally {
+        setApplyingAllChanges(false);
+      }
+      return;
+    }
     const rowSql = rowStatementsForAll(bundles, currentDatabase.dialect);
     const schemaChanges = currentSchemaChanges;
     const scripts = applyAllScripts(rowSql, schemaChanges, {
@@ -2175,10 +2294,8 @@ export default function App() {
             insertRequested={insertDocumentForCollectionId === collection.id}
             onInsertRequestHandled={clearInsertDocumentRequest}
             pendingModifications={getPending(collection.id)}
-            onUpdateCell={(pk, column, oldValue, newValue) =>
-              handleUpdateCell(collection.id, pk, column, oldValue, newValue)
-            }
-            onDeleteRows={stageRowDeletes}
+            onStagePending={(update) => stagePending(collection.id, update)}
+            dataRevision={dataRevisions[collection.id] ?? 0}
           />
         );
       }
@@ -2967,8 +3084,20 @@ export default function App() {
           isOpen={isPendingChangesOpen}
           pendingByTable={pendingByTable}
           schemaChanges={currentSchemaChanges}
-          tables={currentDatabase?.tables || []}
+          tables={pendingTables}
           dialect={currentDatabase?.dialect}
+          changePreview={
+            documentConnection
+              ? (bundle, ref) =>
+                  documentChangePreview(bundle, ref, pendingByTable)
+              : undefined
+          }
+          scriptPreview={
+            documentConnection
+              ? (bundles) => documentScriptPreview(bundles, pendingByTable)
+              : undefined
+          }
+          formatValue={documentConnection ? documentValueLabel : undefined}
           applyingKey={applyingChangeKey}
           applyingAll={applyingAllChanges}
           statusMessage={pendingStatus}

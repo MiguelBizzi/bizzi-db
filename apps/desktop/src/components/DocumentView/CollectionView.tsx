@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import { AnimatePresence } from 'motion/react';
 import { Loader2 } from 'lucide-react';
-import { documentsFind, documentsInsert, documentsReplace, documentsSampleFields } from '@db/core';
+import { documentsFind, documentsInsert, documentsSampleFields, documentValueParse } from '@db/core';
 import type {
   CollectionSchema,
   DocValue,
@@ -10,7 +10,6 @@ import type {
   FilterClause,
   FindRequest,
   PendingModifications,
-  TableSchema,
 } from '@db/shared';
 import type { DatabaseDialect } from '../../types';
 import {
@@ -24,9 +23,10 @@ import {
 } from '../../lib/document/collectionView';
 import { collectionTable, filterColumns, filterTypes } from '../../lib/document/collectionTable';
 import { documentCellCodec } from '../../lib/document/documentCellCodec';
-import { newDocumentTemplate } from '../../lib/document/docEdit';
+import { DocEditError, newDocumentTemplate } from '../../lib/document/docEdit';
 import { documentId, formatEditable } from '../../lib/document/docTree';
-import { idFilter } from '../../lib/document/documentEdits';
+import { stageDocumentCell, stageDocumentDeletes, stageDocumentReplace } from '../../lib/document/documentPending';
+import { applyCells } from '../../lib/document/documentPlan';
 import { documentExportTargetFor, type DocumentExportTarget } from '../../lib/dataExport';
 import { registerScope, type CommandScope } from '../../lib/commands/commandBus';
 import { useMenuModalGate } from '../../lib/commands/useMenuModalGate';
@@ -54,15 +54,15 @@ interface CollectionViewProps {
   insertRequested?: boolean;
   onInsertRequestHandled?: () => void;
   pendingModifications: PendingModifications;
-  /** `primaryKeyValue` is the document's `_id` as editable text. */
-  onUpdateCell: (primaryKeyValue: string, columnName: string, oldValue: unknown, newValue: unknown) => void;
-  onDeleteRows: (table: TableSchema, primaryKeyValues: string[], rows: Record<string, unknown>[]) => void;
+  /** Changes this collection's staged edits; the update must not throw. */
+  onStagePending: (update: (pending: PendingModifications) => PendingModifications) => void;
+  /** Bumped after staged changes to this collection are applied, so the page loads again. */
+  dataRevision: number;
 }
 
 interface EditorState extends DocumentEditorRequest {
-  /** Edit mode only: the stored document's text, sent as the replace guard. */
-  original?: string;
-  id?: DocValue;
+  /** Edit mode only: the document the editor opened on, staged edits included. */
+  shown?: DocValue;
 }
 
 interface Loaded {
@@ -86,8 +86,8 @@ export function CollectionView({
   insertRequested,
   onInsertRequestHandled,
   pendingModifications,
-  onUpdateCell,
-  onDeleteRows,
+  onStagePending,
+  dataRevision,
 }: CollectionViewProps) {
   // Every page loaded in this tab, so a column never disappears because the current page lacks it.
   const [pages, setPages] = useState<DocValue[][]>([]);
@@ -168,6 +168,29 @@ export function CollectionView({
   const reload = useCallback(() => {
     if (lastRequest) void runFind(lastRequest);
   }, [lastRequest, runFind]);
+  const reloadRef = useRef(reload);
+  reloadRef.current = reload;
+  const firstRevision = useRef(dataRevision);
+
+  useEffect(() => {
+    if (dataRevision !== firstRevision.current) reloadRef.current();
+  }, [dataRevision]);
+
+  const rowFor = (pk: unknown) => {
+    const key = pkText(pk);
+    return built.rows.find((row) => pkText(row._id) === key);
+  };
+
+  const stageCell = (pk: unknown, column: string, oldValue: unknown, newValue: unknown) => {
+    const row = rowFor(pk);
+    if (row) onStagePending((pending) => stageDocumentCell(pending, row, column, oldValue, newValue));
+  };
+
+  const stageDeletes = (pks: unknown[]) => {
+    const keys = new Set(pks.map(pkText));
+    const rows = built.rows.filter((row) => keys.has(pkText(row._id)));
+    if (rows.length > 0) onStagePending((pending) => stageDocumentDeletes(pending, rows));
+  };
 
   const applyAdvanced = () =>
     setAdvanced((prev) => ({ ...prev, applied: prev.draft, revision: prev.revision + 1 }));
@@ -207,53 +230,36 @@ export function CollectionView({
     if (!writable || selected.length !== 1) return;
     const key = pkText(selected[0]);
     const doc = loaded?.page.documents.find((candidate) => documentSelectionKey(candidate) === key);
-    if (!doc) return;
-    const text = formatEditable(doc);
-    setEditor({ mode: 'edit', text, revision: 0, original: text, id: documentId(doc) });
+    const id = doc && documentId(doc);
+    if (!doc || !id) return;
+    const rowId = formatEditable(id);
+    const cells = pendingModifications.updates.filter((u) => String(u.primaryKeyValue) === rowId);
+    const shown = cells.length > 0 ? applyCells(pendingModifications.documentOriginals?.[rowId] ?? doc, cells) : doc;
+    setEditor({ mode: 'edit', text: formatEditable(shown), revision: 0, shown });
   };
 
   const saveEditor = async (text: string): Promise<string | null> => {
     if (!editor) return null;
     try {
-      if (editor.mode === 'edit') {
-        await documentsReplace(connectionId, ns, editor.original ?? '', text);
-        toast.success('Document saved');
-      } else {
-        await documentsInsert(connectionId, ns, text);
-        toast.success('Document inserted');
-        onSchemaChanged();
+      if (editor.mode === 'edit' && editor.shown) {
+        const shown = editor.shown;
+        const edited = await documentValueParse(text);
+        // Run once here so a refused edit (a changed _id) is reported and nothing is staged.
+        stageDocumentReplace(pendingModifications, shown, edited);
+        onStagePending((pending) => stageDocumentReplace(pending, shown, edited));
+        toast.success('Edit staged in Pending Changes');
+        setEditor(null);
+        return null;
       }
+      await documentsInsert(connectionId, ns, text);
+      toast.success('Document inserted');
+      onSchemaChanged();
       setEditor(null);
       reload();
       return null;
     } catch (err) {
+      if (err instanceof DocEditError) return err.message;
       return invokeErrorMessage(err, 'Could not save the document');
-    }
-  };
-
-  const reloadEditor = async () => {
-    const id = editor?.id;
-    if (!id) return;
-    try {
-      const found = await documentsFind({
-        connectionId,
-        ns,
-        filter: idFilter(id),
-        projection: '',
-        sort: '',
-        limit: 1,
-        skip: 0,
-      });
-      const doc = found.documents[0];
-      if (found.error || !doc) {
-        toast.error(found.error ?? 'The document no longer exists.');
-        return;
-      }
-      const text = formatEditable(doc);
-      setEditor((prev) => prev && { ...prev, text, original: text, revision: prev.revision + 1 });
-      reload();
-    } catch (err) {
-      toast.error(invokeErrorMessage(err, 'Could not reload the document'));
     }
   };
 
@@ -335,8 +341,8 @@ export function CollectionView({
           pendingModifications={pendingModifications}
           tables={[]}
           onLoadRows={loadRows}
-          onUpdateCell={(pk, column, oldValue, newValue) => onUpdateCell(pkText(pk), column, oldValue, newValue)}
-          onDeleteSelectedRows={(pks) => onDeleteRows(built.table, pks.map(pkText), built.rows)}
+          onUpdateCell={stageCell}
+          onDeleteSelectedRows={stageDeletes}
           onInsertRow={noSqlInsert}
           onInsertRequest={openInsert}
           onSelectionChange={setSelected}
@@ -390,7 +396,6 @@ export function CollectionView({
         request={editor}
         namespace={collection.id}
         onSave={saveEditor}
-        onReload={reloadEditor}
         onClose={() => setEditor(null)}
       />
     </div>

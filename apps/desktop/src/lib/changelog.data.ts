@@ -15,7 +15,7 @@ export const UPCOMING: UpcomingEntry | null = {
     },
     {
       "kind": "new",
-      "text": "Edit MongoDB documents. Double-click a value (or select it and press Enter) to change it and its type, or right-click a field to add, rename, remove or duplicate it; Save or Discard each changed document from its row. Edit Document… (⌘⌥E or Ctrl+Alt+E), Insert Document… (⌘I or Ctrl+I) and Clone Document… open the whole document as text, where shell syntax such as `ObjectId(\"…\")` and `ISODate(\"…\")` works. Delete Documents (⌘⌫ or Delete) asks first. If someone else changed the document after you loaded it, saving stops and offers to reload it."
+      "text": "Edit MongoDB documents the way you edit table rows. Double-click a value (or select it and press Enter) to change it, use Set as → NULL or Remove field from the right-click menu, and delete selected rows. Edits and deletes wait in Pending Changes until you approve or discard them, and the Query view there shows each one as a shell command such as `db.users.replaceOne(…)`. Edit Document… (⌘⌥E or Ctrl+Alt+E) opens the whole document as text, where shell syntax such as `ObjectId(\"…\")` and `ISODate(\"…\")` works, and stages its changes the same way; Insert Document… (⌘I or Ctrl+I) inserts right away. If someone else changed a document after you staged an edit to it, applying stops there and keeps that edit staged; the changes before it are applied."
     },
     {
       "kind": "new",
@@ -23,7 +23,7 @@ export const UPCOMING: UpcomingEntry | null = {
     },
     {
       "kind": "new",
-      "text": "Manage MongoDB indexes and collections. The Indexes tab on a collection lists each index with its keys and options (unique, sparse, hidden, TTL, partial filter); New Index… (⌘⇧I or Ctrl+Shift+I) builds one from ascending, descending, text, 2dsphere and hashed keys, and Drop removes it after a confirmation. New Collection… (⌘⇧N or Ctrl+Shift+N) creates a collection in an existing or new database and opens it. The sidebar and the list update right away."
+      "text": "Create MongoDB collections. New Collection… (⌘⇧N or Ctrl+Shift+N) creates a collection in an existing or new database and opens it, and the sidebar updates right away."
     },
     {
       "kind": "new",

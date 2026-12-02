@@ -100,6 +100,7 @@ describe('sqlCellCodec matches legacy grid behaviour', () => {
 
   test('has no extra Set as actions', () => {
     expect(sqlCellCodec.extraSetActions).toBeUndefined();
+    expect(sqlCellCodec.allowsEmpty).toBeUndefined();
   });
 
   test('CellParseError is an Error with the user message', () => {

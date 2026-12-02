@@ -72,6 +72,27 @@ function sampleAliases(sample: FieldSample | null, matches: (path: string) => bo
 }
 
 /**
+ * The document a grid row was built from. The row's own keys cannot stand in
+ * for it: JavaScript lists integer-like keys (`"10"`, `"2"`) first and columns
+ * follow every loaded page, so their order is not the document's, and the
+ * replace guard compares field order. A non-enumerable symbol stays out of
+ * the grid's `Object.keys` and out of row equality in tests; a `{ ...row }`
+ * copy drops it.
+ */
+export const ROW_DOCUMENT: unique symbol = Symbol('rowDocument');
+
+/** The row's document, or one rebuilt from its cells (in column order) for a copied row. */
+export function rowDocument(row: Record<string, unknown>): DocValue {
+  const doc = (row as Record<symbol, unknown>)[ROW_DOCUMENT] as DocValue | undefined;
+  if (doc) return doc;
+  const entries: [string, DocValue][] = [];
+  for (const [name, value] of Object.entries(row)) {
+    if (value !== MISSING_FIELD) entries.push([name, value as DocValue]);
+  }
+  return { t: 'object', entries };
+}
+
+/**
  * The grid's view of a collection. Columns are every top-level field seen on
  * any loaded page and in the sample, so a column never disappears because the
  * current page lacks it. Rows are the documents of the last page in `pages`,
@@ -107,6 +128,7 @@ export function collectionTable(
     const fields = topLevelFields(doc);
     const row: Record<string, unknown> = {};
     for (const name of names) row[name] = fields.find(([key]) => key === name)?.[1] ?? MISSING_FIELD;
+    Object.defineProperty(row, ROW_DOCUMENT, { value: doc });
     return row;
   });
 

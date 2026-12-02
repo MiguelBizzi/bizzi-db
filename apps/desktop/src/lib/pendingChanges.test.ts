@@ -283,6 +283,20 @@ describe('removeChange', () => {
     ).toHaveLength(1);
     expect(removeChange(pending, { kind: 'delete', tableId: 't', rowId: '9' }).deletes).toEqual([]);
   });
+
+  test('a removed update drops its document snapshot', () => {
+    const pending = {
+      inserts: [],
+      updates: [
+        { rowId: 'a', primaryKeyValue: 'a', columnName: 'n', oldValue: 1, newValue: 2 },
+        { rowId: 'b', primaryKeyValue: 'b', columnName: 'n', oldValue: 1, newValue: 2 },
+      ],
+      deletes: [],
+      documentOriginals: { a: { t: 'null' as const }, b: { t: 'null' as const } },
+    };
+    const next = removeChange(pending, { kind: 'update', tableId: 't', rowId: 'a' });
+    expect(Object.keys(next.documentOriginals ?? {})).toEqual(['b']);
+  });
 });
 
 describe('formatCellValue', () => {
