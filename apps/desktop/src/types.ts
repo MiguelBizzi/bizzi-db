@@ -3,6 +3,7 @@ export type {
   AppSettings,
   CollectionKind,
   CollectionSchema,
+  CollectionValidator,
   ColumnDefinition,
   ConnectionFolder,
   ConnectionProfile,

@@ -41,6 +41,7 @@ import {
   DatabaseSchema,
   RoutineDefinition,
   CollectionSchema,
+  CollectionValidator,
   TableSchema,
   WorkspaceTab,
   SavedQuery,
@@ -118,7 +119,6 @@ import {
   type DocumentQueryState,
 } from "./lib/document/documentResults";
 import { DropCollectionModal } from "./components/DocumentView/DropCollectionModal";
-import { CreateCollectionModal } from "./components/DocumentView/CreateCollectionModal";
 import { collectionDatabases } from "./lib/document/explorer";
 import { CollectionView } from "./components/DocumentView/CollectionView";
 import { collectionTable } from "./lib/document/collectionTable";
@@ -395,7 +395,6 @@ export default function App() {
   const [collectionToDrop, setCollectionToDrop] =
     useState<CollectionSchema | null>(null);
   const [droppingCollection, setDroppingCollection] = useState(false);
-  const [isCreateCollectionOpen, setIsCreateCollectionOpen] = useState(false);
   const [tableActionConfirm, setTableActionConfirm] = useState<{
     table: TableSchema;
     action: "truncate" | "drop";
@@ -974,14 +973,18 @@ export default function App() {
   const handleCreateCollection = async (
     database: string,
     name: string,
-  ): Promise<string | null> => {
-    if (!currentDatabase) return "No connection is open.";
+    validator: CollectionValidator | null,
+  ): Promise<{ error?: string }> => {
+    if (!currentDatabase) return { error: "No connection is open." };
     try {
-      await collectionCreate(currentDatabase.id, { database, collection: name });
+      await collectionCreate(
+        currentDatabase.id,
+        { database, collection: name },
+        validator,
+      );
     } catch (error) {
-      return invokeErrorMessage(error, "Could not create the collection");
+      return { error: invokeErrorMessage(error, "Could not create the collection") };
     }
-    setIsCreateCollectionOpen(false);
     toast.success(`Created ${database}.${name}`);
     try {
       const schema = await loadSchema(currentDatabase.id);
@@ -992,7 +995,7 @@ export default function App() {
     } catch (error) {
       toast.error(invokeErrorMessage(error, "Could not refresh the schema"));
     }
-    return null;
+    return {};
   };
 
   const handleConfirmDropCollection = async () => {
@@ -2493,6 +2496,19 @@ export default function App() {
         );
       case "schema_designer": {
         const table = findTable(tab.tableId);
+        if (!tab.tableId && documentConnection) {
+          return (
+            <CreateTableDesigner
+              key={tab.id}
+              tabId={tab.id}
+              disabled={currentDatabase.status !== "connected"}
+              collectionMode={{
+                databases: collectionDatabases(currentDatabase),
+                onCreate: handleCreateCollection,
+              }}
+            />
+          );
+        }
         if (!tab.tableId) {
           return (
             <CreateTableDesigner
@@ -2680,7 +2696,6 @@ export default function App() {
           tableActionConfirm: Boolean(tableActionConfirm),
           routineToDrop: Boolean(routineToDrop),
           collectionToDrop: Boolean(collectionToDrop),
-          isCreateCollectionOpen,
         },
       }),
     [
@@ -2700,7 +2715,6 @@ export default function App() {
       tableActionConfirm,
       routineToDrop,
       collectionToDrop,
-      isCreateCollectionOpen,
       currentDatabase?.dialect,
     ],
   );
@@ -2710,7 +2724,7 @@ export default function App() {
     openTabInPane(activePaneId, {
       id: "tab_schema_new_" + Date.now(),
       type: "schema_designer",
-      title: "New Table Schema",
+      title: documentConnection ? "New Collection" : "New Table Schema",
       databaseId: currentDatabase.id,
     });
   };
@@ -2737,13 +2751,7 @@ export default function App() {
       "app.checkUpdates": checkForAppUpdateManually,
       "file.newQuery": () => handleOpenNewQueryTab(),
       "file.newConnection": () => openNewConnection(),
-      "file.newTable": () => {
-        if (currentDatabase && engineMeta(currentDatabase.dialect)?.paradigm === "document") {
-          setIsCreateCollectionOpen(true);
-          return;
-        }
-        openNewTableDesigner();
-      },
+      "file.newTable": openNewTableDesigner,
       "file.newView": openNewViewDesigner,
       "file.newFunction": openNewRoutineDesigner,
       "file.newIndex": () => {
@@ -3057,13 +3065,6 @@ export default function App() {
             onStage={stageSchema}
           />
         )}
-
-        <CreateCollectionModal
-          isOpen={isCreateCollectionOpen}
-          databases={currentDatabase ? collectionDatabases(currentDatabase) : []}
-          onCreate={handleCreateCollection}
-          onClose={() => setIsCreateCollectionOpen(false)}
-        />
 
         <DropCollectionModal
           collection={collectionToDrop}

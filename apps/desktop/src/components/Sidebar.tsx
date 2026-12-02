@@ -266,6 +266,18 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 <Plus className="w-3.5 h-3.5" />
               </button>
             )}
+            {isDocument && onOpenNewTableModal && (
+              <button
+                type="button"
+                title={`New collection (${shortcutLabel('file.newTable')})`}
+                aria-label="New collection"
+                onClick={onOpenNewTableModal}
+                disabled={currentDatabase.status !== 'connected'}
+                className="p-1 rounded-md bg-muted hover:bg-accent text-primary border border-sidebar-border transition-colors disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-muted"
+              >
+                <Plus className="w-3.5 h-3.5" />
+              </button>
+            )}
             {onToggleCollapsed && (
               <button
                 type="button"
