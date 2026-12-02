@@ -6,7 +6,7 @@ import type { FieldSample, Namespace } from '@db/shared';
 import { bsonAliasLabel } from '../../lib/document/docTree';
 import { invokeErrorMessage } from '../../lib/invokeError';
 import { fade } from '../../lib/motion';
-import { TypeBadge, toneVar } from './DocumentTree';
+import { TypeBadge, toneVar } from './TypeBadge';
 
 const SAMPLE_SIZE = 200;
 

@@ -8,7 +8,7 @@ import { invokeErrorMessage } from '../../lib/invokeError';
 import { toast } from '../../lib/toast';
 import { QueryErrorCard } from '../SqlEditor/QueryErrorCard';
 import { useGridWindow } from '../TableView/useGridWindow';
-import { DOCUMENT_ROW_HEIGHT, DocumentTreeRow } from './DocumentTree';
+import { DOCUMENT_ROW_HEIGHT, DocumentResultRow } from './DocumentResultRow';
 
 const NO_COLUMNS = [0];
 const NO_TOGGLES: ReadonlySet<string> = new Set();
@@ -60,7 +60,7 @@ function ReadOnlyTree({ result }: { result: DocumentCommandResult }) {
       <div style={{ height: rows.length * DOCUMENT_ROW_HEIGHT }}>
         <div style={{ height: start * DOCUMENT_ROW_HEIGHT }} />
         {rows.slice(start, end).map((row) => (
-          <DocumentTreeRow key={treeKey(row.docIndex, row.path)} row={row} onToggle={toggle} />
+          <DocumentResultRow key={treeKey(row.docIndex, row.path)} row={row} onToggle={toggle} />
         ))}
       </div>
     </div>

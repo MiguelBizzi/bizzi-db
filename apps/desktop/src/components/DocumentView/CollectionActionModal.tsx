@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { AlertTriangle, Eraser, Trash2, X } from 'lucide-react';
 import type { CollectionSchema } from '../../types';
+import { collectionActionCopy } from '../../lib/document/collectionAction';
 import { canConfirmDelete } from '../../lib/schemaChange';
 import { Modal, ModalPanel } from '../ui/Modal';
 import { OverlayPresence } from '../ui/OverlayPresence';
@@ -27,23 +28,22 @@ const Body: React.FC<CollectionActionModalProps> = ({ collection, action, onClos
 
   if (!collection) return null;
   const matched = canConfirmDelete(typed, collection.name);
-  const noun = collection.kind === 'view' ? 'view' : 'collection';
-  const isDrop = action === 'drop';
-  const title = isDrop ? `Drop ${noun}` : `Empty ${noun}`;
-  const Icon = isDrop ? Trash2 : Eraser;
+  const copy = collectionActionCopy(action, collection.kind === 'view' ? 'view' : 'collection');
+  const { title } = copy;
+  const Icon = action === 'drop' ? Trash2 : Eraser;
 
   return (
     <Modal>
       <ModalPanel
         role="dialog"
         aria-modal="true"
-        aria-labelledby="drop-collection-title"
+        aria-labelledby={copy.titleId}
         className="w-full max-w-md bg-popover border border-border rounded-2xl shadow-2xl overflow-hidden flex flex-col text-popover-foreground"
       >
         <header className="px-4 py-3 border-b border-border flex items-center justify-between bg-background/60">
           <div className="flex items-center gap-2 min-w-0">
             <Icon className="w-4 h-4 text-rose-500 shrink-0" aria-hidden="true" />
-            <span id="drop-collection-title" className="font-mono text-xs font-bold text-foreground truncate">
+            <span id={copy.titleId} className="font-mono text-xs font-bold text-foreground truncate">
               {title}
             </span>
           </div>
@@ -66,29 +66,19 @@ const Body: React.FC<CollectionActionModalProps> = ({ collection, action, onClos
         >
           <div className="p-2.5 rounded-lg bg-rose-500/10 border border-rose-500/30 text-rose-200 text-[11px] font-mono flex items-start gap-2">
             <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
-            {isDrop ? (
-              <span>
-                This cannot be undone. Dropping <span className="font-bold">{collection.id}</span>{' '}
-                {collection.kind === 'view'
-                  ? 'removes the view; the collection it reads is not affected.'
-                  : 'permanently deletes the collection, its documents and its indexes.'}
-              </span>
-            ) : (
-              <span>
-                Emptying <span className="font-bold">{collection.id}</span> deletes every document. Its indexes and
-                validation rules are kept.
-              </span>
-            )}
+            <span>
+              {copy.verb} <span className="font-bold">{collection.id}</span> {copy.effect} {copy.staged}
+            </span>
           </div>
           <div>
             <label
-              htmlFor="confirm-drop-collection"
+              htmlFor={copy.inputId}
               className="block text-[10px] font-bold tracking-wide text-muted-foreground mb-1"
             >
               Type <span className="font-mono text-foreground normal-case">{collection.name}</span> to confirm
             </label>
             <input
-              id="confirm-drop-collection"
+              id={copy.inputId}
               type="text"
               value={typed}
               onChange={(event) => setTyped(event.target.value)}

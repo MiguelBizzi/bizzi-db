@@ -434,6 +434,107 @@ async fn like_matches_what_the_anchored_regex_matched() {
     drop_scratch(&target.collection).await;
 }
 
+/// `%` and `%%` become the empty regex. Over values of every BSON shape, and
+/// on both the plain and the stringified branch, it must match what `^.*$` did.
+#[tokio::test]
+#[ignore = "requires local MongoDB (docker compose up -d --wait mongo)"]
+async fn like_of_only_percent_matches_what_the_anchored_regex_matched() {
+    use mongodb::bson::{Bson, DateTime};
+    let _scratch = SCRATCH.read().await;
+    let session = connect(&root("")).await;
+    let target = ns(SCRATCH_DB, "like_mixed");
+    drop_scratch(&target.collection).await;
+    let values: Vec<Option<Bson>> = vec![
+        Some(Bson::String(String::new())),
+        Some(Bson::String("a".into())),
+        Some(Bson::String("x\ny".into())),
+        Some(Bson::Int32(3)),
+        Some(Bson::Int64(1 << 40)),
+        Some(Bson::Double(2.5)),
+        Some(Bson::ObjectId(
+            ObjectId::parse_str("65a1b2c3d4e5f60718293a4b").unwrap(),
+        )),
+        Some(Bson::DateTime(DateTime::from_millis(1_700_000_000_000))),
+        Some(Bson::Boolean(true)),
+        Some(Bson::Null),
+        None,
+        Some(Bson::Document(doc! { "a": "x" })),
+        Some(Bson::Array(vec![Bson::String("a".into()), Bson::Int32(1)])),
+        Some(Bson::Array(vec![Bson::Int32(1)])),
+        Some(Bson::Array(vec![])),
+    ];
+    let coll = raw_client()
+        .database(SCRATCH_DB)
+        .collection::<Document>(&target.collection);
+    coll.insert_many(values.into_iter().enumerate().map(|(i, v)| {
+        let mut d = doc! { "_id": i as i32 };
+        if let Some(v) = v {
+            d.insert("v", v);
+        }
+        d
+    }))
+    .await
+    .unwrap();
+    let scalar = [
+        "int", "long", "double", "decimal", "objectId", "date", "bool",
+    ];
+    for pattern in ["%", "%%"] {
+        for (operator, options) in [(FilterOperator::Like, "s"), (FilterOperator::ILike, "is")] {
+            for typing in [vec![], vec!["int", "string"], vec!["string"]] {
+                let mut req = find_request(target.clone(), "");
+                req.filters = vec![TableFilter {
+                    column: "v".into(),
+                    operator,
+                    value: pattern.into(),
+                }];
+                if !typing.is_empty() {
+                    req.filter_types = [(
+                        "v".to_string(),
+                        typing.iter().map(|s| s.to_string()).collect(),
+                    )]
+                    .into();
+                }
+                let page = session.find(&req).await.unwrap();
+                assert!(
+                    page.error.is_none(),
+                    "{pattern} {typing:?}: {:?}",
+                    page.error
+                );
+                let got: Vec<String> = page.documents.iter().map(format_editable).collect();
+                let anchored = anchored_like(pattern);
+                let plain = doc! { "v": { "$regex": anchored.clone(), "$options": options } };
+                let reference = if typing == ["string"] {
+                    plain
+                } else {
+                    doc! { "$or": [plain, { "$expr": { "$regexMatch": {
+                        "input": { "$cond": [
+                            { "$in": [{ "$type": "$v" }, scalar.to_vec()] },
+                            { "$toString": "$v" },
+                            Bson::Null,
+                        ] },
+                        "regex": anchored,
+                        "options": options,
+                    } } }] }
+                };
+                let expected: Vec<String> = coll
+                    .find(reference)
+                    .sort(doc! { "_id": 1 })
+                    .await
+                    .unwrap()
+                    .try_collect::<Vec<Document>>()
+                    .await
+                    .unwrap()
+                    .into_iter()
+                    .map(|d| format_editable(&db_mongo::values::to_doc_value(&Bson::Document(d))))
+                    .collect();
+                assert!(!expected.is_empty(), "{pattern} {typing:?}");
+                assert_eq!(got, expected, "{pattern} ({options}) {typing:?}");
+            }
+        }
+    }
+    drop_scratch(&target.collection).await;
+}
+
 /// Copies seed documents into a fresh scratch collection so tests that edit
 /// documents never touch the seed and can run again.
 async fn scratch_copy(collection: &str, from: (&str, &str), filter: Document) -> Namespace {

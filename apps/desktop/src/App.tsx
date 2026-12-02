@@ -136,11 +136,16 @@ import {
 import { documentValueLabel } from "./lib/document/documentPending";
 import {
   documentChangePreview,
-  documentOpsForBundle,
   documentScriptPreview,
-  remainingAfterApply,
-  sameRef,
 } from "./lib/document/documentPlan";
+import {
+  documentApplyStatus,
+  documentSchemaStep,
+  runDocumentApply,
+  stageCollectionAction,
+  withoutDroppedCollections,
+  type DocumentApplyResult,
+} from "./lib/document/documentApply";
 import { savedQueriesFor } from "./lib/savedQueries";
 import { DocumentQueryTab } from "./components/DocumentView/DocumentQueryTab";
 import { dialectModule, documentEngine, engineMeta } from "@db/database";
@@ -1036,13 +1041,9 @@ export default function App() {
   const handleConfirmCollectionAction = () => {
     if (!collectionActionConfirm) return;
     const { collection, action } = collectionActionConfirm;
-    setPendingByTable((prev) => ({
-      ...prev,
-      [collection.id]: stageTableAction(
-        prev[collection.id] || emptyPending(),
-        action,
-      ),
-    }));
+    setPendingByTable((prev) =>
+      stageCollectionAction(prev, collection.id, action),
+    );
     setCollectionActionConfirm(null);
     openPendingChanges();
   };
@@ -1667,91 +1668,40 @@ export default function App() {
     setPendingError(null);
   };
 
-  /**
-   * Applies collection bundles in drawer order, one `documentsApply` call per
-   * collection, and stops at the first failed op (`only` limits it to one
-   * change). What succeeded leaves staging; the rest stays for another try.
-   */
   const applyDocumentChanges = async (
     bundles: TablePendingBundle[],
     only: PendingChangeRef | null,
-  ): Promise<{
-    applied: number;
-    failure: string | null;
-    dropped: Namespace[];
-  }> => {
+  ): Promise<DocumentApplyResult> => {
     if (!currentDatabase) return { applied: 0, failure: null, dropped: [] };
     const connectionId = currentDatabase.id;
-    let applied = 0;
-    let failure: string | null = null;
-    const touched: string[] = [];
-    const dropped: CollectionSchema[] = [];
-    try {
-      for (const bundle of bundles) {
-        const collection = findCollection(bundle.tableId);
-        if (!collection) {
-          failure = `${bundle.tableId}: Collection no longer exists. Discard its changes.`;
-          break;
+    const result = await runDocumentApply(bundles, only, {
+      findCollection,
+      pending: getPending,
+      documentsApply: (ns, ops) => documentsApply(connectionId, ns, ops),
+      stage: stagePending,
+      settle: async ({ touched, dropped }) => {
+        if (dropped.length > 0) {
+          const droppedIds = new Set(dropped.map((collection) => collection.id));
+          setPendingByTable((prev) => withoutDroppedCollections(prev, droppedIds));
+          setSchemaQueue((prev) =>
+            withoutCollectionSchemaOps(prev, connectionId, dropped.map(collectionNs)),
+          );
+          const closing = new Set(
+            [...droppedIds].flatMap((id) =>
+              closableCollectionTabIds(tabs, id, connectionId),
+            ),
+          );
+          closeTabsWhere((tab) => closing.has(tab.id));
         }
-        const planned = documentOpsForBundle(
-          bundle,
-          pendingByTable[bundle.tableId]?.documentOriginals ?? {},
-        ).filter((item) => !only || sameRef(item.ref, only));
-        if (planned.length === 0) continue;
-        const refs = planned.map((item) => item.ref);
-        const results = await documentsApply(
-          connectionId,
-          { database: collection.database, collection: collection.name },
-          planned.map((item) => item.op),
-        );
-        stagePending(
-          bundle.tableId,
-          (current) => remainingAfterApply(current, refs, results).pending,
-        );
-        const succeeded = results.filter((result) => result.ok).length;
-        applied += succeeded;
-        if (succeeded > 0) touched.push(bundle.tableId);
-        if (planned.some((item, i) => item.op.kind === "drop" && results[i]?.ok)) {
-          dropped.push(collection);
-        }
-        failure = remainingAfterApply(getPending(bundle.tableId), refs, results)
-          .failure;
-        if (failure) break;
-      }
-    } finally {
-      if (dropped.length > 0) {
-        const droppedIds = new Set(dropped.map((collection) => collection.id));
-        // Edits staged after the drop, or left behind by approving only the drop, target nothing now.
-        setPendingByTable((prev) =>
-          Object.fromEntries(
-            Object.entries(prev).filter(([tableId]) => !droppedIds.has(tableId)),
-          ),
-        );
-        setSchemaQueue((prev) =>
-          withoutCollectionSchemaOps(prev, connectionId, dropped.map(collectionNs)),
-        );
-        const closing = new Set(
-          [...droppedIds].flatMap((id) =>
-            closableCollectionTabIds(tabs, id, connectionId),
-          ),
-        );
-        closeTabsWhere((tab) => closing.has(tab.id));
-      }
-      bumpDataRevisions(touched);
-      await refreshHistory();
-    }
-    if (dropped.length > 0) await loadSchema(connectionId);
-    if (failure) setPendingError(failure);
-    if (applied > 0) {
-      setPendingStatus(
-        only ? "Change applied" : `Applied ${applied} change${applied === 1 ? "" : "s"}`,
-      );
-    }
-    return {
-      applied,
-      failure,
-      dropped: dropped.map(collectionNs),
-    };
+        bumpDataRevisions(touched);
+        await refreshHistory();
+      },
+      reloadSchema: () => loadSchema(connectionId),
+    });
+    if (result.failure) setPendingError(result.failure);
+    const status = documentApplyStatus(result.applied, only);
+    if (status) setPendingStatus(status);
+    return result;
   };
 
   const runDocumentSchemaOp = (connectionId: string) => (op: DocumentSchemaOp) =>
@@ -1841,12 +1791,12 @@ export default function App() {
       setPendingError(null);
       try {
         const rows = await applyDocumentChanges(bundles, null);
-        const remaining = withoutCollectionSchemaOps(
+        const remaining = documentSchemaStep(
           collectionChanges,
           connectionId,
-          rows.dropped,
+          rows,
         );
-        if (rows.failure || remaining.length === 0) return;
+        if (!remaining) return;
         const { applied, failure } = await applyDocumentSchemaChanges(
           remaining,
           runDocumentSchemaOp(connectionId),

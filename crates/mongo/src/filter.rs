@@ -401,6 +401,50 @@ mod tests {
     }
 
     #[test]
+    fn like_of_only_percent_is_the_empty_regex_on_both_branches() {
+        for pattern in ["%", "%%"] {
+            for (operator, options) in [(FilterOperator::Like, "s"), (FilterOperator::ILike, "is")]
+            {
+                assert_eq!(
+                    one(
+                        filter("v", operator, pattern),
+                        &types(&[("v", &["string"])])
+                    ),
+                    plain_like("v", "", options),
+                    "{pattern} on a string field"
+                );
+                for t in [
+                    types(&[("v", &["int", "string"])]),
+                    types(&[("v", &["int"])]),
+                    types(&[]),
+                ] {
+                    assert_eq!(
+                        one(filter("v", operator, pattern), &t),
+                        doc! { "$or": [
+                            plain_like("v", "", options),
+                            stringified_like("v", "", options),
+                        ] },
+                        "{pattern} with {t:?}"
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn like_with_an_empty_value_adds_no_condition() {
+        for t in [
+            types(&[("v", &["string"])]),
+            types(&[("v", &["int", "string"])]),
+            types(&[]),
+        ] {
+            for operator in [FilterOperator::Like, FilterOperator::ILike] {
+                assert_eq!(one(filter("v", operator, ""), &t), Document::new(), "{t:?}");
+            }
+        }
+    }
+
+    #[test]
     fn not_equal_with_null_text_is_an_ordinary_string() {
         let got = one(
             filter("x", FilterOperator::NotEq, "null"),
