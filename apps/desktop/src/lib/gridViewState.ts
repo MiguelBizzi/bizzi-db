@@ -1,8 +1,15 @@
+import type { Paradigm } from '@db/shared';
 import type { FilterClause, SortClause } from '../types';
 
 // Grid view state is keyed by column name, so a schema change (drop, rename) leaves
 // entries that point at nothing. Each helper returns its input unchanged when nothing
 // is stale, so a setState with the result does not re-render.
+
+// A collection's columns are a sample of its documents, plus any expanded fields: a field
+// missing from the sample, or a filter on a nested path, is still valid.
+export function columnsDefineView(paradigm: Paradigm | undefined): boolean {
+  return paradigm !== 'document';
+}
 
 export function pruneHiddenColumns(hidden: string[], columnNames: string[]): string[] {
   const known = new Set(columnNames);

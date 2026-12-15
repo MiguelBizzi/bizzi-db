@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import type { FilterClause } from '../types';
 import {
+  columnsDefineView,
   pruneCellToColumns,
   pruneFiltersToColumns,
   pruneHiddenColumns,
@@ -71,5 +72,16 @@ describe('pruneCellToColumns', () => {
 
   test('null stays null', () => {
     expect(pruneCellToColumns(null, columns)).toBeNull();
+  });
+});
+
+describe('columnsDefineView', () => {
+  test('a relational table\'s columns are its schema', () => {
+    expect(columnsDefineView(undefined)).toBe(true);
+    expect(columnsDefineView('relational')).toBe(true);
+  });
+
+  test('a collection\'s columns are a sample, so filters on other paths stay valid', () => {
+    expect(columnsDefineView('document')).toBe(false);
   });
 });

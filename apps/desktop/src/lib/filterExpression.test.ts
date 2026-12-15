@@ -8,6 +8,7 @@ import {
   parseFilterExpression,
   serializeFilterExpression,
   shouldSubmitFilterExpression,
+  startCondition,
   valueHintsFromRows,
 } from './filterExpression';
 
@@ -141,6 +142,27 @@ describe('parseFilterExpression without quotes', () => {
     expect(one('name = null')[0]!.value).toBe('null');
   });
 
+  test('keeps ObjectId calls whole inside IN lists', () => {
+    expect(parseFilterExpression("_id IN (ObjectId('a'), ObjectId('b'))", ['_id'])).toEqual({
+      status: 'ok',
+      clauses: [{ column: '_id', operator: 'IN', value: "ObjectId('a'), ObjectId('b')" }],
+    });
+    expect(parseFilterExpression("_id IN (ObjectId('a,b'), c)", ['_id'])).toEqual({
+      status: 'ok',
+      clauses: [{ column: '_id', operator: 'IN', value: "ObjectId('a,b'), c" }],
+    });
+    expect(parseFilterExpression('name IN (a), b', columns)).toMatchObject({ status: 'error' });
+  });
+
+  test('serializes IN lists of helper calls without splitting them', () => {
+    expect(
+      serializeFilterExpression(
+        [clause({ column: '_id', operator: 'IN', value: "ObjectId('a,b'), ObjectId('c')" })],
+        'PostgreSQL'
+      )
+    ).toBe("_id IN ('ObjectId(''a,b'')', 'ObjectId(''c'')')");
+  });
+
   test('accepts IN lists with or without parentheses and quotes', () => {
     const expected = [{ column: 'name', operator: 'IN', value: 'Ada, Grace Hopper' }];
     expect(one("name IN ('Ada', 'Grace Hopper')")).toEqual(expected);
@@ -252,6 +274,22 @@ describe('commitFilterExpression', () => {
       expect(result.message).toBe("Invalid expression: 'nope' is not a valid column");
     }
   });
+
+  test('ends the OR error with the hint, and no other error', () => {
+    const options = { orHint: 'Use Advanced for $or.' };
+    expect(commitFilterExpression("status = 'a' OR revenue > 1", [], columns, options)).toEqual({
+      kind: 'invalid',
+      message: 'OR is not supported; combine conditions with AND. Use Advanced for $or.',
+    });
+    expect(commitFilterExpression("status = 'a' OR revenue > 1", [], columns)).toEqual({
+      kind: 'invalid',
+      message: 'OR is not supported; combine conditions with AND',
+    });
+    expect(commitFilterExpression("NOT status = 'a'", [], columns, options)).toEqual({
+      kind: 'invalid',
+      message: 'NOT is not supported',
+    });
+  });
 });
 
 describe('appendParsedFilters', () => {
@@ -353,5 +391,44 @@ describe('valueHintsFromRows', () => {
     );
     expect(hints.role).toEqual(['admin', 'staff']);
     expect(hints.name).toEqual(['Ada', 'Alan']);
+  });
+
+  test('reads hint text through the codec', () => {
+    const hints = valueHintsFromRows(
+      [col('name')],
+      [{ name: { v: 'Ada' } }, { name: { v: 'Alan' } }, { name: { v: 'Ada' } }],
+      20,
+      { searchText: (value) => (value as { v: string }).v }
+    );
+    expect(hints.name).toEqual(['Ada', 'Alan']);
+  });
+});
+
+describe('startCondition', () => {
+  test('starts an empty bar with the field and an equals sign', () => {
+    expect(startCondition('', 'address.city', 'MongoDB')).toBe('address.city = ');
+  });
+
+  test('adds a further condition with AND', () => {
+    expect(startCondition('age > 30', 'name', 'MongoDB')).toBe('age > 30 AND name = ');
+  });
+
+  test('quotes a field with a space so the result parses once a value is appended', () => {
+    const text = startCondition('', 'first name', 'MongoDB');
+    expect(text).toBe('"first name" = ');
+    const parsed = parseFilterExpression(`${text}Ada`, ['first name']);
+    expect(parsed).toEqual({
+      status: 'ok',
+      clauses: [expect.objectContaining({ column: 'first name', operator: '=', value: 'Ada' })],
+    });
+  });
+
+  test('a dotted path parses once a value is appended', () => {
+    const parsed = parseFilterExpression(`${startCondition('', 'address.city', 'MongoDB')}Lisbon`, ['address.city']);
+    expect(parsed.status).toBe('ok');
+  });
+
+  test('trims trailing space from the draft', () => {
+    expect(startCondition('age > 30 ', 'name', 'MongoDB')).toBe('age > 30 AND name = ');
   });
 });

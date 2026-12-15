@@ -4,6 +4,7 @@
  * reviewed alongside row changes.
  */
 
+import type { CollectionValidator, Namespace } from '@db/shared';
 import type { DatabaseDialect } from '../types';
 import { moduleFor, wrapTransaction } from './dialectQuote';
 
@@ -17,6 +18,11 @@ export interface SchemaChangeEffects {
   retargetRoutine?: { fromId: string; schema: string; name: string; preferredId?: string };
   retargetTable?: { fromId: string; toId: string };
 }
+
+/** A staged change to a collection, applied through its own IPC call rather than as SQL. */
+export type DocumentSchemaOp =
+  | { kind: 'dropIndex'; ns: Namespace; name: string }
+  | { kind: 'setValidator'; ns: Namespace; validator: CollectionValidator | null };
 
 export interface StagedSchemaChange {
   /** The object changed; staging the same key again replaces the earlier change. */
@@ -36,6 +42,8 @@ export interface StagedSchemaChange {
   transactional: boolean;
   warnings: string[];
   effects?: SchemaChangeEffects;
+  /** Set on collection changes; `sql` is then a shell preview, never run as SQL. */
+  document?: DocumentSchemaOp;
 }
 
 export function stageSchemaChange(
@@ -62,6 +70,7 @@ function statementCount(sql: string): number {
 
 export function schemaChangeScript(change: StagedSchemaChange, dialect: DatabaseDialect): string {
   const sql = change.sql.trim();
+  if (change.document) return sql;
   return change.transactional && statementCount(sql) > 1 ? wrapTransaction(dialect, sql) : sql;
 }
 
@@ -76,6 +85,7 @@ export function applyAllScripts(
   options: { transactionalDdl?: boolean; dialect: DatabaseDialect },
 ): string[] {
   const ddlInTransaction = options.transactionalDdl !== false;
+  queue = queue.filter((change) => !change.document);
   const inTransaction = [
     rowStatements.trim(),
     ...queue
@@ -119,6 +129,10 @@ export function columnAddKey(table: { id: string }, column: string): string {
 
 export function indexChangeKey(table: { schema: string }, index: string): string {
   return `index:${table.schema}.${index}`;
+}
+
+export function validatorChangeKey(collection: { database: string; name: string }): string {
+  return `validator:${collection.database}.${collection.name}`;
 }
 
 export function routineChangeKey(routine: { id: string }): string {

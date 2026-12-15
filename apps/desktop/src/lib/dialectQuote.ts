@@ -1,4 +1,4 @@
-import { dialectModule } from '@db/database';
+import { dialectModule, documentEngine } from '@db/database';
 import type { DatabaseDialect } from '../types';
 
 export function moduleFor(dialect: DatabaseDialect) {
@@ -7,8 +7,10 @@ export function moduleFor(dialect: DatabaseDialect) {
   return meta;
 }
 
+/** Document engines quote too, so the grid's filter text can name dotted or odd field paths. */
 export function ident(dialect: DatabaseDialect, name: string): string {
-  return moduleFor(dialect).quoteIdent(name);
+  const documents = dialectModule(dialect) ? undefined : documentEngine(dialect);
+  return documents ? documents.quoteIdent(name) : moduleFor(dialect).quoteIdent(name);
 }
 
 export function qualify(dialect: DatabaseDialect, schema: string, name: string): string {

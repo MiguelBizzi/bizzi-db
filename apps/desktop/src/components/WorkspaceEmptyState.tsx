@@ -1,13 +1,18 @@
 import { Code, Plus, Table as TableIcon } from "lucide-react";
+import type { Paradigm } from "@db/shared";
 import { shortcutLabel } from "../lib/commands/shortcutLabel";
+import { workspaceCopy } from "../lib/vocabulary";
 
 interface WorkspaceEmptyStateProps {
   onOpenNewQuery: () => void;
+  paradigm?: Paradigm;
 }
 
 export function WorkspaceEmptyState({
   onOpenNewQuery,
+  paradigm = "relational",
 }: WorkspaceEmptyStateProps) {
+  const copy = workspaceCopy(paradigm);
   return (
     <div className="h-full w-full flex items-center justify-center p-6 relative overflow-hidden">
       <div
@@ -22,21 +27,20 @@ export function WorkspaceEmptyState({
           Nothing open yet
         </h2>
         <p className="text-sm text-muted-foreground mt-1 max-w-sm">
-          Pick a table from the explorer, or start a SQL query to inspect this
-          database.
+          {copy.subtitle}
         </p>
 
         <div className="mt-5 w-full max-w-xs space-y-2 text-left">
           <div className="flex items-center gap-2.5 rounded-xl border border-border bg-background/60 px-3 py-2">
             <TableIcon className="w-3.5 h-3.5 text-indigo-400 shrink-0" />
             <span className="text-xs text-muted-foreground">
-              Open a table from the sidebar
+              {copy.open}
             </span>
           </div>
           <div className="flex items-center gap-2.5 rounded-xl border border-border bg-background/60 px-3 py-2">
             <Code className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
             <span className="text-xs text-muted-foreground">
-              Write SQL in a new query tab
+              {copy.query}
             </span>
           </div>
         </div>

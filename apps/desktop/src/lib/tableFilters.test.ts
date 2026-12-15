@@ -148,6 +148,37 @@ describe('applySort / applyTableView', () => {
       }).map((r) => r.name)
     ).toEqual(['Grace', 'Alan', 'Ada']);
   });
+
+  test('search and sort read cells through the codec', () => {
+    const boxed = [
+      { id: 1, v: { n: 2, label: 'two' } },
+      { id: 2, v: { n: 10, label: 'ten' } },
+      { id: 3, v: { n: -1, label: 'none' } },
+    ];
+    const codec = {
+      searchText: (value: unknown) => (value as { label?: string })?.label ?? '',
+      sortKey: (value: unknown) => {
+        const n = (value as { n: number }).n;
+        return n < 0 ? null : n;
+      },
+    };
+    expect(applySearch(boxed, 'te', codec).map((r) => r.id)).toEqual([2]);
+    expect(applySort(boxed, { column: 'v', direction: 'ASC' }, codec).map((r) => r.id)).toEqual([3, 1, 2]);
+    expect(applySort(boxed, { column: 'v', direction: 'DESC' }, codec).map((r) => r.id)).toEqual([2, 1, 3]);
+    expect(
+      applyTableView(boxed, { searchTerm: 'o', sort: { column: 'v', direction: 'DESC' } }, codec).map((r) => r.id)
+    ).toEqual([1, 3]);
+  });
+
+  test('null cells sort by the key the codec gives them', () => {
+    const withNull = [
+      { id: 1, v: 9 },
+      { id: 2, v: null },
+      { id: 3, v: 1 },
+    ];
+    const codec = { sortKey: (value: unknown) => (value === null ? 5 : (value as number)) };
+    expect(applySort(withNull, { column: 'v', direction: 'ASC' }, codec).map((r) => r.id)).toEqual([3, 2, 1]);
+  });
 });
 
 describe('isFilterIncomplete', () => {

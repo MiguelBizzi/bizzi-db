@@ -5,6 +5,7 @@ import {
   schemaChangeScript,
   stageSchemaChange,
   stagedFromPlan,
+  validatorChangeKey,
   type StagedSchemaChange,
 } from './schemaQueue';
 
@@ -88,6 +89,19 @@ describe('applyAllScripts', () => {
     expect(applyAllScripts('', [change({ transactional: false })], { dialect: 'PostgreSQL' })).toEqual(['DROP INDEX "shop"."idx_a";']);
   });
 
+  test('applyAllScripts skips document schema ops', () => {
+    const documentOp = change({
+      key: 'index:shop.users.email_1',
+      sql: 'db.users.dropIndex("email_1")',
+      transactional: false,
+      document: { kind: 'dropIndex', ns: { database: 'shop', collection: 'users' }, name: 'email_1' },
+    });
+    expect(applyAllScripts('', [documentOp], { dialect: 'PostgreSQL' })).toEqual([]);
+    expect(applyAllScripts('', [change(), documentOp], { dialect: 'PostgreSQL' })).toEqual([
+      'BEGIN;\nDROP INDEX "shop"."idx_a";\nCOMMIT;',
+    ]);
+  });
+
   test('keeps each SQL Server batch first in its own batch inside the transaction', () => {
     const procedure = 'CREATE OR ALTER PROCEDURE [dbo].[p]\nAS\nBEGIN\nSELECT 1\nEND';
     const scripts = applyAllScripts('INSERT INTO [dbo].[t] ([id]) VALUES (1);', [change({ sql: procedure })], {
@@ -96,6 +110,12 @@ describe('applyAllScripts', () => {
     expect(scripts).toEqual([
       `SET XACT_ABORT ON;\nBEGIN TRANSACTION;\nGO\nINSERT INTO [dbo].[t] ([id]) VALUES (1);\nGO\n${procedure}\nGO\nCOMMIT TRANSACTION;`,
     ]);
+  });
+});
+
+describe('validatorChangeKey', () => {
+  test('one staged validator change per collection', () => {
+    expect(validatorChangeKey({ database: 'shop', name: 'users' })).toBe('validator:shop.users');
   });
 });
 

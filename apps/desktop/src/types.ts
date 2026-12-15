@@ -1,6 +1,9 @@
 export type {
   ActivityLogItem,
   AppSettings,
+  CollectionKind,
+  CollectionSchema,
+  CollectionValidator,
   ColumnDefinition,
   ConnectionFolder,
   ConnectionProfile,
