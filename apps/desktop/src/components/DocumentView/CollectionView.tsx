@@ -11,7 +11,7 @@ import type {
   FindRequest,
   PendingModifications,
 } from '@db/shared';
-import type { DatabaseDialect, TableSchema } from '../../types';
+import type { ColumnDefinition, DatabaseDialect, TableSchema } from '../../types';
 import type { InsertExtraField, InsertFieldState } from '../../lib/insertRow';
 import {
   collectionIndexesManageable,
@@ -23,7 +23,9 @@ import {
   readOnlyBadge,
 } from '../../lib/document/collectionView';
 import {
+  applyFieldExpansion,
   collectionTable,
+  fieldExpansion,
   filterColumns,
   filterTypes,
   mergeSeenFields,
@@ -46,10 +48,11 @@ import { documentExportTargetFor, type DocumentExportTarget } from '../../lib/da
 import { registerScope, type CommandScope } from '../../lib/commands/commandBus';
 import { useMenuModalGate } from '../../lib/commands/useMenuModalGate';
 import { invokeErrorMessage } from '../../lib/invokeError';
+import { shortcutLabel } from '../../lib/commands/shortcutLabel';
 import { toast } from '../../lib/toast';
 import { QueryErrorCard } from '../SqlEditor/QueryErrorCard';
 import { DataExportMenu } from '../DataExport/DataExportMenu';
-import { TableDataGrid } from '../TableView/TableDataGrid';
+import { TableDataGrid, type GridColumnAction } from '../TableView/TableDataGrid';
 import { AdvancedFilterInput, CollectionToolbar, type DocumentViewMode } from './CollectionToolbar';
 import { DocumentEditorDrawer, type DocumentEditorRequest } from './DocumentEditorDrawer';
 import { DocumentJsonView } from './DocumentJsonView';
@@ -116,6 +119,9 @@ export function CollectionView({
   const [advanced, setAdvanced] = useState({ enabled: false, draft: '', applied: '', revision: 0 });
   const [selected, setSelected] = useState<unknown[]>([]);
   const [editor, setEditor] = useState<EditorState | null>(null);
+  // Fields shown as one column per nested field; staged edits are keyed by column name, so collapsing keeps them.
+  const [expanded, setExpanded] = useState<ReadonlySet<string>>(() => new Set());
+  const [activeColumn, setActiveColumn] = useState<string | null>(null);
   const advancedRef = useRef<ShellInputHandle>(null);
   const [filterDraftRequest, setFilterDraftRequest] = useState<{ column: string; revision: number }>();
   const requestRef = useRef(0);
@@ -143,24 +149,33 @@ export function CollectionView({
 
   const documents = loaded?.page.documents;
   const built = useMemo(
-    () => collectionTable(collection, seen, documents ?? [], sample),
-    [collection, seen, documents, sample],
+    () => collectionTable(collection, seen, documents ?? [], sample, expanded),
+    [collection, seen, documents, sample, expanded],
   );
+  // Filters and the shell offer every top-level field and every expanded one; Insert describes whole documents.
+  const topNames = useMemo(() => new Set(built.topColumns.map((column) => column.name)), [built.topColumns]);
+  const fieldTable = useMemo(() => {
+    const columns = [...built.topColumns, ...built.table.columns.filter((column) => !topNames.has(column.name))];
+    return { ...built.table, columns };
+  }, [built.table, built.topColumns, topNames]);
   const total = loaded?.page.total ?? undefined;
   // The page's own count also covers an Advanced filter, which the grid knows nothing about.
   const table = useMemo(
     () => (total == null ? built.table : { ...built.table, rowCount: total }),
     [built.table, total],
   );
-  const fields = useMemo(() => filterColumns(built.table, sample), [built.table, sample]);
+  const fields = useMemo(() => filterColumns(fieldTable, sample), [fieldTable, sample]);
   const shellFields = useMemo(
-    () => Object.entries(filterTypes(built.table, sample, seen)).map(([path, types]) => ({ path, types })),
-    [built.table, sample, seen],
+    () => Object.entries(filterTypes(fieldTable, sample, seen)).map(([path, types]) => ({ path, types })),
+    [fieldTable, sample, seen],
   );
-  const insertTable = useMemo(() => documentInsertTable(built.table), [built.table]);
+  const insertTable = useMemo(
+    () => documentInsertTable({ ...built.table, columns: built.topColumns }),
+    [built.table, built.topColumns],
+  );
   const insertFields = useMemo(() => documentInsertFields(insertTable.columns), [insertTable]);
-  const latest = useRef({ table: built.table, sample, seen, advanced });
-  latest.current = { table: built.table, sample, seen, advanced };
+  const latest = useRef({ table: fieldTable, sample, seen, advanced });
+  latest.current = { table: fieldTable, sample, seen, advanced };
 
   const runFind = useCallback(async (request: FindRequest) => {
     const id = ++requestRef.current;
@@ -211,7 +226,37 @@ export function CollectionView({
 
   const stageCell = (pk: unknown, column: string, oldValue: unknown, newValue: unknown) => {
     const row = rowFor(pk);
-    if (row) onStagePending((pending) => stageDocumentCell(pending, row, column, oldValue, newValue));
+    if (!row) return;
+    try {
+      // Run once here so a refused edit (inside a field that is not an object) is reported and nothing is staged.
+      stageDocumentCell(pendingModifications, row, column, oldValue, newValue);
+    } catch (err) {
+      if (err instanceof DocEditError) {
+        toast.error(err.message);
+        return;
+      }
+      throw err;
+    }
+    onStagePending((pending) => stageDocumentCell(pending, row, column, oldValue, newValue));
+  };
+
+  const expansion = fieldExpansion(expanded, activeColumn, built.expandable, topNames);
+  const toggleField = () => {
+    if (expansion) setExpanded((prev) => applyFieldExpansion(prev, expansion));
+  };
+
+  const columnActions = (column: ColumnDefinition): GridColumnAction[] => {
+    const first = fieldExpansion(expanded, column.name, built.expandable, topNames);
+    // A field inside an expanded one that can expand itself also offers collapsing its parent.
+    const parent = first?.kind === 'expand' ? fieldExpansion(expanded, column.name, new Set(), topNames) : null;
+    return [first, parent]
+      .filter((action) => action !== null)
+      .map((action, i) => ({
+        id: `${action.kind}-field`,
+        label: action.kind === 'expand' ? 'Expand Field' : `Collapse ${action.field}`,
+        hint: i === 0 ? shortcutLabel('view.toggleFieldExpansion') : undefined,
+        onSelect: () => setExpanded((prev) => applyFieldExpansion(prev, action)),
+      }));
   };
 
   const stageDeletes = (pks: unknown[]) => {
@@ -290,6 +335,8 @@ export function CollectionView({
   const scopeRef = useRef<CommandScope | null>(null);
   const openEditRef = useRef(openEdit);
   openEditRef.current = openEdit;
+  const toggleFieldRef = useRef(toggleField);
+  toggleFieldRef.current = toggleField;
   const isFocusedPaneRef = useRef(isFocusedPane);
   isFocusedPaneRef.current = isFocusedPane;
   const readOnlyContext = { collectionReadOnly: !writable, collectionIndexesReadOnly: !indexesManageable };
@@ -299,6 +346,7 @@ export function CollectionView({
   useEffect(() => {
     const scope = registerScope('collection:' + scopeId, {
       'edit.editDocument': () => openEditRef.current(),
+      'view.toggleFieldExpansion': () => toggleFieldRef.current(),
     });
     // Only the focused pane's view is active, whatever order the panes mount in.
     scope.setActive(isFocusedPaneRef.current);
@@ -321,6 +369,11 @@ export function CollectionView({
   useEffect(() => {
     scopeRef.current?.setContext({ collectionReadOnly: !writable, collectionIndexesReadOnly: !indexesManageable });
   }, [writable, indexesManageable]);
+
+  const fieldExpandable = expansion !== null;
+  useEffect(() => {
+    scopeRef.current?.setContext({ fieldExpandable });
+  }, [fieldExpandable]);
 
   const exportTarget = useMemo<DocumentExportTarget | null>(
     () => (loaded ? documentExportTargetFor(connectionId, collection, loaded.request) : null),
@@ -376,6 +429,8 @@ export function CollectionView({
           insertInitialFields={insertFields}
           cloneRowFields={cloneRowFields}
           onSelectionChange={setSelected}
+          columnActions={columnActions}
+          onActiveColumnChange={setActiveColumn}
           onLookup={noLookup}
           onOpenTable={noOpenTable}
           readOnly={!writable}

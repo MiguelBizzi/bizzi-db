@@ -1,8 +1,11 @@
 import { describe, expect, test } from 'bun:test';
 import type { CollectionSchema, DocValue, FieldSample } from '@db/shared';
 import {
+  applyFieldExpansion,
   bsonAlias,
   collectionTable as tableFor,
+  fieldExpansion,
+  fieldValue,
   filterColumns,
   filterTypes as typesFor,
   mergeSeenFields,
@@ -171,5 +174,132 @@ describe('mergeSeenFields', () => {
   test('the documents on screen count even when not merged yet', () => {
     const { table } = tableFor(collection, NO_FIELDS_SEEN, page, null);
     expect(table.columns.map((c) => c.name)).toEqual(['_id', 'price', 'tags', 'note']);
+  });
+});
+
+describe('Expand Field', () => {
+  const obj = doc;
+  const address = (...entries: [string, DocValue][]) => ['address', obj(...entries)] as [string, DocValue];
+  const page = [
+    doc(['_id', oid(1)], ['name', str('Ada')], address(['street', str('Main')], ['city', str('Lisbon')]), ['age', int('36')]),
+    doc(['_id', oid(2)], ['name', str('Grace')], ['age', int('40')]),
+    doc(['_id', oid(3)], address(['city', str('Porto')], ['zip', int('4000')])),
+  ];
+  const names = (t: { table: { columns: { name: string }[] } }) => t.table.columns.map((c) => c.name);
+
+  test('nothing expanded keeps the object column', () => {
+    const built = tableFor(collection, NO_FIELDS_SEEN, page, null);
+    expect(names(built)).toEqual(['_id', 'name', 'address', 'age']);
+    expect([...built.expandable]).toEqual(['address']);
+  });
+
+  test('an expanded object is replaced in place by its fields, missing where a document lacks them', () => {
+    const built = tableFor(collection, NO_FIELDS_SEEN, page, null, new Set(['address']));
+    expect(names(built)).toEqual(['_id', 'name', 'address.street', 'address.city', 'address.zip', 'age']);
+    expect(built.table.columns.find((c) => c.name === 'address.zip')).toEqual({ name: 'address.zip', type: 'int', isNullable: true });
+    expect(built.rows.map((row) => row['address.city'])).toEqual([str('Lisbon'), MISSING_FIELD, str('Porto')]);
+    expect(built.rows.map((row) => row['address.zip'])).toEqual([MISSING_FIELD, MISSING_FIELD, int('4000')]);
+    expect(built.rows[0].address).toBeUndefined();
+    // Insert and Clone Row describe whole documents, so they keep the top-level fields.
+    expect(built.topColumns.map((c) => c.name)).toEqual(['_id', 'name', 'address', 'age']);
+  });
+
+  test('fields only the sample has seen become columns too', () => {
+    const built = tableFor(collection, NO_FIELDS_SEEN, [doc(['_id', oid(1)])], sample, new Set(['address']));
+    expect(names(built)).toEqual(['_id', 'address.city', 'tags', 'nickname']);
+    expect(built.table.columns.find((c) => c.name === 'address.city')?.type).toBe('string');
+  });
+
+  test('an expanded child that is an object expands too', () => {
+    const nested = [doc(['_id', oid(1)], address(['geo', obj(['lat', int('1')], ['lng', int('2')])], ['city', str('Lisbon')]))];
+    const one = tableFor(collection, NO_FIELDS_SEEN, nested, null, new Set(['address']));
+    expect(names(one)).toEqual(['_id', 'address.geo', 'address.city']);
+    expect([...one.expandable]).toEqual(['address.geo']);
+    const both = tableFor(collection, NO_FIELDS_SEEN, nested, null, new Set(['address', 'address.geo']));
+    expect(names(both)).toEqual(['_id', 'address.geo.lat', 'address.geo.lng', 'address.city']);
+    expect(both.rows[0]['address.geo.lng']).toEqual(int('2'));
+  });
+
+  test('a field holding an object in some documents and a string in others still expands', () => {
+    const mixed = [...page, doc(['_id', oid(4)], ['address', str('somewhere')])];
+    const built = tableFor(collection, NO_FIELDS_SEEN, mixed, null, new Set(['address']));
+    expect(names(built)).toContain('address.city');
+    expect(built.rows[3]['address.city']).toBe(MISSING_FIELD);
+  });
+
+  test('odd keys: a literal top-level "a.b" keeps its one column, and the object a never adds another', () => {
+    const odd = [
+      doc(['_id', oid(1)], ['t', int('1')], ['a.b', int('3')], ['a', obj(['b', int('7')], ['c', int('8')])], ['', int('4')]),
+    ];
+    const built = tableFor(collection, NO_FIELDS_SEEN, odd, null, new Set(['a']));
+    expect(names(built)).toEqual(['_id', 't', 'a.b', 'a.c', '']);
+    expect(built.rows[0]['a.b']).toEqual(int('3'));
+    expect(built.rows[0]['a.c']).toEqual(int('8'));
+    expect(built.rows[0].t).toEqual(int('1'));
+    expect(built.rows[0]['']).toEqual(int('4'));
+  });
+
+  test('an object whose own keys contain a dot cannot expand, since its paths would be ambiguous', () => {
+    const dotted = [doc(['_id', oid(1)], ['a', obj(['x.y', int('1')])])];
+    const built = tableFor(collection, NO_FIELDS_SEEN, dotted, null, new Set(['a']));
+    expect(names(built)).toEqual(['_id', 'a']);
+    expect([...built.expandable]).toEqual([]);
+  });
+
+  test('a literal dotted key holding an object cannot expand', () => {
+    const literal = [doc(['_id', oid(1)], ['a.b', obj(['c', int('1')])])];
+    const built = tableFor(collection, NO_FIELDS_SEEN, literal, null, new Set(['a.b']));
+    expect(names(built)).toEqual(['_id', 'a.b']);
+    expect([...built.expandable]).toEqual([]);
+  });
+
+  test('fieldValue reads a literal key first, then the nested path', () => {
+    const d = doc(['a.b', int('3')], ['a', obj(['b', int('7')])], ['x', obj(['y', obj(['z', int('9')])])]);
+    expect(fieldValue(d, 'a.b')).toEqual(int('3'));
+    expect(fieldValue(d, 'x.y.z')).toEqual(int('9'));
+    expect(fieldValue(d, 'x.q')).toBe(MISSING_FIELD);
+    expect(fieldValue(doc(['a', str('s')]), 'a.b')).toBe(MISSING_FIELD);
+  });
+});
+
+describe('fieldExpansion', () => {
+  const expandable = new Set(['address', 'address.geo']);
+
+  test('an expandable collapsed field expands', () => {
+    expect(fieldExpansion(new Set(), 'address', expandable)).toEqual({ kind: 'expand', field: 'address' });
+  });
+
+  test('a child of an expanded field collapses its nearest expanded parent', () => {
+    expect(fieldExpansion(new Set(['address']), 'address.city', expandable)).toEqual({ kind: 'collapse', field: 'address' });
+    expect(fieldExpansion(new Set(['address', 'address.geo']), 'address.geo.lat', expandable)).toEqual({
+      kind: 'collapse',
+      field: 'address.geo',
+    });
+  });
+
+  test('an expandable child expands before its parent collapses', () => {
+    expect(fieldExpansion(new Set(['address']), 'address.geo', expandable)).toEqual({ kind: 'expand', field: 'address.geo' });
+  });
+
+  test('pressing it again on the field just expanded collapses it, though its column is gone', () => {
+    expect(fieldExpansion(new Set(['address']), 'address', expandable)).toEqual({ kind: 'collapse', field: 'address' });
+  });
+
+  test('a literal top-level "a.b" is not inside the expanded object a', () => {
+    expect(fieldExpansion(new Set(['a']), 'a.b', new Set(), new Set(['_id', 'a.b', 'a']))).toBeNull();
+    expect(fieldExpansion(new Set(['a']), 'a.c', new Set(), new Set(['_id', 'a.b', 'a']))).toEqual({ kind: 'collapse', field: 'a' });
+  });
+
+  test('a plain field offers nothing', () => {
+    expect(fieldExpansion(new Set(), 'name', expandable)).toBeNull();
+    expect(fieldExpansion(new Set(['address']), null, expandable)).toBeNull();
+    // A top-level key that merely starts like an expanded field is not its child.
+    expect(fieldExpansion(new Set(['address']), 'addressBook', expandable)).toBeNull();
+  });
+
+  test('applying a collapse also drops the expanded fields inside it', () => {
+    const expanded = new Set(['address', 'address.geo', 'other']);
+    expect([...applyFieldExpansion(expanded, { kind: 'collapse', field: 'address' })]).toEqual(['other']);
+    expect([...applyFieldExpansion(new Set(), { kind: 'expand', field: 'address' })]).toEqual(['address']);
   });
 });

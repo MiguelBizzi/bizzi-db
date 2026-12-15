@@ -198,6 +198,12 @@ export const COMMANDS: readonly Command[] = [
   ...goToTabCommands,
   { id: 'view.splitRight', label: 'Split Pane Right', accelerator: 'CmdOrCtrl+Alt+\\', enabled: tabActive },
   { id: 'view.splitDown', label: 'Split Pane Down', enabled: tabActive },
+  {
+    id: 'view.toggleFieldExpansion',
+    label: 'Expand or Collapse Field',
+    accelerator: 'CmdOrCtrl+Alt+X',
+    enabled: (ctx) => collectionActive(ctx) && ctx.fieldExpandable,
+  },
   { id: 'view.toggleFullscreen', label: 'Full Screen', nonMacAccelerator: 'F11', enabled: () => true },
   { id: 'help.docs', label: 'Documentation', enabled: () => true },
   { id: 'help.whatsNew', label: "What's New", enabled: () => true },

@@ -65,6 +65,7 @@ describe('EMPTY_CONTEXT', () => {
       closedTabCount: 0,
       collectionReadOnly: false,
       collectionIndexesReadOnly: false,
+      fieldExpandable: false,
       capabilities: { routines: true },
     });
   });

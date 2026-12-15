@@ -148,6 +148,8 @@ export function buildMenuModel(): MenuNode[] {
         item('view.splitRight'),
         item('view.splitDown'),
         separator(),
+        item('view.toggleFieldExpansion'),
+        separator(),
         predefined('fullscreen'),
       ],
     },

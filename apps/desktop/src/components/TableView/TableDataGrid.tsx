@@ -219,6 +219,17 @@ interface TableDataGridProps {
   cloneRowFields?: (row: Record<string, unknown>) => Record<string, InsertFieldState>;
   /** The primary key values of the selected rows, after each change. */
   onSelectionChange?: (selectedRowPkValues: unknown[]) => void;
+  /** Extra entries for a column's header and cell menus. */
+  columnActions?: (column: ColumnDefinition) => GridColumnAction[];
+  /** The active cell's column after each change; null when no cell is active. */
+  onActiveColumnChange?: (column: string | null) => void;
+}
+
+export interface GridColumnAction {
+  id: string;
+  label: string;
+  hint?: string;
+  onSelect(): void;
 }
 
 interface GridContextMenu {
@@ -288,6 +299,8 @@ export const TableDataGrid: React.FC<TableDataGridProps> = ({
   paradigm,
   cloneRowFields,
   onSelectionChange,
+  columnActions,
+  onActiveColumnChange,
 }) => {
   const isQuery = variant === "query";
   const paged = !isQuery || pagination !== undefined;
@@ -307,6 +320,12 @@ export const TableDataGrid: React.FC<TableDataGridProps> = ({
     rowPk: unknown;
     column: string;
   } | null>(null);
+  const onActiveColumnChangeRef = useRef(onActiveColumnChange);
+  onActiveColumnChangeRef.current = onActiveColumnChange;
+  const activeColumnName = activeCell?.column ?? null;
+  useEffect(() => {
+    onActiveColumnChangeRef.current?.(activeColumnName);
+  }, [activeColumnName]);
   const [fkSheet, setFkSheet] = useState<{
     rowPk: unknown;
     column: ColumnDefinition;
@@ -799,9 +818,15 @@ export const TableDataGrid: React.FC<TableDataGridProps> = ({
     });
   };
 
+  const columnActionItems: ContextMenuItem[] =
+    (contextMenu && columnActions?.(contextMenu.column)) || [];
+  const extraColumnItems: ContextMenuItem[] =
+    columnActionItems.length > 0
+      ? [{ id: "column-actions-separator", label: "", separator: true }, ...columnActionItems]
+      : [];
   const contextMenuItems: ContextMenuItem[] = contextMenu
     ? contextMenu.kind === "header"
-      ? headerMenuItems({
+      ? [...headerMenuItems({
           onSort: (direction) =>
             setSort({ column: contextMenu.column.name, direction }),
           onHide: () =>
@@ -810,8 +835,8 @@ export const TableDataGrid: React.FC<TableDataGridProps> = ({
                 ? prev
                 : [...prev, contextMenu.column.name],
             ),
-        })
-      : cellMenuItems({
+        }), ...extraColumnItems]
+      : [...cellMenuItems({
           table,
           column: contextMenu.column,
           displayValue: contextMenu.displayValue,
@@ -850,7 +875,7 @@ export const TableDataGrid: React.FC<TableDataGridProps> = ({
               newValue,
             );
           },
-        })
+        }), ...extraColumnItems]
     : [];
 
   const closeFkFloater = useCallback(() => {

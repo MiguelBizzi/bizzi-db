@@ -181,6 +181,7 @@ describe('COMMANDS registry invariants', () => {
         'view.tab.9',
         'view.splitRight',
         'view.splitDown',
+        'view.toggleFieldExpansion',
         'view.toggleFullscreen',
         'help.docs',
         'help.whatsNew',
@@ -782,6 +783,20 @@ describe('paradigm gating', () => {
     expect(on('edit.editDocument', doc({ activeTabType: 'collection_documents', selectedRowCount: 2 }))).toBe(false);
     expect(on('edit.editDocument', doc({ activeTabType: 'collection_documents', selectedRowCount: 0 }))).toBe(false);
     expect(on('edit.editDocument', rel({ activeTabType: 'table_data', selectedRowCount: 1 }))).toBe(false);
+  });
+
+  test('view.toggleFieldExpansion needs an expandable field in a collection tab', () => {
+    const cmd = commandById('view.toggleFieldExpansion');
+    expect(cmd.label).toBe('Expand or Collapse Field');
+    expect(cmd.accelerator).toBe('CmdOrCtrl+Alt+X');
+    const collection = (over: Partial<CommandContext>) => doc({ activeTabType: 'collection_documents', ...over });
+    expect(on('view.toggleFieldExpansion', collection({ fieldExpandable: true }))).toBe(true);
+    expect(on('view.toggleFieldExpansion', collection({ fieldExpandable: false }))).toBe(false);
+    // A read-only collection (a view) can still be looked at field by field.
+    expect(on('view.toggleFieldExpansion', collection({ fieldExpandable: true, collectionReadOnly: true }))).toBe(true);
+    expect(on('view.toggleFieldExpansion', collection({ fieldExpandable: true, modalOpen: true }))).toBe(false);
+    expect(on('view.toggleFieldExpansion', doc({ activeTabType: 'document_query', fieldExpandable: true }))).toBe(false);
+    expect(on('view.toggleFieldExpansion', rel({ activeTabType: 'table_data', fieldExpandable: true }))).toBe(false);
   });
 
   test('New Table becomes New Collection for document engines', () => {

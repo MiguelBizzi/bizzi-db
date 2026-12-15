@@ -132,16 +132,101 @@ export function mergeSeenFields(seen: SeenFields, documents: readonly DocValue[]
 }
 
 /**
+ * The key path a dotted column name stands for in `doc`. A literal top-level
+ * key wins, so a document with a key named `a.b` keeps reading and writing
+ * that key; otherwise the name is a path into nested objects, as MongoDB reads
+ * `address.city`.
+ */
+export function fieldPath(doc: DocValue, name: string): string[] {
+  if (!name.includes('.') || topLevelFields(doc).some(([key]) => key === name)) return [name];
+  return name.split('.');
+}
+
+function valueAt(doc: DocValue, name: string): DocValue | undefined {
+  let value: DocValue | undefined = doc;
+  for (const key of fieldPath(doc, name)) {
+    value = value?.t === 'object' ? value.entries.find(([k]) => k === key)?.[1] : undefined;
+  }
+  return value;
+}
+
+/** The value a column shows for `doc`; `MISSING_FIELD` when the document has no such field. */
+export function fieldValue(doc: DocValue, name: string): DocValue | typeof MISSING_FIELD {
+  return valueAt(doc, name) ?? MISSING_FIELD;
+}
+
+interface Expansion {
+  /** Literal top-level keys; a child whose dotted name is one of them gets no column of its own. */
+  topLevel: ReadonlySet<string>;
+  documents: readonly DocValue[];
+  sample: FieldSample | null;
+}
+
+function loadedObjects(name: string, { documents }: Expansion): DocValue[] {
+  const out: DocValue[] = [];
+  for (const doc of documents) {
+    const value = valueAt(doc, name);
+    if (value?.t === 'object') out.push(value);
+  }
+  return out;
+}
+
+function sampledChildren(name: string, sample: FieldSample | null): Map<string, string[]> {
+  const prefix = `${name}.`;
+  return sampleAliases(sample, (path) => {
+    if (!path.startsWith(prefix) || path.includes('[]')) return false;
+    return !path.slice(prefix.length).includes('.');
+  });
+}
+
+/**
+ * A column can expand when it has held an object and every path into it is
+ * unambiguous: a literal dotted key, or an object with a dotted key of its own,
+ * would split into the wrong path when read or written.
+ */
+function canExpand(name: string, aliases: readonly string[] | undefined, ctx: Expansion): boolean {
+  if (name.includes('.') && ctx.topLevel.has(name)) return false;
+  const objects = loadedObjects(name, ctx);
+  if (objects.some((object) => topLevelFields(object).some(([key]) => key.includes('.')))) return false;
+  return objects.length > 0 || Boolean(aliases?.includes('object'));
+}
+
+function childFields(name: string, ctx: Expansion): { name: string; aliases: string[] }[] {
+  const children = new Map<string, string[]>();
+  for (const object of loadedObjects(name, ctx)) {
+    for (const [key, value] of topLevelFields(object)) addTo(children, `${name}.${key}`, bsonAlias(value));
+  }
+  for (const [path, aliases] of sampledChildren(name, ctx.sample)) {
+    if (children.has(path)) continue;
+    children.set(path, [...aliases]);
+  }
+  return [...children]
+    .filter(([path]) => !ctx.topLevel.has(path))
+    .map(([path, aliases]) => ({ name: path, aliases }));
+}
+
+const columnFor = (name: string, aliases: readonly string[] | undefined): ColumnDefinition =>
+  name === '_id'
+    ? { name, type: columnType(aliases), isPrimary: true, isNullable: false }
+    : { name, type: columnType(aliases), isNullable: true };
+
+/**
  * The grid's view of a collection. Columns are every top-level field in
  * `seen`, in `documents` and in the sample, so a column never disappears
  * because the current page lacks it. Rows are `documents`, the page on screen.
+ *
+ * Each `expanded` field that holds an object is replaced, in place, by a
+ * column per field inside it (from `documents` and the sample), named by its
+ * dotted path. `topColumns` are the columns with nothing expanded, and
+ * `expandable` names the shown columns that can expand.
  */
 export function collectionTable(
   collection: CollectionSchema,
   seen: SeenFields,
   documents: DocValue[],
-  sample: FieldSample | null
-): { table: TableSchema; rows: Record<string, unknown>[] } {
+  sample: FieldSample | null,
+  expanded: ReadonlySet<string> = new Set(),
+): { table: TableSchema; rows: Record<string, unknown>[]; topColumns: ColumnDefinition[]; expandable: ReadonlySet<string> } {
   const all = mergeSeenFields(seen, documents);
   const names = ['_id', ...all.names.filter((name) => name !== '_id')];
   const sampled = sampleAliases(sample, isTopLevel);
@@ -149,15 +234,26 @@ export function collectionTable(
     if (!names.includes(name)) names.push(name);
   }
 
-  const columns: ColumnDefinition[] = names.map((name) => {
-    const type = columnType(all.values[name] ?? sampled.get(name));
-    return name === '_id' ? { name, type, isPrimary: true, isNullable: false } : { name, type, isNullable: true };
-  });
+  const topColumns = names.map((name) => columnFor(name, all.values[name] ?? sampled.get(name)));
+  const ctx: Expansion = { topLevel: new Set(names), documents, sample };
+  const expandable = new Set<string>();
+  const shown = (name: string, aliases: readonly string[] | undefined): ColumnDefinition[] => {
+    if (!canExpand(name, aliases, ctx)) return [columnFor(name, aliases)];
+    const children = expanded.has(name) ? childFields(name, ctx) : [];
+    if (children.length === 0) {
+      expandable.add(name);
+      return [columnFor(name, aliases)];
+    }
+    return children.flatMap((child) => shown(child.name, child.aliases));
+  };
+  // `_id` keys the rows, so it never expands.
+  const columns = names.flatMap((name, i) =>
+    name === '_id' ? [topColumns[i]] : shown(name, all.values[name] ?? sampled.get(name)),
+  );
 
   const rows = documents.map((doc) => {
-    const fields = topLevelFields(doc);
     const row: Record<string, unknown> = {};
-    for (const name of names) row[name] = fields.find(([key]) => key === name)?.[1] ?? MISSING_FIELD;
+    for (const { name } of columns) row[name] = fieldValue(doc, name);
     Object.defineProperty(row, ROW_DOCUMENT, { value: doc });
     return row;
   });
@@ -175,7 +271,37 @@ export function collectionTable(
     updatedAt: '',
     isView: !collectionWritable(collection),
   };
-  return { table, rows };
+  return { table, rows, topColumns, expandable };
+}
+
+export type FieldExpansion = { kind: 'expand' | 'collapse'; field: string };
+
+/**
+ * What Expand or Collapse Field does on `column`: collapse it when it is
+ * expanded (its column is gone, but the grid's active cell still names it),
+ * expand it when it can, or else collapse the nearest expanded field it sits
+ * inside. A literal top-level key (in `topLevel`) is inside no field.
+ */
+export function fieldExpansion(
+  expanded: ReadonlySet<string>,
+  column: string | null,
+  expandable: ReadonlySet<string>,
+  topLevel: ReadonlySet<string> = new Set(),
+): FieldExpansion | null {
+  if (column === null) return null;
+  if (expanded.has(column)) return { kind: 'collapse', field: column };
+  if (expandable.has(column)) return { kind: 'expand', field: column };
+  if (topLevel.has(column)) return null;
+  let parent: string | null = null;
+  for (const field of expanded) {
+    if (column.startsWith(`${field}.`) && (parent === null || field.length > parent.length)) parent = field;
+  }
+  return parent === null ? null : { kind: 'collapse', field: parent };
+}
+
+export function applyFieldExpansion(expanded: ReadonlySet<string>, action: FieldExpansion): ReadonlySet<string> {
+  if (action.kind === 'expand') return new Set([...expanded, action.field]);
+  return new Set([...expanded].filter((field) => field !== action.field && !field.startsWith(`${action.field}.`)));
 }
 
 /** Columns the filter bar offers: the table's plus nested paths from the sample (`address.city`). */

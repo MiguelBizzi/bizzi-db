@@ -18,6 +18,7 @@ New entries go under `## [Unreleased]`; the release process moves them under a v
 - Export a MongoDB collection as a JSON array, NDJSON, or CSV, with relaxed or canonical Extended JSON so numbers, dates and ids round-trip.
 - Connect through an SSH tunnel to a single MongoDB host, and use SCRAM-SHA-1 or SCRAM-SHA-256 authentication. Kerberos, LDAP, X.509, AWS IAM and OIDC are not supported yet.
 - The MongoDB grid now shows the start of an object or array in its cell, such as `{ street: "10 Main Street", city: "Lisbon", … }`, instead of `{ 4 fields }`, and shows text in string columns without quotes.
+- Expand a MongoDB object field into columns. Right-click its header or a cell and choose Expand Field, or select a cell in it and press ⌘⌥X (Ctrl+Alt+X), and `address` becomes `address.street`, `address.city` and so on, which sort, hide, filter and edit like any column. The same shortcut, or Collapse in the menu, puts the field back; edits you staged in its columns stay in Pending Changes.
 
 ### Fixed
 

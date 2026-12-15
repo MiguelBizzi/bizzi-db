@@ -1,11 +1,16 @@
 import type { DocValue, PendingModifications } from '@db/shared';
-import { rowDocument } from './collectionTable';
+import { fieldPath, rowDocument } from './collectionTable';
 import { DocEditError } from './docEdit';
 import { cellDocValue, MISSING_FIELD, REMOVE_FIELD } from './documentCellCodec';
 import { documentId, formatEditable, previewText } from './docTree';
+import { applyCells } from './documentPlan';
 
 // The exact text of `ID_CHANGED` in `crates/mongo/src/session.rs`, so staging and applying refuse alike.
 const ID_CHANGED = '_id cannot be changed. Insert a copy and delete the original instead.';
+
+// A staged cell named `a.b` writes inside the object `a` unless the loaded document has the literal key.
+const NEW_DOTTED_KEY = (key: string) =>
+  `${key}: a new field name with a dot would be saved as a path. Add it from a query tab with replaceOne instead.`;
 
 function idText(doc: DocValue): string {
   const id = documentId(doc);
@@ -42,7 +47,20 @@ export function stageDocumentCell(
 ): PendingModifications {
   const doc = rowDocument(row);
   const rowId = idText(doc);
-  return upsertCell(withSnapshot(pending, rowId, doc), rowId, columnName, oldValue, newValue);
+  const next = upsertCell(withSnapshot(pending, rowId, doc), rowId, columnName, oldValue, newValue);
+  // Refuses here, not at apply, an edit inside a field that is not an object.
+  applyCells(next.documentOriginals?.[rowId] ?? doc, cellsOf(next, rowId));
+  return next;
+}
+
+const cellsOf = (pending: PendingModifications, rowId: string) =>
+  pending.updates.filter((u) => String(u.primaryKeyValue) === rowId);
+
+/** Staged edits inside `key` (an expanded field), which a new value for `key` replaces. */
+function dropChildCells(pending: PendingModifications, rowId: string, snapshot: DocValue, key: string): PendingModifications {
+  const inside = (name: string) => name.startsWith(`${key}.`) && fieldPath(snapshot, name)[0] === key;
+  const updates = pending.updates.filter((u) => String(u.primaryKeyValue) !== rowId || !inside(u.columnName));
+  return updates.length === pending.updates.length ? pending : { ...pending, updates };
 }
 
 export function stageDocumentDeletes(
@@ -79,17 +97,19 @@ export function stageDocumentReplace(
   if (editedId && formatEditable(editedId) !== rowId) throw new DocEditError(ID_CHANGED);
 
   let next = withSnapshot(pending, rowId, original);
+  const snapshot = next.documentOriginals?.[rowId] ?? original;
   const before = new Map(original.entries);
   const after = new Map(edited.entries);
   for (const [key, value] of edited.entries) {
     if (key === '_id') continue;
     const old = before.get(key);
     if (old && formatEditable(old) === formatEditable(value)) continue;
-    next = upsertCell(next, rowId, key, old ?? MISSING_FIELD, value);
+    if (!old && key.includes('.')) throw new DocEditError(NEW_DOTTED_KEY(key));
+    next = upsertCell(dropChildCells(next, rowId, snapshot, key), rowId, key, old ?? MISSING_FIELD, value);
   }
   for (const [key, old] of original.entries) {
     if (key === '_id' || after.has(key)) continue;
-    next = upsertCell(next, rowId, key, old, REMOVE_FIELD);
+    next = upsertCell(dropChildCells(next, rowId, snapshot, key), rowId, key, old, REMOVE_FIELD);
   }
   return next;
 }

@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import type { CollectionSchema, DocValue } from '@db/shared';
 import { emptyPending } from '../pendingChanges';
 import { collectionTable, NO_FIELDS_SEEN } from './collectionTable';
+import { DocEditError } from './docEdit';
 import { MISSING_FIELD, REMOVE_FIELD } from './documentCellCodec';
 import { formatEditable } from './docTree';
 import { documentValueLabel, stageDocumentCell, stageDocumentDeletes, stageDocumentReplace } from './documentPending';
@@ -90,6 +91,13 @@ describe('stageDocumentReplace', () => {
     expect(next.documentOriginals?.[formatEditable(oid(1))]).toEqual(original);
   });
 
+  test('a new field name with a dot is refused, since staging would read it as a path', () => {
+    const edited = doc(['_id', oid(1)], ['name', str('Ada')], ['age', int('36')], ['city', str('Lisbon')], ['a.b', int('1')]);
+    expect(() => stageDocumentReplace(emptyPending(), original, edited)).toThrow(DocEditError);
+    const literal = doc(['_id', oid(1)], ['a.b', int('1')]);
+    expect(stageDocumentReplace(emptyPending(), literal, doc(['_id', oid(1)], ['a.b', int('2')])).updates).toHaveLength(1);
+  });
+
   test('a text without _id keeps the original one', () => {
     const next = stageDocumentReplace(emptyPending(), original, doc(['name', str('Ada')], ['age', int('36')], ['city', str('Lisbon')]));
     expect(next.updates).toEqual([]);
@@ -125,5 +133,43 @@ describe('documentValueLabel', () => {
     expect(documentValueLabel(MISSING_FIELD)).toBe('(no field)');
     expect(documentValueLabel(REMOVE_FIELD)).toBe('(field removed)');
     expect(documentValueLabel(null)).toBe('null');
+  });
+});
+
+describe('expanded fields', () => {
+  const expandedRows = (...docs: DocValue[]) =>
+    collectionTable(collection, NO_FIELDS_SEEN, docs, null, new Set(['address'])).rows;
+  const key = formatEditable(oid(1));
+
+  test('a child edit into a field that is not an object is refused when staged', () => {
+    const [, row] = expandedRows(
+      doc(['_id', oid(2)], ['address', doc(['city', str('Lisbon')])]),
+      doc(['_id', oid(1)], ['address', str('somewhere')]),
+    );
+    expect(() => stageDocumentCell(emptyPending(), row, 'address.city', MISSING_FIELD, str('Porto'))).toThrow(DocEditError);
+  });
+
+  test('a child edit keeps the whole document as the snapshot', () => {
+    const original = doc(['_id', oid(1)], ['address', doc(['city', str('Lisbon')])]);
+    const [row] = expandedRows(original);
+    const next = stageDocumentCell(emptyPending(), row, 'address.city', str('Lisbon'), str('Porto'));
+    expect(next.documentOriginals).toEqual({ [key]: original });
+    expect(next.updates.map((u) => u.columnName)).toEqual(['address.city']);
+  });
+
+  test('Edit Document replacing the parent drops staged edits inside it, which the editor already showed', () => {
+    const original = doc(['_id', oid(1)], ['address', doc(['city', str('Lisbon')])], ['a.b', int('1')], ['a', doc()]);
+    const [row] = expandedRows(original);
+    let pending = stageDocumentCell(emptyPending(), row, 'address.city', str('Lisbon'), str('Porto'));
+    pending = stageDocumentCell(pending, row, 'a.b', int('1'), int('2'));
+    const shown = doc(['_id', oid(1)], ['address', doc(['city', str('Porto')])], ['a.b', int('2')], ['a', doc()]);
+    const edited = doc(['_id', oid(1)], ['address', str('moved')], ['a.b', int('2')], ['a', doc(['z', int('1')])]);
+    const next = stageDocumentReplace(pending, shown, edited);
+    // The literal "a.b" key is not inside the object a, so its edit stays.
+    expect(next.updates.map((u) => [u.columnName, u.newValue])).toEqual([
+      ['a.b', int('2')],
+      ['address', str('moved')],
+      ['a', doc(['z', int('1')])],
+    ]);
   });
 });

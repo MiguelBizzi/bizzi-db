@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import type { DocValue, Namespace, PendingModifications } from '@db/shared';
 import { emptyPending, flattenPending, type PendingChangeRef, type TablePendingBundle } from '../pendingChanges';
 import { MISSING_FIELD, REMOVE_FIELD } from './documentCellCodec';
+import { DocEditError } from './docEdit';
 import { formatEditable } from './docTree';
 import { applyCells, documentOpPreview, documentOpsForBundle, documentScriptPreview, remainingAfterApply } from './documentPlan';
 
@@ -37,6 +38,87 @@ describe('applyCells', () => {
     expect(applyCells(original, [update('a', int('1'), null), update('b', str('x'), '')])).toEqual(
       doc(['_id', oid(1)], ['a', { t: 'null' }], ['b', str('')]),
     );
+  });
+});
+
+describe('applyCells on an expanded field', () => {
+  const address = (...entries: [string, DocValue][]) => ['address', doc(...entries)] as [string, DocValue];
+
+  test('writes into the nested object and keeps sibling order', () => {
+    const original = doc(['_id', oid(1)], address(['street', str('Main')], ['city', str('Lisbon')], ['zip', int('1')]), ['age', int('3')]);
+    expect(applyCells(original, [update('address.city', str('Lisbon'), str('Porto'))])).toEqual(
+      doc(['_id', oid(1)], address(['street', str('Main')], ['city', str('Porto')], ['zip', int('1')]), ['age', int('3')]),
+    );
+  });
+
+  test('a new child is appended to the object', () => {
+    const original = doc(['_id', oid(1)], address(['city', str('Lisbon')]));
+    expect(applyCells(original, [update('address.zip', MISSING_FIELD, int('9'))])).toEqual(
+      doc(['_id', oid(1)], address(['city', str('Lisbon')], ['zip', int('9')])),
+    );
+  });
+
+  test('creates the object when the document has no such field', () => {
+    const original = doc(['_id', oid(1)], ['name', str('Ada')]);
+    expect(applyCells(original, [update('address.geo.lat', MISSING_FIELD, int('1'))])).toEqual(
+      doc(['_id', oid(1)], ['name', str('Ada')], address(['geo', doc(['lat', int('1')])])),
+    );
+  });
+
+  test('refuses to write into a field that is not an object', () => {
+    const original = doc(['_id', oid(1)], ['address', str('somewhere')]);
+    expect(() => applyCells(original, [update('address.city', MISSING_FIELD, str('Porto'))])).toThrow(DocEditError);
+    const nulled = doc(['_id', oid(1)], ['address', { t: 'null' }]);
+    expect(() => applyCells(nulled, [update('address.city', MISSING_FIELD, str('Porto'))])).toThrow(DocEditError);
+  });
+
+  test('removing a child removes only that key', () => {
+    const original = doc(['_id', oid(1)], address(['street', str('Main')], ['city', str('Lisbon')]), ['age', int('3')]);
+    expect(applyCells(original, [update('address.city', str('Lisbon'), REMOVE_FIELD)])).toEqual(
+      doc(['_id', oid(1)], address(['street', str('Main')]), ['age', int('3')]),
+    );
+    expect(applyCells(original, [update('address.street', str('Main'), MISSING_FIELD)])).toEqual(
+      doc(['_id', oid(1)], address(['city', str('Lisbon')]), ['age', int('3')]),
+    );
+  });
+
+  test('removing a child of a missing or non-object field changes nothing', () => {
+    const original = doc(['_id', oid(1)], ['address', str('somewhere')]);
+    expect(applyCells(original, [update('address.city', MISSING_FIELD, REMOVE_FIELD)])).toEqual(original);
+    expect(applyCells(original, [update('other.city', MISSING_FIELD, REMOVE_FIELD)])).toEqual(original);
+  });
+
+  test('odd keys: a literal top-level "a.b" is written as before and the object a is untouched', () => {
+    const original = doc(['_id', oid(1)], ['t', int('1')], ['a.b', int('3')], ['a', doc(['b', int('7')])], ['', int('4')]);
+    expect(applyCells(original, [update('a.b', int('3'), int('33'))])).toEqual(
+      doc(['_id', oid(1)], ['t', int('1')], ['a.b', int('33')], ['a', doc(['b', int('7')])], ['', int('4')]),
+    );
+    expect(applyCells(original, [update('a.c', MISSING_FIELD, int('5'))])).toEqual(
+      doc(['_id', oid(1)], ['t', int('1')], ['a.b', int('3')], ['a', doc(['b', int('7')], ['c', int('5')])], ['', int('4')]),
+    );
+  });
+});
+
+describe('documentOpsForBundle', () => {
+  test('a staged child edit replaces the document with only that value changed', () => {
+    const original = doc(
+      ['_id', oid(1)],
+      ['address', doc(['street', str('Main')], ['city', str('Lisbon')])],
+      ['n', { t: 'int64', v: '7' }],
+    );
+    const pending = {
+      ...emptyPending(),
+      updates: [update('address.city', str('Lisbon'), str('Porto'))],
+      documentOriginals: { [idText]: original },
+    };
+    const [{ op }] = documentOpsForBundle(bundleOf(pending), pending.documentOriginals);
+    expect(op).toEqual({
+      kind: 'replace',
+      original: formatEditable(original),
+      replacement: formatEditable(
+        doc(['_id', oid(1)], ['address', doc(['street', str('Main')], ['city', str('Porto')])], ['n', { t: 'int64', v: '7' }]),
+      ),
+    });
   });
 });
 

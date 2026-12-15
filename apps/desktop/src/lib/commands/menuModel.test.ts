@@ -162,6 +162,8 @@ describe('buildMenuModel', () => {
       { kind: 'item', commandId: 'view.splitRight' },
       { kind: 'item', commandId: 'view.splitDown' },
       { kind: 'separator' },
+      { kind: 'item', commandId: 'view.toggleFieldExpansion' },
+      { kind: 'separator' },
       { kind: 'predefined', item: 'fullscreen' },
     ]);
   });

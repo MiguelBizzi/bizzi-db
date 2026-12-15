@@ -26,6 +26,8 @@ export interface CommandContext {
   collectionReadOnly: boolean;
   /** Set by a collection tab that cannot take indexes (a view). */
   collectionIndexesReadOnly: boolean;
+  /** The focused collection grid's active column is an object that can expand, or a field inside an expanded one. */
+  fieldExpandable: boolean;
   capabilities: CommandCapabilities;
 }
 
@@ -45,6 +47,7 @@ export const EMPTY_CONTEXT: CommandContext = {
   closedTabCount: 0,
   collectionReadOnly: false,
   collectionIndexesReadOnly: false,
+  fieldExpandable: false,
   capabilities: { routines: true },
 };
 

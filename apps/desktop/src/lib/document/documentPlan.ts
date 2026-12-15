@@ -9,20 +9,49 @@ import type {
 import { removeChange, type PendingChangeRef, type TablePendingBundle } from '../pendingChanges';
 import type { StagedSchemaChange } from '../schemaQueue';
 import { cellDocValue, MISSING_FIELD, REMOVE_FIELD } from './documentCellCodec';
+import { fieldPath } from './collectionTable';
+import { DocEditError } from './docEdit';
 import { formatEditable } from './docTree';
 
-/** `original` with staged cells applied: existing keys change in place, new keys follow in staging order. */
+type Entries = [string, DocValue][];
+
+/**
+ * `entries` with the field at `path` set, or removed when `value` is null.
+ * Missing objects on the way are created; a field on the way that holds
+ * anything but an object is refused, as MongoDB's `$set` refuses it.
+ */
+function setField(entries: Entries, path: string[], value: DocValue | null, column: string, depth = 0): Entries {
+  const key = path[depth];
+  const at = entries.findIndex(([k]) => k === key);
+  if (depth === path.length - 1) {
+    if (value === null) return at === -1 ? entries : entries.filter((_, i) => i !== at);
+    return at === -1 ? [...entries, [key, value]] : entries.map((entry, i) => (i === at ? [key, value] : entry));
+  }
+  const current = at === -1 ? undefined : entries[at][1];
+  if (current !== undefined && current.t !== 'object') {
+    if (value === null) return entries;
+    const parent = path.slice(0, depth + 1).join('.');
+    throw new DocEditError(`${parent} is not an object in this document, so ${column} cannot be set.`);
+  }
+  if (current === undefined && value === null) return entries;
+  const child: DocValue = { t: 'object', entries: setField(current?.entries ?? [], path, value, column, depth + 1) };
+  return at === -1 ? [...entries, [key, child]] : entries.map((entry, i) => (i === at ? [key, child] : entry));
+}
+
+/**
+ * `original` with staged cells applied: existing keys change in place, new
+ * keys follow in staging order. A dotted column (an expanded field) writes
+ * inside its object unless the document has that literal top-level key.
+ * Throws `DocEditError` when a field on the path is not an object.
+ */
 export function applyCells(original: DocValue, cells: readonly PendingCellUpdate[]): DocValue {
-  let entries = original.t === 'object' ? [...original.entries] : [];
+  let entries: Entries = original.t === 'object' ? [...original.entries] : [];
   for (const cell of cells) {
     const value = cellDocValue(cell.newValue);
-    if (value === MISSING_FIELD || value === REMOVE_FIELD) {
-      entries = entries.filter(([key]) => key !== cell.columnName);
-      continue;
-    }
-    const at = entries.findIndex(([key]) => key === cell.columnName);
-    if (at === -1) entries.push([cell.columnName, value as DocValue]);
-    else entries[at] = [cell.columnName, value as DocValue];
+    const removed = value === MISSING_FIELD || value === REMOVE_FIELD;
+    // The loaded document decides, so a later cell cannot turn a literal key into a path.
+    const path = fieldPath(original, cell.columnName);
+    entries = setField(entries, path, removed ? null : (value as DocValue), cell.columnName);
   }
   return { t: 'object', entries };
 }
