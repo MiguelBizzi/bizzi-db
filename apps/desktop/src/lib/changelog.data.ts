@@ -55,7 +55,7 @@ export const UPCOMING: UpcomingEntry | null = {
     },
     {
       "kind": "new",
-      "text": "MongoDB's Advanced filter now has its own full-width row and, when you turn it on with an empty filter, starts with the filter bar's conditions written as a query, so the same documents stay on screen. Turning Advanced off brings the filter bar's conditions back. Copy Query as mongosh (⌘⌥Y or Ctrl+Alt+Y, or the copy button beside Advanced) copies the current filter as a `db.collection.find(…)` command, and the filter bar's error for `OR` now points to Advanced for `$or`."
+      "text": "MongoDB's Advanced filter now has its own full-width row and, when you turn it on with an empty filter, starts with the filter bar's conditions written as a query, so the same documents stay on screen. Turning Advanced off brings the filter bar's conditions back. Copy Query as mongosh (⌘⌥Y or Ctrl+Alt+Y, or the copy button beside Advanced) copies the current filter as a `db.getCollection(\"…\").find(…)` command that pastes into mongosh, and the filter bar's error for `OR` now points to Advanced for `$or`."
     },
     {
       "kind": "fixed",

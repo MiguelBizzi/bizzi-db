@@ -23,12 +23,13 @@ import {
   advancedDraftOnEnable,
   collectionIndexesManageable,
   collectionWritable,
+  copyQueryFilter,
   disableAdvanced,
   enableAdvanced,
-  filterBarShell,
   documentSelectionKey,
   findRequestFor,
   insertFieldFilter,
+  latestRequest,
   pageErrorResult,
   readOnlyBadge,
   type AdvancedState,
@@ -53,7 +54,7 @@ import {
   INSERT_VALUE_TYPES,
   insertDocumentText,
 } from '../../lib/document/documentInsert';
-import { documentId, formatEditable, formatShell } from '../../lib/document/docTree';
+import { documentId, formatEditable, formatShell, type ShellOptions } from '../../lib/document/docTree';
 import {
   documentCopyText,
   shownDocument,
@@ -290,28 +291,37 @@ export function CollectionView({
   const applyAdvanced = () =>
     setAdvanced((prev) => ({ ...prev, applied: prev.draft, revision: prev.revision + 1 }));
 
+  // The Advanced input keeps the editor form: its parser lacks the paste-only forms (BinData, NaN).
   // Read through `latest` so a toggle or copy awaiting the backend uses the types of the current page.
-  const barShell = (filters: FilterClause[]) =>
-    filterBarShell(filters, async (clauses) => {
-      const { table: current, sample: sampled, seen: fieldsSeen } = latest.current;
-      const text = await documentFilterText(clauses, filterTypes(current, sampled, fieldsSeen));
-      return formatShell(await documentValueParse(text));
-    });
+  const barShell = (options?: ShellOptions) => async (filters: FilterClause[]) => {
+    const { table: current, sample: sampled, seen: fieldsSeen } = latest.current;
+    const text = await documentFilterText(filters, filterTypes(current, sampled, fieldsSeen));
+    return formatShell(await documentValueParse(text), options);
+  };
 
+  const prefillRequests = useRef(latestRequest()).current;
   const toggleAdvanced = async () => {
+    const request = prefillRequests.next();
     if (advanced.enabled) {
       setAdvanced(disableAdvanced);
       return;
     }
-    const draft = await advancedDraftOnEnable(advanced.draft, barFilters, barShell);
-    setAdvanced((prev) => enableAdvanced(prev, draft));
+    let draft = '';
+    try {
+      draft = await advancedDraftOnEnable(advanced.draft, barFilters, barShell());
+    } catch (err) {
+      toast.error(invokeErrorMessage(err, 'Could not carry the filter bar conditions into Advanced'));
+    }
+    if (prefillRequests.isLatest(request)) setAdvanced((prev) => enableAdvanced(prev, draft));
   };
 
   const copyQuery = async () => {
     const { advanced: adv } = latest.current;
     let filter: string;
     try {
-      filter = adv.enabled ? adv.draft : await barShell(barFilters);
+      filter = await copyQueryFilter(adv, barFilters, barShell({ forPaste: true }), async (draft) =>
+        formatShell(await documentValueParse(draft), { forPaste: true }),
+      );
     } catch (err) {
       toast.error(invokeErrorMessage(err, 'Could not copy the query'));
       return;

@@ -129,7 +129,7 @@ export async function filterBarShell(
 
 /**
  * What the Advanced input starts with: the user's own draft, else the filter bar's conditions,
- * so switching keeps the same documents. A conversion failure starts it empty.
+ * so switching keeps the same documents. Rejects when the conditions cannot be converted.
  */
 export async function advancedDraftOnEnable(
   draft: string,
@@ -137,7 +137,31 @@ export async function advancedDraftOnEnable(
   toShell: (filters: FilterClause[]) => Promise<string>,
 ): Promise<string> {
   if (draft.trim()) return draft;
-  return filterBarShell(filters, toShell).catch(() => '');
+  return filterBarShell(filters, toShell);
+}
+
+/**
+ * The filter Copy Query puts in its `find`: the Advanced draft or the filter bar, rewritten by the
+ * `toPaste` functions into text mongosh reads. A draft that does not parse is copied as typed.
+ */
+export async function copyQueryFilter(
+  advanced: Pick<AdvancedState, 'enabled' | 'draft'>,
+  filters: FilterClause[],
+  barToPaste: (filters: FilterClause[]) => Promise<string>,
+  draftToPaste: (draft: string) => Promise<string>,
+): Promise<string> {
+  if (!advanced.enabled) return filterBarShell(filters, barToPaste);
+  if (!advanced.draft.trim()) return '';
+  return draftToPaste(advanced.draft).catch(() => advanced.draft);
+}
+
+/** Numbers async requests so a late answer to an older one can be ignored. */
+export function latestRequest(): { next(): number; isLatest(request: number): boolean } {
+  let latest = 0;
+  return {
+    next: () => ++latest,
+    isLatest: (request) => request === latest,
+  };
 }
 
 export function enableAdvanced(prev: AdvancedState, draft: string): AdvancedState {

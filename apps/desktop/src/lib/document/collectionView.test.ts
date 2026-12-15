@@ -1,7 +1,11 @@
 import { describe, expect, test } from 'bun:test';
 import type { CollectionSchema, DocValue, DocumentPage, FilterClause } from '@db/shared';
+import { formatShell } from './docTree';
+import { findCommandText } from './findCommand';
 import {
   advancedDraftOnEnable,
+  copyQueryFilter,
+  latestRequest,
   disableAdvanced,
   enableAdvanced,
   filterBarShell,
@@ -143,9 +147,18 @@ describe('Advanced and the filter bar', () => {
     expect(await advancedDraftOnEnable('  ', bar, toShell)).toBe('{\n  "age": 1\n}');
   });
 
-  test('a conversion failure leaves the draft empty instead of failing the switch', async () => {
+  test('a conversion failure reaches the caller, which reports it', async () => {
     const failing = () => Promise.reject(new Error('bad'));
-    expect(await advancedDraftOnEnable('', bar, failing)).toBe('');
+    await expect(advancedDraftOnEnable('', bar, failing)).rejects.toThrow('bad');
+  });
+
+  test('only the latest request counts', () => {
+    const requests = latestRequest();
+    const first = requests.next();
+    expect(requests.isLatest(first)).toBe(true);
+    const second = requests.next();
+    expect(requests.isLatest(first)).toBe(false);
+    expect(requests.isLatest(second)).toBe(true);
   });
 
   test('turning Advanced on applies its draft at once; turning it off keeps the draft', () => {
@@ -156,5 +169,32 @@ describe('Advanced and the filter bar', () => {
     const back = disableAdvanced(on);
     expect(back).toEqual({ enabled: false, draft: '{ "a": 1 }', applied: '{ "a": 1 }', revision: 4 });
     expect(disableAdvanced(back)).toBe(back);
+  });
+});
+
+describe('copyQueryFilter', () => {
+  const url: DocValue = {
+    t: 'object',
+    entries: [['url', { t: 'regex', pattern: '^http://x', options: 's' }]],
+  };
+  const bar: FilterClause[] = [{ id: 'f1', column: 'url', operator: 'LIKE', value: 'http://x%', enabled: true }];
+  const barToPaste = async () => formatShell(url, { forPaste: true });
+  const draftToPaste = async () => formatShell(url, { forPaste: true });
+
+  test('the filter bar copies as text mongosh reads, a slash in a pattern included', async () => {
+    const filter = await copyQueryFilter({ enabled: false, draft: '' }, bar, barToPaste, draftToPaste);
+    expect(findCommandText('pages', filter)).toBe(
+      'db.getCollection("pages").find({\n  "url": /^http:\\/\\/x/s\n})',
+    );
+  });
+
+  test('the Advanced draft is rewritten for pasting, or copied as typed when it does not parse', async () => {
+    const advanced = { enabled: true, draft: '{ url: /x/ }' };
+    expect(await copyQueryFilter(advanced, bar, barToPaste, draftToPaste)).toBe(
+      '{\n  "url": /^http:\\/\\/x/s\n}',
+    );
+    const unparsed = () => Promise.reject(new Error('bad'));
+    expect(await copyQueryFilter(advanced, bar, barToPaste, unparsed)).toBe('{ url: /x/ }');
+    expect(await copyQueryFilter({ enabled: true, draft: '  ' }, bar, barToPaste, unparsed)).toBe('');
   });
 });
