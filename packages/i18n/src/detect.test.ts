@@ -17,6 +17,11 @@ describe('matchLocale', () => {
     expect(matchLocale(['fr'])).toBeNull();
     expect(matchLocale([])).toBeNull();
   });
+
+  test('ignores inherited object keys', () => {
+    expect(matchLocale(['constructor'])).toBeNull();
+    expect(matchLocale(['__proto__'])).toBeNull();
+  });
 });
 
 describe('resolveLocale', () => {
@@ -35,5 +40,6 @@ describe('resolveLocale', () => {
   test('falls back to English', () => {
     expect(resolveLocale({ stored: 'null' })).toBe('en');
     expect(resolveLocale({})).toBe('en');
+    expect(resolveLocale({ stored: 'constructor', preferred: ['__proto__'] })).toBe('en');
   });
 });
