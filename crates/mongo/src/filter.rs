@@ -106,10 +106,8 @@ const HELPERS: [&str; 6] = [
 
 fn helper_name_before(text: &str, paren: usize) -> bool {
     let name = text[..paren].trim_end();
-    let word_start = name
-        .rfind(|c: char| !(c.is_alphanumeric() || c == '_'))
-        .map_or(0, |i| i + 1);
-    HELPERS.contains(&&name[word_start..])
+    let word = name.trim_end_matches(|c: char| c.is_alphanumeric() || c == '_');
+    HELPERS.contains(&&name[word.len()..])
 }
 
 /// True for `ObjectId(...)` and the other shell helpers, so a literal typed
@@ -158,7 +156,7 @@ fn candidates(text: &str, aliases: &[String]) -> Result<Vec<Bson>, String> {
     let mut out = Vec::new();
     if is_helper_call(text) {
         out.push(super::shell::parse_value(text).map_err(|e| e.to_string())?);
-        if has("string") {
+        if aliases.is_empty() || has("string") {
             out.push(Bson::String(text.to_string()));
         }
         return Ok(out);
@@ -645,7 +643,30 @@ mod tests {
     }
 
     #[test]
-    fn object_id_helper_on_a_field_without_object_ids_is_still_one_candidate() {
+    fn multibyte_text_before_a_parenthesis_does_not_panic() {
+        let got = one(
+            filter("price", FilterOperator::In, "\u{20ac}(1), 2"),
+            &types(&[("price", &["int"])]),
+        );
+        assert_eq!(got, doc! { "price": { "$in": ["\u{20ac}(1)", 2i32] } });
+        assert_eq!(split_items("\u{20ac}(1), 2"), vec!["\u{20ac}(1)", "2"]);
+    }
+
+    #[test]
+    fn helper_on_a_field_with_no_sampled_types_also_matches_the_text() {
+        let text = "ObjectId('65a000000000000000000002')";
+        let got = one(filter("ref", FilterOperator::Eq, text), &types(&[]));
+        assert_eq!(
+            got,
+            doc! { "$or": [
+                { "ref": ObjectId::parse_str("65a000000000000000000002").unwrap() },
+                { "ref": text },
+            ] }
+        );
+    }
+
+    #[test]
+    fn number_long_helper_on_a_long_field_is_one_candidate() {
         let got = one(
             filter("n", FilterOperator::Eq, "NumberLong(5)"),
             &types(&[("n", &["long"])]),
