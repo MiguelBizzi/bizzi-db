@@ -62,6 +62,14 @@ export const UPCOMING: UpcomingEntry | null = {
       "text": "Insert a MongoDB document by writing or pasting it as text. Insert Document as JSON… (⌘⌥J or Ctrl+Alt+J), or Write as JSON in the Add Document form, opens a document editor where shell syntax such as `ObjectId(\"…\")` and `ISODate(\"…\")` works. Values already typed in the form carry over; an untouched form from Clone Row… starts from that document without its `_id`. Insert adds the document right away, and a mistake in the text is shown with its line and column while the editor stays open."
     },
     {
+      "kind": "better",
+      "text": "Find in the SQL editor"
+    },
+    {
+      "kind": "better",
+      "text": "Find in the SQL editor is now a floating panel with a live match counter, previous and next buttons, match case, whole word and regular expression toggles, and a replace row."
+    },
+    {
       "kind": "fixed",
       "text": "The empty connection list no longer mentions only PostgreSQL and MySQL."
     },

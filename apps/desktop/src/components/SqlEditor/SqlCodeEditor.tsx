@@ -11,6 +11,7 @@ import { sqlCompletions, type SqlSchemaTable } from '../../lib/sqlComplete';
 import { sqlDiagnostics } from '../../lib/sqlDiagnostics';
 import { sqlHighlightStyle } from '../../lib/sqlSyntaxTheme';
 import { sqlEditorTheme } from './editorTheme';
+import { sqlSearch } from './searchPanel';
 import { BASIC_SETUP_WITHOUT_KEYMAPS, EDITOR_KEYMAP, editorShortcuts } from '../../lib/editorKeymap';
 import type { DatabaseDialect } from '../../types';
 import type { RunMode, RunSelection } from '../../lib/runTarget';
@@ -153,6 +154,7 @@ export const SqlCodeEditor = forwardRef<SqlCodeEditorHandle, SqlCodeEditorProps>
         ),
         // basicSetup's keymaps (turned off below) minus bindings on menu accelerators, which would
         keymap.of(EDITOR_KEYMAP),
+        sqlSearch,
         sqlEditorTheme,
       ],
       [dialect, meta]
