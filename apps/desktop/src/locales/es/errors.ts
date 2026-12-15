@@ -56,5 +56,28 @@ export const errors = {
     keyringUnavailableLinux:
       'El llavero del sistema no está disponible. Desbloquea o inicia tu llavero (GNOME Keyring o KWallet) e inténtalo de nuevo.',
     keychainUnavailable: 'El llavero del sistema no está disponible.',
+    sshTaskFailed: 'Falló la tarea del túnel SSH: {e}',
+    sshConnectFailed: 'Falló la conexión SSH: {e}',
+    sshSessionFailed: 'Falló la sesión SSH: {e}',
+    sshHandshakeFailed: 'Falló el handshake SSH: {e}',
+    sshBindFailed: 'Falló al abrir el puerto del túnel SSH: {e}',
+    sshAddressFailed: 'Falló al obtener la dirección del túnel SSH: {e}',
+    sshPasswordAuthFailed: 'Falló la autenticación SSH con contraseña: {e}',
+    sshKeyAuthFailed: 'Falló la autenticación SSH con clave: {e}',
+    sshAuthFailed: 'Falló la autenticación SSH',
+    srvHostNoPort: 'SRV requiere un nombre de host sin puerto, como cluster0.example.net',
+    unknownReadPreference: 'Preferencia de lectura desconocida: {other}',
+    ttlSeconds: 'El TTL debe ser de cero o más segundos.',
+    validationLevel: 'El nivel de validación debe ser off, moderate o strict.',
+    validationAction: 'La acción de validación debe ser warn o error.',
+    noIdReplace: 'El documento cargado no tiene _id, así que no se puede reemplazar.',
+    idIndexDrop: 'El índice _id no se puede eliminar.',
+    documentChanged:
+      'El documento cambió en el servidor después de cargarse. Vuelve a cargarlo y aplica tu edición otra vez.',
+    unrepresentable:
+      'Este documento no se puede guardar desde su forma de texto: contiene un valor que Extended JSON no puede expresar con exactitud (por ejemplo, un subdocumento cuya única clave es "$oid"). Edítalo con una consulta.',
+    noDatabaseSelected: 'No hay una base de datos seleccionada. Ejecuta use <database> primero.',
+    filterNeedsField: 'Un filtro necesita un nombre de campo.',
+    connected: 'Conectado ({version})',
   },
 } satisfies Translation<typeof en>;

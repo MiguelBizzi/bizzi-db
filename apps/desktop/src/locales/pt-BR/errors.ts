@@ -56,5 +56,28 @@ export const errors = {
     keyringUnavailableLinux:
       'O chaveiro do sistema não está disponível. Desbloqueie ou inicie o chaveiro (GNOME Keyring ou KWallet) e tente novamente.',
     keychainUnavailable: 'As chaves do sistema não estão disponíveis.',
+    sshTaskFailed: 'A tarefa do túnel SSH falhou: {e}',
+    sshConnectFailed: 'Falha ao conectar por SSH: {e}',
+    sshSessionFailed: 'Falha na sessão SSH: {e}',
+    sshHandshakeFailed: 'Falha no handshake SSH: {e}',
+    sshBindFailed: 'Falha ao abrir a porta do túnel SSH: {e}',
+    sshAddressFailed: 'Falha ao obter o endereço do túnel SSH: {e}',
+    sshPasswordAuthFailed: 'Falha na autenticação SSH por senha: {e}',
+    sshKeyAuthFailed: 'Falha na autenticação SSH por chave: {e}',
+    sshAuthFailed: 'Falha na autenticação SSH',
+    srvHostNoPort: 'SRV exige um nome de host sem porta, como cluster0.example.net',
+    unknownReadPreference: 'Preferência de leitura desconhecida: {other}',
+    ttlSeconds: 'O TTL deve ser de zero ou mais segundos.',
+    validationLevel: 'O nível de validação deve ser off, moderate ou strict.',
+    validationAction: 'A ação de validação deve ser warn ou error.',
+    noIdReplace: 'O documento carregado não tem _id, então não pode ser substituído.',
+    idIndexDrop: 'O índice _id não pode ser excluído.',
+    documentChanged:
+      'O documento foi alterado no servidor depois de carregado. Recarregue-o e aplique a edição novamente.',
+    unrepresentable:
+      'Este documento não pode ser salvo a partir da forma em texto: ele contém um valor que o Extended JSON não consegue expressar com exatidão (por exemplo, um subdocumento cuja única chave é "$oid"). Edite-o com uma consulta.',
+    noDatabaseSelected: 'Nenhum banco de dados selecionado. Execute use <database> primeiro.',
+    filterNeedsField: 'Um filtro precisa de um nome de campo.',
+    connected: 'Conectado ({version})',
   },
 } satisfies Translation<typeof en>;

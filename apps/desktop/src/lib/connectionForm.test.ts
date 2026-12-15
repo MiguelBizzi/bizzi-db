@@ -470,6 +470,14 @@ describe('connectionForm localized', () => {
     );
     expect(errors.name).toBe('Obligatorio');
     expect(errors.port).toBe('Ingresa un puerto del 1 al 65535');
+    const ssh = connectionFormErrors(
+      { ...defaultConnectionForm('postgres'), sshEnabled: true, sshHost: 'h', sshUser: 'u', sshAuth: 'password' },
+      { passwordRequired: false, keychainEnabled: false, platform: 'macos' },
+      translatorFor('pt-BR').t
+    );
+    expect(ssh.sshPassword).toBe(
+      'Ative o armazenamento seguro do sistema (chaves do sistema) para usar a autenticação SSH por senha'
+    );
     expect(connectionModalCopy(false, es).submit).toBe('Conectar a la base de datos');
   });
 });

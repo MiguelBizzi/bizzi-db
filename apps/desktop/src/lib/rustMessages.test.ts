@@ -10,18 +10,23 @@ const SOURCES = [
   'crates/core/src/engines.rs',
   'crates/storage/src/secrets.rs',
   'apps/desktop/src-tauri/src/lib.rs',
+  'apps/desktop/src-tauri/src/ssh_tunnel.rs',
+  'apps/desktop/src-tauri/src/crash_log.rs',
+  ...[...new Bun.Glob('*.rs').scanSync(join(REPO_ROOT, 'crates/mongo/src'))].map((file) => `crates/mongo/src/${file}`),
 ];
 
 // Internal protocol errors between the webview and Rust that the UI never shows as written.
 const NOT_USER_FACING = new Set([
   // The label an unregistered dialect falls back to; it only fills the {} of another message.
   'Unknown',
+  // A developer error of the Rust API, never reachable from the UI.
+  'SRV connections are resolved through DNS; use resolve_options',
   'Export payload must be raw bytes',
   'Missing {name} header',
   'Invalid header encoding',
 ]);
 
-const MESSAGE_CONTEXT = /\b(?:Err|ok_or_else|map_err)\s*\(/g;
+const MESSAGE_CONTEXT = /\b(?:Err|ok_or_else|ok_or|map_err|msg)\s*\(/g;
 const CONST_STR = /const\s+[A-Z_]+\s*:\s*&str\s*=\s*("(?:[^"\\]|\\.)*")/g;
 const STATIC_STR_FN = /->\s*&'static str\s*\{/g;
 const STRING_LITERAL = /"((?:[^"\\]|\\.)*)"/g;
@@ -47,7 +52,7 @@ function balancedSpan(source: string, open: number): string {
 }
 
 function literalsIn(text: string): string[] {
-  return [...text.matchAll(STRING_LITERAL)].map((match) => match[1]!);
+  return [...text.matchAll(STRING_LITERAL)].map((match) => match[1]!.replace(/\\"/g, '"'));
 }
 
 function messageLiterals(source: string): string[] {
@@ -68,7 +73,7 @@ describe('app-authored Rust messages', () => {
     test(`${path} messages all have a catalog key`, async () => {
       const source = await Bun.file(join(REPO_ROOT, path)).text();
       const literals = messageLiterals(source);
-      expect(literals.length).toBeGreaterThan(0);
+      if (!path.startsWith('crates/mongo/')) expect(literals.length).toBeGreaterThan(0);
       const unmapped = literals.filter(
         (literal) => /^[A-Z]/.test(literal) && !(literal in RUST_MESSAGES) && !NOT_USER_FACING.has(literal)
       );
@@ -111,8 +116,42 @@ describe('localizeInvokeError', () => {
     expect(localizeInvokeError('PostgreSQL is not supported', translatorFor('pt-BR').t)).toBe(
       'PostgreSQL não é compatível'
     );
-    expect(localizeInvokeError('Connection option sslrootcert is not valid', translatorFor('es').t)).toBe(
-      'La opción de conexión sslrootcert no es válida'
+    expect(localizeInvokeError('Connection option authSource is not valid', translatorFor('es').t)).toBe(
+      'La opción de conexión authSource no es válida'
+    );
+  });
+
+  test('leaves driver text that only resembles a template untouched', () => {
+    const { t } = translatorFor('es');
+    for (const message of ['COPY is not supported', 'TLS is not supported', 'feature is not supported']) {
+      expect(localizeInvokeError(message, t)).toBe(message);
+    }
+  });
+
+  test('English round-trips every template family byte for byte', () => {
+    const { t } = translatorFor('en');
+    for (const message of [
+      'Port must be between 1 and 65535',
+      'SSH port must be between 1 and 65535',
+      'PostgreSQL is not supported',
+      'SQL Server is a document database; SQL is not available on this connection',
+      'MongoDB is a SQL database; document commands are not available',
+      'Unknown connection option foo',
+      'Connection option authSource is not valid',
+      'SSH connect failed: connection refused (os error 111)',
+      'Unknown read preference nearest2',
+      'Connected (PostgreSQL 16.2)',
+    ]) {
+      expect(localizeInvokeError(message, t)).toBe(message);
+    }
+  });
+
+  test('carries free-form parts through unchanged', () => {
+    expect(localizeInvokeError('Connected (PostgreSQL 16.2)', translatorFor('pt-BR').t)).toBe(
+      'Conectado (PostgreSQL 16.2)'
+    );
+    expect(localizeInvokeError('SSH connect failed: refused', translatorFor('es').t)).toBe(
+      'Falló la conexión SSH: refused'
     );
   });
 

@@ -73,7 +73,8 @@ export const lib = {
     required: 'Obligatorio',
     portRange: 'Ingresa un puerto del 1 al 65535',
     poolSizeRange: 'Ingresa un tamaño de pool del 1 al 32',
-    sshNeedsKeychain: 'Activa {store} para usar la autenticación SSH con contraseña',
+    sshNeedsKeychain:
+      'Activa el almacén seguro del sistema ({store}) para usar la autenticación SSH con contraseña',
     modal: {
       editTitle: 'Actualizar perfil de conexión a la base de datos',
       editSubmit: 'Guardar cambios',
