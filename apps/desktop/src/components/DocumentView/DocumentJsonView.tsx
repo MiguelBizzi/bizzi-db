@@ -20,7 +20,7 @@ const extensions = [
 
 /** The page as the shell notation of each document, comma-separated like a JSON array body. */
 export function DocumentJsonView({ documents }: { documents: DocValue[] }) {
-  const text = useMemo(() => documents.map(formatShell).join(',\n'), [documents]);
+  const text = useMemo(() => documents.map((doc) => formatShell(doc, { forPaste: true })).join(',\n'), [documents]);
   return (
     <div className="flex-1 min-h-0">
       <CodeMirror

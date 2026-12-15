@@ -9,9 +9,18 @@ export function formatEditable(v: DocValue): string {
   return pretty(v, 0, inline);
 }
 
+export interface ShellOptions {
+  /**
+   * Also writes the forms only mongosh reads (`BinData`, `NaN`, `Infinity`), for text that leaves
+   * the app. The nested editor parses its text back with a parser that lacks them.
+   */
+  forPaste?: boolean;
+}
+
 /** `formatEditable`'s layout with shell helpers, the text the nested-value editor shows. */
-export function formatShell(v: DocValue): string {
-  return pretty(v, 0, inlineShell);
+export function formatShell(v: DocValue, options: ShellOptions = {}): string {
+  const leaf = options.forPaste ? inlinePaste : inlineShell;
+  return pretty(v, 0, leaf);
 }
 
 function indent(depth: number): string {
@@ -76,7 +85,40 @@ function inline(v: DocValue): string {
   }
 }
 
-function inlineShell(v: DocValue): string {
+function uuidText(base64: string): string | null {
+  const hex = Array.from(atob(base64), (c) => c.charCodeAt(0).toString(16).padStart(2, '0')).join('');
+  if (hex.length !== 32) return null;
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+}
+
+/** A `/` outside a class that is not already escaped would end the literal early. */
+function escapeRegexSlashes(pattern: string): string {
+  let out = '';
+  let inClass = false;
+  for (let i = 0; i < pattern.length; i++) {
+    const c = pattern[i];
+    if (c === '\\') {
+      out += c + (pattern[++i] ?? '');
+      continue;
+    }
+    if (c === '[') inClass = true;
+    else if (c === ']') inClass = false;
+    out += c === '/' && !inClass ? '\\/' : c;
+  }
+  return out;
+}
+
+const hasLineBreak = (s: string) => /[\n\r\u2028\u2029]/.test(s);
+
+function regexLiteral(pattern: string, options: string, escape: boolean): string | null {
+  if (hasLineBreak(pattern) || pattern === '') return null;
+  const body = escapeRegexSlashes(pattern);
+  if (!escape && body !== pattern) return null;
+  return `/${body}/${options}`;
+}
+
+function inlineShellWith(v: DocValue, forPaste: boolean): string {
+  const recurse = (child: DocValue) => inlineShellWith(child, forPaste);
   switch (v.t) {
     case 'int64':
       return `NumberLong(${JSON.stringify(v.v)})`;
@@ -86,14 +128,32 @@ function inlineShell(v: DocValue): string {
       return `ObjectId(${JSON.stringify(v.v)})`;
     case 'date':
       return `ISODate(${JSON.stringify(v.v)})`;
+    case 'timestamp':
+      return `Timestamp(${v.seconds}, ${v.increment})`;
+    case 'minKey':
+      return 'MinKey()';
+    case 'maxKey':
+      return 'MaxKey()';
+    case 'regex':
+      return regexLiteral(v.pattern, v.options, forPaste) ?? inline(v);
+    case 'binary': {
+      const uuid = v.subtype === 4 ? uuidText(v.base64) : null;
+      if (uuid) return `UUID("${uuid}")`;
+      return forPaste ? `BinData(${v.subtype}, ${JSON.stringify(v.base64)})` : inline(v);
+    }
+    case 'double':
+      return forPaste && (v.v === 'NaN' || v.v === 'Infinity' || v.v === '-Infinity') ? v.v : inline(v);
     case 'object':
-      return '{' + v.entries.map(([k, val]) => JSON.stringify(k) + ': ' + inlineShell(val)).join(', ') + '}';
+      return '{' + v.entries.map(([k, val]) => JSON.stringify(k) + ': ' + recurse(val)).join(', ') + '}';
     case 'array':
-      return '[' + v.items.map(inlineShell).join(', ') + ']';
+      return '[' + v.items.map(recurse).join(', ') + ']';
     default:
       return inline(v);
   }
 }
+
+const inlineShell: Inline = (v) => inlineShellWith(v, false);
+const inlinePaste: Inline = (v) => inlineShellWith(v, true);
 
 const TYPE_LABELS: Record<Exclude<DocValue['t'], 'other'>, string> = {
   null: 'Null',

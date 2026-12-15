@@ -5,7 +5,7 @@ import { collectionTable, NO_FIELDS_SEEN } from './collectionTable';
 import { DocEditError } from './docEdit';
 import { MISSING_FIELD, REMOVE_FIELD } from './documentCellCodec';
 import { formatEditable } from './docTree';
-import { documentValueLabel, stageDocumentCell, stageDocumentDeletes, stageDocumentReplace } from './documentPending';
+import { documentCopyText, documentValueLabel, stageDocumentCell, stageDocumentDeletes, stageDocumentReplace } from './documentPending';
 
 const collection: CollectionSchema = {
   id: 'shop.users',
@@ -171,5 +171,21 @@ describe('expanded fields', () => {
       ['address', str('moved')],
       ['a', doc(['z', int('1')])],
     ]);
+  });
+});
+
+describe('documentCopyText', () => {
+  const original = doc(['_id', oid(1)], ['name', str('Ada')], ['n', { t: 'int64', v: '5' }]);
+
+  test('copies the stored document in shell notation when nothing is staged', () => {
+    expect(documentCopyText(original, emptyPending())).toBe(
+      '{\n  "_id": ObjectId("000000000000000000000001"),\n  "name": "Ada",\n  "n": NumberLong("5")\n}',
+    );
+  });
+
+  test('copies what the row shows: staged cell edits applied over the snapshot', () => {
+    const [row] = rowsOf(original);
+    const pending = stageDocumentCell(emptyPending(), row, 'name', str('Ada'), str('Grace'));
+    expect(documentCopyText(original, pending)).toContain('"name": "Grace"');
   });
 });

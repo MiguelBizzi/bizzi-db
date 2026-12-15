@@ -41,9 +41,14 @@ import {
   INSERT_VALUE_TYPES,
   insertDocumentText,
 } from '../../lib/document/documentInsert';
-import { documentId, formatEditable, formatShell } from '../../lib/document/docTree';
-import { stageDocumentCell, stageDocumentDeletes, stageDocumentReplace } from '../../lib/document/documentPending';
-import { applyCells } from '../../lib/document/documentPlan';
+import { documentId, formatEditable } from '../../lib/document/docTree';
+import {
+  documentCopyText,
+  shownDocument,
+  stageDocumentCell,
+  stageDocumentDeletes,
+  stageDocumentReplace,
+} from '../../lib/document/documentPending';
 import { documentExportTargetFor, writeClipboard, type DocumentExportTarget } from '../../lib/dataExport';
 import { registerScope, type CommandScope } from '../../lib/commands/commandBus';
 import { useMenuModalGate } from '../../lib/commands/useMenuModalGate';
@@ -307,9 +312,7 @@ export function CollectionView({
     const doc = loaded?.page.documents.find((candidate) => documentSelectionKey(candidate) === key);
     const id = doc && documentId(doc);
     if (!doc || !id) return;
-    const rowId = formatEditable(id);
-    const cells = pendingModifications.updates.filter((u) => String(u.primaryKeyValue) === rowId);
-    const shown = cells.length > 0 ? applyCells(pendingModifications.documentOriginals?.[rowId] ?? doc, cells) : doc;
+    const shown = shownDocument(doc, pendingModifications);
     setEditor({ text: formatEditable(shown), shown });
   };
 
@@ -332,7 +335,7 @@ export function CollectionView({
 
   const copyDocument = (row: Record<string, unknown> | undefined) => {
     if (!row) return;
-    writeClipboard(formatShell(rowDocument(row)))
+    writeClipboard(documentCopyText(rowDocument(row), pendingModifications))
       .then(() => toast('Copied document'))
       .catch(() => toast.error('Could not copy to clipboard'));
   };

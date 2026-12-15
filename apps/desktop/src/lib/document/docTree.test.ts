@@ -253,3 +253,45 @@ describe('inlinePreview', () => {
     expect(inlinePreview({ t: 'object', entries: [['k'.repeat(20), s('v')]] })).toBe(`{ ${'k'.repeat(20)}: "v" }`);
   });
 });
+
+describe('formatShell shell forms', () => {
+  const bin = (subtype: number, base64: string): DocValue => ({ t: 'binary', subtype, base64 });
+  const uuidB64 = 'ASNFZ4mrze8BI0VniavN7w==';
+
+  test('the editor text uses the forms the shell parser reads back', () => {
+    expect(formatShell({ t: 'timestamp', seconds: 1700000000, increment: 3 })).toBe('Timestamp(1700000000, 3)');
+    expect(formatShell({ t: 'minKey' })).toBe('MinKey()');
+    expect(formatShell({ t: 'maxKey' })).toBe('MaxKey()');
+    expect(formatShell({ t: 'regex', pattern: 'a[/]b\\/c', options: 'im' })).toBe('/a[/]b\\/c/im');
+    expect(formatShell(bin(4, uuidB64))).toBe('UUID("01234567-89ab-cdef-0123-456789abcdef")');
+  });
+
+  test('a regex the literal cannot carry keeps its wrapper in the editor text', () => {
+    expect(formatShell({ t: 'regex', pattern: 'a/b', options: '' })).toBe(
+      '{"$regularExpression": {"pattern": "a/b", "options": ""}}',
+    );
+    expect(formatShell({ t: 'regex', pattern: 'a\nb', options: '' })).toContain('$regularExpression');
+  });
+
+  test('forms the parser cannot read stay wrappers in the editor text', () => {
+    expect(formatShell(bin(0, 'AQID'))).toContain('$binary');
+    expect(formatShell({ t: 'double', v: 'NaN' })).toBe('{"$numberDouble": "NaN"}');
+  });
+
+  test('paste text uses mongosh forms for every type that has one', () => {
+    const paste = (v: DocValue) => formatShell(v, { forPaste: true });
+    expect(paste(bin(0, 'AQID'))).toBe('BinData(0, "AQID")');
+    expect(paste(bin(128, 'AQID'))).toBe('BinData(128, "AQID")');
+    expect(paste(bin(4, uuidB64))).toBe('UUID("01234567-89ab-cdef-0123-456789abcdef")');
+    expect(paste({ t: 'double', v: 'NaN' })).toBe('NaN');
+    expect(paste({ t: 'double', v: 'Infinity' })).toBe('Infinity');
+    expect(paste({ t: 'double', v: '-Infinity' })).toBe('-Infinity');
+    expect(paste({ t: 'regex', pattern: 'a/b', options: 'i' })).toBe('/a\\/b/i');
+    expect(paste({ t: 'array', items: [{ t: 'minKey' }, bin(0, 'AQID')] })).toBe('[\n  MinKey(),\n  BinData(0, "AQID")\n]');
+  });
+
+  test('types with no shell literal keep their EJSON', () => {
+    expect(formatShell({ t: 'undefined' }, { forPaste: true })).toBe('{"$undefined": true}');
+    expect(formatShell({ t: 'other', ejson: '{"$code": "x"}' }, { forPaste: true })).toBe('{"$code": "x"}');
+  });
+});

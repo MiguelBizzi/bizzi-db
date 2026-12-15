@@ -2,7 +2,7 @@ import type { DocValue, PendingModifications } from '@db/shared';
 import { fieldPath, rowDocument } from './collectionTable';
 import { DocEditError } from './docEdit';
 import { cellDocValue, MISSING_FIELD, REMOVE_FIELD } from './documentCellCodec';
-import { documentId, formatEditable, previewText } from './docTree';
+import { documentId, formatEditable, formatShell, previewText } from './docTree';
 import { applyCells } from './documentPlan';
 
 // The exact text of `ID_CHANGED` in `crates/mongo/src/session.rs`, so staging and applying refuse alike.
@@ -120,4 +120,18 @@ export function documentValueLabel(value: unknown): string {
   if (cell === MISSING_FIELD) return '(no field)';
   if (cell === REMOVE_FIELD) return '(field removed)';
   return previewText(cell as DocValue);
+}
+
+/** `doc` with its row's staged cell edits applied: what the grid row and Edit Document show. */
+export function shownDocument(doc: DocValue, pending: PendingModifications): DocValue {
+  const id = documentId(doc);
+  if (!id) return doc;
+  const rowId = formatEditable(id);
+  const cells = cellsOf(pending, rowId);
+  return cells.length > 0 ? applyCells(pending.documentOriginals?.[rowId] ?? doc, cells) : doc;
+}
+
+/** The text Copy Document puts on the clipboard: the shown document, pasteable into mongosh. */
+export function documentCopyText(doc: DocValue, pending: PendingModifications): string {
+  return formatShell(shownDocument(doc, pending), { forPaste: true });
 }
