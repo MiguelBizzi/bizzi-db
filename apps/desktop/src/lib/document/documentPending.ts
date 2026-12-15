@@ -136,6 +136,11 @@ export function shownDocument(doc: DocValue, pending: PendingModifications): Doc
   return cells.length > 0 ? applyCells(pending.documentOriginals?.[rowId] ?? doc, cells) : doc;
 }
 
+/** A grid row's document as the user sees it, which Copy Document and the clone actions start from. */
+export function shownRowDocument(row: Record<string, unknown>, pending: PendingModifications): DocValue {
+  return shownDocument(rowDocument(row), pending);
+}
+
 /** The text Copy Document puts on the clipboard: the shown document, pasteable into mongosh. */
 export function documentCopyText(doc: DocValue, pending: PendingModifications): string {
   return formatShell(shownDocument(doc, pending), { forPaste: true });

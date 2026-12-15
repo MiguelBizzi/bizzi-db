@@ -9,6 +9,7 @@ import {
   documentCopyText,
   documentValueLabel,
   shownDocument,
+  shownRowDocument,
   stageDocumentCell,
   stageDocumentDeletes,
   stageDocumentReplace,
@@ -226,6 +227,16 @@ describe('a parent edit after a child edit', () => {
     const shown = shownDocument(original, pending);
     expect(shown).toEqual(doc(['_id', oid(1)], ['address', doc(['city', str('Faro')], ['zip', str('2')])]));
     expect(written(pending)).toBe(formatEditable(shown));
+  });
+});
+
+describe('shownRowDocument', () => {
+  test('a row clones with its staged edits applied, as Copy Document copies it', () => {
+    const original = doc(['_id', oid(1)], ['name', str('Ada')], ['age', int('36')]);
+    const [row] = rowsOf(original);
+    const pending = stageDocumentCell(emptyPending(), row, 'name', str('Ada'), str('Grace'));
+    expect(shownRowDocument(row, pending)).toEqual(doc(['_id', oid(1)], ['name', str('Grace')], ['age', int('36')]));
+    expect(shownRowDocument(row, emptyPending())).toEqual(original);
   });
 });
 

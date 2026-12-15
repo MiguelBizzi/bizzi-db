@@ -59,6 +59,7 @@ import { documentId, formatShell, type ShellOptions } from '../../lib/document/d
 import {
   documentCopyText,
   shownDocument,
+  shownRowDocument,
   stageDocumentCell,
   stageDocumentDeletes,
   stageDocumentReplace,
@@ -363,7 +364,8 @@ export function CollectionView({
   };
 
   // The row's own document, not its cells: row keys are not in document order.
-  const cloneRowFields = (row: Record<string, unknown>) => cloneInsertFields(insertTable.columns, rowDocument(row));
+  const cloneRowFields = (row: Record<string, unknown>) =>
+    cloneInsertFields(insertTable.columns, shownRowDocument(row, pendingModifications));
 
   const openEdit = () => {
     if (!writable || selected.length !== 1) return;
@@ -378,7 +380,7 @@ export function CollectionView({
   const openInsertJson = async (form?: InsertFormPreview, cloneOf?: Record<string, unknown>) => {
     if (!writable) return;
     const start = await jsonEditorStart(
-      form ? { ...form, cloneOf: cloneOf ? rowDocument(cloneOf) : null } : null,
+      form ? { ...form, cloneOf: cloneOf ? shownRowDocument(cloneOf, pendingModifications) : null } : null,
       documentValueParse,
     );
     if (start.warning) toast.error(start.warning);
