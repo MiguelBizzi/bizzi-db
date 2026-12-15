@@ -19,14 +19,14 @@ New entries go under `## [Unreleased]`; the release process moves them under a v
 - Export a MongoDB collection as a JSON array, NDJSON, or CSV, with relaxed or canonical Extended JSON so numbers, dates and ids round-trip.
 - Connect through an SSH tunnel to a single MongoDB host, and use SCRAM-SHA-1 or SCRAM-SHA-256 authentication. Kerberos, LDAP, X.509, AWS IAM and OIDC are not supported yet.
 - The MongoDB grid now shows the start of an object or array in its cell, such as `{ street: "10 Main Street", city: "Lisbon", … }`, instead of `{ 4 fields }`, and shows text in string columns without quotes.
-- Expand a MongoDB object field into columns. Right-click its header or a cell and choose Expand Field, or select a cell in it and press ⌘⌥X (Ctrl+Alt+X), and `address` becomes `address.street`, `address.city` and so on, which sort, hide, filter and edit like any column. The same shortcut, or Collapse in the menu, puts the field back; edits you staged in its columns stay in Pending Changes.
+- Expand a MongoDB object field into columns. Right-click its header or a cell and choose Expand Field, or select a cell in it and press ⌘⌥X (Ctrl+Alt+X), and `address` becomes `address.street`, `address.city` and so on, which sort, hide, filter and edit like any column. The same shortcut, or Collapse in the menu, puts the field back; edits you staged in its columns stay in Pending Changes. Changing the whole field after editing its columns replaces those edits, and a notice says how many.
 - MongoDB's Advanced filter now has its own full-width row and, when you turn it on with an empty filter, starts with the filter bar's conditions written as a query, so the same documents stay on screen. Turning Advanced off brings the filter bar's conditions back. Copy Query as mongosh (⌘⌥Y or Ctrl+Alt+Y, or the copy button beside Advanced) copies the current filter as a `db.getCollection("…").find(…)` command that pastes into mongosh, and the filter bar's error for `OR` now points to Advanced for `$or`.
 - Insert a MongoDB document by writing or pasting it as text. Insert Document as JSON… (⌘⌥J or Ctrl+Alt+J), or Write as JSON in the Add Document form, opens a document editor where shell syntax such as `ObjectId("…")` and `ISODate("…")` works. Values already typed in the form carry over; an untouched form from Clone Row… starts from that document without its `_id`. Insert adds the document right away, and a mistake in the text is shown with its line and column while the editor stays open.
 
 ### Fixed
 
 - The empty connection list no longer mentions only PostgreSQL and MySQL.
-- The JSON value editor no longer spell-checks or autocorrects what you type, so quotes you type stay straight quotes.
+- The JSON value editor no longer spell-checks or autocorrects what you type.
 
 ## [0.1.29] - 2026-11-14 - Foreign key sheet and What's New
 

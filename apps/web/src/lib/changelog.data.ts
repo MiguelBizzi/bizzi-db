@@ -51,7 +51,7 @@ export const UPCOMING: UpcomingEntry | null = {
     },
     {
       "kind": "new",
-      "text": "Expand a MongoDB object field into columns. Right-click its header or a cell and choose Expand Field, or select a cell in it and press ⌘⌥X (Ctrl+Alt+X), and `address` becomes `address.street`, `address.city` and so on, which sort, hide, filter and edit like any column. The same shortcut, or Collapse in the menu, puts the field back; edits you staged in its columns stay in Pending Changes."
+      "text": "Expand a MongoDB object field into columns. Right-click its header or a cell and choose Expand Field, or select a cell in it and press ⌘⌥X (Ctrl+Alt+X), and `address` becomes `address.street`, `address.city` and so on, which sort, hide, filter and edit like any column. The same shortcut, or Collapse in the menu, puts the field back; edits you staged in its columns stay in Pending Changes. Changing the whole field after editing its columns replaces those edits, and a notice says how many."
     },
     {
       "kind": "new",
@@ -67,7 +67,7 @@ export const UPCOMING: UpcomingEntry | null = {
     },
     {
       "kind": "fixed",
-      "text": "The JSON value editor no longer spell-checks or autocorrects what you type, so quotes you type stay straight quotes."
+      "text": "The JSON value editor no longer spell-checks or autocorrects what you type."
     }
   ]
 };
