@@ -36,6 +36,7 @@ New entries go under `## [Unreleased]`; the release process moves them under a v
 - The empty connection list no longer mentions only PostgreSQL and MySQL.
 - The JSON value editor no longer spell-checks or autocorrects what you type.
 - After you change a table's columns, an open table now drops hidden columns, sorts, filters and selected cells that point at columns that no longer exist, instead of keeping them.
+- The close button in the What's New sheet now closes it when clicked.
 
 ## [0.1.29] - 2026-11-14 - Foreign key sheet and What's New
 
