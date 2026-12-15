@@ -6,6 +6,7 @@ import {
   documentInsertFields,
   documentInsertTable,
   insertDocumentText,
+  jsonEditorStart,
   jsonInsertTemplate,
   type ExtraField,
 } from './documentInsert';
@@ -172,5 +173,82 @@ describe('jsonInsertTemplate', () => {
   test('a clone with nothing but _id starts like a new document', () => {
     const doc: DocValue = { t: 'object', entries: [['_id', { t: 'int32', v: '1' }]] };
     expect(jsonInsertTemplate(doc)).toBe('{\n  \n}');
+  });
+});
+
+describe('jsonEditorStart', () => {
+  const source: DocValue = {
+    t: 'object',
+    entries: [
+      ['_id', { t: 'objectId', v: '507f1f77bcf86cd799439011' }],
+      ['name', { t: 'string', v: 'Ada' }],
+    ],
+  };
+  const typed: DocValue = {
+    t: 'object',
+    entries: [
+      ['name', { t: 'string', v: 'Grace' }],
+      ['seen', { t: 'date', v: '2024-01-31T12:00:00Z' }],
+    ],
+  };
+  const parseTo = (doc: DocValue) => async () => doc;
+  const neverParse = async (): Promise<DocValue> => {
+    throw new Error('parse must not run');
+  };
+
+  test('the menu command, with no form, opens the empty template', async () => {
+    expect(await jsonEditorStart(null, neverParse)).toEqual({ text: '{\n  \n}', carried: false });
+  });
+
+  test('a pristine form opens the empty template', async () => {
+    const form = { current: { text: '{}' }, initial: { text: '{}' }, cloneOf: null };
+    expect(await jsonEditorStart(form, neverParse)).toEqual({ text: '{\n  \n}', carried: false });
+  });
+
+  test('a pristine clone opens the clone template', async () => {
+    const preview = { text: '{\n  "name": "Ada"\n}' };
+    const form = { current: preview, initial: { ...preview }, cloneOf: source };
+    expect(await jsonEditorStart(form, neverParse)).toEqual({ text: '{\n  "name": "Ada"\n}', carried: false });
+  });
+
+  test('typed values are carried in shell notation, without an _id the form did not set', async () => {
+    const preview = '{\n  "name": "Grace",\n  "seen": {"$date": "2024-01-31T12:00:00Z"}\n}';
+    const parsed: string[] = [];
+    const form = { current: { text: preview }, initial: { text: '{}' }, cloneOf: null };
+    const start = await jsonEditorStart(form, async (text) => {
+      parsed.push(text);
+      return typed;
+    });
+    expect(parsed).toEqual([preview]);
+    expect(start).toEqual({
+      text: '{\n  "name": "Grace",\n  "seen": ISODate("2024-01-31T12:00:00Z")\n}',
+      carried: true,
+    });
+  });
+
+  test('an edited clone carries the form values, not the source row', async () => {
+    const form = { current: { text: 'edited' }, initial: { text: '{\n  "name": "Ada"\n}' }, cloneOf: source };
+    expect(await jsonEditorStart(form, parseTo(typed))).toEqual({
+      text: '{\n  "name": "Grace",\n  "seen": ISODate("2024-01-31T12:00:00Z")\n}',
+      carried: true,
+    });
+  });
+
+  test('a form that cannot be built falls back to the template with a warning', async () => {
+    const form = { current: { error: 'age: Enter a whole number.' }, initial: { text: '{\n  "name": "Ada"\n}' }, cloneOf: source };
+    const start = await jsonEditorStart(form, neverParse);
+    expect(start.text).toBe('{\n  "name": "Ada"\n}');
+    expect(start.carried).toBe(false);
+    expect(start.warning).toContain('age: Enter a whole number.');
+  });
+
+  test('a form whose text does not parse falls back to the template with a warning', async () => {
+    const form = { current: { text: '{ "a": }' }, initial: { text: '{}' }, cloneOf: null };
+    const start = await jsonEditorStart(form, async () => {
+      throw new Error('expected a value at line 1, column 8');
+    });
+    expect(start.text).toBe('{\n  \n}');
+    expect(start.carried).toBe(false);
+    expect(start.warning).toContain('line 1, column 8');
   });
 });

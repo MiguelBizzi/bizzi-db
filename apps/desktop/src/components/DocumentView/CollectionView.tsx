@@ -18,7 +18,7 @@ import type {
   PendingModifications,
 } from '@db/shared';
 import type { ColumnDefinition, DatabaseDialect, TableSchema } from '../../types';
-import type { InsertExtraField, InsertFieldState } from '../../lib/insertRow';
+import type { InsertExtraField, InsertFieldState, InsertFormPreview } from '../../lib/insertRow';
 import {
   advancedDraftOnEnable,
   collectionIndexesManageable,
@@ -53,7 +53,7 @@ import {
   documentInsertTable,
   INSERT_VALUE_TYPES,
   insertDocumentText,
-  jsonInsertTemplate,
+  jsonEditorStart,
 } from '../../lib/document/documentInsert';
 import { documentId, formatEditable, formatShell, type ShellOptions } from '../../lib/document/docTree';
 import {
@@ -375,9 +375,14 @@ export function CollectionView({
     setEditor({ mode: 'edit', text: formatEditable(shown), shown });
   };
 
-  const openInsertJson = (cloneOf?: Record<string, unknown>) => {
+  const openInsertJson = async (form?: InsertFormPreview, cloneOf?: Record<string, unknown>) => {
     if (!writable) return;
-    setEditor({ mode: 'insert', text: jsonInsertTemplate(cloneOf ? rowDocument(cloneOf) : null) });
+    const start = await jsonEditorStart(
+      form ? { ...form, cloneOf: cloneOf ? rowDocument(cloneOf) : null } : null,
+      documentValueParse,
+    );
+    if (start.warning) toast(start.warning);
+    setEditor({ mode: 'insert', text: start.text });
   };
 
   const saveEditor = async (text: string): Promise<string | null> => {
@@ -443,7 +448,7 @@ export function CollectionView({
   useEffect(() => {
     const scope = registerScope('collection:' + scopeId, {
       'edit.editDocument': () => openEditRef.current(),
-      'edit.insertDocumentJson': () => openInsertJsonRef.current(),
+      'edit.insertDocumentJson': () => void openInsertJsonRef.current(),
       'edit.copyDocument': () => copySelectedRef.current(),
       'edit.copyQuery': () => void copyQueryRef.current(),
       'view.toggleFieldExpansion': () => toggleFieldRef.current(),
@@ -528,7 +533,7 @@ export function CollectionView({
           insertExtraFields={insertExtraFields}
           insertInitialFields={insertFields}
           cloneRowFields={cloneRowFields}
-          onInsertAsJson={openInsertJson}
+          onInsertAsJson={(form, cloneOf) => void openInsertJson(form, cloneOf)}
           onSelectionChange={setSelected}
           columnActions={columnActions}
           rowMenuActions={rowMenuActions}

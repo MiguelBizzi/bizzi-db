@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { OverlayPresence } from "../ui/OverlayPresence";
 import { Drawer, DrawerPanel } from "../ui/Drawer";
 import { Check, Clock, FileJson, Key, Link, Plus, Trash2, X } from "lucide-react";
@@ -22,6 +22,8 @@ import {
   type InsertExtraField,
   type InsertFieldMode,
   type InsertFieldState,
+  type InsertFormPreview,
+  type InsertPreview,
 } from "../../lib/insertRow";
 import { resolveReferencedTable } from "../../lib/foreignKeyLookup";
 import type { Paradigm } from "@db/shared";
@@ -47,16 +49,14 @@ interface InsertRowDrawerProps {
   extraFields?: { types: TypeOption[] };
   initialFields?: Record<string, InsertFieldState>;
   paradigm?: Paradigm;
-  /** Offers "Write as JSON", which hands the insert to a text editor. */
-  onWriteAsJson?: () => void;
+  /** Offers "Write as JSON", which hands the insert to a text editor along with the form's statement. */
+  onWriteAsJson?: (form: InsertFormPreview) => void;
 }
 
 interface TypeOption {
   value: string;
   label: string;
 }
-
-type Statement = { text: string; error?: undefined } | { text?: undefined; error: string };
 
 const inputClass =
   "w-full px-3 py-2 bg-background border border-border rounded-xl text-xs font-mono text-foreground placeholder-muted-foreground focus:outline-none focus:border-primary disabled:opacity-50 disabled:cursor-not-allowed";
@@ -113,14 +113,18 @@ const InsertRowDrawerBody: React.FC<InsertRowDrawerProps> = ({
     return () => window.clearTimeout(timeout);
   }, [armed]);
 
-  const statement = useMemo<Statement>(() => {
-    if (!statementFor) return { text: insertSqlFor(table, fields, dialect) };
+  const statementOf = (
+    values: Record<string, InsertFieldState>,
+    added: InsertExtraField[],
+  ): InsertPreview => {
+    if (!statementFor) return { text: insertSqlFor(table, values, dialect) };
     try {
-      return { text: statementFor(table, fields, extra) };
+      return { text: statementFor(table, values, added) };
     } catch (error: unknown) {
       return { error: error instanceof Error ? error.message : String(error) };
     }
-  }, [statementFor, table, fields, extra, dialect]);
+  };
+  const statement = statementOf(fields, extra);
   const requiredCount = table.columns.filter(isRequired).length;
   const missingRequired = table.columns.filter((column) => {
     const field = fields[column.name];
@@ -239,7 +243,7 @@ const InsertRowDrawerBody: React.FC<InsertRowDrawerProps> = ({
             {onWriteAsJson && (
               <button
                 type="button"
-                onClick={onWriteAsJson}
+                onClick={() => onWriteAsJson({ current: statement, initial: statementOf(freshFields(), []) })}
                 className="flex items-center gap-1.5 px-2 py-1 rounded-lg border border-border bg-background hover:bg-accent text-[11px] font-medium text-foreground transition-colors"
               >
                 <FileJson className="w-3.5 h-3.5 text-emerald-400" />

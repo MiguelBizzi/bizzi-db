@@ -6,6 +6,7 @@ import { EditorView, keymap } from '@codemirror/view';
 import { syntaxHighlighting } from '@codemirror/language';
 import { Check, FileJson, Loader2, X } from 'lucide-react';
 import { sqlHighlightStyle } from '../../lib/sqlSyntaxTheme';
+import { EMPTY_INSERT_TEMPLATE } from '../../lib/document/documentInsert';
 import { BASIC_SETUP_WITHOUT_KEYMAPS, EDITOR_KEYMAP } from '../../lib/editorKeymap';
 import { formatAccelerator } from '../../lib/commands/accelerator';
 import { currentPlatform } from '../../lib/commands/shortcutLabel';
@@ -35,9 +36,8 @@ interface DocumentEditorDrawerProps {
 
 const SAVE_KEY = 'CmdOrCtrl+Enter';
 
-const placeCaretOnFirstField = (view: EditorView) => {
-  const { doc } = view.state;
-  if (doc.lines > 1) view.dispatch({ selection: { anchor: doc.line(2).to } });
+const placeCaretInside = (view: EditorView) => {
+  view.dispatch({ selection: { anchor: view.state.doc.line(2).to } });
 };
 
 function Body({ request, namespace, onSave, onClose }: DocumentEditorDrawerProps & { request: DocumentEditorRequest }) {
@@ -146,7 +146,7 @@ function Body({ request, namespace, onSave, onClose }: DocumentEditorDrawerProps
               ...BASIC_SETUP_WITHOUT_KEYMAPS,
             }}
             extensions={extensions}
-            onCreateEditor={request.mode === 'insert' ? placeCaretOnFirstField : undefined}
+            onCreateEditor={request.text === EMPTY_INSERT_TEMPLATE ? placeCaretInside : undefined}
             onChange={setText}
             className="h-full text-xs"
           />

@@ -74,6 +74,7 @@ import {
   isReadOnlyColumn,
   type InsertExtraField,
   type InsertFieldState,
+  type InsertFormPreview,
 } from "../../lib/insertRow";
 import { toast } from "../../lib/toast";
 import { FORMAT_ICONS } from "../DataExport/DataExportMenu";
@@ -225,7 +226,7 @@ interface TableDataGridProps {
   /** The drawer's fields for a copy of `row`; when set, the row menu offers Clone Row…. */
   cloneRowFields?: (row: Record<string, unknown>) => Record<string, InsertFieldState>;
   /** Offers "Write as JSON" in the insert drawer; `cloneOf` is the row Clone Row… opened it on. */
-  onInsertAsJson?: (cloneOf?: Record<string, unknown>) => void;
+  onInsertAsJson?: (form: InsertFormPreview, cloneOf?: Record<string, unknown>) => void;
   /** The primary key values of the selected rows, after each change. */
   onSelectionChange?: (selectedRowPkValues: unknown[]) => void;
   /** Extra entries for a column's header and cell menus. */
@@ -1369,9 +1370,9 @@ export const TableDataGrid: React.FC<TableDataGridProps> = ({
         paradigm={paradigm}
         onWriteAsJson={
           onInsertAsJson
-            ? () => {
+            ? (form) => {
                 setInsertOpen(false);
-                onInsertAsJson(insertCloneOf);
+                onInsertAsJson(form, insertCloneOf);
               }
             : undefined
         }

@@ -1,5 +1,5 @@
 import type { ColumnDefinition, DocValue, TableSchema } from '@db/shared';
-import type { InsertExtraField, InsertFieldState } from '../insertRow';
+import type { InsertExtraField, InsertFieldState, InsertFormPreview } from '../insertRow';
 import { convertScalar, DocEditError, SCALAR_TYPES, scalarText, scalarTypeOf, type ScalarType } from './docEdit';
 import { scalarTypeForColumn } from './documentCellCodec';
 import { formatEditable, formatShell } from './docTree';
@@ -114,11 +114,48 @@ export function insertDocumentText(
   return lines.length === 0 ? '{}' : `{\n  ${lines.join(',\n  ')}\n}`;
 }
 
-const EMPTY_TEMPLATE = '{\n  \n}';
+export const EMPTY_INSERT_TEMPLATE = '{\n  \n}';
 
 /** The Insert-as-JSON editor's starting text: an empty object, or a copy of `document` with `_id` left to the server. */
 export function jsonInsertTemplate(document: DocValue | null): string {
-  if (document?.t !== 'object') return EMPTY_TEMPLATE;
+  if (document?.t !== 'object') return EMPTY_INSERT_TEMPLATE;
   const entries = document.entries.filter(([key]) => key !== '_id');
-  return entries.length === 0 ? EMPTY_TEMPLATE : formatShell({ t: 'object', entries });
+  return entries.length === 0 ? EMPTY_INSERT_TEMPLATE : formatShell({ t: 'object', entries });
+}
+
+export interface JsonEditorStart {
+  text: string;
+  /** True when the text holds what was typed in the Insert form. */
+  carried: boolean;
+  /** Set when the form had values that could not be carried over. */
+  warning?: string;
+}
+
+/**
+ * The JSON editor's text when it opens, from the Insert form it replaces (`null` for the menu command).
+ * A form left as it opened gives the template; a changed one gives its own document in shell notation.
+ * `parse` reads the form's Extended JSON preview back into a value.
+ */
+export async function jsonEditorStart(
+  form: (InsertFormPreview & { cloneOf: DocValue | null }) | null,
+  parse: (text: string) => Promise<DocValue>,
+): Promise<JsonEditorStart> {
+  const template = jsonInsertTemplate(form?.cloneOf ?? null);
+  if (!form) return { text: template, carried: false };
+  const { current, initial } = form;
+  if (current.text === initial.text && current.error === initial.error) return { text: template, carried: false };
+  const fallback = (reason: string): JsonEditorStart => ({
+    text: template,
+    carried: false,
+    warning: `The form's values could not be carried over: ${reason}`,
+  });
+  if (current.error !== undefined) return fallback(current.error);
+  let doc: DocValue;
+  try {
+    doc = await parse(current.text);
+  } catch (error) {
+    return fallback(error instanceof Error ? error.message : String(error));
+  }
+  const empty = doc.t === 'object' && doc.entries.length === 0;
+  return { text: empty ? EMPTY_INSERT_TEMPLATE : formatShell(doc), carried: true };
 }

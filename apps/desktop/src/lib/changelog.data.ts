@@ -59,7 +59,7 @@ export const UPCOMING: UpcomingEntry | null = {
     },
     {
       "kind": "new",
-      "text": "Insert a MongoDB document by writing or pasting it as text. Insert Document as JSON… (⌘⌥J or Ctrl+Alt+J), or Write as JSON in the Add Document form, opens a document editor where shell syntax such as `ObjectId(\"…\")` and `ISODate(\"…\")` works; from Clone Row… it starts from that document without its `_id`. Insert adds the document right away, and a mistake in the text is shown with its line and column while the editor stays open."
+      "text": "Insert a MongoDB document by writing or pasting it as text. Insert Document as JSON… (⌘⌥J or Ctrl+Alt+J), or Write as JSON in the Add Document form, opens a document editor where shell syntax such as `ObjectId(\"…\")` and `ISODate(\"…\")` works. Values already typed in the form carry over; an untouched form from Clone Row… starts from that document without its `_id`. Insert adds the document right away, and a mistake in the text is shown with its line and column while the editor stays open."
     },
     {
       "kind": "fixed",

@@ -17,6 +17,15 @@ export interface InsertExtraField {
   value: string;
 }
 
+/** The statement the insert drawer would run, or why its values cannot build one. */
+export type InsertPreview = { text: string; error?: undefined } | { text?: undefined; error: string };
+
+/** The insert drawer's statement now and as it opened, so a caller can tell whether anything was typed. */
+export interface InsertFormPreview {
+  current: InsertPreview;
+  initial: InsertPreview;
+}
+
 export type InsertSqlValue =
   | { kind: 'omit' }
   | { kind: 'null' }
