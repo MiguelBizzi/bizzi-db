@@ -41,6 +41,8 @@ export interface CellCodec {
   isNumeric(value: unknown, column: ColumnDefinition): boolean;
   /** A primary key value as a stable string, for selection, pending-change and React keys; `String` when absent. */
   rowKey?(value: unknown): string;
+  /** The nested-value editor's text and its parser; the JSON editor's own when absent. */
+  json?: { text(value: unknown): string; parse(text: string): Promise<unknown> };
 }
 
 export class CellParseError extends Error {

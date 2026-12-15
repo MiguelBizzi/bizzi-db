@@ -617,6 +617,13 @@ mod tests {
     }
 
     #[test]
+    fn numeric_literals_keep_their_bson_type() {
+        assert_eq!(parse_value("5.0").unwrap(), Bson::Double(5.0));
+        assert_eq!(parse_value("5").unwrap(), Bson::Int32(5));
+        assert_eq!(parse_value("NumberLong(\"5\")").unwrap(), Bson::Int64(5));
+    }
+
+    #[test]
     fn rejects_bad_helper_arguments() {
         for bad in [
             "ObjectId(\"abc\")",

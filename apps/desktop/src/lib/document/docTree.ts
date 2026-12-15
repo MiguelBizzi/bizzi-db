@@ -6,23 +6,30 @@ import type { DocValue } from '@db/shared';
  * because the editor's original text is sent back as the replace filter.
  */
 export function formatEditable(v: DocValue): string {
-  return pretty(v, 0);
+  return pretty(v, 0, inline);
+}
+
+/** `formatEditable`'s layout with shell helpers, the text the nested-value editor shows. */
+export function formatShell(v: DocValue): string {
+  return pretty(v, 0, inlineShell);
 }
 
 function indent(depth: number): string {
   return '\n' + '  '.repeat(depth);
 }
 
-function pretty(v: DocValue, depth: number): string {
+type Inline = (v: DocValue) => string;
+
+function pretty(v: DocValue, depth: number, leaf: Inline): string {
   if (v.t === 'object' && v.entries.length > 0) {
-    const lines = v.entries.map(([k, val]) => indent(depth + 1) + JSON.stringify(k) + ': ' + pretty(val, depth + 1));
+    const lines = v.entries.map(([k, val]) => indent(depth + 1) + JSON.stringify(k) + ': ' + pretty(val, depth + 1, leaf));
     return '{' + lines.join(',') + indent(depth) + '}';
   }
   if (v.t === 'array' && v.items.length > 0) {
-    const lines = v.items.map((item) => indent(depth + 1) + pretty(item, depth + 1));
+    const lines = v.items.map((item) => indent(depth + 1) + pretty(item, depth + 1, leaf));
     return '[' + lines.join(',') + indent(depth) + ']';
   }
-  return inline(v);
+  return leaf(v);
 }
 
 const wrapper = (key: string, v: string) => `{"${key}": ${JSON.stringify(v)}}`;
@@ -66,6 +73,25 @@ function inline(v: DocValue): string {
       return '{"$undefined": true}';
     case 'other':
       return v.ejson;
+  }
+}
+
+function inlineShell(v: DocValue): string {
+  switch (v.t) {
+    case 'int64':
+      return `NumberLong(${JSON.stringify(v.v)})`;
+    case 'decimal128':
+      return `NumberDecimal(${JSON.stringify(v.v)})`;
+    case 'objectId':
+      return `ObjectId(${JSON.stringify(v.v)})`;
+    case 'date':
+      return `ISODate(${JSON.stringify(v.v)})`;
+    case 'object':
+      return '{' + v.entries.map(([k, val]) => JSON.stringify(k) + ': ' + inlineShell(val)).join(', ') + '}';
+    case 'array':
+      return '[' + v.items.map(inlineShell).join(', ') + ']';
+    default:
+      return inline(v);
   }
 }
 

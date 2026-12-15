@@ -1373,6 +1373,7 @@ export const TableDataGrid: React.FC<TableDataGridProps> = ({
         columnName={jsonModalState.columnName}
         initialValue={jsonModalState.value}
         readOnly={isCellLocked(jsonModalState.columnName)}
+        codec={cellCodec.json}
         onSave={(updatedJson) => {
           if (isCellLocked(jsonModalState.columnName)) return;
           if (cellCodec.equal(jsonModalState.value, updatedJson)) return;

@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import type { DocValue } from '@db/shared';
-import { bsonAliasLabel, documentId, flattenTree, formatEditable, previewText, treeKey, typeLabel } from './docTree';
+import { bsonAliasLabel, documentId, flattenTree, formatEditable, formatShell, previewText, treeKey, typeLabel } from './docTree';
 
 interface FixtureEntry {
   name: string;
@@ -152,5 +152,21 @@ describe('documentId', () => {
   test('is undefined without one', () => {
     expect(documentId(obj(['name', str('x')]))).toBeUndefined();
     expect(documentId(int32(1))).toBeUndefined();
+  });
+});
+
+describe('formatShell', () => {
+  test('writes BSON types as shell helpers', () => {
+    expect(formatShell({ t: 'objectId', v: '65a000000000000000000001' })).toBe('ObjectId("65a000000000000000000001")');
+    expect(formatShell({ t: 'int64', v: '5' })).toBe('NumberLong("5")');
+    expect(formatShell({ t: 'int32', v: '5' })).toBe('5');
+    expect(formatShell({ t: 'double', v: '5.0' })).toBe('5.0');
+    expect(formatShell({ t: 'decimal128', v: '1.10' })).toBe('NumberDecimal("1.10")');
+    expect(formatShell({ t: 'date', v: '2024-01-31T12:00:00Z' })).toBe('ISODate("2024-01-31T12:00:00Z")');
+  });
+
+  test('keeps formatEditable layout for containers', () => {
+    const v: DocValue = { t: 'array', items: [{ t: 'objectId', v: '65a000000000000000000001' }, { t: 'int32', v: '1' }] };
+    expect(formatShell(v)).toBe('[\n  ObjectId("65a000000000000000000001"),\n  1\n]');
   });
 });

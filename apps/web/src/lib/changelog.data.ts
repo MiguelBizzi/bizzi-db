@@ -40,6 +40,10 @@ export const UPCOMING: UpcomingEntry | null = {
     {
       "kind": "new",
       "text": "Connect through an SSH tunnel to a single MongoDB host, and use SCRAM-SHA-1 or SCRAM-SHA-256 authentication. Kerberos, LDAP, X.509, AWS IAM and OIDC are not supported yet."
+    },
+    {
+      "kind": "fixed",
+      "text": "Editing a nested MongoDB value (an object or array) now shows it as a document with `ObjectId(\"…\")`, `NumberLong(\"…\")` and `ISODate(\"…\")`, and saving ordinary JSON stages it as an object instead of the text \"[object Object]\"."
     }
   ]
 };

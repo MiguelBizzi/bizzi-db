@@ -177,3 +177,14 @@ describe('scalarTypeForColumn', () => {
     expect(scalarTypeForColumn(col('a', 'object'))).toBe('string');
   });
 });
+
+describe('nested value editor', () => {
+  test('shows the document, never the wire shape', () => {
+    const address: DocValue = { t: 'object', entries: [['t', { t: 'string', v: 'x' }], ['a.b', { t: 'int64', v: '2' }]] };
+    expect(codec.json!.text(address)).toBe('{\n  "t": "x",\n  "a.b": NumberLong("2")\n}');
+  });
+
+  test('a plain object is never turned into "[object Object]"', () => {
+    expect(() => cellDocValue({ city: 'Porto' })).toThrow(CellParseError);
+  });
+});

@@ -1,7 +1,8 @@
+import { documentValueParse } from '@db/core';
 import type { ColumnDefinition, DocValue } from '@db/shared';
 import { CellParseError, type CellCodec } from '../cellCodec';
 import { convertScalar, DocEditError, scalarText, scalarTypeOf, type ScalarType } from './docEdit';
-import { formatEditable, previewText, typeLabel } from './docTree';
+import { formatEditable, formatShell, previewText, typeLabel } from './docTree';
 
 /**
  * A field the document does not have. Distinct from BSON null: `{ a: null }`
@@ -26,6 +27,7 @@ export function cellDocValue(value: unknown): DocumentCell {
   if (value === null || value === undefined) return { t: 'null' };
   if (typeof value === 'string') return { t: 'string', v: value };
   if (typeof value === 'object' && typeof (value as { t?: unknown }).t === 'string') return value as DocValue;
+  if (typeof value === 'object') throw new CellParseError("This value isn't a MongoDB value the grid can read.");
   return { t: 'string', v: String(value) };
 }
 
@@ -104,6 +106,13 @@ export const documentCellCodec: CellCodec = {
   isJson(value) {
     const cell = cellDocValue(value);
     return !isAbsent(cell) && (cell.t === 'object' || cell.t === 'array');
+  },
+  json: {
+    text(value) {
+      const cell = cellDocValue(value);
+      return isAbsent(cell) ? '' : formatShell(cell);
+    },
+    parse: documentValueParse,
   },
   searchText: (value) => plainText(cellDocValue(value)),
   // Numbers become `Number` only to order the page; the stored value keeps its text.
