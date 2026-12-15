@@ -49,7 +49,7 @@ function pluralRulesFor(locale: Locale): Intl.PluralRules {
   return rules;
 }
 
-function numberFormatFor(locale: Locale): Intl.NumberFormat {
+export function numberFormatFor(locale: Locale): Intl.NumberFormat {
   let format = numberFormats.get(locale);
   if (!format) {
     format = new Intl.NumberFormat(INTL_LOCALE[locale]);
