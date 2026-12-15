@@ -73,7 +73,7 @@ The menu does not read React state directly. `useAppMenu` derives a `CommandCont
 Desktop and landing page copy lives in catalogs: `apps/desktop/src/locales/<locale>/<namespace>.ts` and `apps/web/src/locales/<locale>/`, typed against the English catalog and merged with the shared `common` namespace from `@db/i18n/catalogs`. Components read them through `useI18n()` (`t`, `format`, `systemFormat`); non-React code takes a translator. Switching language relabels the native menu, command palette and editor at runtime.
 
 - Every string lands in `en`, `pt-BR` and `es` in the same change. English text is never edited when moved.
-- `apps/desktop/src/lib/hardcodedCopy.test.ts` holds the `MIGRATED` list of paths that must contain no literal UI copy, and also scans every `.tsx` file. Move the string into a catalog instead of exempting it.
+- `apps/desktop/src/lib/hardcodedCopy.test.ts` holds the `MIGRATED` list of paths that must contain no literal UI copy, and also scans every `.tsx` file; `apps/web/src/lib/hardcodedCopy.test.ts` does the same for the landing page. Move the string into a catalog instead of exempting it.
 - Messages Rust writes stay English there; `RUST_MESSAGES` in `lib/rustMessages.ts` maps each exact string to a catalog key. Server and driver messages pass through.
 - Data (cells, SQL, exports, copied text) never takes the UI locale.
 - The landing page serves `/`, `/pt-BR/` and `/es/` as real HTML files (`apps/web/vite/localizedPages.ts`); `SITE_ORIGIN` at build time makes the `hreflang` URLs absolute.

@@ -152,8 +152,4 @@ Spanish reads "0 filas" naturally, so `zero` is optional there.
 
 ## Adding a language
 
-1. Add the code to `SUPPORTED_LOCALES`, its endonym to `LOCALE_LABELS` and its `Intl` tag to `INTL_LOCALE` in `packages/i18n/src/locales.ts`. Extend `detect.ts` if the browser language needs a mapping.
-2. Add its column to the glossary table here and to `GLOSSARY` and `FORBIDDEN_TERMS` in `glossary.ts`.
-3. Add a `common` catalog under `packages/i18n/src/catalogs/`, then a catalog per namespace in each app.
-4. Add the locale to the landing page build so its page is emitted.
-5. Run the tests and do a screenshot pass; longer languages overflow fixed-width controls first.
+See `docs/adding-a-language.md`.
