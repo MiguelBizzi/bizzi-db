@@ -1,5 +1,8 @@
-import type { Formatters } from '@db/i18n';
+import { createFormatters, type Formatters } from '@db/i18n';
 import { tEn, type T } from '../i18n';
+
+/** Counts printed the way `toLocaleString()` did: English follows the system locale. */
+export const SYSTEM_FORMAT: Formatters = createFormatters('en', { englishUsesSystem: true });
 
 const SIZE_DIGITS = { minimumFractionDigits: 2, maximumFractionDigits: 2 };
 
@@ -27,12 +30,13 @@ export function tableStatParts(
     isView?: boolean;
   },
   t: T = tEn,
-  format?: Formatters
+  format?: Formatters,
+  systemFormat: Formatters = SYSTEM_FORMAT
 ): string[] {
   const parts: string[] = [];
   const rows = knownRowCount(table.rowCount);
   if (rows !== null) {
-    parts.push(t('lib.stats.rows', { count: rows }));
+    parts.push(t('lib.stats.rows', { count: rows, amount: systemFormat.number(rows) }));
   }
   const size = knownSizeMb(table.sizeMb, Boolean(table.isView));
   if (size !== null) parts.push(formatSizeMb(size, format));

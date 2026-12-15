@@ -225,7 +225,7 @@ const WhatsNewDrawerBody: React.FC<WhatsNewDrawerProps> = ({
   onClose,
   onOpenReleaseNotes,
 }) => {
-  const { locale, t, rich, format } = useI18n();
+  const { locale, t, rich, systemFormat } = useI18n();
   const titleId = useId();
   const counts = useMemo(() => countChanges(entries), [entries]);
   const { reduced } = useMotionPreference();
@@ -290,7 +290,7 @@ const WhatsNewDrawerBody: React.FC<WhatsNewDrawerProps> = ({
 
   if (!newest) return null;
 
-  const { subtitle, notice, releases } = whatsNewDrawerModel(entries, since, { locale, t, format });
+  const { subtitle, notice, releases } = whatsNewDrawerModel(entries, since, { locale, t, systemFormat });
 
   return (
     <Drawer onScrimClick={onClose}>

@@ -34,6 +34,8 @@ export interface I18n<M> {
   t: Translator<M>['t'];
   rich(key: MessageKey<M>, components: RichComponents, params?: Params): ReactNode[];
   format: Formatters;
+  /** Like `format`, but English follows the system locale, as `toLocaleString()` always did. */
+  systemFormat: Formatters;
 }
 
 export function createI18n<M extends Messages>(catalogs: Record<Locale, Translation<M>>) {
@@ -56,6 +58,7 @@ export function createI18n<M extends Messages>(catalogs: Record<Locale, Translat
         locale,
         t: translator.t,
         format: createFormatters(locale),
+        systemFormat: createFormatters(locale, { englishUsesSystem: true }),
         rich: (key, components, params) =>
           parseRich(translator.t(key, params)).map((segment, index) => {
             const render = segment.tag === undefined ? undefined : components[segment.tag];

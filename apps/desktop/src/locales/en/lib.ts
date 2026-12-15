@@ -40,7 +40,7 @@ export const lib = {
     restoreDown: 'Restore Down',
   },
   stats: {
-    rows: { one: '{count} row', other: '{count} rows' },
+    rows: { one: '{amount} row', other: '{amount} rows' },
     footer: {
       noRows: 'No rows',
       selected: { one: '{selected} selected', other: '{selected} selected' },

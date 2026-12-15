@@ -18,7 +18,7 @@ export const palette = {
     pending: 'Review Pending Changes',
     activity: 'Open Real-Time Activity Audit Stream',
   },
-  rows: { one: '{count} rows', other: '{count} rows' },
+  rows: { one: '{amount} rows', other: '{amount} rows' },
   empty: 'No matching tables, functions, queries, or commands.',
   hints: '↑↓ navigate • Enter select • Esc close • {shortcut} toggle',
   activeDb: 'Active DB: {name}',

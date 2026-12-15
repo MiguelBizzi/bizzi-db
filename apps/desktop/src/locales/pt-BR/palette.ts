@@ -21,7 +21,7 @@ export const palette = {
     pending: 'Revisar alterações pendentes',
     activity: 'Abrir o registro de atividade em tempo real',
   },
-  rows: { zero: 'Nenhuma linha', one: '{count} linha', other: '{count} linhas' },
+  rows: { zero: 'Nenhuma linha', one: '{amount} linha', other: '{amount} linhas' },
   empty: 'Nenhuma tabela, função, consulta ou comando encontrado.',
   hints: '↑↓ navegar • Enter selecionar • Esc fechar • {shortcut} alternar',
   activeDb: 'Banco ativo: {name}',

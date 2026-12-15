@@ -43,11 +43,17 @@ describe('localized stats', () => {
     expect(formatSizeMb(1.5, createFormatters('en'))).toBe('1.50 MB');
   });
 
+  test('English row counts group like the old toLocaleString() call', () => {
+    expect(tableStatParts({ rowCount: 1234567, sizeMb: -1 })).toEqual([
+      `${(1234567).toLocaleString()} rows`,
+    ]);
+  });
+
   test('zero rows reads as a phrase in Portuguese, not "0 linha"', () => {
     expect(tableStatParts({ rowCount: 0, sizeMb: 1.5 }, pt.t, pt.format)).toEqual(['Nenhuma linha', '1,50 MB']);
     expect(tableStatParts({ rowCount: 1, sizeMb: 0 }, pt.t, pt.format)).toEqual(['1 linha', '0,00 MB']);
     const es = createFormatters('es');
-    expect(tableStatParts({ rowCount: 1234, sizeMb: 1 }, translatorFor('es').t, es)).toEqual([
+    expect(tableStatParts({ rowCount: 1234, sizeMb: 1 }, translatorFor('es').t, es, es)).toEqual([
       `${es.number(1234)} filas`,
       `${es.number(1, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} MB`,
     ]);

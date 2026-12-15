@@ -21,7 +21,7 @@ export const palette = {
     pending: 'Revisar cambios pendientes',
     activity: 'Abrir el registro de actividad en tiempo real',
   },
-  rows: { one: '{count} fila', other: '{count} filas' },
+  rows: { one: '{amount} fila', other: '{amount} filas' },
   empty: 'No se encontraron tablas, funciones, consultas ni comandos.',
   hints: '↑↓ navegar • Enter seleccionar • Esc cerrar • {shortcut} alternar',
   activeDb: 'Base activa: {name}',

@@ -16,7 +16,7 @@ const ActivityLogDrawerBody: React.FC<ActivityLogDrawerProps> = ({
   isOpen,
   onClose,
 }) => {
-  const { t, format } = useI18n();
+  const { t, systemFormat } = useI18n();
 
   if (!isOpen) return null;
 
@@ -56,7 +56,7 @@ const ActivityLogDrawerBody: React.FC<ActivityLogDrawerProps> = ({
               </div>
 
               <span className="text-[10px] text-muted-foreground">
-                {format.time(new Date(log.timestamp), { timeStyle: "medium" })}
+                {systemFormat.time(new Date(log.timestamp), { timeStyle: "medium" })}
               </span>
             </div>
 

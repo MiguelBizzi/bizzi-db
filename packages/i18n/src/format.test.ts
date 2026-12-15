@@ -33,4 +33,17 @@ describe('createFormatters', () => {
   test('returns the same formatters for a locale', () => {
     expect(createFormatters('es')).toBe(createFormatters('es'));
   });
+
+  test('system formatters follow the system locale under en only', () => {
+    const system = createFormatters('en', { englishUsesSystem: true });
+    expect(system.number(1234.5)).toBe((1234.5).toLocaleString());
+    expect(system.time(new Date(0), { timeStyle: 'medium' })).toBe(
+      new Intl.DateTimeFormat(undefined, { timeStyle: 'medium' }).format(new Date(0))
+    );
+    expect(createFormatters('pt-BR', { englishUsesSystem: true }).number(1234.5)).toBe(
+      createFormatters('pt-BR').number(1234.5)
+    );
+    expect(createFormatters('pt-BR', { englishUsesSystem: true })).toBe(createFormatters('pt-BR'));
+    expect(createFormatters('en', { englishUsesSystem: true })).toBe(system);
+  });
 });

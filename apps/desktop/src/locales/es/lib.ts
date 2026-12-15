@@ -43,7 +43,7 @@ export const lib = {
     restoreDown: 'Restaurar',
   },
   stats: {
-    rows: { zero: '0 filas', one: '{count} fila', other: '{count} filas' },
+    rows: { zero: '0 filas', one: '{amount} fila', other: '{amount} filas' },
     footer: {
       noRows: 'Sin filas',
       selected: { one: '{selected} seleccionada', other: '{selected} seleccionadas' },

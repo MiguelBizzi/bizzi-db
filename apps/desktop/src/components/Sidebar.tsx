@@ -111,7 +111,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   onDeleteTable,
   collectionHandlers,
 }) => {
-  const { t, format } = useI18n();
+  const { t, format, systemFormat } = useI18n();
   const [searchTerm, setSearchTerm] = useState('');
   const [refreshingSchemas, setRefreshingSchemas] = useState(false);
   const [selectedTag, setSelectedTag] = useState<string>('ALL');
@@ -397,7 +397,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
         ) : (
           filteredTables.map((table) => {
             const isActive = table.id === activeTableId;
-            const stats = tableStatParts(table, t, format);
+            const stats = tableStatParts(table, t, format, systemFormat);
             return (
               <div
                 key={table.id}

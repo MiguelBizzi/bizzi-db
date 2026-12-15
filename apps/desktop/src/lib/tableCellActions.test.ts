@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test';
+import { createFormatters } from '@db/i18n';
 import type { ColumnDefinition } from '../types';
 import { SET_COLUMN_DEFAULT } from './pendingChanges';
 import {
@@ -156,9 +157,15 @@ describe('tableFooterRange', () => {
 });
 
 describe('tableFooterRange localized', () => {
+  test('English counts group like the old toLocaleString() call', () => {
+    expect(tableFooterRange({ rowCount: 5000, rangeStart: 1000, rangeEnd: 1050, selectedCount: 0 })).toBe(
+      `Showing ${(1000).toLocaleString()}–${(1050).toLocaleString()} of ${(5000).toLocaleString()}`
+    );
+  });
+
   test('uses the locale for counts and the selection phrase', () => {
     const pt = translatorFor('pt-BR').t;
-    expect(tableFooterRange({ rowCount: 5000, rangeStart: 1, rangeEnd: 50, selectedCount: 3 }, pt)).toBe(
+    expect(tableFooterRange({ rowCount: 5000, rangeStart: 1, rangeEnd: 50, selectedCount: 3 }, pt, createFormatters('pt-BR'))).toBe(
       'Mostrando 1–50 de 5.000 (3 selecionadas)'
     );
     expect(tableFooterRange({ rowCount: 0, rangeStart: 0, rangeEnd: 0, selectedCount: 0 }, pt)).toBe(

@@ -43,7 +43,7 @@ export const lib = {
     restoreDown: 'Restaurar',
   },
   stats: {
-    rows: { zero: 'Nenhuma linha', one: '{count} linha', other: '{count} linhas' },
+    rows: { zero: 'Nenhuma linha', one: '{amount} linha', other: '{amount} linhas' },
     footer: {
       noRows: 'Nenhuma linha',
       selected: { one: '{selected} selecionada', other: '{selected} selecionadas' },

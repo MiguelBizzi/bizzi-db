@@ -8,21 +8,29 @@ export interface Formatters {
   list(items: readonly string[], type?: 'conjunction' | 'disjunction'): string;
 }
 
-const cache = new Map<Locale, Formatters>();
+export interface FormatterOptions {
+  /** Under `en`, format with the system locale (`undefined` for Intl) as `toLocaleString()` did. */
+  englishUsesSystem?: boolean;
+}
 
-export function createFormatters(locale: Locale): Formatters {
-  const cached = cache.get(locale);
+const cache = new Map<Locale, Formatters>();
+const systemCache = new Map<Locale, Formatters>();
+
+export function createFormatters(locale: Locale, options: FormatterOptions = {}): Formatters {
+  const system = options.englishUsesSystem === true && locale === 'en';
+  const store = system ? systemCache : cache;
+  const cached = store.get(locale);
   if (cached) return cached;
-  const tag = INTL_LOCALE[locale];
+  const tag = system ? undefined : INTL_LOCALE[locale];
   const formatters: Formatters = {
     number: (value, options) =>
-      (options ? new Intl.NumberFormat(tag, options) : numberFormatFor(locale)).format(value),
+      (options || system ? new Intl.NumberFormat(tag, options) : numberFormatFor(locale)).format(value),
     date: (value, options) =>
       new Intl.DateTimeFormat(tag, options ?? { dateStyle: 'medium' }).format(value),
     time: (value, options) =>
       new Intl.DateTimeFormat(tag, options ?? { timeStyle: 'short' }).format(value),
     list: (items, type = 'conjunction') => new Intl.ListFormat(tag, { type }).format(items),
   };
-  cache.set(locale, formatters);
+  store.set(locale, formatters);
   return formatters;
 }

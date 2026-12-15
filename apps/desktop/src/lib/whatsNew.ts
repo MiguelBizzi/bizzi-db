@@ -212,9 +212,9 @@ function releaseDate(iso: string, format: Formatters): string {
 export function whatsNewDrawerModel(
   entries: readonly ChangelogEntry[],
   since: string | null,
-  i18n: { locale: Locale; t: T; format: Formatters },
+  i18n: { locale: Locale; t: T; systemFormat: Formatters },
 ): WhatsNewDrawerModel {
-  const { locale, t, format } = i18n;
+  const { locale, t, systemFormat } = i18n;
   const releaseCount = entries.reduce((sum, e) => sum + e.releases, 0);
   const releases = String(releaseCount);
   let subtitle: string;
@@ -229,6 +229,6 @@ export function whatsNewDrawerModel(
   return {
     subtitle,
     notice: locale === 'en' ? null : t('common.language.releaseNotesInEnglish'),
-    releases: entries.map((entry) => ({ entry, dateLabel: releaseDate(entry.date, format) })),
+    releases: entries.map((entry) => ({ entry, dateLabel: releaseDate(entry.date, systemFormat) })),
   };
 }

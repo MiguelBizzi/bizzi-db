@@ -68,7 +68,7 @@ const CommandPaletteBody: React.FC<CommandPaletteProps> = ({
   onNewView,
   onToggleSidebar,
 }) => {
-  const { t } = useI18n();
+  const { t, systemFormat } = useI18n();
   const [query, setQuery] = useState('');
   const [selectedIndex, setSelectedIndex] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -453,7 +453,7 @@ const CommandPaletteBody: React.FC<CommandPaletteProps> = ({
                       </div>
                       <div className="flex items-center gap-2 text-[10px] text-muted-foreground font-mono">
                         {knownRowCount(table.rowCount) !== null && (
-                          <span>{t('palette.rows', { count: table.rowCount })}</span>
+                          <span>{t('palette.rows', { count: table.rowCount, amount: systemFormat.number(table.rowCount) })}</span>
                         )}
                         <span className="px-1.5 py-0.5 rounded bg-muted text-muted-foreground">
                           {table.schema}
