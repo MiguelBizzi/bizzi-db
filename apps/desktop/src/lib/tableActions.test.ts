@@ -1,9 +1,10 @@
 import { describe, expect, test } from 'bun:test';
+import { tEn } from '../i18n';
 import { tableActionDescriptors } from './tableActions';
 
 describe('tableActionDescriptors', () => {
   test('lists open, sql, edit, copy, then empty and delete after a separator', () => {
-    const ids = tableActionDescriptors({ isView: false }).map((item) => item.id);
+    const ids = tableActionDescriptors({ t: tEn, isView: false }).map((item) => item.id);
     expect(ids).toEqual([
       'open',
       'openSql',
@@ -17,7 +18,7 @@ describe('tableActionDescriptors', () => {
   });
 
   test('marks empty and delete as danger', () => {
-    const items = tableActionDescriptors({ isView: false });
+    const items = tableActionDescriptors({ t: tEn, isView: false });
     expect(items.find((item) => item.id === 'empty')).toMatchObject({
       label: 'Empty Table',
       danger: true,
@@ -31,7 +32,7 @@ describe('tableActionDescriptors', () => {
   });
 
   test('views can be edited and deleted but not emptied', () => {
-    const items = tableActionDescriptors({ isView: true });
+    const items = tableActionDescriptors({ t: tEn, isView: true });
     expect(items.find((item) => item.id === 'empty')?.disabled).toBe(true);
     expect(items.find((item) => item.id === 'delete')).toMatchObject({
       label: 'Delete View',
@@ -45,7 +46,7 @@ describe('tableActionDescriptors', () => {
   });
 
   test('omits edit when hideEdit is set', () => {
-    const ids = tableActionDescriptors({ isView: false, hideEdit: true }).map(
+    const ids = tableActionDescriptors({ t: tEn, isView: false, hideEdit: true }).map(
       (item) => item.id
     );
     expect(ids).not.toContain('edit');

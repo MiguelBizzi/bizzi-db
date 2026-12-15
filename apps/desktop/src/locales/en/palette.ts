@@ -1,0 +1,26 @@
+export const palette = {
+  dialog: 'Command palette',
+  close: 'Close command palette',
+  placeholder: 'Search tables, SQL queries, or jump to actions… ({shortcut})',
+  sections: {
+    quick: 'Quick Workspace Commands',
+    tables: 'Tables & Views ({count})',
+    functions: 'Functions ({count})',
+    queries: 'Saved Queries ({count})',
+  },
+  actions: {
+    newQuery: 'Open New SQL Query Tab',
+    newView: 'Create New View',
+    newFunction: 'Create New Function',
+    toggleSidebar: 'Toggle Sidebar',
+    erd: 'Open Interactive Visual Schema ERD',
+    metrics: 'Database Health & Slow Query Analytics',
+    pending: 'Review Pending Changes',
+    activity: 'Open Real-Time Activity Audit Stream',
+  },
+  rows: { one: '{count} rows', other: '{count} rows' },
+  empty: 'No matching tables, functions, queries, or commands.',
+  hints: '↑↓ navigate • Enter select • Esc close • {shortcut} toggle',
+  activeDb: 'Active DB: {name}',
+  noDb: 'none',
+} as const;

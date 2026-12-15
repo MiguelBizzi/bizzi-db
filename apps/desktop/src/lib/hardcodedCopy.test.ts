@@ -6,7 +6,17 @@ import { findHardcodedCopy } from '@db/i18n/testing';
 const SRC = join(import.meta.dir, '..');
 
 // Paths under apps/desktop/src whose copy is fully localized. Each extraction task appends its own.
-const MIGRATED: string[] = ['components/Modals/SettingsModal.tsx'];
+const MIGRATED: string[] = [
+  'components/Modals/SettingsModal.tsx',
+  'components/Modals/ShortcutsModal.tsx',
+  'components/CommandPalette.tsx',
+  'components/createMenu.tsx',
+  'components/routineMenu.tsx',
+  'components/tableManagementMenu.tsx',
+  'lib/commands',
+  'lib/tableActions.ts',
+  'lib/routineActions.ts',
+];
 
 const SOURCE_FILE = /\.tsx?$/;
 const NOT_CHECKED = /\.test\.tsx?$|^lib\/changelog\.data\.ts$/;

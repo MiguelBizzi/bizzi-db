@@ -21,6 +21,7 @@ import { collectionDatabases, filterCollections } from '../lib/document/explorer
 import { filterRoutines } from '../lib/routineTabs';
 import { routineMenuItems, type RoutineMenuHandlers } from './routineMenu';
 import { createMenuItems } from './createMenu';
+import { useI18n } from '../i18n';
 import { tableStatParts } from '../lib/format';
 import { explorerListMode } from '../lib/explorerList';
 import { Select } from './ui/Select';
@@ -110,6 +111,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   onDeleteTable,
   collectionHandlers,
 }) => {
+  const { t } = useI18n();
   const [searchTerm, setSearchTerm] = useState('');
   const [refreshingSchemas, setRefreshingSchemas] = useState(false);
   const [selectedTag, setSelectedTag] = useState<string>('ALL');
@@ -631,7 +633,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
           key={`${menu.x}:${menu.y}`}
           x={menu.x}
           y={menu.y}
-          items={tableManagementMenuItems(menu.table, tableHandlers)}
+          items={tableManagementMenuItems(t, menu.table, tableHandlers)}
           onClose={() => setMenu(null)}
         />
       )}
@@ -642,7 +644,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
           key={`create:${createMenu.x}:${createMenu.y}`}
           x={createMenu.x}
           y={createMenu.y}
-          items={createMenuItems({
+          items={createMenuItems(t, {
             onNewTable: onOpenNewTableModal,
             onNewView,
             onNewFunction: onNewRoutine,
@@ -657,7 +659,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
           key={`${routineMenu.x}:${routineMenu.y}`}
           x={routineMenu.x}
           y={routineMenu.y}
-          items={routineMenuItems(routineMenu.routine, routineHandlers, {
+          items={routineMenuItems(t, routineMenu.routine, routineHandlers, {
             disabled: currentDatabase.status !== 'connected',
           })}
           onClose={() => setRoutineMenu(null)}

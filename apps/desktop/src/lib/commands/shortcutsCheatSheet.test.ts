@@ -1,14 +1,15 @@
 import { describe, expect, test } from 'bun:test';
+import { tEn, translatorFor } from '../../i18n';
 import { formatAccelerator, type Platform } from './accelerator';
 import { buildMenuModel, type MenuNode } from './menuModel';
 import { adaptMenuModel } from './platformAdapter';
-import { COMMANDS, acceleratorFor } from './registry';
+import { COMMANDS, acceleratorFor, commandLabel } from './registry';
 import { cheatSheetRows } from './shortcutsCheatSheet';
 
 const PLATFORMS: Platform[] = ['macos', 'windows', 'linux'];
 
 function rowsFor(platform: Platform) {
-  return cheatSheetRows(adaptMenuModel(buildMenuModel(), platform), platform);
+  return cheatSheetRows(adaptMenuModel(buildMenuModel(tEn), platform, tEn), platform, tEn);
 }
 
 describe('cheatSheetRows', () => {
@@ -19,7 +20,7 @@ describe('cheatSheetRows', () => {
         const accelerated = COMMANDS.filter((c) => acceleratorFor(c, platform) !== undefined);
         for (const cmd of accelerated) {
           const shortcut = formatAccelerator(acceleratorFor(cmd, platform) as string, platform);
-          const matches = rows.filter((r) => r.label === cmd.label && r.shortcut === shortcut);
+          const matches = rows.filter((r) => r.label === commandLabel(cmd.id, tEn) && r.shortcut === shortcut);
           expect(matches.length).toBe(1);
         }
         expect(rows.length).toBe(accelerated.length);
@@ -28,7 +29,7 @@ describe('cheatSheetRows', () => {
       test('commands without an accelerator never appear', () => {
         const labels = new Set(rowsFor(platform).flatMap((g) => g.rows.map((r) => r.label)));
         for (const cmd of COMMANDS.filter((c) => acceleratorFor(c, platform) === undefined)) {
-          expect(labels.has(cmd.label)).toBe(false);
+          expect(labels.has(commandLabel(cmd.id, tEn))).toBe(false);
         }
       });
 
@@ -40,7 +41,7 @@ describe('cheatSheetRows', () => {
       });
 
       test('group order follows the top-level menu order', () => {
-        const model = adaptMenuModel(buildMenuModel(), platform);
+        const model = adaptMenuModel(buildMenuModel(tEn), platform, tEn);
         const order = model.flatMap((n) => (n.kind === 'submenu' ? [n.label] : []));
         const groups = rowsFor(platform).map((g) => g.group);
         const positions = groups.map((g) => order.indexOf(g));
@@ -104,12 +105,19 @@ describe('cheatSheetRows', () => {
         ],
       },
     ];
-    expect(cheatSheetRows(model, 'macos')).toEqual([{ group: 'B', rows: [{ label: 'Close Tab', shortcut: '⌘W' }] }]);
+    expect(cheatSheetRows(model, 'macos', tEn)).toEqual([{ group: 'B', rows: [{ label: 'Close Tab', shortcut: '⌘W' }] }]);
   });
 
   test('uses the static label, not the dynamic one', () => {
     const rows = rowsFor('macos').flatMap((g) => g.rows);
     expect(rows.some((r) => r.label === 'Run Statement')).toBe(true);
     expect(rows.some((r) => r.label === 'Run Selection')).toBe(false);
+  });
+
+  test('follows the language: pt-BR groups and labels', () => {
+    const { t } = translatorFor('pt-BR');
+    const groups = cheatSheetRows(adaptMenuModel(buildMenuModel(t), 'macos', t), 'macos', t);
+    expect(groups.map((g) => g.group)).toEqual(['Bizzi DB', 'Arquivo', 'Editar', 'Consulta', 'Conexão', 'Visualizar']);
+    expect(groups.find((g) => g.group === 'Arquivo')?.rows).toContainEqual({ label: 'Fechar aba', shortcut: '⌘W' });
   });
 });

@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, spyOn, test } from 'bun:test';
 import { LogicalPosition } from '@tauri-apps/api/dpi';
+import { tEn, translatorFor } from '../../i18n';
 import { diffState, installMenu, type MenuApi } from './menuHost';
 import type { MenuNode } from './menuModel';
 
@@ -106,7 +107,7 @@ describe('installMenu', () => {
 
   test('macOS sets the app menu once, never the window menu, and offers no popup', async () => {
     const { api, log } = makeFakeApi();
-    const host = await installMenu({ model, platform: 'macos', onRun: () => {}, api, isTauri: alwaysTauri });
+    const host = await installMenu({ model, platform: 'macos', t: tEn, onRun: () => {}, api, isTauri: alwaysTauri });
     expect(host).not.toBeNull();
     expect(log.filter((l) => l === 'setAsAppMenu')).toHaveLength(1);
     expect(log).not.toContain('setAsWindowMenu');
@@ -116,7 +117,7 @@ describe('installMenu', () => {
 
   test('windows attaches no menu to the window or app', async () => {
     const { api, log } = makeFakeApi();
-    const host = await installMenu({ model, platform: 'windows', onRun: () => {}, api, isTauri: alwaysTauri });
+    const host = await installMenu({ model, platform: 'windows', t: tEn, onRun: () => {}, api, isTauri: alwaysTauri });
     expect(host).not.toBeNull();
     expect(log).not.toContain('setAsWindowMenu');
     expect(log).not.toContain('setAsAppMenu');
@@ -125,7 +126,7 @@ describe('installMenu', () => {
 
   test('windows pops the menu up below the navbar at its left edge', async () => {
     const { api, log, popups } = makeFakeApi();
-    const host = await installMenu({ model, platform: 'windows', onRun: () => {}, api, isTauri: alwaysTauri });
+    const host = await installMenu({ model, platform: 'windows', t: tEn, onRun: () => {}, api, isTauri: alwaysTauri });
     await host?.popup?.();
     expect(log.filter((l) => l === 'popup')).toHaveLength(1);
     expect(popups[0]).toBeInstanceOf(LogicalPosition);
@@ -134,19 +135,19 @@ describe('installMenu', () => {
 
   test('window and help roles are registered with NSApp on macOS only', async () => {
     const mac = makeFakeApi();
-    await installMenu({ model, platform: 'macos', onRun: () => {}, api: mac.api, isTauri: alwaysTauri });
+    await installMenu({ model, platform: 'macos', t: tEn, onRun: () => {}, api: mac.api, isTauri: alwaysTauri });
     expect(mac.log).toContain('setAsWindowsMenuForNSApp');
     expect(mac.log).toContain('setAsHelpMenuForNSApp');
 
     const win = makeFakeApi();
-    await installMenu({ model, platform: 'windows', onRun: () => {}, api: win.api, isTauri: alwaysTauri });
+    await installMenu({ model, platform: 'windows', t: tEn, onRun: () => {}, api: win.api, isTauri: alwaysTauri });
     expect(win.log).not.toContain('setAsWindowsMenuForNSApp');
     expect(win.log).not.toContain('setAsHelpMenuForNSApp');
   });
 
   test('items are created with the registry label, accelerator and id', async () => {
     const { api, items } = makeFakeApi();
-    await installMenu({ model, platform: 'macos', onRun: () => {}, api, isTauri: alwaysTauri });
+    await installMenu({ model, platform: 'macos', t: tEn, onRun: () => {}, api, isTauri: alwaysTauri });
     expect(items.get('file.newQuery')?.opts.text).toBe('New Query Tab');
     expect(items.get('file.newQuery')?.opts.accelerator).toBe('CmdOrCtrl+T');
     expect(items.get('app.checkUpdates')?.opts.accelerator).toBeUndefined();
@@ -154,7 +155,7 @@ describe('installMenu', () => {
 
   test('applyState sets enablement only on the first call for identical state', async () => {
     const { api, items } = makeFakeApi();
-    const host = await installMenu({ model, platform: 'macos', onRun: () => {}, api, isTauri: alwaysTauri });
+    const host = await installMenu({ model, platform: 'macos', t: tEn, onRun: () => {}, api, isTauri: alwaysTauri });
     const state = { enabled: { 'file.newQuery': false, 'app.checkUpdates': true }, labels: {} };
     await host?.applyState(state);
     await host?.applyState(state);
@@ -167,7 +168,7 @@ describe('installMenu', () => {
 
   test('applyState calls setText only for changed labels and ignores unknown ids', async () => {
     const { api, items } = makeFakeApi();
-    const host = await installMenu({ model, platform: 'macos', onRun: () => {}, api, isTauri: alwaysTauri });
+    const host = await installMenu({ model, platform: 'macos', t: tEn, onRun: () => {}, api, isTauri: alwaysTauri });
     await host?.applyState({ enabled: { nope: false }, labels: { 'file.newQuery': 'A', 'app.checkUpdates': 'B' } });
     await host?.applyState({ enabled: {}, labels: { 'file.newQuery': 'A', 'app.checkUpdates': 'C' } });
     expect(items.get('file.newQuery')?.calls).toEqual(['text:A']);
@@ -177,7 +178,7 @@ describe('installMenu', () => {
   test('a failing setEnabled does not abort the rest and is retried on the next applyState', async () => {
     const spy = spyOn(console, 'error').mockImplementation(() => {});
     const { api, items } = makeFakeApi({ failOnce: new Set(['enabled:file.newQuery']) });
-    const host = await installMenu({ model, platform: 'macos', onRun: () => {}, api, isTauri: alwaysTauri });
+    const host = await installMenu({ model, platform: 'macos', t: tEn, onRun: () => {}, api, isTauri: alwaysTauri });
     const state = { enabled: { 'file.newQuery': false, 'app.checkUpdates': false }, labels: {} };
     await host?.applyState(state);
     expect(spy).toHaveBeenCalledTimes(1);
@@ -194,7 +195,7 @@ describe('installMenu', () => {
   test('a failing setText is not cached and is retried on the next applyState', async () => {
     const spy = spyOn(console, 'error').mockImplementation(() => {});
     const { api, items } = makeFakeApi({ failOnce: new Set(['text:file.newQuery']) });
-    const host = await installMenu({ model, platform: 'macos', onRun: () => {}, api, isTauri: alwaysTauri });
+    const host = await installMenu({ model, platform: 'macos', t: tEn, onRun: () => {}, api, isTauri: alwaysTauri });
     const state = { enabled: {}, labels: { 'file.newQuery': 'A', 'app.checkUpdates': 'B' } };
     await host?.applyState(state);
     expect(spy).toHaveBeenCalledTimes(1);
@@ -209,7 +210,7 @@ describe('installMenu', () => {
   test('a failing NSApp role registration is non-fatal: the host is still returned', async () => {
     const spy = spyOn(console, 'error').mockImplementation(() => {});
     const { api, log, items } = makeFakeApi({ helpRoleThrows: true });
-    const host = await installMenu({ model, platform: 'macos', onRun: () => {}, api, isTauri: alwaysTauri });
+    const host = await installMenu({ model, platform: 'macos', t: tEn, onRun: () => {}, api, isTauri: alwaysTauri });
     expect(host).not.toBeNull();
     expect(log).toContain('setAsAppMenu');
     expect(spy).toHaveBeenCalledTimes(1);
@@ -221,15 +222,48 @@ describe('installMenu', () => {
   test('resolves null and logs once when the api throws', async () => {
     const spy = spyOn(console, 'error').mockImplementation(() => {});
     const { api } = makeFakeApi({ menuThrows: true });
-    const host = await installMenu({ model, platform: 'macos', onRun: () => {}, api, isTauri: alwaysTauri });
+    const host = await installMenu({ model, platform: 'macos', t: tEn, onRun: () => {}, api, isTauri: alwaysTauri });
     expect(host).toBeNull();
     expect(spy).toHaveBeenCalledTimes(1);
+  });
+
+  test('predefined items carry explicit text in the menu language', async () => {
+    const predefinedModel: MenuNode[] = [
+      {
+        kind: 'submenu',
+        id: 'app',
+        label: 'Bizzi DB',
+        items: [
+          { kind: 'predefined', item: 'about' },
+          { kind: 'predefined', item: 'hide' },
+          { kind: 'predefined', item: 'quit' },
+          { kind: 'predefined', item: 'maximize' },
+          { kind: 'predefined', item: 'bringAllToFront' },
+          { kind: 'separator' },
+        ],
+      },
+    ];
+    const textsFor = async (locale: 'en' | 'pt-BR' | 'es', platform: 'macos' | 'windows') => {
+      const { api, predefined } = makeFakeApi();
+      await installMenu({
+        model: predefinedModel,
+        platform,
+        t: translatorFor(locale).t,
+        onRun: () => {},
+        api,
+        isTauri: alwaysTauri,
+      });
+      return predefined.filter((p) => p.item !== 'Separator').map((p) => p.text);
+    };
+    expect(await textsFor('es', 'macos')).toEqual(['Acerca de Bizzi DB', 'Ocultar Bizzi DB', 'Salir de Bizzi DB', 'Zoom']);
+    expect(await textsFor('pt-BR', 'macos')).toEqual(['Sobre o Bizzi DB', 'Ocultar Bizzi DB', 'Sair do Bizzi DB', 'Zoom']);
+    expect(await textsFor('en', 'windows')).toEqual(['About Bizzi DB', 'Hide Bizzi DB', 'Exit', 'Maximize']);
   });
 
   test('item actions call onRun with the command id', async () => {
     const { api, items } = makeFakeApi();
     const ran: string[] = [];
-    await installMenu({ model, platform: 'macos', onRun: (id) => ran.push(id), api, isTauri: alwaysTauri });
+    await installMenu({ model, platform: 'macos', t: tEn, onRun: (id) => ran.push(id), api, isTauri: alwaysTauri });
     items.get('file.newQuery')?.opts.action();
     expect(ran).toEqual(['file.newQuery']);
   });
@@ -269,6 +303,7 @@ describe('installMenu', () => {
     const host = await installMenu({
       model: nestedModel,
       platform: 'macos',
+      t: tEn,
       onRun: (id) => ran.push(id),
       api: recordingApi,
       isTauri: alwaysTauri,
@@ -289,14 +324,14 @@ describe('installMenu', () => {
 
   test('resolves null without touching the api when not under Tauri', async () => {
     const { api, log, items, predefined } = makeFakeApi();
-    const host = await installMenu({ model, platform: 'macos', onRun: () => {}, api, isTauri: () => false });
+    const host = await installMenu({ model, platform: 'macos', t: tEn, onRun: () => {}, api, isTauri: () => false });
     expect(host).toBeNull();
     expect(log).toEqual([]);
     expect(items.size).toBe(0);
     expect(predefined).toEqual([]);
   });
 
-  test('maps predefined kinds, shows Quit as Exit off macOS and skips bringAllToFront', async () => {
+  test('maps predefined kinds, names every item and shows Quit as Exit off macOS and skips bringAllToFront', async () => {
     const predefinedModel: MenuNode[] = [
       {
         kind: 'submenu',
@@ -314,17 +349,19 @@ describe('installMenu', () => {
     await installMenu({
       model: predefinedModel,
       platform: 'macos',
+      t: tEn,
       onRun: () => {},
       api: mac.api,
       isTauri: alwaysTauri,
     });
     expect(mac.predefined.map((p) => p.item)).toEqual(['SelectAll', 'Separator', 'Quit']);
-    expect(mac.predefined[2]?.text).toBeUndefined();
+    expect(mac.predefined[2]?.text).toBe('Quit Bizzi DB');
 
     const win = makeFakeApi();
     await installMenu({
       model: predefinedModel,
       platform: 'linux',
+      t: tEn,
       onRun: () => {},
       api: win.api,
       isTauri: alwaysTauri,
@@ -345,6 +382,7 @@ describe('installMenu', () => {
     const win = await installMenu({
       model: tableModel,
       platform: 'windows',
+      t: tEn,
       onRun: () => {},
       api: built.api,
       isTauri: alwaysTauri,
@@ -361,7 +399,7 @@ describe('installMenu', () => {
       { kind: 'submenu', id: 'file', label: 'File', items: [{ kind: 'item', commandId: 'app.quit' }] },
     ];
     const built = makeFakeApi();
-    await installMenu({ model: quitModel, platform: 'linux', onRun: () => {}, api: built.api, isTauri: alwaysTauri });
+    await installMenu({ model: quitModel, platform: 'linux', t: tEn, onRun: () => {}, api: built.api, isTauri: alwaysTauri });
     const quit = built.items.get('app.quit');
     expect(quit?.opts.text).toBe('Quit\tCtrl+Q');
     expect(quit?.opts).not.toHaveProperty('accelerator');
@@ -372,6 +410,7 @@ describe('installMenu', () => {
     await installMenu({
       model: [{ kind: 'submenu', id: 'file', label: 'File', items: [{ kind: 'item', commandId: 'file.newTable' }] }],
       platform: 'macos',
+      t: tEn,
       onRun: () => {},
       api: built.api,
       isTauri: alwaysTauri,

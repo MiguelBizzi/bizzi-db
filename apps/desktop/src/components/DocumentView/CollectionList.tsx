@@ -5,6 +5,7 @@ import type { CollectionSchema } from '../../types';
 import { collectionCountLabel } from '../../lib/document/explorer';
 import { ContextMenu } from '../ui/ContextMenu';
 import { RowMenuButton } from '../ui/RowMenuButton';
+import { useI18n } from '../../i18n';
 import { collectionMenuItems, type CollectionMenuHandlers } from '../tableManagementMenu';
 
 interface CollectionListProps {
@@ -30,6 +31,7 @@ export const CollectionList: React.FC<CollectionListProps> = ({
   disabled,
   handlers,
 }) => {
+  const { t } = useI18n();
   const [menu, setMenu] = useState<{ x: number; y: number; collection: CollectionSchema } | null>(
     null,
   );
@@ -99,7 +101,7 @@ export const CollectionList: React.FC<CollectionListProps> = ({
             key={`${menu.x}:${menu.y}`}
             x={menu.x}
             y={menu.y}
-            items={collectionMenuItems(menu.collection, handlers, { disabled })}
+            items={collectionMenuItems(t, menu.collection, handlers, { disabled })}
             onClose={() => setMenu(null)}
           />
         )}

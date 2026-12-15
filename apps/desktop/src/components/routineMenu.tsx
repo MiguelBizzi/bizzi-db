@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { Code, Copy, Pencil, SquareFunction, Trash2 } from 'lucide-react';
+import type { T } from '../i18n';
 import type { RoutineDefinition } from '../types';
 import { routineActionDescriptors, type RoutineActionId } from '../lib/routineActions';
 import type { ContextMenuItem } from './ui/ContextMenu';
@@ -21,11 +22,13 @@ export interface RoutineMenuHandlers {
 }
 
 export function routineMenuItems(
+  t: T,
   routine: RoutineDefinition,
   handlers: RoutineMenuHandlers,
   opts?: { disabled?: boolean }
 ): ContextMenuItem[] {
   return routineActionDescriptors({
+    t,
     kind: routine.kind,
     editable: !routine.hasSqlBody,
     disabled: opts?.disabled,

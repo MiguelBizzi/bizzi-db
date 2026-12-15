@@ -1,9 +1,10 @@
 import { afterEach, describe, expect, spyOn, test } from 'bun:test';
+import { tEn } from '../../i18n';
 import { getLocalContext, registerScope, type CommandScope } from './commandBus';
 import { EMPTY_CONTEXT, type CommandContext } from './context';
-import type { MenuHost } from './menuHost';
+import type { MenuApi, MenuHost } from './menuHost';
 import { menuState } from './registry';
-import { createMenuSync, installKeyboard, installMenuKeyboard, mergeMenuContext } from './useAppMenu';
+import { createMenuInstaller, createMenuSync, installKeyboard, installMenuKeyboard, mergeMenuContext } from './useAppMenu';
 
 type State = Parameters<MenuHost['applyState']>[0];
 
@@ -40,7 +41,7 @@ describe('createMenuSync', () => {
         });
       },
     };
-    const sync = createMenuSync({ getContext: () => ctx, onError: () => undefined });
+    const sync = createMenuSync({ getT: () => tEn, getContext: () => ctx, onError: () => undefined });
     sync.setHost(host);
     sync.sync();
     ctx = { ...ctx, connectionOpen: true };
@@ -67,7 +68,7 @@ describe('createMenuSync', () => {
         applied.push(state);
       },
     };
-    const sync = createMenuSync({ getContext: () => EMPTY_CONTEXT, onError: () => undefined });
+    const sync = createMenuSync({ getT: () => tEn, getContext: () => EMPTY_CONTEXT, onError: () => undefined });
     sync.setHost(host);
     sync.sync();
     sync.sync();
@@ -82,7 +83,7 @@ describe('createMenuSync', () => {
         applied.push(state);
       },
     };
-    const sync = createMenuSync({ getContext: () => EMPTY_CONTEXT, onError: () => undefined });
+    const sync = createMenuSync({ getT: () => tEn, getContext: () => EMPTY_CONTEXT, onError: () => undefined });
     sync.sync();
     await sync.idle();
     expect(applied).toHaveLength(0);
@@ -100,7 +101,7 @@ describe('createMenuSync', () => {
     let calls = 0;
     scopes.push(registerScope('test', { 'conn.refreshTable': () => void calls++ }));
     let ctx: CommandContext = { ...EMPTY_CONTEXT, activeTabType: 'sql_editor' };
-    const sync = createMenuSync({ getContext: () => ctx, onError: () => undefined });
+    const sync = createMenuSync({ getT: () => tEn, getContext: () => ctx, onError: () => undefined });
     sync.sync();
     sync.run('conn.refreshTable');
     expect(calls).toBe(0);
@@ -123,6 +124,7 @@ describe('createMenuSync', () => {
     // as when a focused input is removed from the DOM and no focusout fires.
     let typing = true;
     const sync = createMenuSync({
+      getT: () => tEn,
       getContext: () => ({ ...EMPTY_CONTEXT, activeTabType: 'table_data', textInputFocused: typing }),
       onError: () => undefined,
     });
@@ -147,7 +149,7 @@ describe('createMenuSync', () => {
     const ctx = mergeMenuContext(app, getLocalContext(), false);
     expect(ctx.modalOpen).toBe(true);
     expect(ctx.sqlSelectionPresent).toBe(true);
-    expect(menuState(ctx).enabled['query.run']).toBe(false);
+    expect(menuState(ctx, tEn).enabled['query.run']).toBe(false);
   });
 
   test('a local overlay (modalOpen:true) disables commands the app context allows', () => {
@@ -156,6 +158,7 @@ describe('createMenuSync', () => {
     scopes.push(scope);
     const app: CommandContext = { ...EMPTY_CONTEXT, activeTabType: 'sql_editor', paneTabCount: 1 };
     const sync = createMenuSync({
+      getT: () => tEn,
       getContext: () => mergeMenuContext(app, getLocalContext(), false),
       onError: () => undefined,
     });
@@ -180,7 +183,7 @@ describe('createMenuSync', () => {
         },
       }),
     );
-    const sync = createMenuSync({ getContext: () => EMPTY_CONTEXT, onError: (e) => errors.push(e) });
+    const sync = createMenuSync({ getT: () => tEn, getContext: () => EMPTY_CONTEXT, onError: (e) => errors.push(e) });
     sync.sync();
     sync.run('app.settings');
     sync.run('app.checkUpdates');
@@ -193,7 +196,7 @@ describe('createMenuSync.run result', () => {
   test('returns true for an enabled command with a handler and false for a disabled one', () => {
     scopes.push(registerScope('test', { 'conn.refreshTable': () => undefined }));
     let ctx: CommandContext = { ...EMPTY_CONTEXT, activeTabType: 'sql_editor' };
-    const sync = createMenuSync({ getContext: () => ctx, onError: () => undefined });
+    const sync = createMenuSync({ getT: () => tEn, getContext: () => ctx, onError: () => undefined });
     expect(sync.run('conn.refreshTable')).toBe(false);
     ctx = { ...ctx, activeTabType: 'table_data' };
     expect(sync.run('conn.refreshTable')).toBe(true);
@@ -382,5 +385,51 @@ describe('installMenuKeyboard', () => {
     const k = setup();
     k.keys.dispose();
     expect(k.listeners.size).toBe(0);
+  });
+});
+
+describe('createMenuInstaller', () => {
+  function fakeApi() {
+    const built: Array<{ submenus: string[]; predefined: Array<string | undefined> }> = [];
+    let submenus: string[] = [];
+    let predefined: Array<string | undefined> = [];
+    const api: MenuApi = {
+      Menu: {
+        async new() {
+          built.push({ submenus, predefined });
+          submenus = [];
+          predefined = [];
+          return { setAsAppMenu: async () => {}, setAsWindowMenu: async () => {}, popup: async () => {} };
+        },
+      },
+      Submenu: {
+        async new(o) {
+          submenus.push(o.text);
+          return { setAsWindowsMenuForNSApp: async () => {}, setAsHelpMenuForNSApp: async () => {} };
+        },
+      },
+      MenuItem: { new: async () => ({ setEnabled: async () => {}, setText: async () => {} }) },
+      PredefinedMenuItem: {
+        async new(o) {
+          predefined.push(o.text);
+          return {};
+        },
+      },
+    };
+    return { api, built };
+  }
+
+  test('a new language builds a new menu in that language; the same language reuses the install', async () => {
+    const { api, built } = fakeApi();
+    const installer = createMenuInstaller({ platform: 'macos', onRun: () => {}, api, isTauri: () => true });
+    const english = await installer.hostFor('en');
+    expect(await installer.hostFor('en')).toBe(english);
+    expect(built).toHaveLength(1);
+    expect(built[0]?.submenus).toContain('File');
+
+    await installer.hostFor('es');
+    expect(built).toHaveLength(2);
+    expect(built[1]?.submenus).toContain('Archivo');
+    expect(built[1]?.predefined).toContain('Salir de Bizzi DB');
   });
 });

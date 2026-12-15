@@ -1,10 +1,12 @@
+import type { MessageKey } from '@db/i18n';
+import type { DesktopMessages } from '../../locales';
+import type { T } from '../../i18n';
 import type { Platform } from './accelerator';
 import type { CommandContext } from './context';
 
 export interface Command {
   id: string;
-  label: string;
-  dynamicLabel?(ctx: CommandContext): string;
+  dynamicLabel?(ctx: CommandContext, t: T): string;
   accelerator?: string;
   /** Replaces `accelerator` on Windows and Linux; macOS always uses `accelerator`. */
   nonMacAccelerator?: string;
@@ -39,36 +41,32 @@ const goToTabCommands: Command[] = Array.from({ length: 9 }, (_, i) => {
   const n = i + 1;
   return {
     id: `view.tab.${n}`,
-    label: n === 9 ? 'Last Tab' : `Tab ${n}`,
     accelerator: `CmdOrCtrl+${n}`,
     enabled: paneHasTabs(n === 9 ? 1 : n),
   };
 });
 
 export const COMMANDS: readonly Command[] = [
-  { id: 'app.settings', label: 'Settings…', accelerator: 'CmdOrCtrl+,', enabled: () => true, allowInModal: true },
-  { id: 'app.checkUpdates', label: 'Check for Updates…', enabled: () => true },
+  { id: 'app.settings', accelerator: 'CmdOrCtrl+,', enabled: () => true, allowInModal: true },
+  { id: 'app.checkUpdates', enabled: () => true },
   // Linux only: macOS has the native Quit and Windows has Alt+F4, so neither carries an accelerator.
-  { id: 'app.quit', label: 'Quit', linuxAccelerator: 'CmdOrCtrl+Q', enabled: () => true, allowInModal: true },
-  { id: 'file.newQuery', label: 'New Query Tab', accelerator: 'CmdOrCtrl+T', enabled: connectionOpen },
-  { id: 'file.newConnection', label: 'New Connection…', accelerator: 'CmdOrCtrl+N', enabled: () => true },
+  { id: 'app.quit', linuxAccelerator: 'CmdOrCtrl+Q', enabled: () => true, allowInModal: true },
+  { id: 'file.newQuery', accelerator: 'CmdOrCtrl+T', enabled: connectionOpen },
+  { id: 'file.newConnection', accelerator: 'CmdOrCtrl+N', enabled: () => true },
   {
     id: 'file.newTable',
-    label: 'New Table…',
-    dynamicLabel: (ctx) => (isDocument(ctx) ? 'New Collection…' : 'New Table…'),
+    dynamicLabel: (ctx, t) => t(isDocument(ctx) ? 'commands.variants.file.newTable' : 'commands.file.newTable'),
     accelerator: 'CmdOrCtrl+Shift+N',
     enabled: connectionOpen,
   },
-  { id: 'file.newView', label: 'New View…', accelerator: 'CmdOrCtrl+Alt+V', enabled: relationalOpen },
+  { id: 'file.newView', accelerator: 'CmdOrCtrl+Alt+V', enabled: relationalOpen },
   {
     id: 'file.newFunction',
-    label: 'New Function…',
     accelerator: 'CmdOrCtrl+Alt+F',
     enabled: (ctx) => relationalOpen(ctx) && ctx.capabilities.routines,
   },
   {
     id: 'file.newIndex',
-    label: 'New Index…',
     accelerator: 'CmdOrCtrl+Shift+I',
     enabled: (ctx) =>
       ctx.connectionOpen &&
@@ -76,26 +74,23 @@ export const COMMANDS: readonly Command[] = [
         ctx.activeTabType === 'schema_designer' ||
         (collectionActive(ctx) && !ctx.collectionIndexesReadOnly)),
   },
-  { id: 'file.saveQuery', label: 'Save Query…', accelerator: 'CmdOrCtrl+S', enabled: queryEditorActive },
+  { id: 'file.saveQuery', accelerator: 'CmdOrCtrl+S', enabled: queryEditorActive },
   {
     id: 'file.export',
-    label: 'Export Results…',
     accelerator: 'CmdOrCtrl+E',
     enabled: (ctx) =>
       tableDataActive(ctx) || collectionActive(ctx) || (sqlEditorActive(ctx) && ctx.sqlResultPresent),
   },
-  { id: 'file.closeTab', label: 'Close Tab', accelerator: 'CmdOrCtrl+W', enabled: paneHasTabs(1) },
-  { id: 'file.closeOthers', label: 'Close Other Tabs', accelerator: 'CmdOrCtrl+Alt+W', enabled: paneHasTabs(2) },
-  { id: 'file.closeRight', label: 'Close Tabs to the Right', enabled: paneHasTabs(2) },
+  { id: 'file.closeTab', accelerator: 'CmdOrCtrl+W', enabled: paneHasTabs(1) },
+  { id: 'file.closeOthers', accelerator: 'CmdOrCtrl+Alt+W', enabled: paneHasTabs(2) },
+  { id: 'file.closeRight', enabled: paneHasTabs(2) },
   {
     id: 'file.reopenTab',
-    label: 'Reopen Closed Tab',
     accelerator: 'CmdOrCtrl+Shift+T',
     enabled: (ctx) => ctx.closedTabCount > 0,
   },
   {
     id: 'file.closeWindow',
-    label: 'Close Window',
     accelerator: 'CmdOrCtrl+Shift+W',
     enabled: () => true,
     allowInModal: true,
@@ -103,48 +98,41 @@ export const COMMANDS: readonly Command[] = [
   // Grid commands share their keys with text editing (⌘F, ⌘I, ⌘⌫), so they yield to a focused input.
   {
     id: 'edit.find',
-    label: 'Find in Table…',
-    dynamicLabel: (ctx) => (collectionActive(ctx) ? 'Filter Documents…' : 'Find in Table…'),
+    dynamicLabel: (ctx, t) => t(collectionActive(ctx) ? 'commands.variants.edit.find' : 'commands.edit.find'),
     accelerator: 'CmdOrCtrl+F',
     enabled: (ctx) => tableDataActive(ctx) || collectionActive(ctx),
     typingConflict: true,
   },
   {
     id: 'edit.insertRow',
-    label: 'Insert Row',
-    dynamicLabel: (ctx) => (collectionActive(ctx) ? 'Insert Document…' : 'Insert Row'),
+    dynamicLabel: (ctx, t) => t(collectionActive(ctx) ? 'commands.variants.edit.insertRow' : 'commands.edit.insertRow'),
     accelerator: 'CmdOrCtrl+I',
     enabled: (ctx) => tableDataActive(ctx) || writableCollectionActive(ctx),
     typingConflict: true,
   },
   {
     id: 'edit.insertDocumentJson',
-    label: 'Insert Document as JSON…',
     accelerator: 'CmdOrCtrl+Alt+J',
     enabled: writableCollectionActive,
   },
   {
     id: 'edit.editDocument',
-    label: 'Edit Document…',
     accelerator: 'CmdOrCtrl+Alt+E',
     enabled: (ctx) => writableCollectionActive(ctx) && ctx.selectedRowCount === 1,
   },
   {
     id: 'edit.copyDocument',
-    label: 'Copy Document',
     accelerator: 'CmdOrCtrl+Alt+C',
     enabled: (ctx) => collectionActive(ctx) && ctx.selectedRowCount === 1,
   },
   {
     id: 'edit.copyQuery',
-    label: 'Copy Query as mongosh',
     accelerator: 'CmdOrCtrl+Alt+Y',
     enabled: collectionActive,
   },
   {
     id: 'edit.deleteRows',
-    label: 'Delete Selected Rows',
-    dynamicLabel: (ctx) => (collectionActive(ctx) ? 'Delete Documents' : 'Delete Selected Rows'),
+    dynamicLabel: (ctx, t) => t(collectionActive(ctx) ? 'commands.variants.edit.deleteRows' : 'commands.edit.deleteRows'),
     accelerator: 'CmdOrCtrl+Backspace',
     nonMacAccelerator: 'Delete',
     enabled: (ctx) => (tableDataActive(ctx) || writableCollectionActive(ctx)) && ctx.selectedRowCount > 0,
@@ -154,38 +142,34 @@ export const COMMANDS: readonly Command[] = [
   // so it must also run inside the drawer and while that field takes text.
   {
     id: 'edit.chooseReferencedRow',
-    label: 'Choose Referenced Row…',
     accelerator: 'CmdOrCtrl+J',
     enabled: (ctx) => ctx.foreignKeyTarget,
     allowInModal: true,
   },
-  { id: 'edit.formatSql', label: 'Format SQL', accelerator: 'CmdOrCtrl+Shift+F', enabled: sqlEditorActive },
-  { id: 'edit.toggleComment', label: 'Toggle Comment', accelerator: 'CmdOrCtrl+/', enabled: queryEditorActive },
+  { id: 'edit.formatSql', accelerator: 'CmdOrCtrl+Shift+F', enabled: sqlEditorActive },
+  { id: 'edit.toggleComment', accelerator: 'CmdOrCtrl+/', enabled: queryEditorActive },
   {
     id: 'query.run',
-    label: 'Run Statement',
-    dynamicLabel: (ctx) => (ctx.sqlSelectionPresent ? 'Run Selection' : 'Run Statement'),
+    dynamicLabel: (ctx, t) => t(ctx.sqlSelectionPresent ? 'commands.variants.query.run' : 'commands.query.run'),
     accelerator: 'CmdOrCtrl+Enter',
     enabled: queryEditorActive,
   },
-  { id: 'query.runAll', label: 'Run All', accelerator: 'CmdOrCtrl+Shift+Enter', enabled: queryEditorActive },
+  { id: 'query.runAll', accelerator: 'CmdOrCtrl+Shift+Enter', enabled: queryEditorActive },
   {
     id: 'query.commit',
-    label: 'Commit Pending Changes',
     accelerator: 'CmdOrCtrl+Shift+S',
     enabled: hasPendingChanges,
   },
-  { id: 'query.discard', label: 'Discard Pending Changes', enabled: hasPendingChanges },
-  { id: 'query.review', label: 'Review Pending Changes', accelerator: 'CmdOrCtrl+Shift+P', enabled: connectionOpen },
+  { id: 'query.discard', enabled: hasPendingChanges },
+  { id: 'query.review', accelerator: 'CmdOrCtrl+Shift+P', enabled: connectionOpen },
   // Switch and Back stay enabled without a connection; their handlers are no-ops there.
-  { id: 'conn.switch', label: 'Switch Connection…', enabled: () => true },
-  { id: 'conn.back', label: 'Back to Connections', enabled: () => true },
-  { id: 'conn.edit', label: 'Edit Connection…', enabled: connectionOpen },
-  { id: 'conn.reconnect', label: 'Reconnect', enabled: connectionOpen },
-  { id: 'conn.disconnect', label: 'Disconnect', enabled: connectionOpen },
+  { id: 'conn.switch', enabled: () => true },
+  { id: 'conn.back', enabled: () => true },
+  { id: 'conn.edit', enabled: connectionOpen },
+  { id: 'conn.reconnect', enabled: connectionOpen },
+  { id: 'conn.disconnect', enabled: connectionOpen },
   {
     id: 'conn.refreshSchema',
-    label: 'Refresh Schema',
     accelerator: 'CmdOrCtrl+Shift+R',
     nonMacAccelerator: 'CmdOrCtrl+F5',
     linuxAccelerator: 'CmdOrCtrl+Shift+R',
@@ -193,41 +177,38 @@ export const COMMANDS: readonly Command[] = [
   },
   {
     id: 'conn.refreshTable',
-    label: 'Refresh Table',
-    dynamicLabel: (ctx) => (collectionActive(ctx) ? 'Refresh Collection' : 'Refresh Table'),
+    dynamicLabel: (ctx, t) => t(collectionActive(ctx) ? 'commands.variants.conn.refreshTable' : 'commands.conn.refreshTable'),
     accelerator: 'CmdOrCtrl+R',
     nonMacAccelerator: 'F5',
     enabled: (ctx) => tableDataActive(ctx) || collectionActive(ctx),
   },
   {
     id: 'view.palette',
-    label: 'Command Palette…',
     accelerator: 'CmdOrCtrl+K',
     // Always available: the palette also works on the connection picker (no connection).
     enabled: () => true,
     allowInModal: true,
   },
-  { id: 'view.toggleSidebar', label: 'Toggle Sidebar', accelerator: 'CmdOrCtrl+B', enabled: connectionOpen },
-  { id: 'view.erd', label: 'Schema Diagram (ERD)', accelerator: 'CmdOrCtrl+Shift+E', enabled: relationalOpen },
-  { id: 'view.metrics', label: 'Database Metrics', accelerator: 'CmdOrCtrl+Shift+M', enabled: relationalOpen },
-  { id: 'view.activity', label: 'Activity Log', accelerator: 'CmdOrCtrl+Shift+L', enabled: connectionOpen },
-  { id: 'view.nextTab', label: 'Next Tab', accelerator: 'CmdOrCtrl+Shift+]', nonMacAccelerator: 'CmdOrCtrl+Tab', enabled: paneHasTabs(2) },
-  { id: 'view.prevTab', label: 'Previous Tab', accelerator: 'CmdOrCtrl+Shift+[', nonMacAccelerator: 'CmdOrCtrl+Shift+Tab', enabled: paneHasTabs(2) },
+  { id: 'view.toggleSidebar', accelerator: 'CmdOrCtrl+B', enabled: connectionOpen },
+  { id: 'view.erd', accelerator: 'CmdOrCtrl+Shift+E', enabled: relationalOpen },
+  { id: 'view.metrics', accelerator: 'CmdOrCtrl+Shift+M', enabled: relationalOpen },
+  { id: 'view.activity', accelerator: 'CmdOrCtrl+Shift+L', enabled: connectionOpen },
+  { id: 'view.nextTab', accelerator: 'CmdOrCtrl+Shift+]', nonMacAccelerator: 'CmdOrCtrl+Tab', enabled: paneHasTabs(2) },
+  { id: 'view.prevTab', accelerator: 'CmdOrCtrl+Shift+[', nonMacAccelerator: 'CmdOrCtrl+Shift+Tab', enabled: paneHasTabs(2) },
   ...goToTabCommands,
-  { id: 'view.splitRight', label: 'Split Pane Right', accelerator: 'CmdOrCtrl+Alt+\\', enabled: tabActive },
-  { id: 'view.splitDown', label: 'Split Pane Down', enabled: tabActive },
+  { id: 'view.splitRight', accelerator: 'CmdOrCtrl+Alt+\\', enabled: tabActive },
+  { id: 'view.splitDown', enabled: tabActive },
   {
     id: 'view.toggleFieldExpansion',
-    label: 'Expand or Collapse Field',
     accelerator: 'CmdOrCtrl+Alt+X',
     enabled: (ctx) => collectionActive(ctx) && ctx.fieldExpandable,
   },
-  { id: 'view.toggleFullscreen', label: 'Full Screen', nonMacAccelerator: 'F11', enabled: () => true },
-  { id: 'help.docs', label: 'Documentation', enabled: () => true },
-  { id: 'help.whatsNew', label: "What's New", enabled: () => true },
-  { id: 'help.releaseNotes', label: 'Release Notes', enabled: () => true },
-  { id: 'help.reportIssue', label: 'Report an Issue', enabled: () => true },
-  { id: 'help.shortcuts', label: 'Keyboard Shortcuts…', enabled: () => true },
+  { id: 'view.toggleFullscreen', nonMacAccelerator: 'F11', enabled: () => true },
+  { id: 'help.docs', enabled: () => true },
+  { id: 'help.whatsNew', enabled: () => true },
+  { id: 'help.releaseNotes', enabled: () => true },
+  { id: 'help.reportIssue', enabled: () => true },
+  { id: 'help.shortcuts', enabled: () => true },
 ];
 
 export function commandById(id: string): Command {
@@ -249,15 +230,27 @@ export function isCommandEnabled(cmd: Command, ctx: CommandContext): boolean {
   return cmd.enabled(ctx);
 }
 
+/** The label of command `id`: its context-dependent variant when `ctx` is given and the command has one. */
+export function commandLabel(id: string, t: T, ctx?: CommandContext): string {
+  return labelOf(commandById(id), t, ctx);
+}
+
+function labelOf(cmd: Command, t: T, ctx?: CommandContext): string {
+  if (ctx && cmd.dynamicLabel) return cmd.dynamicLabel(ctx, t);
+  // Ids with a numeric segment (`view.tab.1`) are string keys, which the key type cannot see.
+  return t(`commands.${cmd.id}` as MessageKey<DesktopMessages>);
+}
+
 export function menuState(
   ctx: CommandContext,
+  t: T,
   commands: readonly Command[] = COMMANDS,
 ): { enabled: Record<string, boolean>; labels: Record<string, string> } {
   const enabled: Record<string, boolean> = {};
   const labels: Record<string, string> = {};
   for (const cmd of commands) {
     enabled[cmd.id] = isCommandEnabled(cmd, ctx);
-    labels[cmd.id] = cmd.dynamicLabel ? cmd.dynamicLabel(ctx) : cmd.label;
+    labels[cmd.id] = labelOf(cmd, t, ctx);
   }
   return { enabled, labels };
 }

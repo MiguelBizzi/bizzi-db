@@ -230,6 +230,7 @@ import { toast } from "./lib/toast";
 import { activeFilters } from "./lib/tableFilters";
 import { deriveCommandContext } from "./lib/commands/appContext";
 import { useAppMenu } from "./lib/commands/useAppMenu";
+import { useI18n } from "./i18n";
 import { buildMenuModel } from "./lib/commands/menuModel";
 import { adaptMenuModel } from "./lib/commands/platformAdapter";
 import { currentPlatform } from "./lib/commands/shortcutLabel";
@@ -371,10 +372,11 @@ export default function App() {
       )
       .catch(() => undefined);
   }, []);
+  const { t } = useI18n();
   const shortcutGroups = useMemo(() => {
     const platform = currentPlatform();
-    return cheatSheetRows(adaptMenuModel(buildMenuModel(), platform), platform);
-  }, []);
+    return cheatSheetRows(adaptMenuModel(buildMenuModel(t), platform, t), platform, t);
+  }, [t]);
   const {
     preference: motionPreference,
     reduced: reducedMotion,
