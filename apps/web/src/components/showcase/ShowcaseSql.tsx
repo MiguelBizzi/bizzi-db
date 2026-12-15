@@ -1,4 +1,5 @@
 import { Bookmark, Code, Copy, Download, Play, Save, Table } from 'lucide-react';
+import { useI18n } from '../../i18n';
 
 const LINES: { text: string; kind?: 'kw' | 'fn' | 'num' }[][] = [
   [
@@ -65,24 +66,25 @@ function tokenClass(kind?: 'kw' | 'fn' | 'num') {
 }
 
 export function ShowcaseSql() {
+  const { t, rich } = useI18n();
   return (
     <div className="flex-1 flex flex-col min-h-0 bg-background overflow-hidden font-sans">
       <div className="p-2.5 bg-card border-b border-border flex items-center gap-2 shrink-0 font-mono text-xs">
         <span className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-600 text-white font-semibold font-sans text-xs shadow-md">
           <Play className="w-3.5 h-3.5 fill-white" />
-          Run Query (⌘↵)
+          {t('showcase.sql.run')}
         </span>
         <span className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-muted text-foreground text-xs border border-border">
           <Code className="w-3.5 h-3.5 text-primary" />
-          Format SQL
+          {t('showcase.sql.format')}
         </span>
         <span className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-muted text-foreground text-xs font-medium border border-border">
           <Save className="w-3.5 h-3.5 text-amber-400" />
-          Save
+          {t('common.actions.save')}
         </span>
         <span className="hidden sm:flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-muted text-foreground text-xs font-medium border border-border">
           <Bookmark className="w-3.5 h-3.5 text-secondary" />
-          Saved Queries (0)
+          {t('showcase.sql.savedQueries')}
         </span>
       </div>
 
@@ -112,19 +114,23 @@ export function ShowcaseSql() {
           <div className="px-4 py-2 bg-card border-b border-border flex items-center justify-between shrink-0">
             <span className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-primary/20 text-primary border border-primary/30 text-xs font-semibold font-sans">
               <Table className="w-3.5 h-3.5" />
-              Results Grid (3)
+              {t('showcase.sql.results')}
             </span>
             <div className="flex items-center gap-3">
               <span className="text-[11px] text-muted-foreground">
-                Executed in <span className="text-emerald-400 font-bold">12ms</span>
+                {rich(
+                  'showcase.sql.executedIn',
+                  { time: (chunk) => <span className="text-emerald-400 font-bold">{chunk}</span> },
+                  { time: '12ms' },
+                )}
               </span>
               <span className="hidden sm:flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-background border border-border text-foreground text-xs font-medium font-sans">
                 <Copy className="w-3.5 h-3.5" />
-                Copy
+                {t('common.actions.copy')}
               </span>
               <span className="hidden sm:flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-background border border-border text-foreground text-xs font-medium font-sans">
                 <Download className="w-3.5 h-3.5" />
-                Export
+                {t('showcase.export')}
               </span>
             </div>
           </div>

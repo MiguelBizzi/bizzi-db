@@ -1,15 +1,15 @@
 import { Code, Network, Plus, Table as TableIcon, X } from 'lucide-react';
+import { useI18n } from '../../i18n';
 import type { ShowcaseTab } from './showcaseTabs';
 
 const TABS: {
   id: ShowcaseTab;
-  title: string;
   icon: typeof TableIcon;
   iconClass: string;
 }[] = [
-  { id: 'grid', title: 'users', icon: TableIcon, iconClass: 'text-indigo-400' },
-  { id: 'sql', title: 'Query 1', icon: Code, iconClass: 'text-emerald-400' },
-  { id: 'erd', title: 'Schema ERD', icon: Network, iconClass: 'text-primary' },
+  { id: 'grid', icon: TableIcon, iconClass: 'text-indigo-400' },
+  { id: 'sql', icon: Code, iconClass: 'text-emerald-400' },
+  { id: 'erd', icon: Network, iconClass: 'text-primary' },
 ];
 
 export function ShowcaseTabsBar({
@@ -19,6 +19,12 @@ export function ShowcaseTabsBar({
   activeTab: ShowcaseTab;
   onSelectTab: (tab: ShowcaseTab) => void;
 }) {
+  const { t } = useI18n();
+  const titles: Record<ShowcaseTab, string> = {
+    grid: 'users',
+    sql: t('showcase.tabs.query'),
+    erd: t('showcase.tabs.erd'),
+  };
   return (
     <div className="h-10 bg-background border-b border-border flex items-center px-2 shrink-0">
       <div className="relative flex-1 min-w-0 h-full flex items-center gap-1">
@@ -37,7 +43,7 @@ export function ShowcaseTabsBar({
               }`}
             >
               <Icon className={`w-3.5 h-3.5 ${tab.iconClass}`} />
-              <span className="truncate font-mono">{tab.title}</span>
+              <span className="truncate font-mono">{titles[tab.id]}</span>
               <span className="p-0.5 rounded text-muted-foreground opacity-0 group-hover:opacity-100">
                 <X className="w-3 h-3" />
               </span>

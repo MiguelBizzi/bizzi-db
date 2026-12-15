@@ -1,4 +1,6 @@
 import rootPackage from '../../../../package.json';
+import type { Translator } from '@db/i18n';
+import type { WebMessages } from '../i18n';
 import { meta } from '../locales/en/meta';
 
 export const PRODUCT_NAME = 'Bizzi DB';
@@ -23,26 +25,19 @@ export type DownloadPlatform = {
   href: string;
 };
 
-export const DOWNLOAD_PLATFORMS: DownloadPlatform[] = [
-  {
-    id: 'macos',
-    label: 'macOS',
-    detail: 'Universal DMG',
-    href: RELEASES_URL,
-  },
-  {
-    id: 'windows',
-    label: 'Windows',
-    detail: 'x64 installer',
-    href: RELEASES_URL,
-  },
-  {
-    id: 'linux',
-    label: 'Linux',
-    detail: '.deb · AppImage',
-    href: RELEASES_URL,
-  },
-];
+const OS_NAMES: Record<DownloadPlatformId, string> = {
+  macos: 'macOS',
+  windows: 'Windows',
+  linux: 'Linux',
+};
+
+export function downloadPlatforms(t: Translator<WebMessages>['t']): DownloadPlatform[] {
+  return [
+    { id: 'macos', label: OS_NAMES.macos, detail: t('cta.platforms.macos'), href: RELEASES_URL },
+    { id: 'windows', label: OS_NAMES.windows, detail: t('cta.platforms.windows'), href: RELEASES_URL },
+    { id: 'linux', label: OS_NAMES.linux, detail: t('cta.platforms.linux'), href: RELEASES_URL },
+  ];
+}
 
 export function detectPreferredPlatform(
   userAgent: string,

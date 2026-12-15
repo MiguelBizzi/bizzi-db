@@ -1,6 +1,5 @@
 import { describe, expect, test } from 'bun:test';
 import {
-  DOWNLOAD_PLATFORMS,
   PRODUCT_NAME,
   RELEASES_URL,
   REPO_URL,
@@ -8,17 +7,17 @@ import {
   SITE_TITLE,
   VERSION,
   detectPreferredPlatform,
+  downloadPlatforms,
 } from './site';
 import rootPackage from '../../../../package.json';
-import {
-  ARCHITECTURE,
-  CTA,
-  DATABASES,
-  FAQ,
-  FEATURES,
-  PILLARS,
-} from './content';
+import { architecture, cta, databases, faq, features, pillars } from './content';
 import { CHANGELOG } from './changelog';
+import { translatorFor } from '../i18n';
+
+const { t } = translatorFor('en');
+const DATABASES = databases(t);
+const DOWNLOAD_PLATFORMS = downloadPlatforms(t);
+const CTA = cta(t);
 
 const BANNED = [
   'homebrew',
@@ -44,10 +43,10 @@ function publishedCopy(): string {
     SITE_TITLE,
     SITE_DESCRIPTION,
     ...DATABASES.flatMap((item) => [item.name, item.body, ...item.highlights]),
-    ...PILLARS.flatMap((item) => [item.title, item.body, item.footnote]),
-    ...FEATURES.flatMap((item) => [item.title, item.body]),
-    ...ARCHITECTURE.flatMap((item) => [item.title, item.body]),
-    ...FAQ.flatMap((item) => [item.q, item.a]),
+    ...pillars(t).flatMap((item) => [item.title, item.body, item.footnote]),
+    ...features(t).flatMap((item) => [item.title, item.body]),
+    ...architecture(t).flatMap((item) => [item.title, item.body]),
+    ...faq(t).flatMap((item) => [item.q, item.a]),
     CTA.title,
     CTA.emphasis,
     CTA.body,

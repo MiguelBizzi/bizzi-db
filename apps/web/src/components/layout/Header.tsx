@@ -7,14 +7,14 @@ import { useI18n } from '../../i18n';
 import { useLatestRelease } from '../../lib/useLatestRelease';
 
 const NAV = [
-  { href: '#showcase', label: 'nav.showcase' },
-  { href: '#databases', label: 'nav.databases' },
-  { href: '#pillars', label: 'nav.philosophy' },
-  { href: '#features', label: 'nav.features' },
-  { href: '#architecture', label: 'nav.architecture' },
-  { href: '#changelog', label: 'common.actions.changelog' },
-  { href: '#faq', label: 'nav.faq' },
-  // { href: '#testimonials', label: 'Testimonials' },
+  { href: '#showcase', labelKey: 'nav.showcase' },
+  { href: '#databases', labelKey: 'nav.databases' },
+  { href: '#pillars', labelKey: 'nav.philosophy' },
+  { href: '#features', labelKey: 'nav.features' },
+  { href: '#architecture', labelKey: 'nav.architecture' },
+  { href: '#changelog', labelKey: 'common.actions.changelog' },
+  { href: '#faq', labelKey: 'nav.faq' },
+  // { href: '#testimonials', labelKey: 'Testimonials' },
 ] as const;
 
 export function Header() {
@@ -43,7 +43,7 @@ export function Header() {
               href={item.href}
               className="hover:text-foreground transition-colors"
             >
-              {t(item.label)}
+              {t(item.labelKey)}
             </a>
           ))}
         </nav>

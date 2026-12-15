@@ -10,44 +10,40 @@ import {
   type ChangelogEntry,
   type UpcomingEntry,
 } from '../../lib/changelog';
+import { useI18n } from '../../i18n';
 import { ALL_RELEASES_URL, REPO_URL } from '../../lib/site';
 import { useLatestRelease } from '../../lib/useLatestRelease';
 
 const VISIBLE_AT_FIRST = 3;
 
-const KINDS: Record<
-  ChangeKind,
-  { sigil: string; label: string; tone: string; chip: string }
-> = {
+const KINDS: Record<ChangeKind, { sigil: string; tone: string; chip: string }> = {
   new: {
     sigil: '+',
-    label: 'new',
     tone: 'text-primary',
     chip: 'bg-primary/10 border-primary/25',
   },
   better: {
     sigil: '~',
-    label: 'better',
     tone: 'text-secondary',
     chip: 'bg-secondary/10 border-secondary/25',
   },
   fixed: {
     sigil: '✓',
-    label: 'fixed',
     tone: 'text-emerald-500 dark:text-emerald-400',
     chip: 'bg-emerald-500/10 border-emerald-500/25',
   },
 };
 
-const dateFormat = new Intl.DateTimeFormat('en-US', {
+const DATE_OPTIONS: Intl.DateTimeFormatOptions = {
   month: 'short',
   day: 'numeric',
   year: 'numeric',
   timeZone: 'UTC',
-});
+};
 
-function formatDate(iso: string): string {
-  return dateFormat.format(new Date(iso));
+function useFormatDate(): (iso: string) => string {
+  const { format } = useI18n();
+  return (iso) => format.date(new Date(iso), DATE_OPTIONS);
 }
 
 /** Renders `code` spans inside a change line. */
@@ -71,6 +67,7 @@ function Inline({ text }: { text: string }) {
 }
 
 function ChangeLine({ change }: { change: Change }) {
+  const { t } = useI18n();
   const kind = KINDS[change.kind];
   return (
     <li className="flex gap-3 items-baseline">
@@ -80,7 +77,7 @@ function ChangeLine({ change }: { change: Change }) {
       >
         {kind.sigil}
       </span>
-      <span className="sr-only">{kind.label}: </span>
+      <span className="sr-only">{t(`changelog.kinds.${change.kind}`)}: </span>
       <span className="text-sm text-muted-foreground leading-relaxed">
         <Inline text={change.text} />
       </span>
@@ -89,6 +86,7 @@ function ChangeLine({ change }: { change: Change }) {
 }
 
 function KindCounts({ changes }: { changes: Change[] }) {
+  const { t } = useI18n();
   const counts = (Object.keys(KINDS) as ChangeKind[])
     .map((kind) => ({
       kind,
@@ -102,7 +100,7 @@ function KindCounts({ changes }: { changes: Change[] }) {
           key={kind}
           className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 font-mono text-[10px] ${KINDS[kind].chip} ${KINDS[kind].tone}`}
         >
-          {KINDS[kind].sigil} {n} {KINDS[kind].label}
+          {KINDS[kind].sigil} {t(`changelog.chips.${kind}`, { count: n })}
         </span>
       ))}
     </div>
@@ -133,6 +131,8 @@ function Card({
   entry: ChangelogEntry;
   latest: boolean;
 }) {
+  const { t } = useI18n();
+  const formatDate = useFormatDate();
   const versionLabel = entry.from
     ? `v${entry.from} → v${entry.version}`
     : `v${entry.version}`;
@@ -160,7 +160,7 @@ function Card({
           {latest && (
             <span className="inline-flex items-center gap-1 text-[10px] uppercase tracking-widest font-mono font-bold text-primary">
               <Sparkles className="w-3 h-3" />
-              Latest
+              {t('changelog.latest')}
             </span>
           )}
           <time
@@ -193,6 +193,7 @@ function Card({
 }
 
 function PendingCard({ version }: { version: string }) {
+  const { t } = useI18n();
   return (
     <li className="relative pl-12 pb-8">
       <Node latest />
@@ -201,16 +202,16 @@ function PendingCard({ version }: { version: string }) {
           v{version}
         </span>
         <span className="text-[10px] uppercase tracking-widest font-mono font-bold text-primary">
-          Latest
+          {t('changelog.latest')}
         </span>
         <span className="text-sm text-muted-foreground">
-          Just shipped. The notes for this one are on their way.
+          {t('changelog.pending')}
         </span>
         <a
           href={`${REPO_URL}/releases/tag/v${version}`}
           className="ml-auto inline-flex items-center gap-1 text-xs font-semibold text-primary hover:opacity-80 transition-opacity"
         >
-          See the release
+          {t('changelog.seeRelease')}
           <ArrowUpRight className="w-3.5 h-3.5" />
         </a>
       </div>
@@ -219,6 +220,7 @@ function PendingCard({ version }: { version: string }) {
 }
 
 function UpcomingCard({ entry }: { entry: UpcomingEntry }) {
+  const { t } = useI18n();
   return (
     <li className="relative pl-12 pb-8">
       <span
@@ -230,10 +232,10 @@ function UpcomingCard({ entry }: { entry: UpcomingEntry }) {
       <article className="rounded-2xl border border-dashed border-primary/40 bg-primary/5 p-5 sm:p-7">
         <header className="flex flex-wrap items-center gap-x-3 gap-y-2">
           <span className="font-mono text-sm font-bold px-2.5 py-1 rounded-lg border border-dashed border-primary/60 text-primary">
-            Next release
+            {t('changelog.nextRelease')}
           </span>
           <span className="text-[11px] font-mono text-muted-foreground">
-            Merged, not shipped yet
+            {t('changelog.unreleased')}
           </span>
         </header>
         <h3 className="mt-4 text-xl sm:text-2xl font-bold text-foreground tracking-tight leading-snug">
@@ -254,6 +256,8 @@ function UpcomingCard({ entry }: { entry: UpcomingEntry }) {
 
 export function Changelog() {
   const release = useLatestRelease();
+  const { t, locale } = useI18n();
+  const formatDate = useFormatDate();
   const [showAll, setShowAll] = useState(false);
 
   const newest = CHANGELOG[0];
@@ -278,15 +282,19 @@ export function Changelog() {
           <div className="lg:col-span-4 lg:sticky lg:top-24 self-start space-y-8">
             <div>
               <span className="text-xs uppercase tracking-widest font-mono text-primary font-bold">
-                Changelog
+                {t('common.actions.changelog')}
               </span>
               <h2 className="mt-3 text-3xl sm:text-5xl font-extrabold text-foreground tracking-tight leading-[1.08]">
-                Better with every release
+                {t('changelog.title')}
               </h2>
               <p className="mt-4 text-base text-muted-foreground leading-relaxed">
-                Bizzi DB ships often. Here is what changed, in plain words,
-                from the first build to today.
+                {t('changelog.intro')}
               </p>
+              {locale !== 'en' && (
+                <p className="mt-3 text-xs text-muted-foreground">
+                  {t('common.language.releaseNotesInEnglish')}
+                </p>
+              )}
             </div>
 
             <div className="rounded-2xl border border-border bg-card divide-y divide-border/70">
@@ -294,7 +302,7 @@ export function Changelog() {
                 <span className="w-2 h-2 rounded-full bg-primary animate-pulse shrink-0" />
                 <div className="min-w-0">
                   <div className="text-[11px] uppercase tracking-[0.16em] font-mono text-muted-foreground">
-                    Current version
+                    {t('changelog.currentVersion')}
                   </div>
                   <div className="font-mono text-lg font-bold text-foreground">
                     v{release.version}
@@ -304,12 +312,12 @@ export function Changelog() {
             </div>
 
             <p className="text-xs font-mono text-muted-foreground">
-              Since {formatDate(FIRST_RELEASE_DATE)} ·{' '}
+              {t('changelog.since', { date: formatDate(FIRST_RELEASE_DATE) })} ·{' '}
               <a
                 href={ALL_RELEASES_URL}
                 className="text-primary hover:opacity-80 transition-opacity"
               >
-                every release on GitHub
+                {t('changelog.allReleases')}
               </a>
             </p>
           </div>
@@ -340,9 +348,9 @@ export function Changelog() {
                   onClick={() => setShowAll(true)}
                   className="inline-flex items-center gap-2 rounded-xl border border-border bg-card px-4 py-2.5 text-xs font-semibold text-foreground hover:border-primary/40 hover:text-primary transition-colors"
                 >
-                  Show earlier releases
+                  {t('changelog.showEarlier')}
                   <span className="font-mono text-muted-foreground">
-                    {hidden} more
+                    {t('changelog.more', { count: String(hidden) })}
                   </span>
                   <ChevronDown className="w-3.5 h-3.5" />
                 </button>

@@ -1,6 +1,27 @@
 import type { Translation } from '@db/i18n';
 import type { enWeb } from '../en';
+import { architecture } from './architecture';
+import { changelog } from './changelog';
+import { cta } from './cta';
+import { databases } from './databases';
+import { faq } from './faq';
+import { features } from './features';
+import { hero } from './hero';
 import { meta } from './meta';
 import { nav } from './nav';
+import { pillars } from './pillars';
+import { showcase } from './showcase';
 
-export const esWeb = { meta, nav } satisfies Translation<typeof enWeb>;
+export const esWeb = {
+  meta,
+  nav,
+  hero,
+  databases,
+  pillars,
+  features,
+  architecture,
+  showcase,
+  changelog,
+  faq,
+  cta,
+} satisfies Translation<typeof enWeb>;

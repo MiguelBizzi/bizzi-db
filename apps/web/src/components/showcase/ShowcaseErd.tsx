@@ -10,6 +10,7 @@ import {
   ZoomIn,
   ZoomOut,
 } from 'lucide-react';
+import { useI18n } from '../../i18n';
 
 type ErdCol = {
   name: string;
@@ -22,7 +23,7 @@ type ErdCol = {
 type ErdCard = {
   id: string;
   name: string;
-  rows: string;
+  rows: number;
   x: number;
   y: number;
   columns: ErdCol[];
@@ -32,7 +33,7 @@ const CARDS: ErdCard[] = [
   {
     id: 'organizations',
     name: 'shop.organizations',
-    rows: '12 r',
+    rows: 12,
     x: 28,
     y: 72,
     columns: [
@@ -44,7 +45,7 @@ const CARDS: ErdCard[] = [
   {
     id: 'users',
     name: 'shop.users',
-    rows: '1,420 r',
+    rows: 1420,
     x: 280,
     y: 24,
     columns: [
@@ -57,7 +58,7 @@ const CARDS: ErdCard[] = [
   {
     id: 'orders',
     name: 'shop.orders',
-    rows: '8,204 r',
+    rows: 8204,
     x: 532,
     y: 72,
     columns: [
@@ -117,23 +118,27 @@ const EDGES = [
 ];
 
 export function ShowcaseErd() {
+  const { t } = useI18n();
   return (
     <div className="flex-1 flex flex-col min-h-0 bg-background overflow-hidden">
       <div className="p-3 bg-card border-b border-border flex flex-wrap items-center justify-between gap-2 shrink-0 font-mono text-xs">
         <div className="flex items-center gap-3 min-w-0">
           <div className="flex items-center gap-2 font-bold text-foreground">
             <Network className="w-4 h-4 text-primary" />
-            <span className="truncate">Interactive Entity Relationship Diagram (ERD)</span>
+            <span className="truncate">{t('showcase.erd.title')}</span>
           </div>
           <span className="text-[11px] px-2 py-0.5 rounded bg-primary/10 text-primary border border-primary/20 font-semibold shrink-0">
-            3 Tables • 2 Relationships
+            {t('showcase.erd.summary', {
+              tables: t('showcase.erd.tables', { count: CARDS.length }),
+              relationships: t('showcase.erd.relationships', { count: EDGES.length }),
+            })}
           </span>
         </div>
         <div className="flex items-center gap-2">
           <div className="relative h-7 hidden sm:block">
             <Search className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-muted-foreground pointer-events-none" />
             <div className="h-7 pl-8 pr-3 flex items-center bg-background border border-border rounded-lg text-xs font-mono text-muted-foreground leading-none whitespace-nowrap w-48 overflow-hidden">
-              Find table or column...
+              {t('showcase.erd.find')}
             </div>
           </div>
           <div className="flex items-center gap-1 bg-background border border-border rounded-lg p-1">
@@ -150,7 +155,7 @@ export function ShowcaseErd() {
           </div>
           <span className="flex items-center gap-1 px-2 py-1 rounded bg-muted text-foreground text-xs border border-border">
             <Download className="w-3 h-3" />
-            PNG
+            PNG{/* i18n-ignore: file format */}
           </span>
         </div>
       </div>
@@ -208,7 +213,7 @@ export function ShowcaseErd() {
                 </span>
               </div>
               <span className="text-[10px] font-mono text-muted-foreground shrink-0 ml-2">
-                {card.rows}
+                {t('showcase.erd.rows', { count: card.rows })}
               </span>
             </div>
             <div className="px-2 font-mono text-[11px] shrink-0">
@@ -242,10 +247,10 @@ export function ShowcaseErd() {
             </div>
             <div className="mt-auto h-9 px-1.5 bg-background/80 border-t border-border flex items-center justify-between text-[10px] font-mono">
               <span className="px-2 py-1 rounded bg-muted text-primary border border-border">
-                View Data
+                {t('showcase.erd.viewData')}
               </span>
               <span className="px-2 py-1 rounded bg-muted text-primary border border-border">
-                Edit Schema
+                {t('showcase.erd.editSchema')}
               </span>
             </div>
           </div>
