@@ -141,7 +141,28 @@ describe('parseFilterExpression without quotes', () => {
     expect(one('name = null')[0]!.value).toBe('null');
   });
 
-  test('accepts IN lists with or without parentheses and quotes', () => {
+  test('keeps ObjectId calls whole inside IN lists', () => {
+  expect(parseFilterExpression("_id IN (ObjectId('a'), ObjectId('b'))", ['_id'])).toEqual({
+    status: 'ok',
+    clauses: [{ column: '_id', operator: 'IN', value: "ObjectId('a'), ObjectId('b')" }],
+  });
+  expect(parseFilterExpression("_id IN (ObjectId('a,b'), c)", ['_id'])).toEqual({
+    status: 'ok',
+    clauses: [{ column: '_id', operator: 'IN', value: "ObjectId('a,b'), c" }],
+  });
+  expect(parseFilterExpression('name IN (a), b', columns)).toMatchObject({ status: 'error' });
+});
+
+test('serializes IN lists of helper calls without splitting them', () => {
+  expect(
+    serializeFilterExpression(
+      [clause({ column: '_id', operator: 'IN', value: "ObjectId('a,b'), ObjectId('c')" })],
+      'PostgreSQL'
+    )
+  ).toBe("_id IN ('ObjectId(''a,b'')', 'ObjectId(''c'')')");
+});
+
+test('accepts IN lists with or without parentheses and quotes', () => {
     const expected = [{ column: 'name', operator: 'IN', value: 'Ada, Grace Hopper' }];
     expect(one("name IN ('Ada', 'Grace Hopper')")).toEqual(expected);
     expect(one('name IN (Ada, Grace Hopper)')).toEqual(expected);

@@ -21,6 +21,7 @@ New entries go under `## [Unreleased]`; the release process moves them under a v
 ### Fixed
 
 - Editing a nested MongoDB value (an object or array) now shows it as a document with `ObjectId("…")`, `NumberLong("…")` and `ISODate("…")`, and saving ordinary JSON stages it as an object instead of the text "[object Object]".
+- Filtering a MongoDB collection with `_id = ObjectId('…')` no longer returns nothing. `ObjectId(…)`, `ISODate(…)`, `NumberInt(…)`, `NumberLong(…)`, `NumberDecimal(…)` and `UUID(…)` in the filter bar are read as those types, also inside `IN (…)` lists, and a malformed one shows an error instead of an empty result.
 
 ## [0.1.29] - 2026-11-14 - Foreign key sheet and What's New
 

@@ -43,13 +43,13 @@ fn condition(filter: &TableFilter, aliases: &[String]) -> Result<Option<Document
         return Ok(None);
     }
     Ok(match filter.operator {
-        FilterOperator::Eq => Some(any_of(field, None, text, aliases)),
-        FilterOperator::Gt => Some(any_of(field, Some("$gt"), text, aliases)),
-        FilterOperator::Lt => Some(any_of(field, Some("$lt"), text, aliases)),
-        FilterOperator::Gte => Some(any_of(field, Some("$gte"), text, aliases)),
-        FilterOperator::Lte => Some(any_of(field, Some("$lte"), text, aliases)),
+        FilterOperator::Eq => Some(any_of(field, None, text, aliases)?),
+        FilterOperator::Gt => Some(any_of(field, Some("$gt"), text, aliases)?),
+        FilterOperator::Lt => Some(any_of(field, Some("$lt"), text, aliases)?),
+        FilterOperator::Gte => Some(any_of(field, Some("$gte"), text, aliases)?),
+        FilterOperator::Lte => Some(any_of(field, Some("$lte"), text, aliases)?),
         FilterOperator::NotEq => {
-            let excluded = candidates(text, aliases)
+            let excluded = candidates(text, aliases)?
                 .into_iter()
                 .map(|value| doc! { field: { "$ne": value } })
                 .collect();
@@ -59,8 +59,8 @@ fn condition(filter: &TableFilter, aliases: &[String]) -> Result<Option<Document
         FilterOperator::ILike => Some(like_condition(field, &filter.value, true, aliases)),
         FilterOperator::In => {
             let mut values: Vec<Bson> = Vec::new();
-            for item in text.split(',').map(str::trim).filter(|i| !i.is_empty()) {
-                for value in candidates(item, aliases) {
+            for item in split_items(text) {
+                for value in candidates(item, aliases)? {
                     if !values.contains(&value) {
                         values.push(value);
                     }
@@ -79,24 +79,94 @@ fn condition(filter: &TableFilter, aliases: &[String]) -> Result<Option<Document
 /// A field can hold several BSON types and the grid sends text, so one text
 /// becomes one candidate per type the field has; a document matches when any
 /// candidate does.
-fn any_of(field: &str, operator: Option<&str>, text: &str, aliases: &[String]) -> Document {
-    let matches = candidates(text, aliases)
+fn any_of(
+    field: &str,
+    operator: Option<&str>,
+    text: &str,
+    aliases: &[String],
+) -> Result<Document, String> {
+    let matches = candidates(text, aliases)?
         .into_iter()
         .map(|value| match operator {
             Some(op) => doc! { field: { op: value } },
             None => doc! { field: value },
         })
         .collect();
-    one_or_all("$or", matches)
+    Ok(one_or_all("$or", matches))
 }
 
-fn candidates(text: &str, aliases: &[String]) -> Vec<Bson> {
+const HELPERS: [&str; 6] = [
+    "ObjectId",
+    "ISODate",
+    "NumberInt",
+    "NumberLong",
+    "NumberDecimal",
+    "UUID",
+];
+
+fn helper_name_before(text: &str, paren: usize) -> bool {
+    let name = text[..paren].trim_end();
+    let word_start = name
+        .rfind(|c: char| !(c.is_alphanumeric() || c == '_'))
+        .map_or(0, |i| i + 1);
+    HELPERS.contains(&&name[word_start..])
+}
+
+/// True for `ObjectId(...)` and the other shell helpers, so a literal typed
+/// the way the mongo shell prints it is read as that type.
+fn is_helper_call(text: &str) -> bool {
+    text.ends_with(')')
+        && text
+            .find('(')
+            .is_some_and(|open| HELPERS.contains(&text[..open].trim()))
+}
+
+/// Splits an `IN` list on commas, keeping a helper's parentheses and quoted
+/// text intact so `ObjectId('a,b')` is one item.
+fn split_items(text: &str) -> Vec<&str> {
+    let mut items = Vec::new();
+    let (mut start, mut depth, mut quote) = (0, 0usize, None::<char>);
+    for (i, c) in text.char_indices() {
+        match quote {
+            Some(q) => {
+                if c == q {
+                    quote = None;
+                }
+            }
+            None => match c {
+                '\'' | '"' if depth > 0 => quote = Some(c),
+                '(' if depth > 0 || helper_name_before(text, i) => depth += 1,
+                ')' if depth > 0 => depth -= 1,
+                ',' if depth == 0 => {
+                    items.push(&text[start..i]);
+                    start = i + 1;
+                }
+                _ => {}
+            },
+        }
+    }
+    items.push(&text[start..]);
+    items
+        .into_iter()
+        .map(str::trim)
+        .filter(|i| !i.is_empty())
+        .collect()
+}
+
+fn candidates(text: &str, aliases: &[String]) -> Result<Vec<Bson>, String> {
     let has = |name: &str| aliases.iter().any(|a| a == name);
     let mut out = Vec::new();
+    if is_helper_call(text) {
+        out.push(super::shell::parse_value(text).map_err(|e| e.to_string())?);
+        if has("string") {
+            out.push(Bson::String(text.to_string()));
+        }
+        return Ok(out);
+    }
     if aliases.is_empty() {
         out.extend(number(text, false));
         out.push(Bson::String(text.to_string()));
-        return out;
+        return Ok(out);
     }
     let numeric = ["int", "long", "double"].iter().any(|n| has(n));
     if numeric || has("decimal") {
@@ -118,7 +188,7 @@ fn candidates(text: &str, aliases: &[String]) -> Vec<Bson> {
     if has("string") || out.is_empty() {
         out.push(Bson::String(text.to_string()));
     }
-    out
+    Ok(out)
 }
 
 fn number(text: &str, decimal: bool) -> Option<Bson> {
@@ -491,6 +561,96 @@ mod tests {
             one(filter("x", FilterOperator::IsNotNull, ""), &t),
             doc! { "x": { "$ne": Bson::Null } }
         );
+    }
+
+    #[test]
+    fn object_id_helper_matches_an_object_id() {
+        let got = one(
+            filter(
+                "_id",
+                FilterOperator::Eq,
+                "ObjectId('65a000000000000000000002')",
+            ),
+            &types(&[("_id", &["objectId"])]),
+        );
+        assert_eq!(
+            got,
+            doc! { "_id": ObjectId::parse_str("65a000000000000000000002").unwrap() }
+        );
+    }
+
+    #[test]
+    fn iso_date_helper_is_a_date() {
+        let got = one(
+            filter("at", FilterOperator::Gte, "ISODate('2024-03-05T09:30:00Z')"),
+            &types(&[("at", &["date"])]),
+        );
+        let expected = BsonDateTime::from_millis(1_709_631_000_000);
+        assert_eq!(got, doc! { "at": { "$gte": expected } });
+    }
+
+    #[test]
+    fn helper_text_on_a_string_field_matches_both() {
+        let text = "ObjectId('65a000000000000000000002')";
+        let got = one(
+            filter("ref", FilterOperator::Eq, text),
+            &types(&[("ref", &["string", "objectId"])]),
+        );
+        assert_eq!(
+            got,
+            doc! { "$or": [
+                { "ref": ObjectId::parse_str("65a000000000000000000002").unwrap() },
+                { "ref": text },
+            ] }
+        );
+    }
+
+    #[test]
+    fn broken_helper_is_an_error() {
+        let err = filter_document(
+            &[filter("_id", FilterOperator::Eq, "ObjectId('zz')")],
+            &types(&[("_id", &["objectId"])]),
+        )
+        .unwrap_err();
+        assert!(err.contains("24 hex"), "{err}");
+    }
+
+    #[test]
+    fn in_list_keeps_helper_calls_whole() {
+        let a = "65a000000000000000000001";
+        let b = "65a000000000000000000002";
+        let got = one(
+            filter(
+                "_id",
+                FilterOperator::In,
+                &format!("ObjectId('{a}'), ObjectId('{b}')"),
+            ),
+            &types(&[("_id", &["objectId"])]),
+        );
+        assert_eq!(
+            got,
+            doc! { "_id": { "$in": [
+                ObjectId::parse_str(a).unwrap(),
+                ObjectId::parse_str(b).unwrap(),
+            ] } }
+        );
+    }
+
+    #[test]
+    fn in_list_does_not_split_inside_a_quoted_helper_argument() {
+        assert_eq!(
+            split_items("ObjectId('a,b'), c, UUID(\"x,y\")"),
+            vec!["ObjectId('a,b')", "c", "UUID(\"x,y\")"]
+        );
+    }
+
+    #[test]
+    fn object_id_helper_on_a_field_without_object_ids_is_still_one_candidate() {
+        let got = one(
+            filter("n", FilterOperator::Eq, "NumberLong(5)"),
+            &types(&[("n", &["long"])]),
+        );
+        assert_eq!(got, doc! { "n": 5i64 });
     }
 
     #[test]

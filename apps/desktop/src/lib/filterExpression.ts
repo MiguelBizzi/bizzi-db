@@ -243,8 +243,7 @@ function formatClause(filter: FilterClause, dialect: DatabaseDialect): string {
     return `${column} ${filter.operator}`;
   }
   if (filter.operator === 'IN') {
-    const parts = filter.value
-      .split(',')
+    const parts = splitListValue(filter.value)
       .map((part) => part.trim())
       .filter(Boolean)
       .map((part) => formatValue('=', part));
@@ -505,6 +504,47 @@ function parseInClause(s: string, from: number, column: string, columns: string[
   return { status: 'ok', clause: { column, operator: 'IN', value: items.join(', ') }, end };
 }
 
+const HELPER_CALL = /^(?:ObjectId|ISODate|NumberInt|NumberLong|NumberDecimal|UUID)\s*\(/;
+
+// A value written the way the mongo shell prints it carries its own
+// parentheses and quotes, so the list scan must jump over them.
+function skipHelperCall(s: string, from: number): number {
+  if (from > 0 && /[\w$]/.test(s[from - 1]!)) return from;
+  const open = HELPER_CALL.exec(s.slice(from));
+  if (!open) return from;
+  let i = from + open[0].length;
+  while (i < s.length && s[i] !== ')') {
+    if (isQuote(s[i])) {
+      const quoted = readQuoted(s, i);
+      if (!quoted) return s.length;
+      i = quoted.end;
+    } else {
+      i += 1;
+    }
+  }
+  return i < s.length ? i + 1 : s.length;
+}
+
+function splitListValue(value: string): string[] {
+  const parts: string[] = [];
+  let start = 0;
+  let i = 0;
+  while (i < value.length) {
+    const after = skipHelperCall(value, i);
+    if (after > i) {
+      i = after;
+    } else if (value[i] === ',') {
+      parts.push(value.slice(start, i));
+      start = i + 1;
+      i += 1;
+    } else {
+      i += 1;
+    }
+  }
+  parts.push(value.slice(start));
+  return parts;
+}
+
 function readItemList(s: string, from: number): { items: string[]; end: number } | null {
   const items: string[] = [];
   let i = from;
@@ -524,7 +564,7 @@ function readItemList(s: string, from: number): { items: string[]; end: number }
       }
     }
     if (item === null) {
-      next = i;
+      next = skipHelperCall(s, i);
       while (next < s.length && s[next] !== ',' && s[next] !== ')') next += 1;
       if (next >= s.length) return null;
       item = s.slice(i, next).trim();
