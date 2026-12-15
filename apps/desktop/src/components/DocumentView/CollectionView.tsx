@@ -55,7 +55,7 @@ import {
   insertDocumentText,
   jsonEditorStart,
 } from '../../lib/document/documentInsert';
-import { documentId, formatEditable, formatShell, type ShellOptions } from '../../lib/document/docTree';
+import { documentId, formatShell, type ShellOptions } from '../../lib/document/docTree';
 import {
   documentCopyText,
   shownDocument,
@@ -296,7 +296,6 @@ export function CollectionView({
   const applyAdvanced = () =>
     setAdvanced((prev) => ({ ...prev, applied: prev.draft, revision: prev.revision + 1 }));
 
-  // The Advanced input keeps the editor form: its parser lacks the paste-only forms (BinData, NaN).
   // Read through `latest` so a toggle or copy awaiting the backend uses the types of the current page.
   const barShell = (options?: ShellOptions) => async (filters: FilterClause[]) => {
     const { table: current, sample: sampled, seen: fieldsSeen } = latest.current;
@@ -373,7 +372,7 @@ export function CollectionView({
     const id = doc && documentId(doc);
     if (!doc || !id) return;
     const shown = shownDocument(doc, pendingModifications);
-    setEditor({ mode: 'edit', text: formatEditable(shown), shown });
+    setEditor({ mode: 'edit', text: formatShell(shown), shown });
   };
 
   const openInsertJson = async (form?: InsertFormPreview, cloneOf?: Record<string, unknown>) => {
