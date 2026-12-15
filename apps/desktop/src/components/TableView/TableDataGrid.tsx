@@ -54,6 +54,12 @@ import {
 } from "../../lib/tableFilters";
 import { shortColumnType } from "../../lib/columnTypeDisplay";
 import {
+  pruneCellToColumns,
+  pruneFiltersToColumns,
+  pruneHiddenColumns,
+  pruneSortToColumns,
+} from "../../lib/gridViewState";
+import {
   canSetDefault,
   canSetEmpty,
   canSetNull,
@@ -296,6 +302,19 @@ export const TableDataGrid: React.FC<TableDataGridProps> = ({
     () => table.columns.filter((col) => !hiddenColumns.includes(col.name)),
     [table.columns, hiddenColumns],
   );
+  // A schema change can drop or rename columns while the tab stays open.
+  const columnNamesKey = useMemo(
+    () => JSON.stringify(table.columns.map((column) => column.name)),
+    [table.columns],
+  );
+  useEffect(() => {
+    const names: string[] = JSON.parse(columnNamesKey);
+    setHiddenColumns((prev) => pruneHiddenColumns(prev, names));
+    setSort((prev) => pruneSortToColumns(prev, names));
+    setFilters((prev) => pruneFiltersToColumns(prev, names));
+    setActiveCell((prev) => pruneCellToColumns(prev, names));
+    setEditingCell((prev) => pruneCellToColumns(prev, names));
+  }, [columnNamesKey]);
   const closeContextMenu = useCallback(() => setContextMenu(null), []);
   const lockedColumns = useMemo(() => {
     const names = new Set(readOnlyColumns);

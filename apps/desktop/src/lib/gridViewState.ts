@@ -1,0 +1,28 @@
+import type { FilterClause, SortClause } from '../types';
+
+// Grid view state is keyed by column name, so a schema change (drop, rename) leaves
+// entries that point at nothing. Each helper returns its input unchanged when nothing
+// is stale, so a setState with the result does not re-render.
+
+export function pruneHiddenColumns(hidden: string[], columnNames: string[]): string[] {
+  const known = new Set(columnNames);
+  const kept = hidden.filter((name) => known.has(name));
+  return kept.length === hidden.length ? hidden : kept;
+}
+
+export function pruneSortToColumns(sort: SortClause | null, columnNames: string[]): SortClause | null {
+  return sort && !columnNames.includes(sort.column) ? null : sort;
+}
+
+export function pruneFiltersToColumns(filters: FilterClause[], columnNames: string[]): FilterClause[] {
+  const known = new Set(columnNames);
+  const kept = filters.filter((filter) => known.has(filter.column));
+  return kept.length === filters.length ? filters : kept;
+}
+
+export function pruneCellToColumns<T extends { column: string }>(
+  cell: T | null,
+  columnNames: string[]
+): T | null {
+  return cell && !columnNames.includes(cell.column) ? null : cell;
+}
