@@ -87,6 +87,17 @@
         "@db/shared": "workspace:*",
       },
     },
+    "packages/i18n": {
+      "name": "@db/i18n",
+      "version": "0.0.1",
+      "devDependencies": {
+        "@types/react": "^19.3.0",
+        "react": "^19.3.1",
+      },
+      "peerDependencies": {
+        "react": "^19",
+      },
+    },
     "packages/shared": {
       "name": "@db/shared",
       "version": "0.0.1",
@@ -181,6 +192,8 @@
     "@db/core": ["@db/core@workspace:packages/core"],
 
     "@db/database": ["@db/database@workspace:packages/database"],
+
+    "@db/i18n": ["@db/i18n@workspace:packages/i18n"],
 
     "@db/shared": ["@db/shared@workspace:packages/shared"],
 
