@@ -22,6 +22,7 @@ import {
   sqlForUpdateRow,
   stageTableAction,
   type TablePendingBundle,
+  tableActionCopy,
 } from './pendingChanges';
 
 function table(name: string, extras: Partial<TableSchema> = {}): TableSchema {
@@ -283,6 +284,20 @@ describe('removeChange', () => {
     ).toHaveLength(1);
     expect(removeChange(pending, { kind: 'delete', tableId: 't', rowId: '9' }).deletes).toEqual([]);
   });
+
+  test('a removed update drops its document snapshot', () => {
+    const pending = {
+      inserts: [],
+      updates: [
+        { rowId: 'a', primaryKeyValue: 'a', columnName: 'n', oldValue: 1, newValue: 2 },
+        { rowId: 'b', primaryKeyValue: 'b', columnName: 'n', oldValue: 1, newValue: 2 },
+      ],
+      deletes: [],
+      documentOriginals: { a: { t: 'null' as const }, b: { t: 'null' as const } },
+    };
+    const next = removeChange(pending, { kind: 'update', tableId: 't', rowId: 'a' });
+    expect(Object.keys(next.documentOriginals ?? {})).toEqual(['b']);
+  });
 });
 
 describe('formatCellValue', () => {
@@ -380,5 +395,30 @@ describe('menu confirmations', () => {
     expect(armedKeyForConfirm('discard')).toBe('cancel-all');
     expect(armedKeyForConfirm(null)).toBeNull();
     expect(armedKeyForConfirm(undefined)).toBeNull();
+  });
+});
+
+describe('tableActionCopy', () => {
+  test('names the table and its rows by default', () => {
+    expect(tableActionCopy('drop')).toEqual({
+      group: 'Drop table',
+      title: 'Delete table',
+      detail: 'Permanently drop the table and all of its data.',
+    });
+    expect(tableActionCopy('truncate').detail).toBe('Remove all rows. The table structure is kept.');
+  });
+
+  test('uses the engine nouns for a collection', () => {
+    const nouns = { container: 'Collection', records: 'Documents' };
+    expect(tableActionCopy('drop', nouns)).toEqual({
+      group: 'Drop collection',
+      title: 'Delete collection',
+      detail: 'Permanently drop the collection and all of its data.',
+    });
+    expect(tableActionCopy('truncate', nouns)).toEqual({
+      group: 'Empty collection',
+      title: 'Empty collection',
+      detail: 'Remove all documents. The collection structure is kept.',
+    });
   });
 });

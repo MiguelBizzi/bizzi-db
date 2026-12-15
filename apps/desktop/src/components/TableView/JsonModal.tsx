@@ -1,6 +1,8 @@
 import React, { useState } from 'react';
 import { OverlayPresence } from '../ui/OverlayPresence';
 import { Modal, ModalPanel } from '../ui/Modal';
+import { invokeErrorMessage } from '../../lib/invokeError';
+import type { CellCodec } from '../../lib/cellCodec';
 import { X, Check, Copy, Code, AlertCircle } from 'lucide-react';
 
 interface JsonModalProps {
@@ -10,6 +12,7 @@ interface JsonModalProps {
   onSave: (val: any) => void;
   onClose: () => void;
   readOnly?: boolean;
+  codec?: CellCodec['json'];
 }
 
 const JsonModalBody: React.FC<JsonModalProps> = ({
@@ -19,6 +22,7 @@ const JsonModalBody: React.FC<JsonModalProps> = ({
   onSave,
   onClose,
   readOnly = false,
+  codec,
 }) => {
   const formatJson = (val: any) => {
     try {
@@ -31,13 +35,22 @@ const JsonModalBody: React.FC<JsonModalProps> = ({
     }
   };
 
-  const [jsonText, setJsonText] = useState(formatJson(initialValue));
+  const [jsonText, setJsonText] = useState(codec ? codec.text(initialValue) : formatJson(initialValue));
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
 
   if (!isOpen) return null;
 
-  const handleSave = () => {
+  const handleSave = async () => {
+    if (codec) {
+      try {
+        onSave(await codec.parse(jsonText));
+        onClose();
+      } catch (e) {
+        setError(invokeErrorMessage(e, 'Could not read this value'));
+      }
+      return;
+    }
     try {
       const parsed = JSON.parse(jsonText);
       onSave(parsed);
@@ -60,7 +73,7 @@ const JsonModalBody: React.FC<JsonModalProps> = ({
           <div className="flex items-center gap-2">
             <Code className="w-4 h-4 text-primary" />
             <span className="font-mono text-xs font-bold text-foreground">
-              JSON Inspector — {columnName}
+              {codec ? 'Value' : 'JSON Inspector'} — {columnName}
             </span>
           </div>
           <button
@@ -87,6 +100,9 @@ const JsonModalBody: React.FC<JsonModalProps> = ({
             }}
             rows={12}
             readOnly={readOnly}
+            spellCheck={false}
+            autoCorrect="off"
+            autoCapitalize="off"
             className="w-full p-3 bg-background border border-border rounded-xl font-mono text-xs text-foreground focus:outline-none focus:border-primary resize-none leading-relaxed"
           />
         </div>

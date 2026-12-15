@@ -12,6 +12,7 @@ tauri-build = { version = "=2.0.4", features = [] }
 
 [dependencies]
 db-core = { path = "../../../crates/core" }
+db-mongo = { path = "../../../crates/mongo" }
 db-mssql = { path = "../../../crates/mssql" }
 db-mysql = { path = "../../../crates/mysql" }
 db-postgres = { path = "../../../crates/postgres" }
@@ -27,7 +28,7 @@ tauri-runtime-wry = "=2.3.0"
 tokio.workspace = true
 uuid.workspace = true
 chrono.workspace = true
-url = "=2.5.8"
+url = "=2.5.9"
 indexmap = "=2.14.2"
 # Vendored OpenSSL so the universal macOS build can cross-compile
 # x86_64 without a second system OpenSSL.
@@ -54,3 +55,6 @@ glib = "=0.18.5"
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2 = "0.5"
 objc2-app-kit = { version = "0.2", features = ["NSWindow", "NSView", "NSButton", "NSControl", "NSResponder"] }
+
+[dev-dependencies]
+async-trait.workspace = true
