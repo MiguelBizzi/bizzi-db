@@ -34,6 +34,10 @@ export type Params = Record<string, string | number>;
 export interface Translator<M> {
   locale: Locale;
   t(key: MessageKey<M>, params?: Params): string;
+  /** The plural-resolved template with placeholders untouched; the key when missing. */
+  raw(key: MessageKey<M>, params?: Params): string;
+  /** Substitutes placeholders in already-split text; never re-parses the result. */
+  fill(text: string, params?: Params): string;
   has(key: string): boolean;
 }
 
@@ -106,14 +110,21 @@ export function createTranslator<M extends Messages>(
   locale: Locale,
   catalogs: Record<Locale, Translation<M>>
 ): Translator<M> {
+  function rawMessage(key: string, params?: Params): string {
+    return (
+      resolveMessage(catalogs[locale], key, params, locale) ??
+      resolveMessage(catalogs[DEFAULT_LOCALE], key, params, DEFAULT_LOCALE) ??
+      key
+    );
+  }
+
   return {
     locale,
     t(key, params) {
-      const message =
-        resolveMessage(catalogs[locale], key, params, locale) ??
-        resolveMessage(catalogs[DEFAULT_LOCALE], key, params, DEFAULT_LOCALE);
-      return message === undefined ? key : interpolate(message, params, locale);
+      return interpolate(rawMessage(key, params), params, locale);
     },
+    raw: rawMessage,
+    fill: (text, params) => interpolate(text, params, locale),
     has: (key) => lookup(catalogs[DEFAULT_LOCALE], key) !== undefined,
   };
 }

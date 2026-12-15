@@ -60,9 +60,10 @@ export function createI18n<M extends Messages>(catalogs: Record<Locale, Translat
         format: createFormatters(locale),
         systemFormat: createFormatters(locale, { englishUsesSystem: true }),
         rich: (key, components, params) =>
-          parseRich(translator.t(key, params)).map((segment, index) => {
+          parseRich(translator.raw(key, params)).map((segment, index) => {
             const render = segment.tag === undefined ? undefined : components[segment.tag];
-            return <Fragment key={index}>{render ? render(segment.text) : segment.text}</Fragment>;
+            const text = translator.fill(segment.text, params);
+            return <Fragment key={index}>{render ? render(text) : text}</Fragment>;
           }),
       };
     }, [locale]);

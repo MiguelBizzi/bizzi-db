@@ -8,6 +8,8 @@ const en = {
     hello: 'Hello, {name}',
     link: 'Read <link>the docs</link> first',
     unknown: 'See <b>this</b> and <i>that</i>',
+    tagged: 'Drop <b>{name}</b> now',
+    count: 'Has <b>{count}</b> rows',
     rows: { one: '{count} row', other: '{count} rows' },
   },
 } as const;
@@ -18,6 +20,8 @@ const es = {
     hello: 'Hola, {name}',
     link: 'Lee <link>la documentación</link> primero',
     unknown: 'Mira <b>esto</b> y <i>eso</i>',
+    tagged: 'Borrar <b>{name}</b> ya',
+    count: 'Tiene <b>{count}</b> filas',
     rows: { one: '{count} fila', other: '{count} filas' },
   },
 } satisfies Translation<En>;
@@ -94,6 +98,38 @@ describe('createI18n', () => {
         </I18nProvider>
       )
     ).toBe('<p>Hello, &lt;script&gt;</p>');
+  });
+
+  test('rich renders markup-like params verbatim as text', () => {
+    const names = ['a<x>b</x>', '<b>', '</b>', '<unknown>', '<b>bold</b>', '{count}'];
+    for (const name of names) {
+      function Probe() {
+        const { rich } = useI18n();
+        return <p>{rich('a.tagged', { b: (c) => <strong>{c}</strong> }, { name })}</p>;
+      }
+      const escaped = name.replaceAll('<', '&lt;').replaceAll('>', '&gt;');
+      expect(
+        renderToStaticMarkup(
+          <I18nProvider locale="en">
+            <Probe />
+          </I18nProvider>
+        )
+      ).toBe(`<p>Drop <strong>${escaped}</strong> now</p>`);
+    }
+  });
+
+  test('rich formats numeric params inside tagged chunks', () => {
+    function Probe() {
+      const { rich } = useI18n();
+      return <p>{rich('a.count', { b: (c) => <strong>{c}</strong> }, { count: 1234 })}</p>;
+    }
+    expect(
+      renderToStaticMarkup(
+        <I18nProvider locale="en">
+          <Probe />
+        </I18nProvider>
+      )
+    ).toBe('<p>Has <strong>1,234</strong> rows</p>');
   });
 
   test('exposes locale and formatters', () => {
