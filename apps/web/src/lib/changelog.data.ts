@@ -7,6 +7,10 @@ export const UPCOMING: UpcomingEntry | null = {
   "changes": [
     {
       "kind": "new",
+      "text": "Bizzi DB and its website are now available in Portuguese (Brazil) and Spanish. Pick a language in Settings; it follows your system language until you do."
+    },
+    {
+      "kind": "new",
       "text": "Connect to MongoDB servers. Paste a `mongodb://` or `mongodb+srv://` connection string, or fill in the form with an auth database, replica set, additional hosts, read preference and SRV lookup. The string from Atlas's Connect → Drivers pastes as it is: `retryWrites`, `retryReads`, `w` and `appName` are ignored and listed under the field. Username and password are optional for servers without authentication; a username needs a password."
     },
     {

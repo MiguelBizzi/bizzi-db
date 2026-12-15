@@ -42,6 +42,7 @@ Bizzi DB is a PostgreSQL, MySQL, SQL Server, and MongoDB client written with [Ta
 | **SQL editor** | Work in multiple tabs with query history and saved statements. Inspect query plans with EXPLAIN output. |
 | **Metrics and activity** | See database metrics and a log of what you have run. |
 | **Command palette** | Run actions from the keyboard. |
+| **Languages** | English, Portuguese (Brazil), and Spanish, in the app and on the website. Pick one in Settings; until you do, it follows your system language. |
 | **Native on every platform** | Each platform gets its own menus, window controls, and shortcuts. Ctrl replaces Cmd on Windows and Linux. Export and diagram saves use your system's save dialog. |
 | **Keychain storage** | Turn on the system keychain in Settings to keep passwords in macOS Keychain, Windows Credential Manager, or the Linux Secret Service keyring. Otherwise they stay in a local secrets file that only your user account can read. |
 | **SSL by default** | SSL is on for remote hosts. Bizzi DB warns you before you turn it off for a remote server. |
