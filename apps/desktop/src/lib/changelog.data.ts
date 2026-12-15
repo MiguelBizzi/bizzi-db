@@ -52,6 +52,10 @@ export const UPCOMING: UpcomingEntry | null = {
     {
       "kind": "fixed",
       "text": "Clicking a field in a MongoDB collection's Fields panel now adds it to the filter bar as `field = `, ready for a value, instead of only copying its name."
+    },
+    {
+      "kind": "fixed",
+      "text": "On a MongoDB connection the empty workspace now says \"Open a collection from the sidebar\" and \"Write a query in a new query tab\", and the collection grid and its insert form say \"Add Document\" and \"Insert document\" instead of \"Add Row\" and \"Insert row\". The empty connection list no longer mentions only PostgreSQL and MySQL."
     }
   ]
 };

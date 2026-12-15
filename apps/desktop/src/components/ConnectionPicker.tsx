@@ -459,7 +459,7 @@ export const ConnectionPicker: React.FC<ConnectionPickerProps> = ({
             </div>
             <h2 className="text-base font-semibold">No connections yet</h2>
             <p className="text-sm text-muted-foreground mt-1 max-w-sm">
-              Save a PostgreSQL or MySQL connection to inspect schema, preview tables, and run SQL.
+              Save a database connection to browse your data and run queries.
             </p>
             <button
               type="button"

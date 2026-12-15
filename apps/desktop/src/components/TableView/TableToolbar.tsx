@@ -14,6 +14,8 @@ import {
   isFilterIncomplete,
 } from '../../lib/tableFilters';
 import { commitFilterExpression, startCondition, valueHintsFromRows } from '../../lib/filterExpression';
+import type { Paradigm } from '@db/shared';
+import { workspaceCopy } from '../../lib/vocabulary';
 import { shortcutLabel } from '../../lib/commands/shortcutLabel';
 import { sqlCellCodec, type CellCodec } from '../../lib/cellCodec';
 
@@ -59,6 +61,7 @@ interface TableToolbarProps {
   exportMenu?: React.ReactNode;
   /** A newer `revision` appends `column = ` to the filter draft and focuses the input. */
   filterDraftRequest?: FilterDraftRequest;
+  paradigm?: Paradigm;
 }
 
 export interface FilterDraftRequest {
@@ -98,6 +101,7 @@ export const TableToolbar: React.FC<TableToolbarProps> = ({
   filterBarHidden = false,
   exportMenu,
   filterDraftRequest,
+  paradigm = 'relational',
 }) => {
   const isQuery = variant === 'query';
   const showFilterBar = !isQuery && !filterBarHidden;
@@ -231,7 +235,7 @@ export const TableToolbar: React.FC<TableToolbarProps> = ({
             className="pressable flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-emerald-600/20 hover:bg-emerald-600/30 text-emerald-300 border border-emerald-500/30 text-xs font-medium transition-colors disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-emerald-600/20"
           >
             <Plus className="w-3.5 h-3.5" />
-            <span>Add Row</span>
+            <span>{workspaceCopy(paradigm).insert}</span>
           </button>
 
           {selectedRowsCount > 0 && (

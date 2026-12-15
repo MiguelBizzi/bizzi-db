@@ -370,6 +370,7 @@ export function CollectionView({
           insertRequested={insertRequested}
           onInsertRequestHandled={onInsertRequestHandled}
           insertStatementFor={insertStatementFor}
+          paradigm="document"
           insertStatementLabel="Document preview"
           insertExtraFields={insertExtraFields}
           insertInitialFields={insertFields}

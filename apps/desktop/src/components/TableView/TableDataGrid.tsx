@@ -1,3 +1,4 @@
+import type { Paradigm } from '@db/shared';
 import React, {
   useCallback,
   useEffect,
@@ -212,6 +213,8 @@ interface TableDataGridProps {
   insertStatementLabel?: string;
   insertExtraFields?: { types: { value: string; label: string }[] };
   insertInitialFields?: Record<string, InsertFieldState>;
+  /** Wording for the insert controls; omitted means relational. */
+  paradigm?: Paradigm;
   /** The drawer's fields for a copy of `row`; when set, the row menu offers Clone Row…. */
   cloneRowFields?: (row: Record<string, unknown>) => Record<string, InsertFieldState>;
   /** The primary key values of the selected rows, after each change. */
@@ -282,6 +285,7 @@ export const TableDataGrid: React.FC<TableDataGridProps> = ({
   insertStatementLabel,
   insertExtraFields,
   insertInitialFields,
+  paradigm,
   cloneRowFields,
   onSelectionChange,
 }) => {
@@ -1001,6 +1005,7 @@ export const TableDataGrid: React.FC<TableDataGridProps> = ({
         filterColumns={filterColumns}
         filterBarHidden={filterBarHidden}
         filterDraftRequest={filterDraftRequest}
+        paradigm={paradigm}
         exportMenu={exportMenu}
       />
 
@@ -1316,6 +1321,7 @@ export const TableDataGrid: React.FC<TableDataGridProps> = ({
         statementLabel={insertStatementLabel}
         extraFields={insertExtraFields}
         initialFields={insertFields ?? insertInitialFields}
+        paradigm={paradigm}
       />
 
       {fkSheet && (

@@ -24,6 +24,8 @@ import {
   type InsertFieldState,
 } from "../../lib/insertRow";
 import { resolveReferencedTable } from "../../lib/foreignKeyLookup";
+import type { Paradigm } from "@db/shared";
+import { workspaceCopy } from "../../lib/vocabulary";
 import { shortColumnType } from "../../lib/columnTypeDisplay";
 
 interface InsertRowDrawerProps {
@@ -44,6 +46,7 @@ interface InsertRowDrawerProps {
   /** Offers "Add field" rows and a value type per field, from `types`. */
   extraFields?: { types: TypeOption[] };
   initialFields?: Record<string, InsertFieldState>;
+  paradigm?: Paradigm;
 }
 
 interface TypeOption {
@@ -68,6 +71,7 @@ const InsertRowDrawerBody: React.FC<InsertRowDrawerProps> = ({
   statementLabel = "SQL preview",
   extraFields,
   initialFields: startFields,
+  paradigm = "relational",
 }) => {
   const freshFields = () => startFields ?? initialFields(table.columns);
   const [fields, setFields] = useState<Record<string, InsertFieldState>>(freshFields);
@@ -329,7 +333,7 @@ const InsertRowDrawerBody: React.FC<InsertRowDrawerProps> = ({
                       ? "Inserting…"
                       : armed
                         ? "Confirm insert"
-                        : "Insert row"}
+                        : workspaceCopy(paradigm).insertTitle}
                   </span>
                 </button>
               </div>

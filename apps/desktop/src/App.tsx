@@ -3071,6 +3071,11 @@ export default function App() {
                 onResizeSplit={handleResizeSplit}
                 renderTabContent={renderTabContent}
                 objectKindOf={(tab) => tabObjectKind(tab, currentDatabase)}
+                paradigm={
+                  currentDatabase
+                    ? engineMeta(currentDatabase.dialect)?.paradigm
+                    : undefined
+                }
               />
             </div>
 
