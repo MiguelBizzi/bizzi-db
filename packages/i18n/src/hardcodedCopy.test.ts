@@ -18,6 +18,31 @@ describe('findHardcodedCopy', () => {
     expect(texts("const o = { label: 'Save', hint: `Run ${x}`, message: \"Done\" };")).toEqual(['Save', 'Run ${x}', 'Done']);
   });
 
+  test('flags alt, description, tooltip, caption and emptyText props', () => {
+    expect(texts('<img alt="Logo mark" />')).toEqual(['Logo mark']);
+    expect(texts("const o = { description: 'Runs it', tooltip: 'Copy', caption: 'Rows', emptyText: 'Nothing here' };")).toEqual([
+      'Runs it',
+      'Copy',
+      'Rows',
+      'Nothing here',
+    ]);
+  });
+
+  test('flags camelCase props ending in Label, Text, Title, Placeholder or Message', () => {
+    expect(texts('<Dialog confirmLabel="Delete" cancelText="Keep" dialogTitle="Sure" searchPlaceholder="Find" errorMessage="Failed" />')).toEqual([
+      'Delete',
+      'Keep',
+      'Sure',
+      'Find',
+      'Failed',
+    ]);
+  });
+
+  test('flags literal-only expressions but not templates with interpolation', () => {
+    expect(texts('<b title={"Close"} aria-label={\'Open\'} hint={`Close`} />')).toEqual(['Close', 'Open', 'Close']);
+    expect(texts('<b title={`Close ${name}`} title={"Close " + name} title={cond ? "A one" : "B two"} />')).toEqual([]);
+  });
+
   test('ignores className, data attributes, keys and other props', () => {
     expect(texts('<div className="text-sm" data-title="Open" key="row" type="button" />')).toEqual([]);
   });

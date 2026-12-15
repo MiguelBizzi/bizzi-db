@@ -5,10 +5,14 @@ export type HardcodedCopy = { line: number; text: string };
 type Frame = 'expr' | 'text' | 'tagOpen' | 'tagClose';
 
 // A heuristic scanner, not a parser. It follows JSX nesting (so apostrophes in text do not open a
-// string) and flags JSX text plus string literals written straight into the props below. Known
-// limits: copy built by a ternary or a function is not seen, a regex literal after an unusual token
-// can confuse it, and `<T,>` generic arrows in .tsx read as tags. Use `i18n-ignore: <reason>`.
-const COPY_PROPS = /(?<![\w.-])(?:aria-label|placeholder|title|label|hint|message)\s*[=:]\s*$/;
+// string) and flags JSX text plus string literals written straight into the props below, either
+// directly (`title="Close"`) or as the whole expression (`title={"Close"}`). Known limits: copy
+// built by a ternary, a concatenation, an interpolated template or a function is not seen, a prop
+// whose name is not listed is not seen, a regex literal after an unusual token can confuse it, and
+// `<T,>` generic arrows in .tsx read as tags. Use `i18n-ignore: <reason>`.
+const COPY_PROP_NAMES =
+  'aria-label|placeholder|title|label|hint|message|alt|description|tooltip|caption|emptyText|[a-z]\\w*(?:Label|Text|Title|Placeholder|Message)';
+const COPY_PROPS = new RegExp(`(?<![\\w.-])(?:${COPY_PROP_NAMES})\\s*[=:]\\s*(\\{\\s*)?$`);
 const IGNORE_MARKER = /i18n-ignore:\s*\S/;
 const IDENTIFIER_CHAR = /[\w$]/;
 const NEVER_TRANSLATE_BY_LENGTH = [...NEVER_TRANSLATE].sort((a, b) => b.length - a.length);
@@ -131,11 +135,13 @@ export function findHardcodedCopy(source: string): HardcodedCopy[] {
   const readString = (start: number): number => {
     const end = source[start] === '`' ? skipTemplate(source, start) : skipString(source, start);
     const before = source.slice(Math.max(0, start - 40), start);
-    if (COPY_PROPS.test(before)) {
+    const prop = COPY_PROPS.exec(before);
+    if (prop) {
       const content = source.slice(start + 1, end - 1);
-      const after = source.slice(end).match(/^\s*(\|?)(\|?)/);
+      const after = source.slice(end).match(/^\s*(\|?)(\|?)(\})?/);
       const isLiteralUnion = after?.[1] === '|' && after[2] !== '|';
-      if (!isLiteralUnion && hasCopy(content)) report(start, content);
+      const wholeExpression = prop[1] === undefined || (after?.[3] !== undefined && !content.includes('${'));
+      if (!isLiteralUnion && wholeExpression && hasCopy(content)) report(start, content);
     }
     return end;
   };
