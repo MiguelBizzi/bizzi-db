@@ -1,4 +1,4 @@
-import React, { useMemo, useState, type Ref, type RefObject } from 'react';
+import React, { useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { Check, Filter, Plus, Trash2, Search, RefreshCw, X } from 'lucide-react';
 import { dialectModule } from '@db/database';
 import { TableSchema, FilterClause, type ColumnDefinition, type DatabaseDialect } from '../../types';
@@ -13,7 +13,7 @@ import {
   filterRuleFieldsClass,
   isFilterIncomplete,
 } from '../../lib/tableFilters';
-import { commitFilterExpression, valueHintsFromRows } from '../../lib/filterExpression';
+import { commitFilterExpression, startCondition, valueHintsFromRows } from '../../lib/filterExpression';
 import { shortcutLabel } from '../../lib/commands/shortcutLabel';
 import { sqlCellCodec, type CellCodec } from '../../lib/cellCodec';
 
@@ -47,7 +47,7 @@ interface TableToolbarProps {
   onRefresh: () => void;
   isLoading?: boolean;
   /** Handle to the filter expression input, set while the filter panel is open. */
-  filterInputRef?: Ref<FilterExpressionInputHandle>;
+  filterInputRef?: RefObject<FilterExpressionInputHandle | null>;
   /** Receives the Export menu's default CSV export (see `DataExportMenu`). */
   exportTriggerRef?: RefObject<(() => void) | null>;
   cellCodec?: CellCodec;
@@ -57,6 +57,13 @@ interface TableToolbarProps {
   filterBarHidden?: boolean;
   /** Replaces the row Copy/Export menu. */
   exportMenu?: React.ReactNode;
+  /** A newer `revision` appends `column = ` to the filter draft and focuses the input. */
+  filterDraftRequest?: FilterDraftRequest;
+}
+
+export interface FilterDraftRequest {
+  column: string;
+  revision: number;
 }
 
 export const TableToolbar: React.FC<TableToolbarProps> = ({
@@ -90,6 +97,7 @@ export const TableToolbar: React.FC<TableToolbarProps> = ({
   filterColumns,
   filterBarHidden = false,
   exportMenu,
+  filterDraftRequest,
 }) => {
   const isQuery = variant === 'query';
   const showFilterBar = !isQuery && !filterBarHidden;
@@ -104,6 +112,20 @@ export const TableToolbar: React.FC<TableToolbarProps> = ({
   const [draft, setDraft] = useState('');
   const [expressionError, setExpressionError] = useState<string | null>(null);
   const columnNames = fields.map((column) => column.name);
+  const handledDraftRevision = useRef(filterDraftRequest?.revision);
+  const focusDraftOnShow = useRef(false);
+  useEffect(() => {
+    if (!filterDraftRequest || filterDraftRequest.revision === handledDraftRevision.current) return;
+    handledDraftRevision.current = filterDraftRequest.revision;
+    setDraft((current) => startCondition(current, filterDraftRequest.column, dialect));
+    setExpressionError(null);
+    focusDraftOnShow.current = true;
+  }, [filterDraftRequest, dialect]);
+  useEffect(() => {
+    if (!showFilters || !focusDraftOnShow.current) return;
+    focusDraftOnShow.current = false;
+    filterInputRef?.current?.focus();
+  }, [showFilters, draft, filterInputRef]);
   const valueHints = useMemo(
     () => valueHintsFromRows(fields, exportRows, undefined, cellCodec),
     [fields, exportRows, cellCodec]

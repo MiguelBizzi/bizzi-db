@@ -8,6 +8,7 @@ import {
   parseFilterExpression,
   serializeFilterExpression,
   shouldSubmitFilterExpression,
+  startCondition,
   valueHintsFromRows,
 } from './filterExpression';
 
@@ -384,5 +385,34 @@ describe('valueHintsFromRows', () => {
       { searchText: (value) => (value as { v: string }).v }
     );
     expect(hints.name).toEqual(['Ada', 'Alan']);
+  });
+});
+
+describe('startCondition', () => {
+  test('starts an empty bar with the field and an equals sign', () => {
+    expect(startCondition('', 'address.city', 'MongoDB')).toBe('address.city = ');
+  });
+
+  test('adds a further condition with AND', () => {
+    expect(startCondition('age > 30', 'name', 'MongoDB')).toBe('age > 30 AND name = ');
+  });
+
+  test('quotes a field with a space so the result parses once a value is appended', () => {
+    const text = startCondition('', 'first name', 'MongoDB');
+    expect(text).toBe('"first name" = ');
+    const parsed = parseFilterExpression(`${text}Ada`, ['first name']);
+    expect(parsed).toEqual({
+      status: 'ok',
+      clauses: [expect.objectContaining({ column: 'first name', operator: '=', value: 'Ada' })],
+    });
+  });
+
+  test('a dotted path parses once a value is appended', () => {
+    const parsed = parseFilterExpression(`${startCondition('', 'address.city', 'MongoDB')}Lisbon`, ['address.city']);
+    expect(parsed.status).toBe('ok');
+  });
+
+  test('trims trailing space from the draft', () => {
+    expect(startCondition('age > 30 ', 'name', 'MongoDB')).toBe('age > 30 AND name = ');
   });
 });

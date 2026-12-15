@@ -48,6 +48,10 @@ export const UPCOMING: UpcomingEntry | null = {
     {
       "kind": "fixed",
       "text": "Filtering a MongoDB collection with `_id = ObjectId('…')` no longer returns nothing. `ObjectId(…)`, `ISODate(…)`, `NumberInt(…)`, `NumberLong(…)`, `NumberDecimal(…)` and `UUID(…)` in the filter bar are read as those types, also inside `IN (…)` lists, and a malformed one shows an error instead of an empty result."
+    },
+    {
+      "kind": "fixed",
+      "text": "Clicking a field in a MongoDB collection's Fields panel now adds it to the filter bar as `field = `, ready for a value, instead of only copying its name."
     }
   ]
 };

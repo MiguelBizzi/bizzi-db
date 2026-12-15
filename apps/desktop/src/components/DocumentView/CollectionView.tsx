@@ -117,6 +117,7 @@ export function CollectionView({
   const [selected, setSelected] = useState<unknown[]>([]);
   const [editor, setEditor] = useState<EditorState | null>(null);
   const advancedRef = useRef<ShellInputHandle>(null);
+  const [filterDraftRequest, setFilterDraftRequest] = useState<{ column: string; revision: number }>();
   const requestRef = useRef(0);
   const exportTriggerRef = useRef<(() => void) | null>(null);
   const ns = useMemo(
@@ -237,10 +238,7 @@ export function CollectionView({
       advancedRef.current?.setText(text, caret);
       return;
     }
-    void navigator.clipboard
-      .writeText(path)
-      .then(() => toast(`Copied ${path}`))
-      .catch(() => toast.error('Could not copy to clipboard'));
+    setFilterDraftRequest((prev) => ({ column: path, revision: (prev?.revision ?? 0) + 1 }));
   };
 
   const insertDocument = async (text: string): Promise<{ error?: string }> => {
@@ -383,6 +381,7 @@ export function CollectionView({
           readOnlyReason={readOnlyBadge(collection) ?? undefined}
           filterColumns={fields}
           filterBarHidden={advanced.enabled}
+          filterDraftRequest={filterDraftRequest}
           onFind={advanced.enabled ? focusAdvanced : undefined}
           exportMenu={<DataExportMenu documentTarget={exportTarget} exportTriggerRef={exportTriggerRef} />}
           exportTriggerRef={exportTriggerRef}

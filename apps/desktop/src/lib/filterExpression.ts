@@ -137,6 +137,18 @@ export function serializeFilterExpression(filters: FilterClause[], dialect: Data
     .join(' AND ');
 }
 
+/** The draft with `<field> = ` added as a new AND condition, ready for its value. */
+export function startCondition(draft: string, column: string, dialect: DatabaseDialect): string {
+  const dottedPath = column.includes('.') && column.split('.').every((part) => !needsQuoting(part));
+  const name = dottedPath ? column : formatColumn(column, dialect);
+  const head = draft.trim();
+  return `${head ? `${head} AND ` : ''}${name} = `;
+}
+
+function needsQuoting(name: string): boolean {
+  return !/^[A-Za-z_][A-Za-z0-9_]*$/.test(name) || KEYWORDS.has(name.toUpperCase());
+}
+
 export function appendParsedFilters(
   parsed: ParsedFilterClause[],
   existing: FilterClause[],
@@ -253,10 +265,7 @@ function formatClause(filter: FilterClause, dialect: DatabaseDialect): string {
 }
 
 function formatColumn(name: string, dialect: DatabaseDialect): string {
-  if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(name) || KEYWORDS.has(name.toUpperCase())) {
-    return ident(dialect, name);
-  }
-  return name;
+  return needsQuoting(name) ? ident(dialect, name) : name;
 }
 
 function formatValue(operator: FilterClause['operator'], value: string): string {

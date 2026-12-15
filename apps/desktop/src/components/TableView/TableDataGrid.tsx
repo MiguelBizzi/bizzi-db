@@ -27,7 +27,7 @@ import {
   ColumnDefinition,
   type DatabaseDialect,
 } from "../../types";
-import { TableToolbar } from "./TableToolbar";
+import { TableToolbar, type FilterDraftRequest } from "./TableToolbar";
 import type { FilterExpressionInputHandle } from "./FilterExpressionInput";
 import { registerScope, type CommandScope } from "../../lib/commands/commandBus";
 import { Checkbox } from "../ui/Checkbox";
@@ -194,6 +194,8 @@ interface TableDataGridProps {
   filterBarHidden?: boolean;
   /** Replaces Find's default of opening and focusing the filter bar. */
   onFind?: () => void;
+  /** A newer `revision` opens the filter bar with `column = ` added to its draft, caret at the end. */
+  filterDraftRequest?: FilterDraftRequest;
   /** Replaces the toolbar's row Copy/Export menu. */
   exportMenu?: React.ReactNode;
   /** Shown in place of the rows, with the toolbar and pagination kept. */
@@ -271,6 +273,7 @@ export const TableDataGrid: React.FC<TableDataGridProps> = ({
   filterColumns,
   filterBarHidden = false,
   onFind,
+  filterDraftRequest,
   exportMenu,
   body,
   insertRequested,
@@ -627,6 +630,13 @@ export const TableDataGrid: React.FC<TableDataGridProps> = ({
     // Only a new request matters; the handler is allowed to change identity.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [insertRequested]);
+
+  const openedDraftRevision = useRef(filterDraftRequest?.revision);
+  useEffect(() => {
+    if (!filterDraftRequest || filterDraftRequest.revision === openedDraftRevision.current) return;
+    openedDraftRevision.current = filterDraftRequest.revision;
+    setShowFilters(true);
+  }, [filterDraftRequest]);
 
   useEffect(() => {
     if (!showFilters || !focusFilterOnShow.current) return;
@@ -990,6 +1000,7 @@ export const TableDataGrid: React.FC<TableDataGridProps> = ({
         cellCodec={cellCodec}
         filterColumns={filterColumns}
         filterBarHidden={filterBarHidden}
+        filterDraftRequest={filterDraftRequest}
         exportMenu={exportMenu}
       />
 
