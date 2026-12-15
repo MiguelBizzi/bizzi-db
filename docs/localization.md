@@ -17,7 +17,7 @@ The reader is a developer or analyst working in a database client. Write like a 
 
 Do and don't:
 
-- pt-BR: "Salve as alterações" or "Salvar alterações", never the European "Guarde" / "Grave". Never "Deletar", "ficheiro", "utilizador", "ecrã", "registo", "ligação".
+- pt-BR: "Salve as alterações" or "Salvar alterações", never the European "Guarde" / "Grave". Never "deletar" and its forms ("deletado"), "ficheiro", "utilizador", "ecrã", "registo", "ligação", "ligações".
 - es: "Guarda los cambios", never vosotros forms ("guardad", "pulsad", "haced"). Never "ordenador" (use "computadora"), "fichero" (use "archivo"), "clave ajena" (use "clave foránea"), "pincha" (use "haz clic").
 
 ## Glossary
@@ -53,7 +53,7 @@ The baseline. Entries in bold are enforced by tests: a message whose English tex
 Notes:
 
 - pt-BR keeps `schema`, `view` and `procedure` as developers say them in Brazil. Those leaves are identical to English by design and are listed in `allowIdentical` where a test checks them.
-- On macOS the system keychain app is called "Acesso às Chaves" in Portuguese. When a message is about that app specifically, write "Chaves do sistema (Acesso às Chaves no macOS)" so the enforced term still appears.
+- The enforced keychain term in pt-BR is "chaves do sistema"; "chaveiro" and "Acesso às Chaves" (the macOS app name) are also accepted, so natural macOS wording passes.
 - "Delete" for a row and "Drop" for an object both read `excluir` / `eliminar`. "Truncate" and "Empty" read `esvaziar` / `vaciar`.
 
 ## Never translate
@@ -70,6 +70,10 @@ Notes:
 - No exclamation marks.
 - Numbers, dates and lists come from the formatters (`useI18n().format`), never from hand-built strings.
 - Quotes: use the straight quotes already used in the app for code and identifiers; use typographic quotes only in prose that already has them.
+
+## Shared keys and casing
+
+The English `common` values are not a style choice; each one is byte-identical to a string an app or the site already shows. The desktop app mostly uses Title Case ("Open in SQL Editor"), the site mostly sentence case. English must stay byte-identical on each surface, so a surface uses a `common` key only where its English text is exactly the `common` value; otherwise it keeps its own key. Consistency across surfaces comes from the glossary check over the translations (`glossaryIssues`), not from sharing English keys.
 
 ## Counts and plurals
 

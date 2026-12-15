@@ -20,7 +20,7 @@ export const commonEn = {
     sqlEditor: 'SQL editor',
     schemaDesigner: 'Schema designer',
     sshTunnels: 'SSH tunnels',
-    sslModes: 'SSL mode',
+    sslMode: 'SSL mode',
     osKeychain: 'OS keychain',
     collection: 'Collection',
     document: 'Document',

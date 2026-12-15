@@ -91,6 +91,11 @@ describe('catalogIssues', () => {
     expect(catalogIssues(set)).toEqual([]);
   });
 
+  test('catches inflections of deletar', () => {
+    const issues = issuesFor(catalogs({ a: 'Row deleted' }, { a: 'Registro deletado' }), 'pt-BR');
+    expect(issues.map((issue) => issue.kind)).toEqual(['forbidden']);
+  });
+
   test('applies each locale its own forbidden list', () => {
     const issues = issuesFor(catalogs({ a: 'Computer' }, { a: 'Computador' }, { a: 'Ordenador' }), 'es');
     expect(issues).toHaveLength(1);
@@ -113,6 +118,11 @@ describe('glossaryIssues', () => {
 
   test('accepts plural forms of the locale term', () => {
     const set = catalogs({ list: 'Saved connections' }, { list: 'Conexões salvas' }, { list: 'Conexiones guardadas' });
+    expect(glossaryIssues([set])).toEqual([]);
+  });
+
+  test('accepts the macOS keychain wording in pt-BR', () => {
+    const set = catalogs({ k: 'Use the keychain' }, { k: 'Use o Acesso às Chaves' }, { k: 'Usa el llavero' });
     expect(glossaryIssues([set])).toEqual([]);
   });
 

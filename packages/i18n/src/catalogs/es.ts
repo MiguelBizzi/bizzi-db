@@ -23,7 +23,7 @@ export const commonEs = {
     sqlEditor: 'Editor SQL',
     schemaDesigner: 'Diseñador de esquema',
     sshTunnels: 'Túneles SSH',
-    sslModes: 'Modo SSL',
+    sslMode: 'Modo SSL',
     osKeychain: 'Llavero del sistema',
     collection: 'Colección',
     document: 'Documento',

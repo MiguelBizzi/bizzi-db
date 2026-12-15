@@ -23,7 +23,7 @@ export const commonPtBR = {
     sqlEditor: 'Editor SQL',
     schemaDesigner: 'Designer de schema',
     sshTunnels: 'Túneis SSH',
-    sslModes: 'Modo SSL',
+    sslMode: 'Modo SSL',
     osKeychain: 'Chaves do sistema',
     collection: 'Coleção',
     document: 'Documento',

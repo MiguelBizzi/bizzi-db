@@ -67,7 +67,13 @@ export const GLOSSARY: readonly GlossaryEntry[] = [
   },
   { en: 'document', 'pt-BR': 'documento', es: 'documento', enforce: false },
   { en: 'field', 'pt-BR': 'campo', es: 'campo', enforce: false },
-  { en: 'keychain', 'pt-BR': 'chaves do sistema', es: 'llavero', enforce: true },
+  {
+    en: 'keychain',
+    'pt-BR': 'chaves do sistema',
+    es: 'llavero',
+    enforce: true,
+    alsoAccepted: { 'pt-BR': ['chaveiro', 'acesso às chaves'] },
+  },
   { en: 'settings', 'pt-BR': 'configurações', es: 'configuración', enforce: false },
   { en: 'keyboard shortcuts', 'pt-BR': 'atalhos de teclado', es: 'atajos de teclado', enforce: false },
   { en: 'download', 'pt-BR': 'baixar', es: 'descargar', enforce: false },
@@ -83,7 +89,7 @@ export const GLOSSARY: readonly GlossaryEntry[] = [
 ];
 
 export const FORBIDDEN_TERMS: Record<Translated, readonly string[]> = {
-  'pt-BR': ['ficheiro', 'ecrã', 'utilizador', 'registo', 'ligação', 'ligações', 'deletar'],
+  'pt-BR': ['ficheiro', 'ecrã', 'utilizador', 'registo', 'ligação', 'ligações', 'delet'],
   es: ['ordenador', 'fichero', 'clave ajena', 'pincha', 'pulsad', 'haced'],
 };
 
