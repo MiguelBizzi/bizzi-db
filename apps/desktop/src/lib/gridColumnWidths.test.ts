@@ -94,4 +94,30 @@ describe("estimateColumnWidths", () => {
     expect(widths).toHaveLength(100);
     expect(performance.now() - t0).toBeLessThan(500);
   });
+
+  test("measures the text the codec displays", () => {
+    const codec = {
+      isJson: () => false,
+      display: (value: unknown) => ({ kind: "text" as const, text: "x".repeat((value as { len: number }).len) }),
+    };
+    const [narrow] = estimateColumnWidths([column("a")], [{ a: { len: 2 } }], { ...opts, codec });
+    const [wide] = estimateColumnWidths([column("a")], [{ a: { len: 60 } }], { ...opts, codec });
+    expect(wide).toBeGreaterThanOrEqual(60 * CHAR + CELL_PADDING_X);
+    expect(narrow).toBeLessThan(wide);
+  });
+});
+
+test("a codec that previews json inline sizes json cells from the preview text", () => {
+  const preview = "{ street: \"10 Main Street\", city: \"Lisbon\", … }";
+  const inline = {
+    display: () => ({ kind: "json" as const, text: preview }),
+    isJson: () => true,
+    previewsJsonInline: true,
+  };
+  const sql = { display: () => ({ kind: "json" as const, text: preview }), isJson: () => true };
+  const col = { name: "a", type: "object", isNullable: true } as any;
+  const [inlineWidth] = estimateColumnWidths([col], [{ a: 1 }], { charWidth: 7, pending: [], codec: inline });
+  const [sqlWidth] = estimateColumnWidths([col], [{ a: 1 }], { charWidth: 7, pending: [], codec: sql });
+  expect(inlineWidth).toBeGreaterThan(sqlWidth);
+  expect(inlineWidth).toBeGreaterThanOrEqual(Math.ceil(preview.length * 7 * (11 / 12)));
 });

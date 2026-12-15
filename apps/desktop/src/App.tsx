@@ -40,6 +40,8 @@ import { Toaster } from "./components/ui/Toaster";
 import {
   DatabaseSchema,
   RoutineDefinition,
+  CollectionSchema,
+  CollectionValidator,
   TableSchema,
   WorkspaceTab,
   SavedQuery,
@@ -54,6 +56,7 @@ import {
 } from "./types";
 import { ResizeHandles } from "./components/ResizeHandles";
 import { DEFAULT_APP_SETTINGS, DEFAULT_PREVIEW_LIMIT } from "@db/shared";
+import type { Namespace } from "@db/shared";
 import {
   connectionsConnect,
   connectionsDelete,
@@ -61,7 +64,11 @@ import {
   connectionsList,
   connectionsMove,
   connectionsSave,
+  collectionCreate,
+  collectionIndexDrop,
+  collectionSetValidator,
   connectionsTest,
+  documentsApply,
   foldersDelete,
   foldersList,
   foldersSave,
@@ -104,7 +111,44 @@ import {
   type RoutineTarget,
 } from "./lib/routineTabs";
 import { tabObjectKind } from "./lib/tabIcon";
-import { dialectModule } from "@db/database";
+import {
+  closableCollectionTabIds,
+  newQueryTabType,
+  openCollectionTab,
+} from "./lib/document/documentTabs";
+import {
+  EMPTY_DOCUMENT_QUERY_STATE,
+  type DocumentQueryState,
+} from "./lib/document/documentResults";
+import { CollectionActionModal } from "./components/DocumentView/CollectionActionModal";
+import { collectionDatabases } from "./lib/document/explorer";
+import { CollectionView } from "./components/DocumentView/CollectionView";
+import { CollectionStructure } from "./components/DocumentView/CollectionStructure";
+import {
+  applyDocumentSchemaChanges,
+  withoutCollectionSchemaOps,
+} from "./lib/document/collectionStructure";
+import { collectionIndexesManageable } from "./lib/document/collectionView";
+import {
+  collectionTable,
+  NO_FIELDS_SEEN,
+} from "./lib/document/collectionTable";
+import { documentValueLabel } from "./lib/document/documentPending";
+import {
+  documentChangePreview,
+  documentScriptPreview,
+} from "./lib/document/documentPlan";
+import {
+  documentApplyStatus,
+  documentSchemaStep,
+  runDocumentApply,
+  stageCollectionAction,
+  withoutDroppedCollections,
+  type DocumentApplyResult,
+} from "./lib/document/documentApply";
+import { savedQueriesFor } from "./lib/savedQueries";
+import { DocumentQueryTab } from "./components/DocumentView/DocumentQueryTab";
+import { dialectModule, documentEngine, engineMeta } from "@db/database";
 import { objectDdlFor, tableDdlFor } from "./lib/ddl/registry";
 import { planScript } from "./lib/ddl/types";
 import {
@@ -121,6 +165,7 @@ import {
   stageTableAction,
   type PendingChangeRef,
   type PendingConfirm,
+  type TablePendingBundle,
 } from "./lib/pendingChanges";
 import {
   applyAllScripts,
@@ -130,6 +175,7 @@ import {
   stageSchemaChange,
   stagedFromPlan,
   viewChangeKey,
+  type DocumentSchemaOp,
   type StagedSchemaChange,
 } from "./lib/schemaQueue";
 import {
@@ -222,6 +268,7 @@ const ROOT_PANE_ID = "pane_root";
 // Lets the workspace paint before the drawer slides in after an update.
 const WHATS_NEW_DELAY_MS = 700;
 
+
 // Loaded on demand so launch does not parse every release's notes.
 async function loadChangelog(): Promise<ChangelogEntry[]> {
   return (await import("./lib/changelog.data")).CHANGELOG;
@@ -270,6 +317,9 @@ export default function App() {
   const [sqlTabStates, setSqlTabStates] = useState<Record<string, SqlTabState>>(
     {},
   );
+  const [documentQueryStates, setDocumentQueryStates] = useState<
+    Record<string, DocumentQueryState>
+  >({});
   // Bumped per table when its rows change, so open query results can refresh themselves.
   const [dataRevisions, setDataRevisions] = useState<Record<string, number>>(
     {},
@@ -359,6 +409,10 @@ export default function App() {
   const [routineToDrop, setRoutineToDrop] = useState<RoutineDefinition | null>(
     null,
   );
+  const [collectionActionConfirm, setCollectionActionConfirm] = useState<{
+    collection: CollectionSchema;
+    action: "truncate" | "drop";
+  } | null>(null);
   const [tableActionConfirm, setTableActionConfirm] = useState<{
     table: TableSchema;
     action: "truncate" | "drop";
@@ -391,6 +445,19 @@ export default function App() {
   const currentDatabase = currentDbId
     ? databases.find((d) => d.id === currentDbId) || null
     : null;
+  const relationalConnection = currentDatabase
+    ? engineMeta(currentDatabase.dialect)?.paradigm === "relational"
+    : false;
+  const documentConnection = currentDatabase
+    ? engineMeta(currentDatabase.dialect)?.paradigm === "document"
+    : false;
+  // Pending Changes reads a collection's bundle through the same table shape as the grid.
+  const pendingTables: TableSchema[] = documentConnection
+    ? (currentDatabase?.collections ?? []).map(
+        (collection) =>
+          collectionTable(collection, NO_FIELDS_SEEN, [], null).table,
+      )
+    : currentDatabase?.tables || [];
 
   const activePaneId = resolveFocusedPaneId(layout, focusedPaneId);
   const activeTabId = focusedActiveTabId(layout, activePaneId);
@@ -884,6 +951,103 @@ export default function App() {
     void enqueueSchemaCheck();
   };
 
+  const findCollection = (collectionId?: string): CollectionSchema | undefined =>
+    collectionId
+      ? currentDatabase?.collections?.find((c) => c.id === collectionId)
+      : undefined;
+
+  const collectionNs = (collection: CollectionSchema): Namespace => ({
+    database: collection.database,
+    collection: collection.name,
+  });
+
+  const handleOpenCollection = (collection: CollectionSchema) => {
+    if (!currentDatabase) return;
+    const { tabs: next, activeId } = openCollectionTab(
+      tabs,
+      collection,
+      currentDatabase.id,
+    );
+    if (next === tabs) {
+      const paneId = tabPaneId(layout, activeId) ?? activePaneId;
+      setLayout(setPaneActiveTab(layout, paneId, activeId));
+      setFocusedPaneId(paneId);
+    } else {
+      openTabInPane(activePaneId, next[next.length - 1]);
+    }
+    void enqueueSchemaCheck();
+  };
+
+  /** The collection whose tab should open its insert drawer once. */
+  const [insertDocumentForCollectionId, setInsertDocumentForCollectionId] =
+    useState<string | null>(null);
+  const clearInsertDocumentRequest = useCallback(
+    () => setInsertDocumentForCollectionId(null),
+    [],
+  );
+
+  const handleInsertDocumentInCollection = (collection: CollectionSchema) => {
+    handleOpenCollection(collection);
+    setInsertDocumentForCollectionId(collection.id);
+  };
+  const handleSelectCollectionStructure = (collection: CollectionSchema) => {
+    revealTabInPane(
+      activePaneId,
+      (tab) => tab.type === "schema_designer" && tab.tableId === collection.id,
+      () => ({
+        id: "tab_schema_" + collection.id + "_" + Date.now(),
+        type: "schema_designer",
+        title: `${collection.name} (Structure)`,
+        tableId: collection.id,
+        tableName: collection.name,
+        databaseId: currentDatabase?.id,
+      }),
+    );
+    void enqueueSchemaCheck();
+  };
+  const handleNewCollectionIndex = (collection: CollectionSchema) => {
+    handleSelectCollectionStructure(collection);
+    setNewIndexForTableId(collection.id);
+  };
+
+  const handleCreateCollection = async (
+    database: string,
+    name: string,
+    validator: CollectionValidator | null,
+  ): Promise<{ error?: string }> => {
+    if (!currentDatabase) return { error: "No connection is open." };
+    try {
+      await collectionCreate(
+        currentDatabase.id,
+        { database, collection: name },
+        validator,
+      );
+    } catch (error) {
+      return { error: invokeErrorMessage(error, "Could not create the collection") };
+    }
+    toast.success(`Created ${database}.${name}`);
+    try {
+      const schema = await loadSchema(currentDatabase.id);
+      const created = schema.collections?.find(
+        (c) => c.database === database && c.name === name,
+      );
+      if (created) handleOpenCollection(created);
+    } catch (error) {
+      toast.error(invokeErrorMessage(error, "Could not refresh the schema"));
+    }
+    return {};
+  };
+
+  const handleConfirmCollectionAction = () => {
+    if (!collectionActionConfirm) return;
+    const { collection, action } = collectionActionConfirm;
+    setPendingByTable((prev) =>
+      stageCollectionAction(prev, collection.id, action),
+    );
+    setCollectionActionConfirm(null);
+    openPendingChanges();
+  };
+
   const handleSelectTableSchema = (table: TableSchema) => {
     revealTabInPane(
       activePaneId,
@@ -1017,15 +1181,22 @@ export default function App() {
     title?: string,
   ) => {
     if (!currentDatabase) return;
+    const type = newQueryTabType(
+      engineMeta(currentDatabase.dialect)?.paradigm ?? "relational",
+    );
     const existingTitles = tabs
-      .filter((t) => t.type === "sql_editor")
+      .filter((t) => t.type === type)
       .map((t) => t.title);
     openTabInPane(paneId, {
-      id: "tab_sql_" + Date.now(),
-      type: "sql_editor",
+      id: (type === "document_query" ? "tab_doc_" : "tab_sql_") + Date.now(),
+      type,
       title: title?.trim() || nextUntitledQueryTitle(existingTitles),
       databaseId: currentDatabase.id,
-      sqlContent: initialSql || defaultQuerySql(currentDatabase.tables[0], currentDatabase.dialect),
+      sqlContent:
+        initialSql ||
+        (type === "document_query"
+          ? (documentEngine(currentDatabase.dialect)?.emptyEditorText ?? "")
+          : defaultQuerySql(currentDatabase.tables[0], currentDatabase.dialect)),
     });
   };
 
@@ -1234,11 +1405,22 @@ export default function App() {
     const popped = popReopenable(closedTabs, (tab) => {
       if (!currentDatabase || openIds.has(tab.id)) return false;
       if (tab.databaseId && tab.databaseId !== currentDatabase.id) return false;
-      if (tab.type === "table_data" || tab.type === "schema_designer") {
+      const collectionExists = (id?: string) =>
+        Boolean(id && currentDatabase.collections?.some((c) => c.id === id));
+      if (tab.type === "table_data") {
         return Boolean(tab.tableId && tableIds.has(tab.tableId));
+      }
+      if (tab.type === "schema_designer") {
+        return Boolean(
+          tab.tableId &&
+            (tableIds.has(tab.tableId) || collectionExists(tab.tableId)),
+        );
       }
       if (tab.type === "view_designer" && tab.tableId) {
         return tableIds.has(tab.tableId);
+      }
+      if (tab.type === "collection_documents") {
+        return collectionExists(tab.tableId);
       }
       if (tab.type === "function_designer" && tab.routineId) {
         return Boolean(
@@ -1306,11 +1488,26 @@ export default function App() {
   const getPending = (tableId: string) =>
     pendingByTable[tableId] || emptyPending();
 
+  const stagePending = (
+    tableId: string,
+    update: (pending: PendingModifications) => PendingModifications,
+  ) => {
+    setPendingByTable((prev) => {
+      const next = update(prev[tableId] ?? emptyPending());
+      if (!hasPending(next)) {
+        const { [tableId]: _, ...rest } = prev;
+        return rest;
+      }
+      return { ...prev, [tableId]: next };
+    });
+  };
+
   useEffect(() => {
     // Tabs parked under other connections keep their query results for the session.
     const parked = workspaceRef.current?.tabs ?? [];
     const liveIds = [...tabs, ...parked].map((tab) => tab.id);
     setSqlTabStates((prev) => pruneSqlTabState(prev, liveIds));
+    setDocumentQueryStates((prev) => pruneSqlTabState(prev, liveIds));
     pruneTabFormState(liveIds);
   }, [tabs]);
 
@@ -1471,6 +1668,47 @@ export default function App() {
     setPendingError(null);
   };
 
+  const applyDocumentChanges = async (
+    bundles: TablePendingBundle[],
+    only: PendingChangeRef | null,
+  ): Promise<DocumentApplyResult> => {
+    if (!currentDatabase) return { applied: 0, failure: null, dropped: [] };
+    const connectionId = currentDatabase.id;
+    const result = await runDocumentApply(bundles, only, {
+      findCollection,
+      pending: getPending,
+      documentsApply: (ns, ops) => documentsApply(connectionId, ns, ops),
+      stage: stagePending,
+      settle: async ({ touched, dropped }) => {
+        if (dropped.length > 0) {
+          const droppedIds = new Set(dropped.map((collection) => collection.id));
+          setPendingByTable((prev) => withoutDroppedCollections(prev, droppedIds));
+          setSchemaQueue((prev) =>
+            withoutCollectionSchemaOps(prev, connectionId, dropped.map(collectionNs)),
+          );
+          const closing = new Set(
+            [...droppedIds].flatMap((id) =>
+              closableCollectionTabIds(tabs, id, connectionId),
+            ),
+          );
+          closeTabsWhere((tab) => closing.has(tab.id));
+        }
+        bumpDataRevisions(touched);
+        await refreshHistory();
+      },
+      reloadSchema: () => loadSchema(connectionId),
+    });
+    if (result.failure) setPendingError(result.failure);
+    const status = documentApplyStatus(result.applied, only);
+    if (status) setPendingStatus(status);
+    return result;
+  };
+
+  const runDocumentSchemaOp = (connectionId: string) => (op: DocumentSchemaOp) =>
+    op.kind === "dropIndex"
+      ? collectionIndexDrop(connectionId, op.ns, op.name)
+      : collectionSetValidator(connectionId, op.ns, op.validator);
+
   const handleApproveChange = async (ref: PendingChangeRef) => {
     if (!currentDatabase) {
       setPendingError("Reconnect to a database to apply changes.");
@@ -1478,11 +1716,23 @@ export default function App() {
     }
     const bundles = flattenPending(
       pendingByTable,
-      currentDatabase.tables,
+      pendingTables,
       dialectModule(currentDatabase.dialect)?.defaultSchema,
     );
     const bundle = bundles.find((item) => item.tableId === ref.tableId);
     if (!bundle) return;
+    if (documentConnection) {
+      setApplyingChangeKey(changeKey(ref));
+      setPendingError(null);
+      try {
+        await applyDocumentChanges([bundle], ref);
+      } catch (e: unknown) {
+        setPendingError(invokeErrorMessage(e, "Failed to apply change"));
+      } finally {
+        setApplyingChangeKey(null);
+      }
+      return;
+    }
     const sql = sqlForChange(bundle, ref, currentDatabase.dialect);
     if (!sql) return;
     setApplyingChangeKey(changeKey(ref));
@@ -1528,9 +1778,46 @@ export default function App() {
     }
     const bundles = flattenPending(
       pendingByTable,
-      currentDatabase.tables,
+      pendingTables,
       dialectModule(currentDatabase.dialect)?.defaultSchema,
     );
+    if (documentConnection) {
+      const collectionChanges = currentSchemaChanges.filter(
+        (change) => change.document,
+      );
+      if (bundles.length === 0 && collectionChanges.length === 0) return;
+      const connectionId = currentDatabase.id;
+      setApplyingAllChanges(true);
+      setPendingError(null);
+      try {
+        const rows = await applyDocumentChanges(bundles, null);
+        const remaining = documentSchemaStep(
+          collectionChanges,
+          connectionId,
+          rows,
+        );
+        if (!remaining) return;
+        const { applied, failure } = await applyDocumentSchemaChanges(
+          remaining,
+          runDocumentSchemaOp(connectionId),
+        );
+        await refreshHistory();
+        if (applied.length > 0) {
+          setSchemaQueue((prev) =>
+            prev.filter((entry) => !applied.includes(entry)),
+          );
+          await loadSchema(connectionId);
+          const count = rows.applied + applied.length;
+          setPendingStatus(`Applied ${count} change${count === 1 ? "" : "s"}`);
+        }
+        if (failure) setPendingError(failure);
+      } catch (e: unknown) {
+        setPendingError(invokeErrorMessage(e, "Failed to apply changes"));
+      } finally {
+        setApplyingAllChanges(false);
+      }
+      return;
+    }
     const rowSql = rowStatementsForAll(bundles, currentDatabase.dialect);
     const schemaChanges = currentSchemaChanges;
     const scripts = applyAllScripts(rowSql, schemaChanges, {
@@ -1699,6 +1986,21 @@ export default function App() {
     setApplyingChangeKey(`schema:${key}`);
     setPendingError(null);
     try {
+      if (change.document) {
+        const { failure } = await applyDocumentSchemaChanges(
+          [change],
+          runDocumentSchemaOp(currentDatabase.id),
+        );
+        await refreshHistory();
+        if (failure) {
+          setPendingError(failure);
+          return;
+        }
+        setSchemaQueue((prev) => prev.filter((entry) => entry !== change));
+        await loadSchema(currentDatabase.id);
+        setPendingStatus("Change applied");
+        return;
+      }
       const res = await queryExecute({
         connectionId: currentDatabase.id,
         sql: schemaChangeScript(change, currentDatabase.dialect),
@@ -2026,6 +2328,31 @@ export default function App() {
     }
 
     switch (tab.type) {
+      case "collection_documents": {
+        const collection = findCollection(tab.tableId);
+        if (!collection || !documentEngine(currentDatabase.dialect)) {
+          return (
+            <div className="flex-1 flex items-center justify-center text-muted-foreground text-sm">
+              Collection not found in the current schema.
+            </div>
+          );
+        }
+        return (
+          <CollectionView
+            key={tab.id}
+            connectionId={currentDatabase.id}
+            dialect={currentDatabase.dialect}
+            collection={collection}
+            isFocusedPane={tab.id === activeTabId}
+            onSchemaChanged={() => void refreshSchemas()}
+            insertRequested={insertDocumentForCollectionId === collection.id}
+            onInsertRequestHandled={clearInsertDocumentRequest}
+            pendingModifications={getPending(collection.id)}
+            onStagePending={(update) => stagePending(collection.id, update)}
+            dataRevision={dataRevisions[collection.id] ?? 0}
+          />
+        );
+      }
       case "table_data": {
         const table = findTable(tab.tableId, tab.title);
         if (!table) {
@@ -2126,7 +2453,7 @@ export default function App() {
               onOpenTable: handleSelectTableData,
             }}
             currentDatabase={currentDatabase}
-            savedQueries={savedQueries}
+            savedQueries={savedQueriesFor(savedQueries, profiles, currentDatabase.id)}
             onExecuteQuery={async (sql, options) => {
               const res = await queryExecute({
                 connectionId: currentDatabase.id,
@@ -2171,6 +2498,44 @@ export default function App() {
             onLoadSavedQuery={(title) => handleRenameTab(tab.id, title)}
           />
         );
+      case "document_query":
+        return (
+          <DocumentQueryTab
+            key={tab.id}
+            connectionId={currentDatabase.id}
+            isFocusedPane={tab.id === activeTabId}
+            initialText={tab.sqlContent ?? ""}
+            onTextChange={(text) => handleSqlChange(tab.id, text)}
+            profileDatabase={
+              profiles.find((p) => p.id === currentDatabase.id)?.database ?? ""
+            }
+            collections={currentDatabase.collections ?? []}
+            savedQueries={savedQueriesFor(savedQueries, profiles, currentDatabase.id)}
+            state={documentQueryStates[tab.id] ?? EMPTY_DOCUMENT_QUERY_STATE}
+            onStateChange={(next) =>
+              setDocumentQueryStates((prev) => ({ ...prev, [tab.id]: next }))
+            }
+            onExecuted={async () => {
+              await refreshHistory();
+              void enqueueSchemaCheck();
+            }}
+            onBookmarkQuery={async (title, text, description, tags) => {
+              const newSq: SavedQuery = {
+                id: "sq_" + Date.now(),
+                title,
+                description,
+                sql: text,
+                databaseId: currentDatabase.id,
+                tags: tags && tags.length > 0 ? tags : ["Analytics"],
+                createdAt: new Date().toISOString(),
+                isBookmarked: true,
+              };
+              await savedQueriesSave(newSq);
+              setSavedQueries([newSq, ...savedQueries]);
+            }}
+            onLoadSavedQuery={(title) => handleRenameTab(tab.id, title)}
+          />
+        );
       case "erd_schema":
         return (
           <InteractiveErd
@@ -2181,7 +2546,39 @@ export default function App() {
           />
         );
       case "schema_designer": {
+        const structureOf = findCollection(tab.tableId);
+        const documentMeta = documentEngine(currentDatabase.dialect);
+        if (structureOf && documentMeta) {
+          return (
+            <CollectionStructure
+              key={tab.id}
+              connectionId={currentDatabase.id}
+              collection={structureOf}
+              capabilities={documentMeta.documentCapabilities}
+              keyKinds={documentMeta.indexKeyKinds}
+              disabled={currentDatabase.status !== "connected"}
+              newIndexRequested={newIndexForTableId === structureOf.id}
+              onNewIndexRequestHandled={clearNewIndexRequest}
+              onStage={stageSchema}
+              stagedKeys={stagedKeys}
+              onSchemaChanged={() => void loadSchema(currentDatabase.id)}
+            />
+          );
+        }
         const table = findTable(tab.tableId);
+        if (!tab.tableId && documentConnection) {
+          return (
+            <CreateTableDesigner
+              key={tab.id}
+              tabId={tab.id}
+              disabled={currentDatabase.status !== "connected"}
+              collectionMode={{
+                databases: collectionDatabases(currentDatabase),
+                onCreate: handleCreateCollection,
+              }}
+            />
+          );
+        }
         if (!tab.tableId) {
           return (
             <CreateTableDesigner
@@ -2355,6 +2752,9 @@ export default function App() {
         closedTabCount: closedTabs.length,
         routines: dialectModule(currentDatabase?.dialect ?? "PostgreSQL")
           ?.capabilities.routines,
+        paradigm: currentDatabase
+          ? engineMeta(currentDatabase.dialect)?.paradigm
+          : undefined,
         modals: {
           isCommandPaletteOpen,
           isSettingsOpen,
@@ -2365,6 +2765,7 @@ export default function App() {
           isActivityLogOpen,
           tableActionConfirm: Boolean(tableActionConfirm),
           routineToDrop: Boolean(routineToDrop),
+          collectionActionConfirm: Boolean(collectionActionConfirm),
         },
       }),
     [
@@ -2383,6 +2784,7 @@ export default function App() {
       isActivityLogOpen,
       tableActionConfirm,
       routineToDrop,
+      collectionActionConfirm,
       currentDatabase?.dialect,
     ],
   );
@@ -2392,7 +2794,7 @@ export default function App() {
     openTabInPane(activePaneId, {
       id: "tab_schema_new_" + Date.now(),
       type: "schema_designer",
-      title: "New Table Schema",
+      title: documentConnection ? "New Collection" : "New Table Schema",
       databaseId: currentDatabase.id,
     });
   };
@@ -2423,6 +2825,21 @@ export default function App() {
       "file.newView": openNewViewDesigner,
       "file.newFunction": openNewRoutineDesigner,
       "file.newIndex": () => {
+        const collection = activeTab?.tableId
+          ? findCollection(activeTab.tableId)
+          : undefined;
+        if (
+          collection &&
+          (activeTab?.type === "collection_documents" ||
+            activeTab?.type === "schema_designer")
+        ) {
+          if (!collectionIndexesManageable(collection)) {
+            toast.error("A view has no indexes of its own. Open a collection to add one.");
+            return;
+          }
+          handleNewCollectionIndex(collection);
+          return;
+        }
         const table = activeTab?.tableId
           ? findTable(activeTab.tableId)
           : undefined;
@@ -2506,9 +2923,9 @@ export default function App() {
             setIsPendingChangesOpen(false);
             setIsActivityLogOpen(true);
           }}
-          onOpenPendingChanges={openPendingChanges}
+          onOpenPendingChanges={relationalConnection ? openPendingChanges : undefined}
           onOpenNewConnection={openNewConnection}
-          onOpenMetrics={openMetrics}
+          onOpenMetrics={relationalConnection ? openMetrics : undefined}
           onOpenSettings={() => setIsSettingsOpen(true)}
           onOpenWhatsNew={openWhatsNew}
           onBackToConnections={() => {
@@ -2563,7 +2980,8 @@ export default function App() {
                   onToggleCollapsed={toggleSidebar}
                   currentDatabase={currentDatabase}
                   activeTableId={
-                    activeTab?.type === "table_data"
+                    activeTab?.type === "table_data" ||
+                    activeTab?.type === "collection_documents"
                       ? activeTab.tableId
                       : undefined
                   }
@@ -2581,6 +2999,19 @@ export default function App() {
                     onOpenSql: handleOpenRoutineSql,
                     onCopyName: handleCopyRoutineSignature,
                     onDrop: setRoutineToDrop,
+                  }}
+                  collectionHandlers={{
+                    onOpen: handleOpenCollection,
+                    onEdit: handleSelectCollectionStructure,
+                    onInsertDocument: handleInsertDocumentInCollection,
+                    onNewIndex: handleNewCollectionIndex,
+                    onEmpty: (collection) =>
+                      setCollectionActionConfirm({
+                        collection,
+                        action: "truncate",
+                      }),
+                    onDrop: (collection) =>
+                      setCollectionActionConfirm({ collection, action: "drop" }),
                   }}
                   onOpenTableSql={handleOpenTableSql}
                   onCopyTableSchema={handleCopyTableSchema}
@@ -2640,6 +3071,11 @@ export default function App() {
                 onResizeSplit={handleResizeSplit}
                 renderTabContent={renderTabContent}
                 objectKindOf={(tab) => tabObjectKind(tab, currentDatabase)}
+                paradigm={
+                  currentDatabase
+                    ? engineMeta(currentDatabase.dialect)?.paradigm
+                    : undefined
+                }
               />
             </div>
 
@@ -2683,22 +3119,22 @@ export default function App() {
           onClose={() => setIsCommandPaletteOpen(false)}
           databases={databases}
           currentDatabase={currentDatabase}
-          savedQueries={savedQueries}
+          savedQueries={savedQueriesFor(savedQueries, profiles, currentDatabase?.id)}
           onSelectTable={handleSelectTableData}
           onSelectQuery={(sql, title) =>
             handleOpenNewQueryTab(sql, undefined, title)
           }
-          onOpenErd={openErd}
-          onOpenMetrics={openMetrics}
+          onOpenErd={relationalConnection ? openErd : undefined}
+          onOpenMetrics={relationalConnection ? openMetrics : undefined}
           onOpenActivityLog={() => {
             setIsPendingChangesOpen(false);
             setIsActivityLogOpen(true);
           }}
-          onOpenPendingChanges={openPendingChanges}
+          onOpenPendingChanges={relationalConnection ? openPendingChanges : undefined}
           onOpenNewQuery={() => handleOpenNewQueryTab()}
           onSelectRoutine={(routine) => handleOpenRoutine(routine)}
-          onNewRoutine={openNewRoutineDesigner}
-          onNewView={openNewViewDesigner}
+          onNewRoutine={relationalConnection ? openNewRoutineDesigner : undefined}
+          onNewView={relationalConnection ? openNewViewDesigner : undefined}
           onToggleSidebar={currentDatabase ? toggleSidebar : undefined}
           onSelectDatabase={(dbId) => setCurrentDbId(dbId)}
         />
@@ -2720,6 +3156,13 @@ export default function App() {
           />
         )}
 
+        <CollectionActionModal
+          collection={collectionActionConfirm?.collection ?? null}
+          action={collectionActionConfirm?.action ?? "drop"}
+          onClose={() => setCollectionActionConfirm(null)}
+          onConfirm={handleConfirmCollectionAction}
+        />
+
         <ConfirmTableActionModal
           table={tableActionConfirm?.table ?? null}
           dialect={currentDatabase?.dialect}
@@ -2732,8 +3175,25 @@ export default function App() {
           isOpen={isPendingChangesOpen}
           pendingByTable={pendingByTable}
           schemaChanges={currentSchemaChanges}
-          tables={currentDatabase?.tables || []}
+          tables={pendingTables}
           dialect={currentDatabase?.dialect}
+          changePreview={
+            documentConnection
+              ? (bundle, ref) =>
+                  documentChangePreview(bundle, ref, pendingByTable)
+              : undefined
+          }
+          scriptPreview={
+            documentConnection
+              ? (bundles) =>
+                  documentScriptPreview(
+                    bundles,
+                    pendingByTable,
+                    currentSchemaChanges,
+                  )
+              : undefined
+          }
+          formatValue={documentConnection ? documentValueLabel : undefined}
           applyingKey={applyingChangeKey}
           applyingAll={applyingAllChanges}
           statusMessage={pendingStatus}

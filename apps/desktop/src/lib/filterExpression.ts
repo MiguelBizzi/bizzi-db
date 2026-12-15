@@ -1,5 +1,6 @@
 import type { ColumnDefinition, DatabaseDialect, FilterClause } from '../types';
 import { ident } from './dialectQuote';
+import { sqlCellCodec, type CellCodec } from './cellCodec';
 import { enumValuesFor } from './insertRow';
 import { filterNeedsValue } from './tableFilters';
 
@@ -77,7 +78,8 @@ export interface ParsedFilterClause {
 export type FilterParseResult =
   | { status: 'ok'; clauses: ParsedFilterClause[] }
   | { status: 'incomplete' }
-  | { status: 'error'; message: string };
+  /** `unsupportedOr` marks the error for an OR, which a caller may follow with `orHint`. */
+  | { status: 'error'; message: string; unsupportedOr?: true };
 
 export type FilterCommitResult =
   | { kind: 'commit'; filters: FilterClause[] }
@@ -123,7 +125,7 @@ export function parseFilterExpression(text: string, columns: string[]): FilterPa
       continue;
     }
     if (word === 'OR') {
-      return { status: 'error', message: 'OR is not supported; combine conditions with AND' };
+      return { status: 'error', message: 'OR is not supported; combine conditions with AND', unsupportedOr: true };
     }
     return { status: 'error', message: `Unexpected token '${tokenAt(text, next)}'` };
   }
@@ -134,6 +136,18 @@ export function serializeFilterExpression(filters: FilterClause[], dialect: Data
     .filter((filter) => filter.enabled && isCompleteClause(filter))
     .map((filter) => formatClause(filter, dialect))
     .join(' AND ');
+}
+
+/** The draft with `<field> = ` added as a new AND condition, ready for its value. */
+export function startCondition(draft: string, column: string, dialect: DatabaseDialect): string {
+  const dottedPath = column.includes('.') && column.split('.').every((part) => !needsQuoting(part));
+  const name = dottedPath ? column : formatColumn(column, dialect);
+  const head = draft.trim();
+  return `${head ? `${head} AND ` : ''}${name} = `;
+}
+
+function needsQuoting(name: string): boolean {
+  return !/^[A-Za-z_][A-Za-z0-9_]*$/.test(name) || KEYWORDS.has(name.toUpperCase());
 }
 
 export function appendParsedFilters(
@@ -156,11 +170,15 @@ export function commitFilterExpression(
   text: string,
   existing: FilterClause[],
   columns: string[],
-  options?: { nextId?: (index: number) => string }
+  options?: { nextId?: (index: number) => string; orHint?: string }
 ): FilterCommitResult {
   const parsed = parseFilterExpression(text, columns);
   if (parsed.status === 'incomplete') return { kind: 'incomplete' };
-  if (parsed.status === 'error') return { kind: 'invalid', message: parsed.message };
+  if (parsed.status === 'error') {
+    const message =
+      parsed.unsupportedOr && options?.orHint ? `${parsed.message}. ${options.orHint}` : parsed.message;
+    return { kind: 'invalid', message };
+  }
   return {
     kind: 'commit',
     filters: appendParsedFilters(parsed.clauses, existing, options?.nextId),
@@ -205,7 +223,8 @@ export function applyFilterCompletion(
 export function valueHintsFromRows(
   columns: ColumnDefinition[],
   rows: Record<string, unknown>[],
-  cap = VALUE_HINT_CAP
+  cap = VALUE_HINT_CAP,
+  codec: Pick<CellCodec, 'searchText'> = sqlCellCodec
 ): Record<string, string[]> {
   const hints: Record<string, string[]> = {};
   for (const column of columns) {
@@ -219,7 +238,7 @@ export function valueHintsFromRows(
     for (const row of rows) {
       const raw = row[column.name];
       if (raw === null || raw === undefined) continue;
-      const text = String(raw);
+      const text = codec.searchText(raw);
       if (!text || seen.has(text)) continue;
       seen.add(text);
       values.push(text);
@@ -241,8 +260,7 @@ function formatClause(filter: FilterClause, dialect: DatabaseDialect): string {
     return `${column} ${filter.operator}`;
   }
   if (filter.operator === 'IN') {
-    const parts = filter.value
-      .split(',')
+    const parts = splitListValue(filter.value)
       .map((part) => part.trim())
       .filter(Boolean)
       .map((part) => formatValue('=', part));
@@ -252,10 +270,7 @@ function formatClause(filter: FilterClause, dialect: DatabaseDialect): string {
 }
 
 function formatColumn(name: string, dialect: DatabaseDialect): string {
-  if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(name) || KEYWORDS.has(name.toUpperCase())) {
-    return ident(dialect, name);
-  }
-  return name;
+  return needsQuoting(name) ? ident(dialect, name) : name;
 }
 
 function formatValue(operator: FilterClause['operator'], value: string): string {
@@ -503,6 +518,47 @@ function parseInClause(s: string, from: number, column: string, columns: string[
   return { status: 'ok', clause: { column, operator: 'IN', value: items.join(', ') }, end };
 }
 
+const HELPER_CALL = /^(?:ObjectId|ISODate|NumberInt|NumberLong|NumberDecimal|UUID)\s*\(/;
+
+// A value written the way the mongo shell prints it carries its own
+// parentheses and quotes, so the list scan must jump over them.
+function skipHelperCall(s: string, from: number): number {
+  if (from > 0 && /[\w$]/.test(s[from - 1]!)) return from;
+  const open = HELPER_CALL.exec(s.slice(from));
+  if (!open) return from;
+  let i = from + open[0].length;
+  while (i < s.length && s[i] !== ')') {
+    if (isQuote(s[i])) {
+      const quoted = readQuoted(s, i);
+      if (!quoted) return s.length;
+      i = quoted.end;
+    } else {
+      i += 1;
+    }
+  }
+  return i < s.length ? i + 1 : s.length;
+}
+
+function splitListValue(value: string): string[] {
+  const parts: string[] = [];
+  let start = 0;
+  let i = 0;
+  while (i < value.length) {
+    const after = skipHelperCall(value, i);
+    if (after > i) {
+      i = after;
+    } else if (value[i] === ',') {
+      parts.push(value.slice(start, i));
+      start = i + 1;
+      i += 1;
+    } else {
+      i += 1;
+    }
+  }
+  parts.push(value.slice(start));
+  return parts;
+}
+
 function readItemList(s: string, from: number): { items: string[]; end: number } | null {
   const items: string[] = [];
   let i = from;
@@ -522,7 +578,7 @@ function readItemList(s: string, from: number): { items: string[]; end: number }
       }
     }
     if (item === null) {
-      next = i;
+      next = skipHelperCall(s, i);
       while (next < s.length && s[next] !== ',' && s[next] !== ')') next += 1;
       if (next >= s.length) return null;
       item = s.slice(i, next).trim();

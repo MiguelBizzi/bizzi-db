@@ -6,6 +6,24 @@ export type InsertFieldMode = 'default' | 'null' | 'now' | 'value';
 export interface InsertFieldState {
   mode: InsertFieldMode;
   input: string;
+  /** The value type picked in the drawer, for builders that offer one (documents); SQL ignores it. */
+  valueType?: string;
+}
+
+/** A field the table has no column for yet, added in the drawer ("Add field"); `type` is one the builder offers. */
+export interface InsertExtraField {
+  name: string;
+  type: string;
+  value: string;
+}
+
+/** The statement the insert drawer would run, or why its values cannot build one. */
+export type InsertPreview = { text: string; error?: undefined } | { text?: undefined; error: string };
+
+/** The insert drawer's statement now and as it opened, so a caller can tell whether anything was typed. */
+export interface InsertFormPreview {
+  current: InsertPreview;
+  initial: InsertPreview;
 }
 
 export type InsertSqlValue =

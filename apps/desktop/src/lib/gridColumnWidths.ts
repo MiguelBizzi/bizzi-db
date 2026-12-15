@@ -1,6 +1,6 @@
 import type { ColumnDefinition } from "../types";
 import { shortColumnType } from "./columnTypeDisplay";
-import { isSetColumnDefault } from "./pendingChanges";
+import { sqlCellCodec, type CellCodec } from "./cellCodec";
 
 /** px-3 on both sides plus the 1px right border. */
 export const CELL_PADDING_X = 25;
@@ -56,20 +56,30 @@ export interface ColumnWidthOptions {
   charWidth: number;
   /** Staged edits: their new value can be wider than anything loaded. */
   pending: readonly PendingCellText[];
+  codec?: Pick<CellCodec, "display" | "isJson" | "previewsJsonInline">;
 }
 
-function valueWidth(value: unknown, charWidth: number, hasForeignKey: boolean): number {
-  if (isSetColumnDefault(value)) return 7 * charWidth;
-  if (value === null || value === undefined) return 4 * charWidth;
-  if (typeof value === "boolean") {
-    return (value ? 4 : 5) * charWidth * (10 / 12) + BADGE_CHROME;
-  }
-  if (typeof value === "object") {
+function valueWidth(
+  value: unknown,
+  column: ColumnDefinition,
+  charWidth: number,
+  codec: Pick<CellCodec, "display" | "isJson" | "previewsJsonInline">,
+): number {
+  // Without inline previews a JSON cell is never stringified just to be measured.
+  if (codec.isJson(value, column)) {
+    if (codec.previewsJsonInline) {
+      return cellTextUnits(codec.display(value, column).text) * charWidth * (11 / 12) + JSON_BUTTON_CHROME;
+    }
     return JSON_PREVIEW_CHARS * charWidth * (11 / 12) + JSON_BUTTON_CHROME;
   }
+  const { kind, text } = codec.display(value, column);
+  if (kind === "bool") {
+    return text.length * charWidth * (10 / 12) + BADGE_CHROME;
+  }
+  if (kind !== "text") return cellTextUnits(text) * charWidth;
   return (
-    cellTextUnits(String(value)) * charWidth +
-    (hasForeignKey ? FK_BUTTON_WIDTH : 0)
+    cellTextUnits(text) * charWidth +
+    (column.foreignKey ? FK_BUTTON_WIDTH : 0)
   );
 }
 
@@ -99,17 +109,16 @@ export function estimateColumnWidths(
   rows: readonly Record<string, unknown>[],
   options: ColumnWidthOptions,
 ): number[] {
-  const { charWidth, pending } = options;
+  const { charWidth, pending, codec = sqlCellCodec } = options;
   return columns.map((column) => {
-    const hasForeignKey = Boolean(column.foreignKey);
     let widest = 0;
     for (let i = 0; i < rows.length; i++) {
-      const width = valueWidth(rows[i][column.name], charWidth, hasForeignKey);
+      const width = valueWidth(rows[i][column.name], column, charWidth, codec);
       if (width > widest) widest = width;
     }
     for (const update of pending) {
       if (update.columnName !== column.name) continue;
-      widest = Math.max(widest, valueWidth(update.newValue, charWidth, hasForeignKey));
+      widest = Math.max(widest, valueWidth(update.newValue, column, charWidth, codec));
     }
     const cells = Math.ceil(widest + CELL_PADDING_X + SAFETY);
     return Math.max(cells, headerWidth(column, charWidth));

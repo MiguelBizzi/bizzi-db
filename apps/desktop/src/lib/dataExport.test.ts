@@ -2,11 +2,17 @@ import { describe, expect, test } from 'bun:test';
 import {
   buildExportFile,
   copyCsvShortcut,
+  DOCUMENT_EXPORT_FORMATS,
+  documentExportFileName,
+  documentExportRequest,
+  documentExportTargetFor,
   exportFileName,
   formatExport,
   inferQualifiedTable,
   sqlLiteral,
 } from './dataExport';
+import { findRequestFor } from './document/collectionView';
+import type { FilterClause } from '@db/shared';
 
 const sample = {
   columns: ['id', 'name', 'active', 'note'],
@@ -142,5 +148,74 @@ describe('buildExportFile', () => {
     const file = buildExportFile(sample, 'json');
     expect(file.content).toBe(formatExport(sample, 'json'));
     expect(file.extension).toBe('json');
+  });
+});
+
+describe('document export', () => {
+  const coll = (name: string) => ({
+    id: `shop.${name}`,
+    database: 'shop',
+    name,
+    kind: 'collection' as const,
+    capped: false,
+    indexes: [],
+  });
+
+  test('lists JSON array, NDJSON and CSV', () => {
+    expect(DOCUMENT_EXPORT_FORMATS).toEqual([
+      { id: 'jsonArray', label: 'JSON array', extension: 'json' },
+      { id: 'ndjson', label: 'NDJSON', extension: 'ndjson' },
+      { id: 'csv', label: 'CSV', extension: 'csv' },
+    ]);
+  });
+
+  test('names the file after the sanitized collection', () => {
+    expect(documentExportFileName(coll('order items'), 'ndjson')).toBe('order_items_export.ndjson');
+    expect(documentExportFileName(coll('users'), 'jsonArray')).toBe('users_export.json');
+    expect(documentExportFileName(coll('///'), 'csv')).toBe('export_export.csv');
+  });
+
+  test('builds the request from the applied query', () => {
+    const target = {
+      connectionId: 'c1',
+      collection: coll('users'),
+      inputs: { filter: '{ a: 1 }', projection: '{ a: 1 }', sort: '{ a: -1 }' },
+    };
+    expect(documentExportRequest(target, 'csv', 'canonical')).toEqual({
+      connectionId: 'c1',
+      ns: { database: 'shop', collection: 'users' },
+      filter: '{ a: 1 }',
+      projection: '{ a: 1 }',
+      sort: '{ a: -1 }',
+      format: 'csv',
+      mode: 'canonical',
+      fileName: 'users_export.csv',
+      filters: [],
+      filterTypes: {},
+    });
+  });
+
+  describe('export target of the grid', () => {
+    const filters: FilterClause[] = [{ id: 'f1', column: 'age', operator: '>', value: '30', enabled: true }];
+    const query = { connectionId: 'c1', limit: 50, skip: 100, filters, filterTypes: { age: ['int'] } };
+
+    test('carries the filter-bar filters and their types when Advanced is off', () => {
+      const find = findRequestFor(coll('users'), query, { enabled: false, text: '{ name: 1 }' });
+      const target = documentExportTargetFor('c1', coll('users'), find);
+      expect(target.inputs).toEqual({ filter: '', projection: '', sort: '' });
+      expect(target.filters).toEqual(filters);
+      expect(target.filterTypes).toEqual({ age: ['int'] });
+      const request = documentExportRequest(target, 'ndjson', 'relaxed');
+      expect(request.filters).toEqual(filters);
+      expect(request.filterTypes).toEqual({ age: ['int'] });
+    });
+
+    test('carries only the raw filter when Advanced is on', () => {
+      const find = findRequestFor(coll('users'), query, { enabled: true, text: '{ age: { $gt: 30 } }' });
+      const request = documentExportRequest(documentExportTargetFor('c1', coll('users'), find), 'csv', 'relaxed');
+      expect(request.filter).toBe('{ age: { $gt: 30 } }');
+      expect(request.filters).toEqual([]);
+      expect(request.filterTypes).toEqual({});
+    });
   });
 });

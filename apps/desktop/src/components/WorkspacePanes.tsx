@@ -1,3 +1,4 @@
+import type { Paradigm } from '@db/shared';
 import React from 'react';
 import { motion } from 'motion/react';
 import { viewEnter } from '../lib/motion';
@@ -34,6 +35,7 @@ interface WorkspacePanesProps {
   onResizeSplit: (splitId: string, sizes: [number, number]) => void;
   renderTabContent: (tab: WorkspaceTab) => React.ReactNode;
   objectKindOf?: (tab: WorkspaceTab) => TabObjectKind | undefined;
+  paradigm?: Paradigm;
 }
 
 export function WorkspacePanes(props: WorkspacePanesProps) {
@@ -92,6 +94,7 @@ function LeafPane({
   onOpenNewQueryTab,
   renderTabContent,
   objectKindOf,
+  paradigm,
 }: WorkspacePanesProps & { pane: Extract<LayoutNode, { type: 'leaf' }> }) {
   const paneTabs = pane.tabIds
     .map((id) => tabs.find((tab) => tab.id === id))
@@ -132,7 +135,10 @@ function LeafPane({
               {renderTabContent(activeTab)}
             </ErrorBoundary>
           ) : (
-            <WorkspaceEmptyState onOpenNewQuery={() => onOpenNewQueryTab(pane.id)} />
+            <WorkspaceEmptyState
+              onOpenNewQuery={() => onOpenNewQueryTab(pane.id)}
+              paradigm={paradigm}
+            />
           )}
         </motion.div>
       </div>

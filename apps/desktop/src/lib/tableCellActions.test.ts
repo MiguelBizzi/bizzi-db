@@ -6,6 +6,7 @@ import {
   canSetEmpty,
   canSetNull,
   cellClipboardText,
+  cellFilterHint,
   filterFromCell,
   numericFilterOps,
   tableFooterRange,
@@ -67,6 +68,39 @@ describe('filterFromCell', () => {
   test('greater/less than stringify the numeric value', () => {
     expect(filterFromCell('age', 'gt', 35, 'f1')).toMatchObject({ operator: '>', value: '35' });
     expect(filterFromCell('age', 'lt', 35, 'f2')).toMatchObject({ operator: '<', value: '35' });
+  });
+
+  test('asks the codec for the value text and for null', () => {
+    const codec = {
+      filterText: (value: unknown) => `<${(value as { v: string }).v}>`,
+      isNull: (value: unknown) => (value as { v: string | null }).v === null,
+    };
+    expect(filterFromCell('c', 'equals', { v: 'a' }, 'f1', codec)).toMatchObject({ operator: '=', value: '<a>' });
+    expect(filterFromCell('c', 'equals', { v: null }, 'f1', codec)).toMatchObject({ operator: 'IS NULL', value: '' });
+    expect(filterFromCell('c', 'notEquals', { v: null }, 'f1', codec)).toMatchObject({ operator: 'IS NOT NULL' });
+  });
+});
+
+describe('cellFilterHint', () => {
+  const sql = { isNull: (v: unknown) => v === null || v === undefined, clipboardText: cellClipboardText };
+
+  test('matches the SQL menu hints', () => {
+    expect(cellFilterHint(null, sql)).toBe('NULL');
+    expect(cellFilterHint(undefined, sql)).toBe('NULL');
+    expect(cellFilterHint(SET_COLUMN_DEFAULT, sql)).toBe('DEFAULT');
+    expect(cellFilterHint('Ada', sql)).toBe('"Ada"');
+    expect(cellFilterHint(35, sql)).toBe('"35"');
+    expect(cellFilterHint({ a: 1 }, sql)).toBe('"{"a":1}"');
+    expect(cellFilterHint('x'.repeat(40), sql)).toBe(`"${'x'.repeat(31)}…"`);
+  });
+
+  test('uses the codec for null and object text', () => {
+    const codec = {
+      isNull: (v: unknown) => (v as { t?: string }).t === 'null',
+      clipboardText: (v: unknown) => (v as { v: string }).v,
+    };
+    expect(cellFilterHint({ t: 'null' }, codec)).toBe('NULL');
+    expect(cellFilterHint({ t: 'string', v: 'Ada' }, codec)).toBe('"Ada"');
   });
 });
 
