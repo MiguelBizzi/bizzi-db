@@ -144,10 +144,11 @@ export async function jsonEditorStart(
   if (!form) return { text: template, carried: false };
   const { current, initial } = form;
   if (current.text === initial.text && current.error === initial.error) return { text: template, carried: false };
+  const startingFrom = form.cloneOf ? 'Starting from the cloned document.' : 'Starting from an empty document.';
   const fallback = (reason: string): JsonEditorStart => ({
     text: template,
     carried: false,
-    warning: `The form's values could not be carried over: ${reason}`,
+    warning: `The form's values could not be carried over: ${reason.replace(/\.?$/, '.')} ${startingFrom}`,
   });
   if (current.error !== undefined) return fallback(current.error);
   let doc: DocValue;

@@ -381,7 +381,7 @@ export function CollectionView({
       form ? { ...form, cloneOf: cloneOf ? rowDocument(cloneOf) : null } : null,
       documentValueParse,
     );
-    if (start.warning) toast(start.warning);
+    if (start.warning) toast.error(start.warning);
     setEditor({ mode: 'insert', text: start.text });
   };
 

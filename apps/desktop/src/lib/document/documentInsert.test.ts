@@ -239,7 +239,9 @@ describe('jsonEditorStart', () => {
     const start = await jsonEditorStart(form, neverParse);
     expect(start.text).toBe('{\n  "name": "Ada"\n}');
     expect(start.carried).toBe(false);
-    expect(start.warning).toContain('age: Enter a whole number.');
+    expect(start.warning).toBe(
+      "The form's values could not be carried over: age: Enter a whole number. Starting from the cloned document.",
+    );
   });
 
   test('a form whose text does not parse falls back to the template with a warning', async () => {
@@ -249,6 +251,8 @@ describe('jsonEditorStart', () => {
     });
     expect(start.text).toBe('{\n  \n}');
     expect(start.carried).toBe(false);
-    expect(start.warning).toContain('line 1, column 8');
+    expect(start.warning).toBe(
+      "The form's values could not be carried over: expected a value at line 1, column 8. Starting from an empty document.",
+    );
   });
 });
