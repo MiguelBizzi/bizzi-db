@@ -170,6 +170,12 @@ impl<'a> Reader<'a> {
             "true" => return Ok(Json::Bool(true)),
             "false" => return Ok(Json::Bool(false)),
             "null" => return Ok(Json::Null),
+            "NaN" | "Infinity" => {
+                return Ok(Json::Number {
+                    text: word.into(),
+                    at,
+                })
+            }
             "function" => {
                 return Err(self.error_at("functions are not supported; use literal values", at))
             }
@@ -428,6 +434,16 @@ impl<'a> Reader<'a> {
         let start = self.pos;
         if self.peek() == Some(b'-') {
             self.pos += 1;
+            if self.src[self.pos..].starts_with("Infinity") {
+                self.pos += "Infinity".len();
+                if self.ident().is_some() {
+                    return Err(self.error_at("expected a digit", start + 1));
+                }
+                return Ok(Json::Number {
+                    text: "-Infinity".into(),
+                    at: start,
+                });
+            }
         }
         match self.peek() {
             Some(b'0') => self.pos += 1,

@@ -78,6 +78,7 @@ const HELPERS: &[(&str, &str)] = &[
     ("NumberInt", "NumberInt(<integer>)"),
     ("NumberDecimal", "NumberDecimal(\"<decimal>\")"),
     ("UUID", "UUID(\"<32 hex digits>\")"),
+    ("BinData", "BinData(<subtype 0-255>, \"<base64>\")"),
     ("Timestamp", "Timestamp(<seconds>, <increment>)"),
     ("MinKey", "MinKey()"),
     ("MaxKey", "MaxKey()"),
@@ -377,6 +378,12 @@ fn to_bson(value: Json) -> Res<Bson> {
 }
 
 fn number(text: &str, at: usize) -> Res<Bson> {
+    match text {
+        "NaN" => return Ok(Bson::Double(f64::NAN)),
+        "Infinity" => return Ok(Bson::Double(f64::INFINITY)),
+        "-Infinity" => return Ok(Bson::Double(f64::NEG_INFINITY)),
+        _ => {}
+    }
     if text.contains(['.', 'e', 'E']) {
         let Ok(v) = text.parse::<f64>() else {
             return fail(format!("{text} is not a valid number"), at);
@@ -492,6 +499,10 @@ fn helper(name: &str, args: &[Json], at: usize) -> Res<Bson> {
             t.parse::<Decimal128>().ok().map(Bson::Decimal128)
         }
         ("UUID", [Json::String(s)]) => uuid(s),
+        ("BinData", [subtype, Json::String(base64)]) => integer_text(subtype)
+            .and_then(|t| t.parse::<u8>().ok())
+            .and_then(|subtype| Binary::from_base64(base64, BinarySubtype::from(subtype)).ok())
+            .map(Bson::Binary),
         ("Timestamp", [t, i]) => {
             let time = integer_text(t).and_then(|t| t.parse::<u32>().ok());
             let increment = integer_text(i).and_then(|i| i.parse::<u32>().ok());
@@ -621,6 +632,54 @@ mod tests {
         assert_eq!(parse_value("5.0").unwrap(), Bson::Double(5.0));
         assert_eq!(parse_value("5").unwrap(), Bson::Int32(5));
         assert_eq!(parse_value("NumberLong(\"5\")").unwrap(), Bson::Int64(5));
+    }
+
+    #[test]
+    fn reads_the_forms_mongosh_prints_for_binary_and_special_doubles() {
+        assert_eq!(
+            parse_value("BinData(0, \"AQID\")").unwrap(),
+            Bson::Binary(Binary {
+                subtype: BinarySubtype::Generic,
+                bytes: vec![1, 2, 3],
+            })
+        );
+        assert_eq!(
+            parse_value("BinData(128, \"\")").unwrap(),
+            Bson::Binary(Binary {
+                subtype: BinarySubtype::UserDefined(128),
+                bytes: vec![],
+            })
+        );
+        let Bson::Document(d) =
+            parse_value("{a: NaN, b: Infinity, c: -Infinity, d: [ -Infinity ]}").unwrap()
+        else {
+            panic!("not a document")
+        };
+        assert!(matches!(d.get("a"), Some(Bson::Double(v)) if v.is_nan()));
+        assert_eq!(d.get("b"), Some(&Bson::Double(f64::INFINITY)));
+        assert_eq!(d.get("c"), Some(&Bson::Double(f64::NEG_INFINITY)));
+        assert_eq!(
+            d.get("d"),
+            Some(&Bson::Array(vec![Bson::Double(f64::NEG_INFINITY)]))
+        );
+    }
+
+    #[test]
+    fn rejects_bad_binary_and_special_double_forms() {
+        for bad in [
+            "BinData(0, \"not base64!\")",
+            "BinData(256, \"AQID\")",
+            "BinData(-1, \"AQID\")",
+            "BinData(1.5, \"AQID\")",
+            "BinData(\"AQID\")",
+            "BinData(0, 1)",
+            "-Infinityx",
+            "-Inf",
+            "NaNa",
+            "{$numberDouble: Infinity}",
+        ] {
+            assert!(parse_value(bad).is_err(), "{bad}");
+        }
     }
 
     #[test]

@@ -17,6 +17,18 @@ const fixture: FixtureEntry[] = JSON.parse(
   ),
 );
 
+interface ShellFixtureEntry {
+  name: string;
+  value: DocValue;
+  editor: string;
+  paste: string;
+}
+
+// Rust parses both forms of every entry back to `value` (values.rs `shell_fixture_parses_back`).
+const shellFixture: ShellFixtureEntry[] = JSON.parse(
+  readFileSync(path.resolve(import.meta.dir, '../../../../../crates/mongo/tests/fixtures/shell.json'), 'utf8'),
+);
+
 const int32 = (v: number): DocValue => ({ t: 'int32', v: String(v) });
 const str = (v: string): DocValue => ({ t: 'string', v });
 const obj = (...entries: [string, DocValue][]): DocValue => ({ t: 'object', entries });
@@ -34,6 +46,16 @@ describe('formatEditable', () => {
 
   test('keeps entry order', () => {
     expect(formatEditable(obj(['10', int32(1)], ['2', int32(2)]))).toBe('{\n  "10": 1,\n  "2": 2\n}');
+  });
+});
+
+describe('formatShell', () => {
+  test('matches the Rust shell fixture in both forms', () => {
+    expect(shellFixture.length).toBeGreaterThan(40);
+    const mismatches = shellFixture
+      .filter((entry) => formatShell(entry.value) !== entry.editor || formatShell(entry.value, { forPaste: true }) !== entry.paste)
+      .map((entry) => entry.name);
+    expect(mismatches).toEqual([]);
   });
 });
 

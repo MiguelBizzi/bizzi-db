@@ -11,8 +11,8 @@ export function formatEditable(v: DocValue): string {
 
 export interface ShellOptions {
   /**
-   * Also writes the forms only mongosh reads (`BinData`, `NaN`, `Infinity`), for text that leaves
-   * the app. The nested editor parses its text back with a parser that lacks them.
+   * Writes `BinData`, `NaN` and `Infinity` instead of their Extended JSON, for text that leaves
+   * the app: mongosh reads only these forms. The app reads both.
    */
   forPaste?: boolean;
 }

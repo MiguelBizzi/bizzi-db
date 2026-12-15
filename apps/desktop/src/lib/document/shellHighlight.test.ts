@@ -34,11 +34,12 @@ describe('shellTokenMarks', () => {
   test('only keys, standalone db and called methods are marked', () => {
     // `$age` as a value is a field reference, `x.db` is a property and `users.find` is not called.
     expect(marked('{ a: "$age", b: x.db, c: users.find }')).toEqual([]);
-    expect(marked('{ v: MinKey(), w: MaxKey(), t: Timestamp(1, 2), i: NumberInt(3) }').map(([w]) => w)).toEqual([
+    expect(marked('{ v: MinKey(), w: MaxKey(), t: Timestamp(1, 2), i: NumberInt(3), b: BinData(0, "") }').map(([w]) => w)).toEqual([
       'MinKey',
       'MaxKey',
       'Timestamp',
       'NumberInt',
+      'BinData',
     ]);
   });
 

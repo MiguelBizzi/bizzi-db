@@ -328,6 +328,28 @@ mod tests {
         }
     }
 
+    #[derive(Deserialize)]
+    struct ShellCase {
+        name: String,
+        value: DocValue,
+        editor: String,
+        paste: String,
+    }
+
+    /// `formatShell` output in docTree.ts, checked against this file by docTree.test.ts.
+    #[test]
+    fn shell_fixture_parses_back() {
+        let cases: Vec<ShellCase> =
+            serde_json::from_str(include_str!("../tests/fixtures/shell.json")).unwrap();
+        for case in cases {
+            for text in [&case.editor, &case.paste] {
+                let bson =
+                    parse_editable_value(text).unwrap_or_else(|e| panic!("{}: {e}", case.name));
+                assert_eq!(to_doc_value(&bson), case.value, "{}: {text}", case.name);
+            }
+        }
+    }
+
     #[test]
     fn doc_value_keeps_integer_like_key_order() {
         let doc = parse_editable(r#"{"10": 1, "2": 2}"#).unwrap();

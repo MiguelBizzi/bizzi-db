@@ -15,6 +15,7 @@ const HELPERS = new Set([
   'NumberInt',
   'NumberDecimal',
   'UUID',
+  'BinData',
   'Timestamp',
   'MinKey',
   'MaxKey',
