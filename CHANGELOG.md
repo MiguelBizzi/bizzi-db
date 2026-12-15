@@ -23,11 +23,20 @@ New entries go under `## [Unreleased]`; the release process moves them under a v
 - MongoDB's Advanced filter now has its own full-width row and, when you turn it on with an empty filter, starts with the filter bar's conditions written as a query, so the same documents stay on screen. Turning Advanced off brings the filter bar's conditions back. Copy Query as mongosh (⌘⌥Y or Ctrl+Alt+Y, or the copy button beside Advanced) copies the current filter as a `db.getCollection("…").find(…)` command that pastes into mongosh, and the filter bar's error for `OR` now points to Advanced for `$or`.
 - Insert a MongoDB document by writing or pasting it as text. Insert Document as JSON… (⌘⌥J or Ctrl+Alt+J), or Write as JSON in the Add Document form, opens a document editor where shell syntax such as `ObjectId("…")` and `ISODate("…")` works. Values already typed in the form carry over; an untouched form from Clone Row… starts from that document without its `_id`. Insert adds the document right away, and a mistake in the text is shown with its line and column while the editor stays open.
 
+### Better
+
+- Find in the SQL editor
+
+### Better
+
+- Find in the SQL editor is now a floating panel with a live match counter, previous and next buttons, match case, whole word and regular expression toggles, and a replace row.
+
 ### Fixed
 
 - The empty connection list no longer mentions only PostgreSQL and MySQL.
 - The JSON value editor no longer spell-checks or autocorrects what you type.
 - The close button in the What's New sheet now closes it when clicked.
+- After you change a table's columns, an open table now drops hidden columns, sorts, filters and selected cells that point at columns that no longer exist, instead of keeping them.
 
 ## [0.1.29] - 2026-11-14 - Foreign key sheet and What's New
 
