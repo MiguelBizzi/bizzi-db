@@ -20,6 +20,7 @@ import { shortcutLabel } from '../../lib/commands/shortcutLabel';
 import { emptyPending } from '../../lib/pendingChanges';
 import { TableDataGrid } from '../TableView/TableDataGrid';
 import type { FkLookupFn } from '../TableView/ForeignKeySheet';
+import { useI18n } from '../../i18n';
 
 const SKELETON_ROWS = 8;
 const SKELETON_COLS = 5;
@@ -70,6 +71,7 @@ export const QueryResultsView: React.FC<QueryResultsViewProps> = ({
   grid,
   exportTriggerRef,
 }) => {
+  const { t } = useI18n();
   const setActiveIndex = onActiveIndexChange;
   const result = results[Math.min(activeIndex, Math.max(results.length - 1, 0))];
 
@@ -92,7 +94,7 @@ export const QueryResultsView: React.FC<QueryResultsViewProps> = ({
     return (
       <div className="flex-1 flex flex-col items-center justify-center p-8 text-center text-muted-foreground bg-background font-mono text-xs h-full">
         <Table className="w-8 h-8 mb-2 opacity-40 text-primary" />
-        <p>Run a SQL query above ({shortcutLabel('query.run')}) to view execution results.</p>
+        <p>{t('editor.results.empty', { shortcut: shortcutLabel('query.run') })}</p>
       </div>
     );
   }
@@ -118,7 +120,7 @@ export const QueryResultsView: React.FC<QueryResultsViewProps> = ({
                   : 'text-muted-foreground hover:text-foreground border border-transparent'
               }`}
             >
-              {resultTabLabel(index)}
+              {resultTabLabel(index, t)}
             </button>
           ))}
         </div>
@@ -156,6 +158,7 @@ function ResultsToolbar({
   loadAllRows?: () => Promise<Record<string, unknown>[]>;
   exportTriggerRef?: RefObject<(() => void) | null>;
 }) {
+  const { t } = useI18n();
   const sqlTarget = inferQualifiedTable(result?.query);
   return (
     // Sits above the grid's sticky headers (z-20) so its menus are never covered.
@@ -171,7 +174,7 @@ function ResultsToolbar({
       <div className="flex items-center gap-3">
         {result && !disabled && <ExecutionSummary result={result} />}
         {disabled && (
-          <div className="text-[11px] text-muted-foreground font-mono">Running query…</div>
+          <div className="text-[11px] text-muted-foreground font-mono">{t('editor.results.runningQuery')}</div>
         )}
         <DataExportMenu
           columns={result?.columns || []}
@@ -181,7 +184,7 @@ function ResultsToolbar({
           schema={sqlTarget.schema}
           dialect={dialect}
           disabled={disabled}
-          disabledReason="Unavailable while the query is running"
+          disabledReason={t('editor.results.unavailableWhileRunning')}
           exportTriggerRef={exportTriggerRef}
         />
       </div>
@@ -202,6 +205,7 @@ function ResultSubTabs({
   activeSubTab?: 'grid' | 'explain';
   onSubTab?: (tab: 'grid' | 'explain') => void;
 }) {
+  const { t } = useI18n();
   return (
     <div className="flex items-center gap-3">
       <button
@@ -215,7 +219,7 @@ function ResultSubTabs({
         }`}
       >
         <Table className="w-3.5 h-3.5" />
-        <span>Results Grid ({rows})</span>
+        <span>{t('editor.results.grid', { rows: String(rows) })}</span>
       </button>
 
       {result?.explainPlan && (
@@ -230,7 +234,7 @@ function ResultSubTabs({
           }`}
         >
           <Network className="w-3.5 h-3.5" />
-          <span>EXPLAIN Plan</span>
+          <span>{t('editor.results.explain')}</span>
         </button>
       )}
     </div>
@@ -238,17 +242,27 @@ function ResultSubTabs({
 }
 
 function ExecutionSummary({ result }: { result: QueryExecutionResult }) {
+  const { t, rich } = useI18n();
   return (
     <div className="text-[11px] text-muted-foreground font-mono whitespace-nowrap">
-      Executed in <span className="text-emerald-400 font-bold">{result.executionTimeMs}ms</span>
-      {result.affectedRows !== undefined && ` • ${result.affectedRows} rows affected`}
+      {rich(
+        'editor.results.executedIn',
+        { time: (chunk) => <span className="text-emerald-400 font-bold">{chunk}</span> },
+        { time: `${result.executionTimeMs}ms` }
+      )}
+      {result.affectedRows !== undefined &&
+        ` • ${t('editor.results.affected', {
+          count: result.affectedRows,
+          amount: String(result.affectedRows),
+        })}`}
     </div>
   );
 }
 
 function ResultsSkeleton() {
+  const { t } = useI18n();
   return (
-    <div className="flex-1 overflow-hidden min-h-0" aria-busy="true" aria-label="Loading query results">
+    <div className="flex-1 overflow-hidden min-h-0" aria-busy="true" aria-label={t('editor.results.loading')}>
       <table className="w-full text-left border-collapse text-xs">
         <thead className="bg-card border-b border-border">
           <tr>
@@ -292,6 +306,7 @@ function SingleResultView({
   grid: QueryGridActions;
   exportTriggerRef?: RefObject<(() => void) | null>;
 }) {
+  const { t } = useI18n();
   const [activeSubTab, setActiveSubTab] = useState<'grid' | 'explain'>('grid');
   const analysis = useMemo(
     () => analyzeQueryResult(result, grid.tables),
@@ -348,7 +363,7 @@ function SingleResultView({
             onInsertRow={(sql) =>
               sourceTable
                 ? grid.onInsertRow(sourceTable, sql)
-                : Promise.resolve({ error: 'This result is read-only.' })
+                : Promise.resolve({ error: t('editor.results.readOnlyResult') })
             }
             onDeleteSelectedRows={(pks) => {
               if (sourceTable) grid.onDeleteRows(sourceTable, pks, rows);
@@ -380,7 +395,7 @@ function SingleResultView({
                     className="flex items-center gap-1 px-2 py-0.5 rounded-md bg-muted text-muted-foreground border border-border text-[10px] font-sans font-medium cursor-help"
                   >
                     <Lock className="w-3 h-3" />
-                    Read-only
+                    {t('editor.results.readOnly')}
                   </span>
                 )}
                 <ExecutionSummary result={result} />
@@ -421,7 +436,7 @@ function SingleResultView({
             </div>
           ) : rows.length === 0 ? (
             <div className="p-8 text-center text-muted-foreground">
-              Query executed successfully in {result.executionTimeMs}ms. 0 rows returned.
+              {t('editor.results.succeeded', { ms: String(result.executionTimeMs) })}
             </div>
           ) : (
             <table className="text-left text-xs">

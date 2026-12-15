@@ -10,6 +10,7 @@ import {
 import { DatabaseSchema } from "../../types";
 import { formatSizeMb } from "../../lib/format";
 import { StorageDistribution } from "./StorageDistribution";
+import { useI18n } from "../../i18n";
 import {
   Activity,
   Server,
@@ -26,6 +27,7 @@ interface DatabaseMetricsProps {
 export const DatabaseMetrics: React.FC<DatabaseMetricsProps> = ({
   database,
 }) => {
+  const { t, format, systemFormat } = useI18n();
   const qpsData = [
     { time: "16:00", qps: 280, latency: 11 },
     { time: "16:05", qps: 310, latency: 12 },
@@ -41,16 +43,16 @@ export const DatabaseMetrics: React.FC<DatabaseMetricsProps> = ({
         <div>
           <h1 className="text-xl font-bold text-foreground flex items-center gap-2">
             <Activity className="w-6 h-6 text-emerald-400" />
-            <span>Database Performance & Storage Health</span>
+            <span>{t("metrics.title")}</span>
           </h1>
           <p className="text-xs text-muted-foreground font-mono mt-1">
-            Real-time analytics for {database.name} ({database.dialect})
+            {t("metrics.realtime", { name: database.name, dialect: database.dialect })}
           </p>
         </div>
 
         <div className="flex items-center gap-2 font-mono text-xs">
           <span className="px-2.5 py-1 rounded-lg bg-emerald-500/10 text-emerald-400 border border-emerald-500/30">
-            🟢 Status: Healthy
+            {t("metrics.status")}
           </span>
           <span className="px-2.5 py-1 rounded-lg bg-card text-foreground border border-border">
             {database.connectionHost}:{database.connectionPort}
@@ -61,49 +63,52 @@ export const DatabaseMetrics: React.FC<DatabaseMetricsProps> = ({
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 font-mono">
         <div className="p-4 rounded-2xl bg-card border border-border space-y-1">
           <div className="text-xs text-muted-foreground flex items-center justify-between">
-            <span>Throughput (QPS)</span>
+            <span>{t("metrics.throughput")}</span>
             <Zap className="w-4 h-4 text-amber-400" />
           </div>
           <div className="text-2xl font-bold text-foreground">
-            {database.queriesPerSecond.toLocaleString()}
+            {systemFormat.number(database.queriesPerSecond)}
           </div>
-          <div className="text-[10px] text-emerald-400">↑ +12.4% vs 1h ago</div>
+          <div className="text-[10px] text-emerald-400">{t("metrics.throughputTrend")}</div>
         </div>
 
         <div className="p-4 rounded-2xl bg-card border border-border space-y-1">
           <div className="text-xs text-muted-foreground flex items-center justify-between">
-            <span>Active Connections</span>
+            <span>{t("metrics.activeConnections")}</span>
             <Server className="w-4 h-4 text-primary" />
           </div>
           <div className="text-2xl font-bold text-foreground">
             {database.activeConnections} / 50
           </div>
           <div className="text-[10px] text-muted-foreground">
-            Pool utilization: 36%
+            {t("metrics.poolUtilization")}
           </div>
         </div>
 
         <div className="p-4 rounded-2xl bg-card border border-border space-y-1">
           <div className="text-xs text-muted-foreground flex items-center justify-between">
-            <span>Cache Hit Ratio</span>
+            <span>{t("metrics.cacheHitRatio")}</span>
             <Activity className="w-4 h-4 text-emerald-400" />
           </div>
           <div className="text-2xl font-bold text-emerald-400">99.4%</div>
           <div className="text-[10px] text-emerald-400/80">
-            Buffer pool optimal
+            {t("metrics.bufferOptimal")}
           </div>
         </div>
 
         <div className="p-4 rounded-2xl bg-card border border-border space-y-1">
           <div className="text-xs text-muted-foreground flex items-center justify-between">
-            <span>Total DB Storage</span>
+            <span>{t("metrics.totalStorage")}</span>
             <HardDrive className="w-4 h-4 text-purple-400" />
           </div>
           <div className="text-2xl font-bold text-foreground">
-            {formatSizeMb(database.totalSizeMb)}
+            {formatSizeMb(database.totalSizeMb, format)}
           </div>
           <div className="text-[10px] text-muted-foreground">
-            {database.tables.length} tables & views
+            {t("metrics.tablesAndViews", {
+              count: database.tables.length,
+              amount: String(database.tables.length),
+            })}
           </div>
         </div>
       </div>
@@ -111,9 +116,9 @@ export const DatabaseMetrics: React.FC<DatabaseMetricsProps> = ({
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 font-mono text-xs">
         <div className="lg:col-span-3 p-4 rounded-2xl bg-card border border-border space-y-3">
           <div className="font-bold text-foreground flex items-center justify-between">
-            <span>Queries Per Second & Latency Trend</span>
+            <span>{t("metrics.trend")}</span>
             <span className="text-muted-foreground text-[10px]">
-              Last 30 Minutes
+              {t("metrics.last30Minutes")}
             </span>
           </div>
 

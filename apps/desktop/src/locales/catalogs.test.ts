@@ -6,7 +6,8 @@ describe('desktop catalogs', () => {
   test('are complete, consistent and free of forbidden terms', () => {
     // Developers in Brazil say "schema" and "view" as they are; see docs/localization.md. macOS names its
     // window menu item "Zoom" in every language. "Error" is also the Spanish word. "Host / Endpoint" and "Replica set" are
-    // the terms drivers and docs use. "Visual" and "FK" read the same in all three languages.
+    // the terms drivers and docs use. "Visual" and "FK" read the same in all three languages. "Tags" is what
+    // Brazilian developers say, and Strict, Security definer and Leakproof are SQL clauses shown as written.
     expect(
       catalogIssues(desktopCatalogs, {
         allowIdentical: [
@@ -22,6 +23,16 @@ describe('desktop catalogs', () => {
           'pending.modeVisual',
           'pending.objects.procedure',
           'table.fkFloater.badge',
+          'editor.saved.tags',
+          'editor.saved.tagPlaceholder',
+          'editor.saved.addTag',
+          'routine.noun.procedure',
+          'routine.overview.procedureReturns',
+          'routine.form.strict',
+          'routine.form.securityDefiner',
+          'routine.form.leakproof',
+          'viewDesigner.noun.view',
+          'viewDesigner.kind.view',
         ],
       })
     ).toEqual([]);

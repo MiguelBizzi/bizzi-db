@@ -7,6 +7,8 @@ import { EditorView, keymap } from '@codemirror/view';
 import { syntaxHighlighting } from '@codemirror/language';
 import { sqlHighlightStyle } from '../../lib/sqlSyntaxTheme';
 import { BASIC_SETUP_WITHOUT_KEYMAPS, EDITOR_KEYMAP } from '../../lib/editorKeymap';
+import { editorPhrases } from '../../lib/editorPhrases';
+import { useI18n } from '../../i18n';
 import type { DatabaseDialect } from '../../types';
 import { sqlEditorTheme } from './editorTheme';
 
@@ -30,6 +32,7 @@ export function SqlCodeViewer({
   className,
   'aria-label': ariaLabel,
 }: SqlCodeViewerProps) {
+  const { t } = useI18n();
   const editable = Boolean(onChange);
   const extensions = useMemo(
     () => [
@@ -41,13 +44,14 @@ export function SqlCodeViewer({
       }),
       syntaxHighlighting(sqlHighlightStyle),
       sqlEditorTheme,
+      EditorState.phrases.of(editorPhrases(t)),
       EditorView.lineWrapping,
       EditorView.contentAttributes.of({ 'aria-label': ariaLabel ?? 'SQL' }),
       ...(editable
         ? [keymap.of(EDITOR_KEYMAP)]
         : [EditorState.readOnly.of(true), EditorView.editable.of(false)]),
     ],
-    [editable, ariaLabel, dialect]
+    [editable, ariaLabel, dialect, t]
   );
   return (
     <CodeMirror

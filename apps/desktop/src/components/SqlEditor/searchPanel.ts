@@ -11,6 +11,7 @@ import {
 } from '@codemirror/search';
 import { EditorView, type Panel, type ViewUpdate } from '@codemirror/view';
 import { formatMatchCount, matchStats } from '../../lib/editorSearch';
+import type { T } from '../../i18n';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
@@ -72,13 +73,13 @@ function textButton(text: string, label: string): HTMLButtonElement {
   return button;
 }
 
-function createFindPanel(view: EditorView): Panel {
+function createFindPanel(view: EditorView, t: T): Panel {
   const initial = getSearchQuery(view.state);
 
   const findInput = el('input', 'cm-find-input', {
     type: 'text',
-    placeholder: 'Find',
-    'aria-label': 'Find',
+    placeholder: t('editor.find.find'),
+    'aria-label': t('editor.find.find'),
     'main-field': 'true',
     spellcheck: 'false',
     autocomplete: 'off',
@@ -86,23 +87,23 @@ function createFindPanel(view: EditorView): Panel {
   });
   const replaceInput = el('input', 'cm-find-input', {
     type: 'text',
-    placeholder: 'Replace',
-    'aria-label': 'Replace',
+    placeholder: t('editor.find.replace'),
+    'aria-label': t('editor.find.replace'),
     spellcheck: 'false',
     autocomplete: 'off',
     autocapitalize: 'off',
   });
-  const caseBtn = toggleButton('Aa', 'Match case');
-  const wordBtn = toggleButton('W', 'Whole word');
-  const regexBtn = toggleButton('.*', 'Regular expression');
+  const caseBtn = toggleButton('Aa', t('editor.find.matchCase'));
+  const wordBtn = toggleButton('W', t('editor.find.wholeWord'));
+  const regexBtn = toggleButton('.*', t('editor.find.regexp'));
   const count = el('span', 'cm-find-count', { 'aria-live': 'polite' });
-  const prevBtn = iconButton('up', 'Previous match (Shift+Enter)');
-  const nextBtn = iconButton('down', 'Next match (Enter)');
-  const closeBtn = iconButton('close', 'Close (Esc)');
-  const expandBtn = iconButton('right', 'Toggle replace');
+  const prevBtn = iconButton('up', t('editor.find.previous'));
+  const nextBtn = iconButton('down', t('editor.find.next'));
+  const closeBtn = iconButton('close', t('editor.find.close'));
+  const expandBtn = iconButton('right', t('editor.find.toggleReplace'));
   expandBtn.classList.add('cm-find-expand');
-  const replaceBtn = textButton('Replace', 'Replace this match (Enter)');
-  const replaceAllBtn = textButton('All', 'Replace all matches (Cmd/Ctrl+Alt+Enter)');
+  const replaceBtn = textButton(t('editor.find.replace'), t('editor.find.replaceOne'));
+  const replaceAllBtn = textButton(t('editor.find.all'), t('editor.find.replaceAll'));
 
   const findField = el('div', 'cm-find-field');
   findField.append(findInput, caseBtn, wordBtn, regexBtn);
@@ -141,8 +142,9 @@ function createFindPanel(view: EditorView): Panel {
     const query = getSearchQuery(state);
     const hasQuery = query.search !== '';
     const invalid = hasQuery && !query.valid;
-    count.textContent = invalid ? 'Invalid pattern' : formatMatchCount(matchStats(state, query), hasQuery);
-    const empty = hasQuery && !invalid && count.textContent === 'No results';
+    const stats = matchStats(state, query);
+    count.textContent = invalid ? t('editor.find.invalidPattern') : formatMatchCount(stats, hasQuery, t);
+    const empty = hasQuery && !invalid && stats.total === 0;
     findField.classList.toggle('cm-find-error', invalid || empty);
   };
 
@@ -241,4 +243,4 @@ function createFindPanel(view: EditorView): Panel {
   };
 }
 
-export const sqlSearch = search({ top: true, createPanel: createFindPanel });
+export const sqlSearch = (t: T) => search({ top: true, createPanel: (view) => createFindPanel(view, t) });

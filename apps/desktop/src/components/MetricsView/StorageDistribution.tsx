@@ -2,6 +2,8 @@ import React, { useMemo, useRef, useState } from "react";
 import { ChevronDown, Search } from "lucide-react";
 import { formatSizeMb } from "../../lib/format";
 import { buildStorageDistribution, StorageRow } from "../../lib/storageDistribution";
+import { useI18n } from "../../i18n";
+import type { Formatters } from "@db/i18n";
 
 interface StorageDistributionProps {
   tables: { name: string; sizeMb: number; isView?: boolean }[];
@@ -10,12 +12,16 @@ interface StorageDistributionProps {
 const SUMMARY_COUNT = 5;
 const SEGMENT_OPACITY = [1, 0.8, 0.62, 0.48, 0.36];
 
-const formatPct = (pct: number) =>
-  pct > 0 && pct < 0.1 ? "<0.1%" : `${pct.toFixed(pct < 10 ? 1 : 0)}%`;
+const percentNumber = (pct: number, digits: number, format: Formatters) =>
+  format.number(pct, { minimumFractionDigits: digits, maximumFractionDigits: digits });
+
+const formatPct = (pct: number, format: Formatters) =>
+  pct > 0 && pct < 0.1 ? `<${percentNumber(0.1, 1, format)}%` : `${percentNumber(pct, pct < 10 ? 1 : 0, format)}%`;
 
 export const StorageDistribution: React.FC<StorageDistributionProps> = ({
   tables,
 }) => {
+  const { t, format } = useI18n();
   const dist = useMemo(() => buildStorageDistribution(tables), [tables]);
   const [expanded, setExpanded] = useState(false);
   const [query, setQuery] = useState("");
@@ -34,7 +40,12 @@ export const StorageDistribution: React.FC<StorageDistributionProps> = ({
   const summaryPct = summary.reduce((s, r) => s + r.pct, 0);
   const headline =
     summary.length > 0 && dist.totalMb > 0
-      ? `Top ${summary.length} ${summary.length === 1 ? "table uses" : "tables use"} ${Math.round(summaryPct)}% of ${formatSizeMb(dist.totalMb)}`
+      ? t("metrics.storage.headline", {
+          count: summary.length,
+          amount: String(summary.length),
+          percent: String(Math.round(summaryPct)),
+          size: formatSizeMb(dist.totalMb, format),
+        })
       : null;
 
   const focusRow = (name: string) => {
@@ -49,7 +60,11 @@ export const StorageDistribution: React.FC<StorageDistributionProps> = ({
         if (el) rowRefs.current.set(row.name, el);
         else rowRefs.current.delete(row.name);
       }}
-      title={`${row.name} · ${formatSizeMb(row.sizeMb)} · ${row.pct.toFixed(2)}% of total`}
+      title={t("metrics.storage.rowTitle", {
+        name: row.name,
+        size: formatSizeMb(row.sizeMb, format),
+        percent: percentNumber(row.pct, 2, format),
+      })}
       onMouseEnter={() => setHighlight(row.name)}
       onMouseLeave={() => setHighlight(null)}
       className={`grid grid-cols-[minmax(0,10rem)_1fr_5.5rem_3rem] sm:grid-cols-[minmax(0,14rem)_1fr_6.5rem_3.5rem] items-center gap-3 px-2 py-1.5 rounded-lg transition-colors ${
@@ -68,10 +83,10 @@ export const StorageDistribution: React.FC<StorageDistributionProps> = ({
         />
       </div>
       <span className="text-right tabular-nums text-foreground">
-        {formatSizeMb(row.sizeMb)}
+        {formatSizeMb(row.sizeMb, format)}
       </span>
       <span className="text-right tabular-nums text-muted-foreground">
-        {formatPct(row.pct)}
+        {formatPct(row.pct, format)}
       </span>
     </div>
   );
@@ -79,7 +94,7 @@ export const StorageDistribution: React.FC<StorageDistributionProps> = ({
   return (
     <div className="p-4 rounded-2xl bg-card border border-border space-y-4">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <div className="font-bold text-foreground">Storage Distribution</div>
+        <div className="font-bold text-foreground">{t("metrics.storage.title")}</div>
         {headline && (
           <div className="text-[11px] text-muted-foreground">{headline}</div>
         )}
@@ -87,9 +102,12 @@ export const StorageDistribution: React.FC<StorageDistributionProps> = ({
 
       {allRows.length === 0 ? (
         <div className="py-8 text-center text-muted-foreground">
-          No storage data available
+          {t("metrics.storage.none")}
           {dist.unknown.length > 0 &&
-            ` · ${dist.unknown.length} without size data`}
+            ` · ${t("metrics.storage.withoutSize", {
+              count: dist.unknown.length,
+              amount: String(dist.unknown.length),
+            })}`}
         </div>
       ) : (
         <>
@@ -97,13 +115,17 @@ export const StorageDistribution: React.FC<StorageDistributionProps> = ({
             <div
               className="flex h-3 w-full gap-px overflow-hidden rounded-full bg-muted/50"
               role="img"
-              aria-label="Top tables share of total storage"
+              aria-label={t("metrics.storage.shareLabel")}
             >
               {summary.map((row, i) => (
                 <button
                   key={row.name}
                   type="button"
-                  title={`${row.name} · ${formatSizeMb(row.sizeMb)} · ${formatPct(row.pct)}`}
+                  title={t("metrics.storage.segmentTitle", {
+                    name: row.name,
+                    size: formatSizeMb(row.sizeMb, format),
+                    percent: formatPct(row.pct, format),
+                  })}
                   onClick={() => focusRow(row.name)}
                   onMouseEnter={() => setHighlight(row.name)}
                   onMouseLeave={() => setHighlight(null)}
@@ -117,7 +139,9 @@ export const StorageDistribution: React.FC<StorageDistributionProps> = ({
               {100 - summaryPct > 0.01 && (
                 <button
                   type="button"
-                  title={`All other tables · ${formatSizeMb(dist.totalMb - summary.reduce((s, r) => s + r.sizeMb, 0))}`}
+                  title={t("metrics.storage.otherTitle", {
+                    size: formatSizeMb(dist.totalMb - summary.reduce((s, r) => s + r.sizeMb, 0), format),
+                  })}
                   onClick={() => {
                     setExpanded(true);
                     setQuery("");
@@ -134,7 +158,10 @@ export const StorageDistribution: React.FC<StorageDistributionProps> = ({
             <input
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder={`Search ${allRows.length} ${allRows.length === 1 ? "table" : "tables"}…`}
+              placeholder={t("metrics.storage.search", {
+                count: allRows.length,
+                amount: String(allRows.length),
+              })}
               className="w-full rounded-lg border border-border bg-background py-1.5 pl-8 pr-3 text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-ring select-text"
             />
           </div>
@@ -143,7 +170,7 @@ export const StorageDistribution: React.FC<StorageDistributionProps> = ({
             <div className="max-h-72 space-y-0.5 overflow-y-auto">
               {matches.length === 0 ? (
                 <div className="py-4 text-center text-muted-foreground">
-                  No tables match “{query.trim()}”
+                  {t("metrics.storage.noMatches", { query: query.trim() })}
                 </div>
               ) : (
                 matches.map((row) => renderRow(row, dist.other.includes(row)))
@@ -165,8 +192,10 @@ export const StorageDistribution: React.FC<StorageDistributionProps> = ({
                       <ChevronDown
                         className={`h-3.5 w-3.5 shrink-0 transition-transform ${expanded ? "" : "-rotate-90"}`}
                       />
-                      Other ({dist.other.length}{" "}
-                      {dist.other.length === 1 ? "table" : "tables"})
+                      {t("metrics.storage.other", {
+                        count: dist.other.length,
+                        amount: String(dist.other.length),
+                      })}
                     </span>
                     <div className="h-2 rounded-full bg-muted/50 overflow-hidden">
                       <div
@@ -178,10 +207,10 @@ export const StorageDistribution: React.FC<StorageDistributionProps> = ({
                       />
                     </div>
                     <span className="text-right tabular-nums text-foreground">
-                      {formatSizeMb(dist.otherMb)}
+                      {formatSizeMb(dist.otherMb, format)}
                     </span>
                     <span className="text-right tabular-nums text-muted-foreground">
-                      {formatPct(dist.otherPct)}
+                      {formatPct(dist.otherPct, format)}
                     </span>
                   </button>
 
@@ -198,18 +227,25 @@ export const StorageDistribution: React.FC<StorageDistributionProps> = ({
           <div className="flex flex-wrap items-center justify-between gap-2 text-[10px] text-muted-foreground">
             {dist.other.length > 0 ? (
               <span>
-                Showing the {dist.top.length} largest{" "}
-                {dist.top.length === 1 ? "table" : "tables"}; smaller ones are
-                grouped under Other.
+                {t("metrics.storage.showingLargest", {
+                  count: dist.top.length,
+                  amount: String(dist.top.length),
+                })}
               </span>
             ) : (
-              <span>All {dist.top.length} tables shown</span>
+              <span>
+                {t("metrics.storage.allShown", {
+                  count: dist.top.length,
+                  amount: String(dist.top.length),
+                })}
+              </span>
             )}
             {dist.unknown.length > 0 && (
               <span>
-                {dist.unknown.length}{" "}
-                {dist.unknown.length === 1 ? "table/view" : "tables/views"}{" "}
-                without size data
+                {t("metrics.storage.unknownSize", {
+                  count: dist.unknown.length,
+                  amount: String(dist.unknown.length),
+                })}
               </span>
             )}
           </div>

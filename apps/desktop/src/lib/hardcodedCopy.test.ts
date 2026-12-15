@@ -62,6 +62,11 @@ const MIGRATED: string[] = [
   'lib/whatsNew.ts',
   'components/TableView',
   'components/PendingChanges',
+  'components/SqlEditor',
+  'components/RoutineView',
+  'components/ViewDesigner',
+  'components/MetricsView',
+  'lib/editorPhrases.ts',
 ];
 
 const SOURCE_FILE = /\.tsx?$/;

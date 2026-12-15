@@ -12,6 +12,7 @@ import { useTabFormState } from "../../lib/tabFormState";
 import { Checkbox } from "../ui/Checkbox";
 import { Select } from "../ui/Select";
 import { SqlCodeViewer } from "../SqlEditor/SqlCodeViewer";
+import { useI18n } from "../../i18n";
 
 const inputClass =
   "w-full px-3 py-2 bg-background border border-border rounded-xl text-xs font-mono text-foreground placeholder-muted-foreground focus:outline-none focus:border-primary disabled:opacity-50 disabled:cursor-not-allowed";
@@ -81,6 +82,7 @@ export const ViewDesigner: React.FC<ViewDesignerProps> = ({
   onOpenSql,
   onDelete,
 }) => {
+  const { t } = useI18n();
   const ddl = objectDdlFor(dialect);
   const caps = dialectModule(dialect)?.capabilities;
   const creating = !view;
@@ -114,12 +116,12 @@ export const ViewDesigner: React.FC<ViewDesignerProps> = ({
   if (!ddl || !draft) {
     return (
       <div className="flex-1 flex items-center justify-center text-muted-foreground text-sm">
-        Views are not supported for this database yet.
+        {t("viewDesigner.unsupported")}
       </div>
     );
   }
 
-  const noun = draft.materialized ? "materialized view" : "view";
+  const noun = t(draft.materialized ? "viewDesigner.noun.materialized" : "viewDesigner.noun.view");
   const set = (patch: Partial<ViewDraft>) => {
     setDraft({ ...draft, ...patch });
     setSubmitError(null);
@@ -141,10 +143,10 @@ export const ViewDesigner: React.FC<ViewDesignerProps> = ({
           name: view.name,
           title:
             plan.mode === "recreate"
-              ? `Recreate ${noun} ${view.name}`
+              ? t("viewDesigner.staged.recreate", { noun, name: view.name })
               : toId !== view.id
-                ? `Rename ${noun} ${view.name} to ${toId}`
-                : `Edit ${noun} ${view.name}`,
+                ? t("viewDesigner.staged.rename", { noun, name: view.name, target: toId })
+                : t("viewDesigner.staged.edit", { noun, name: view.name }),
           effects: toId !== view.id ? { retargetTable: { fromId: view.id, toId } } : undefined,
         }, dialect),
       );
@@ -158,9 +160,13 @@ export const ViewDesigner: React.FC<ViewDesignerProps> = ({
         setSubmitError(outcome.error);
         return;
       }
-      toast.success(`${draft.materialized ? "Materialized view" : "View"} ${target.schema}.${target.name} created`);
+      toast.success(
+        t(draft.materialized ? "viewDesigner.createdMaterialized" : "viewDesigner.createdView", {
+          name: `${target.schema}.${target.name}`,
+        }),
+      );
     } catch (error: unknown) {
-      setSubmitError(error instanceof Error ? error.message : `Failed to create ${noun}`);
+      setSubmitError(error instanceof Error ? error.message : t("viewDesigner.createFailed", { noun }));
     } finally {
       setSubmitting(false);
     }
@@ -179,12 +185,14 @@ export const ViewDesigner: React.FC<ViewDesignerProps> = ({
           <Eye className="w-5 h-5 text-amber-400 shrink-0" />
           <div className="min-w-0">
             <div className="text-sm font-bold text-foreground truncate">
-              {view ? `${view.schema}.${view.name}` : `New ${noun}`}
+              {view ? `${view.schema}.${view.name}` : t("viewDesigner.new", { noun })}
             </div>
             <div className="text-xs text-muted-foreground">
               {view
-                ? `${view.isMaterialized ? "Materialized view" : "View"} · edits are staged in Pending Changes`
-                : "Write the SELECT, then create it"}
+                ? t("viewDesigner.existing", {
+                    kind: t(view.isMaterialized ? "viewDesigner.kind.materialized" : "viewDesigner.kind.view"),
+                  })
+                : t("viewDesigner.writeSelect")}
             </div>
           </div>
         </div>
@@ -196,13 +204,13 @@ export const ViewDesigner: React.FC<ViewDesignerProps> = ({
                 onClick={() =>
                   onOpenSql(
                     `SELECT * FROM ${qualify(dialect, view.schema, view.name)} ${dialectModule(dialect)?.limitClause(100, 0) ?? ""};`,
-                    `Query · ${view.name}`,
+                    t("viewDesigner.queryTitle", { name: view.name }),
                   )
                 }
                 className="pressable flex items-center gap-1.5 px-3 py-2 rounded-lg bg-background hover:bg-accent text-muted-foreground border border-border text-xs font-medium transition-colors"
               >
                 <Code className="w-3.5 h-3.5" />
-                <span>Query</span>
+                <span>{t("viewDesigner.query")}</span>
               </button>
               <button
                 type="button"
@@ -211,7 +219,7 @@ export const ViewDesigner: React.FC<ViewDesignerProps> = ({
                 className="pressable flex items-center gap-1.5 px-3 py-2 rounded-lg bg-background hover:bg-rose-500/10 hover:text-rose-300 text-muted-foreground border border-border text-xs font-medium transition-colors disabled:opacity-50"
               >
                 <Trash2 className="w-3.5 h-3.5" />
-                <span>Delete</span>
+                <span>{t("common.actions.delete")}</span>
               </button>
             </>
           )}
@@ -221,7 +229,13 @@ export const ViewDesigner: React.FC<ViewDesignerProps> = ({
             className="pressable flex items-center gap-1.5 px-4 py-2 rounded-lg bg-primary hover:opacity-90 text-primary-foreground font-bold text-xs shadow-md transition-colors disabled:opacity-50"
           >
             <Check className="w-4 h-4" />
-            <span>{submitting ? "Creating…" : creating ? `Create ${noun}` : "Stage changes"}</span>
+            <span>
+              {submitting
+                ? t("viewDesigner.creating")
+                : creating
+                  ? t("viewDesigner.create", { noun })
+                  : t("viewDesigner.stageChanges")}
+            </span>
           </button>
         </div>
       </div>
@@ -230,14 +244,14 @@ export const ViewDesigner: React.FC<ViewDesignerProps> = ({
         <div className="px-4 py-2 text-[11px] font-mono border-b bg-amber-500/10 text-amber-300 border-amber-500/20 flex items-center justify-between gap-2">
           <span className="flex items-center gap-2 min-w-0">
             <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
-            <span className="truncate">Pending: {stagedChange.title}. The form shows the current definition.</span>
+            <span className="truncate">{t("viewDesigner.pending", { title: stagedChange.title })}</span>
           </span>
           <button
             type="button"
             onClick={onOpenPending}
             className="shrink-0 px-2 py-0.5 rounded-md border border-amber-500/40 hover:bg-amber-500/20 transition-colors"
           >
-            Review
+            {t("viewDesigner.review")}
           </button>
         </div>
       )}
@@ -250,21 +264,21 @@ export const ViewDesigner: React.FC<ViewDesignerProps> = ({
         <div className="grid grid-cols-1 md:grid-cols-[12rem_1fr] gap-3 max-w-3xl">
           <div>
             <label className={labelClass} htmlFor="view-schema">
-              Schema
+              {t("common.terms.schema")}
             </label>
             <Select
               id="view-schema"
               className="font-mono"
               value={draft.schema}
               disabled={busy}
-              aria-label="Schema"
+              aria-label={t("common.terms.schema")}
               options={schemaOptions.map((schema) => ({ value: schema, label: schema }))}
               onChange={(schema) => set({ schema })}
             />
           </div>
           <div>
             <label className={labelClass} htmlFor="view-name">
-              Name
+              {t("viewDesigner.name")}
             </label>
             <input
               id="view-name"
@@ -273,7 +287,7 @@ export const ViewDesigner: React.FC<ViewDesignerProps> = ({
               disabled={busy}
               spellCheck={false}
               autoFocus={creating}
-              placeholder="view_name"
+              placeholder="view_name" // i18n-ignore: SQL identifier
               onChange={(event) => set({ name: event.target.value })}
               className={inputClass}
             />
@@ -288,16 +302,16 @@ export const ViewDesigner: React.FC<ViewDesignerProps> = ({
                   <CheckRow
                     checked={draft.materialized}
                     disabled={busy}
-                    label="MATERIALIZED"
-                    hint="Store the result; refresh it with REFRESH MATERIALIZED VIEW."
+                    label="MATERIALIZED" // i18n-ignore: SQL keyword
+                    hint={t("viewDesigner.materializedHint")}
                     onChange={(materialized) => set({ materialized })}
                   />
                   {draft.materialized && (
                     <CheckRow
                       checked={draft.withData}
                       disabled={busy}
-                      label="WITH DATA"
-                      hint="Populate now. Off creates it empty (WITH NO DATA)."
+                      label="WITH DATA" // i18n-ignore: SQL keyword
+                      hint={t("viewDesigner.withDataHint")}
                       onChange={(withData) => set({ withData })}
                     />
                   )}
@@ -309,8 +323,8 @@ export const ViewDesigner: React.FC<ViewDesignerProps> = ({
               <CheckRow
                 checked={draft.recreate}
                 disabled={busy}
-                label="Drop and recreate"
-                hint="Needed to remove, rename or retype columns. Fails if other objects depend on the view."
+                label={t("viewDesigner.recreate")}
+                hint={t("viewDesigner.recreateHint")}
                 onChange={(recreate) => set({ recreate })}
               />
             )
@@ -320,14 +334,14 @@ export const ViewDesigner: React.FC<ViewDesignerProps> = ({
         {caps?.materializedViews !== false && (
         <div className="max-w-3xl">
           <label className={labelClass} htmlFor="view-comment">
-            Comment
+            {t("viewDesigner.comment")}
           </label>
           <input
             id="view-comment"
             type="text"
             value={draft.comment}
             disabled={busy}
-            placeholder="What it shows"
+            placeholder={t("viewDesigner.commentPlaceholder")}
             onChange={(event) => set({ comment: event.target.value })}
             className={inputClass}
           />
@@ -338,19 +352,19 @@ export const ViewDesigner: React.FC<ViewDesignerProps> = ({
           <CheckRow
             checked={Boolean(draft.checkOption)}
             disabled={busy}
-            label="WITH CHECK OPTION"
-            hint="Reject inserts and updates that the view itself would not return."
+            label="WITH CHECK OPTION" // i18n-ignore: SQL keyword
+            hint={t("viewDesigner.checkOptionHint")}
             onChange={(checkOption) => set({ checkOption })}
           />
         )}
 
         <div>
-          <span className={labelClass}>Definition (SELECT)</span>
+          <span className={labelClass}>{t("viewDesigner.definition")}</span>
           <div className="rounded-xl border border-border bg-card overflow-hidden min-h-[16rem] [&_.cm-editor]:min-h-[16rem]">
             <SqlCodeViewer
               value={draft.definition}
               dialect={dialect}
-              aria-label="View definition"
+              aria-label={t("viewDesigner.definitionLabel")}
               onChange={busy ? undefined : (definition) => set({ definition })}
             />
           </div>
@@ -364,13 +378,13 @@ export const ViewDesigner: React.FC<ViewDesignerProps> = ({
         )}
 
         <div className="rounded-xl bg-background border border-primary/20 p-2.5 space-y-1">
-          <div className="text-[10px] font-bold uppercase tracking-wider text-primary">SQL preview</div>
+          <div className="text-[10px] font-bold uppercase tracking-wider text-primary">{t("viewDesigner.sqlPreview")}</div>
           {result && !result.ok ? (
             <p className="field-message text-[11px] font-mono text-rose-300">{result.reason}</p>
           ) : sql ? (
-            <SqlCodeViewer value={sql} dialect={dialect} lineNumbers={false} aria-label="SQL preview" />
+            <SqlCodeViewer value={sql} dialect={dialect} lineNumbers={false} aria-label={t("viewDesigner.sqlPreview")} />
           ) : (
-            <p className="text-[11px] font-mono text-muted-foreground">No changes to apply.</p>
+            <p className="text-[11px] font-mono text-muted-foreground">{t("viewDesigner.noChanges")}</p>
           )}
         </div>
       </div>
