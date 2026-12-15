@@ -23,6 +23,7 @@ import {
   validateNewTable,
   type ColumnDraft,
 } from './schemaChange';
+import { translatorFor } from '../i18n';
 
 const types = columnTypesFor('PostgreSQL')!;
 
@@ -375,5 +376,15 @@ describe('create table', () => {
     expect(result.table).toBeDefined();
     expect(result.columns[1].name).toBeDefined();
     expect(validateNewTable({ schema: 'shop', name: '' }, [], types, []).form).toBeDefined();
+  });
+});
+
+describe('schema validation localized', () => {
+  test('column errors follow the locale', () => {
+    const pt = translatorFor('pt-BR').t;
+    expect(validateColumnDraft(emptyColumnDraft(), { columns: [] } as unknown as TableSchema, [], undefined, pt)).toMatchObject({
+      name: 'Informe o nome da coluna',
+      type: 'Selecione um tipo de dado',
+    });
   });
 });

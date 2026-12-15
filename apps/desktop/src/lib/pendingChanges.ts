@@ -6,6 +6,7 @@ import type {
   TableSchema,
 } from '../types';
 import type { DatabaseDialect } from '../types';
+import { tEn, type T } from '../i18n';
 import { tableDdlFor } from './ddl/registry';
 import { ident, moduleFor, qualify, stringLiteral, wrapTransaction } from './dialectQuote';
 
@@ -58,19 +59,16 @@ export function stageTableAction(
 export function tableActionCopy(
   action: 'truncate' | 'drop',
   nouns: { container: string; records: string } = { container: 'Table', records: 'Rows' },
+  t: T = tEn,
 ): { group: string; title: string; detail: string } {
-  const container = nouns.container.toLowerCase();
-  if (action === 'drop') {
-    return {
-      group: `Drop ${container}`,
-      title: `Delete ${container}`,
-      detail: `Permanently drop the ${container} and all of its data.`,
-    };
-  }
+  const relational = nouns.container === 'Table' && nouns.records === 'Rows';
+  const scope = relational ? 'lib.pending.relational' : 'lib.pending.generic';
+  const params = { container: nouns.container.toLowerCase(), records: nouns.records.toLowerCase() };
+  const kind = action === 'drop' ? 'drop' : 'empty';
   return {
-    group: `Empty ${container}`,
-    title: `Empty ${container}`,
-    detail: `Remove all ${nouns.records.toLowerCase()}. The ${container} structure is kept.`,
+    group: t(`${scope}.${kind}Group`, params),
+    title: t(`${scope}.${kind}Title`, params),
+    detail: t(`${scope}.${kind}Detail`, params),
   };
 }
 

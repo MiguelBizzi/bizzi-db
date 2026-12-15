@@ -1,14 +1,22 @@
+import { tEn, type T } from '../i18n';
 import type { Platform } from './commands/accelerator';
 
 export type CaptionAction = 'minimize' | 'maximize' | 'restore' | 'close';
 
-export function captionButtons(maximized: boolean, platform?: Platform): { action: CaptionAction; label: string }[] {
+export function captionButtons(
+  maximized: boolean,
+  platform?: Platform,
+  t: T = tEn
+): { action: CaptionAction; label: string }[] {
   return [
-    { action: 'minimize', label: 'Minimize' },
+    { action: 'minimize', label: t('lib.windowChrome.minimize') },
     maximized
-      ? { action: 'restore', label: platform === 'linux' ? 'Restore' : 'Restore Down' }
-      : { action: 'maximize', label: 'Maximize' },
-    { action: 'close', label: 'Close' },
+      ? {
+          action: 'restore',
+          label: t(platform === 'linux' ? 'lib.windowChrome.restore' : 'lib.windowChrome.restoreDown'),
+        }
+      : { action: 'maximize', label: t('lib.windowChrome.maximize') },
+    { action: 'close', label: t('common.actions.close') },
   ];
 }
 

@@ -1,4 +1,5 @@
 import type { EditorState } from '@codemirror/state';
+import { tEn, type T } from '../i18n';
 import type { SearchQuery } from '@codemirror/search';
 
 /** Counting stops here so a one-letter query on a huge script stays instant. */
@@ -29,10 +30,16 @@ export function matchStats(state: EditorState, query: SearchQuery): MatchStats {
   return { total, current, capped };
 }
 
-export function formatMatchCount(stats: MatchStats, hasQuery: boolean): string {
+export function formatMatchCount(stats: MatchStats, hasQuery: boolean, t: T = tEn): string {
   if (!hasQuery) return '';
-  if (stats.total === 0) return 'No results';
-  if (stats.current > 0) return `${stats.current} of ${stats.total}${stats.capped ? '+' : ''}`;
-  const noun = stats.total === 1 ? 'result' : 'results';
-  return `${stats.total}${stats.capped ? '+' : ''} ${noun}`;
+  if (stats.total === 0) return t('lib.editorSearch.noResults');
+  const more = stats.capped ? '+' : '';
+  if (stats.current > 0) {
+    return t('lib.editorSearch.position', {
+      current: String(stats.current),
+      total: String(stats.total),
+      more,
+    });
+  }
+  return t('lib.editorSearch.results', { count: stats.total, total: String(stats.total), more });
 }

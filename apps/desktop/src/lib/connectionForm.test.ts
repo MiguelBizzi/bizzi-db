@@ -15,6 +15,7 @@ import {
   passwordRequiredFor,
 } from './connectionForm';
 import { engineMeta } from '@db/database';
+import { translatorFor } from '../i18n';
 
 function profile(overrides: Partial<ConnectionProfile> = {}): ConnectionProfile {
   return {
@@ -456,5 +457,19 @@ describe('MongoDB connection form', () => {
       profile({ dialect: 'MongoDB', params: { srv: 'true' } }),
     );
     expect(form.params).toEqual({ srv: 'true' });
+  });
+});
+
+describe('connectionForm localized', () => {
+  test('errors and modal copy follow the locale', () => {
+    const es = translatorFor('es').t;
+    const errors = connectionFormErrors(
+      { ...defaultConnectionForm('postgres'), name: '', port: 0 },
+      { passwordRequired: true, keychainEnabled: true },
+      es
+    );
+    expect(errors.name).toBe('Obligatorio');
+    expect(errors.port).toBe('Ingresa un puerto del 1 al 65535');
+    expect(connectionModalCopy(false, es).submit).toBe('Conectar a la base de datos');
   });
 });

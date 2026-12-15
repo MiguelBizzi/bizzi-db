@@ -1,6 +1,8 @@
 import { describe, expect, test } from 'bun:test';
 import type { IndexDefinition, TableSchema } from '../types';
 import { describeIndex, formatIndexSize, indexInsights } from './indexInsights';
+import { translatorFor } from '../i18n';
+import { createFormatters } from '@db/i18n';
 
 function index(name: string, columns: string[], overrides: Partial<IndexDefinition> = {}): IndexDefinition {
   return {
@@ -99,5 +101,21 @@ describe('formatIndexSize', () => {
     expect(formatIndexSize(512)).toBe('512 B');
     expect(formatIndexSize(16384)).toBe('16 kB');
     expect(formatIndexSize(1536)).toBe('1.5 kB');
+  });
+});
+
+describe('describeIndex localized', () => {
+  test('reads in Spanish', () => {
+    const index = { name: 'i', columns: ['a', 'b'], isUnique: true, type: 'btree' } as IndexDefinition;
+    expect(describeIndex(index, translatorFor('es').t)).toBe('Garantiza la unicidad en a, b.');
+  });
+
+  test('sizes use the locale separators', () => {
+    const table = {
+      indexes: [{ name: 'i', columns: ['a'], isUnique: false, type: 'btree', scans: 0, sizeBytes: 1536 }],
+    } as unknown as TableSchema;
+    const [unused] = indexInsights(table, undefined, translatorFor('pt-BR').t, createFormatters('pt-BR')).get('i')!;
+    expect(unused!.label).toBe('Sem uso');
+    expect(unused!.message).toContain('ocupa 1,5 kB');
   });
 });

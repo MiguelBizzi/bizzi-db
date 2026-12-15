@@ -1,9 +1,12 @@
-export function formatSizeMb(sizeMb: number): string {
+import type { Formatters } from '@db/i18n';
+import { tEn, type T } from '../i18n';
+
+const SIZE_DIGITS = { minimumFractionDigits: 2, maximumFractionDigits: 2 };
+
+export function formatSizeMb(sizeMb: number, format?: Formatters): string {
   const value = Number.isFinite(sizeMb) ? sizeMb : 0;
-  return `${value.toLocaleString('en-US', {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  })} MB`;
+  const text = format ? format.number(value, SIZE_DIGITS) : value.toLocaleString('en-US', SIZE_DIGITS);
+  return `${text} MB`;
 }
 
 export function knownRowCount(rowCount: number): number | null {
@@ -17,17 +20,21 @@ export function knownSizeMb(sizeMb: number, isView = false): number | null {
   return sizeMb;
 }
 
-export function tableStatParts(table: {
-  rowCount: number;
-  sizeMb: number;
-  isView?: boolean;
-}): string[] {
+export function tableStatParts(
+  table: {
+    rowCount: number;
+    sizeMb: number;
+    isView?: boolean;
+  },
+  t: T = tEn,
+  format?: Formatters
+): string[] {
   const parts: string[] = [];
   const rows = knownRowCount(table.rowCount);
   if (rows !== null) {
-    parts.push(`${rows.toLocaleString()} ${rows === 1 ? 'row' : 'rows'}`);
+    parts.push(t('lib.stats.rows', { count: rows }));
   }
   const size = knownSizeMb(table.sizeMb, Boolean(table.isView));
-  if (size !== null) parts.push(formatSizeMb(size));
+  if (size !== null) parts.push(formatSizeMb(size, format));
   return parts;
 }

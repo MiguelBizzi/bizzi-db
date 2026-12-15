@@ -1,3 +1,4 @@
+import { tEn, type T } from '../i18n';
 import type { ConnectionFolder, ConnectionProfile } from '../types';
 
 export type ConnectionFolderGroup = {
@@ -106,12 +107,11 @@ export function folderDeleteNeedsPrompt(count: number): boolean {
   return count > 0;
 }
 
-export function folderDeleteCopy(count: number) {
-  const noun = count === 1 ? 'connection' : 'connections';
+export function folderDeleteCopy(count: number, t: T = tEn) {
   return {
-    keep: 'Keep connections',
-    remove: 'Delete connections',
-    confirmRemove: `Delete ${count} ${noun} in this folder?`,
+    keep: t('lib.connection.folderDelete.keep'),
+    remove: t('lib.connection.folderDelete.remove'),
+    confirmRemove: t('lib.connection.folderDelete.confirm', { count, amount: String(count) }),
   };
 }
 

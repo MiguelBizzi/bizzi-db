@@ -20,6 +20,7 @@ import {
   isTimestampType,
   validateFields,
 } from './insertRow';
+import { translatorFor } from '../i18n';
 
 function column(name: string, extras: Partial<ColumnDefinition> = {}): ColumnDefinition {
   return { name, type: 'text', ...extras };
@@ -161,5 +162,14 @@ describe('assignmentFromField / buildInsertSql', () => {
     expect(buildInsertSql(users([id]), { id: { mode: 'default', input: '' } }, 'PostgreSQL')).toBe(
       'INSERT INTO "public"."users" DEFAULT VALUES;'
     );
+  });
+});
+
+describe('fieldError localized', () => {
+  test('reads in Spanish', () => {
+    const es = translatorFor('es').t;
+    const column = { name: 'a', type: 'integer', isNullable: false } as ColumnDefinition;
+    expect(fieldError(column, { mode: 'value', input: '' }, es)).toBe('Este campo es obligatorio');
+    expect(fieldError(column, { mode: 'value', input: 'x' }, es)).toBe('Tipo de dato no válido');
   });
 });

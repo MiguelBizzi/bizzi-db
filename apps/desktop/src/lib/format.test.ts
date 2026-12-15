@@ -1,4 +1,6 @@
 import { describe, expect, test } from 'bun:test';
+import { createFormatters } from '@db/i18n';
+import { translatorFor } from '../i18n';
 import { formatSizeMb, knownRowCount, knownSizeMb, tableStatParts } from './format';
 
 describe('formatSizeMb', () => {
@@ -29,6 +31,25 @@ describe('known row/size stats', () => {
     expect(tableStatParts({ rowCount: 12, sizeMb: 1.5, isView: false })).toEqual([
       '12 rows',
       '1.50 MB',
+    ]);
+  });
+});
+
+describe('localized stats', () => {
+  const pt = { t: translatorFor('pt-BR').t, format: createFormatters('pt-BR') };
+
+  test('size uses the locale decimal separator', () => {
+    expect(formatSizeMb(1.5, pt.format)).toBe('1,50 MB');
+    expect(formatSizeMb(1.5, createFormatters('en'))).toBe('1.50 MB');
+  });
+
+  test('zero rows reads as a phrase in Portuguese, not "0 linha"', () => {
+    expect(tableStatParts({ rowCount: 0, sizeMb: 1.5 }, pt.t, pt.format)).toEqual(['Nenhuma linha', '1,50 MB']);
+    expect(tableStatParts({ rowCount: 1, sizeMb: 0 }, pt.t, pt.format)).toEqual(['1 linha', '0,00 MB']);
+    const es = createFormatters('es');
+    expect(tableStatParts({ rowCount: 1234, sizeMb: 1 }, translatorFor('es').t, es)).toEqual([
+      `${es.number(1234)} filas`,
+      `${es.number(1, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} MB`,
     ]);
   });
 });

@@ -3226,7 +3226,7 @@ export default function App() {
           onTest={async (input) => connectionsTest(input)}
           onSave={handleSaveConnection}
           onEnableKeychain={() => handleToggleKeychain(true)}
-          onPickPrivateKey={sshPickPrivateKey}
+          onPickPrivateKey={() => sshPickPrivateKey(t('lib.dialogs.sshKeyTitle'))}
         />
         <SettingsModal
           isOpen={isSettingsOpen}

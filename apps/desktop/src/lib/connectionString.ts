@@ -1,4 +1,5 @@
 import { SUPPORTED_ENGINES, type EngineModule } from '@db/database';
+import { tEn, type T } from '../i18n';
 import type { DatabaseDialect, SslMode } from '../types';
 import {
   defaultConnectionForm,
@@ -23,9 +24,6 @@ export type ParseConnectionStringResult =
   | { ok: true; empty: false; value: ParsedConnection; ignoredOptions?: string[] }
   | { ok: false; error: string };
 
-const GENERIC_PARSE_ERROR =
-  'Could not parse connection string. Please check the format.';
-
 const UNSUPPORTED_SCHEMES: Record<string, string> = {
   mariadb: 'MariaDB',
   sqlite: 'SQLite',
@@ -33,31 +31,32 @@ const UNSUPPORTED_SCHEMES: Record<string, string> = {
   duckdb: 'DuckDB',
 };
 
-export function parseConnectionString(raw: string): ParseConnectionStringResult {
+export function parseConnectionString(raw: string, t: T = tEn): ParseConnectionStringResult {
+  const genericError = t('lib.connection.string.parseFailed');
   const trimmed = raw.trim();
   if (!trimmed) return { ok: true, empty: true };
 
   const scheme = schemeOf(trimmed);
   if (!scheme) {
-    return { ok: false, error: GENERIC_PARSE_ERROR };
+    return { ok: false, error: genericError };
   }
 
   const unsupported = UNSUPPORTED_SCHEMES[scheme];
   if (unsupported) {
     return {
       ok: false,
-      error: `${unsupported} is not supported yet. Choose a supported database or fill in the form manually.`,
+      error: t('lib.connection.string.unsupportedEngine', { name: unsupported }),
     };
   }
 
   const meta = dialectForScheme(scheme);
   if (!meta) {
-    return { ok: false, error: GENERIC_PARSE_ERROR };
+    return { ok: false, error: genericError };
   }
   const dialect: DatabaseDialect = meta.id;
 
   if (meta.paradigm === 'document') {
-    return parseDocumentUri(trimmed, meta);
+    return parseDocumentUri(trimmed, meta, t);
   }
 
   const normalized = trimmed.toLowerCase().startsWith('jdbc:')
@@ -68,18 +67,18 @@ export function parseConnectionString(raw: string): ParseConnectionStringResult 
   try {
     url = new URL(normalized);
   } catch {
-    return { ok: false, error: GENERIC_PARSE_ERROR };
+    return { ok: false, error: genericError };
   }
 
   const params = url.searchParams;
   const host = unwrapIpv6Host(url.hostname || params.get('host')?.trim() || '');
   if (!host) {
-    return { ok: false, error: GENERIC_PARSE_ERROR };
+    return { ok: false, error: genericError };
   }
 
   const port = url.port ? Number(url.port) : meta.defaultPort;
   if (!Number.isFinite(port) || port < 1 || port > 65535) {
-    return { ok: false, error: GENERIC_PARSE_ERROR };
+    return { ok: false, error: genericError };
   }
 
   const pathDatabase = url.pathname.replace(/^\/+/, '').split('/')[0] ?? '';
@@ -143,7 +142,8 @@ const IGNORED_KEYS = new Set(['retrywrites', 'retryreads', 'w', 'appname']);
  * `new URL` cannot hold a comma-separated seed list in the authority, so the
  * document-engine URI is split by hand.
  */
-function parseDocumentUri(raw: string, meta: EngineModule): ParseConnectionStringResult {
+function parseDocumentUri(raw: string, meta: EngineModule, t: T): ParseConnectionStringResult {
+  const genericError = t('lib.connection.string.parseFailed');
   const scheme = schemeOf(raw);
   const rest = raw.slice(scheme.length + 3);
   const authorityEnd = rest.search(/[/?]/);
@@ -159,15 +159,15 @@ function parseDocumentUri(raw: string, meta: EngineModule): ParseConnectionStrin
 
   const srv = scheme.endsWith('+srv');
   const endpoints = hostList.map(parseEndpoint);
-  if (endpoints.some((e) => e === null)) return { ok: false, error: GENERIC_PARSE_ERROR };
+  if (endpoints.some((e) => e === null)) return { ok: false, error: genericError };
   const [first, ...others] = endpoints as { host: string; port: number | null }[];
   if (srv) {
     if (first.port !== null || others.length > 0) {
-      return { ok: false, error: `${scheme} URIs take a single host without a port.` };
+      return { ok: false, error: t('lib.connection.string.singleHostSrv', { scheme }) };
     }
   }
   const port = first.port ?? meta.defaultPort;
-  if (port < 1 || port > 65535) return { ok: false, error: GENERIC_PARSE_ERROR };
+  if (port < 1 || port > 65535) return { ok: false, error: genericError };
 
   const queryStart = tail.indexOf('?');
   const path = queryStart === -1 ? tail : tail.slice(0, queryStart);
@@ -203,7 +203,7 @@ function parseDocumentUri(raw: string, meta: EngineModule): ParseConnectionStrin
     if (!spec) {
       return {
         ok: false,
-        error: `Unsupported option ${key}. Remove it or set it after connecting.`,
+        error: t('lib.connection.string.unsupportedOption', { key }),
       };
     }
     if (spec.kind === 'boolean') {

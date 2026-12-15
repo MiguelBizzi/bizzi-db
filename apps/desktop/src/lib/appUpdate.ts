@@ -1,4 +1,5 @@
 import type { UpdateChannel } from '@db/core';
+import { tEn, type T } from '../i18n';
 import { invokeErrorMessage } from './invokeError';
 
 export type UpdateErrorStage = 'check' | 'download' | 'install';
@@ -46,20 +47,21 @@ function failure(
   stage: UpdateErrorStage,
   error: unknown,
   fallback: string,
+  t: T,
 ): AppUpdateStatus {
-  return { phase: 'error', stage, message: invokeErrorMessage(error, fallback) };
+  return { phase: 'error', stage, message: invokeErrorMessage(error, fallback, t) };
 }
 
-export function statusAfterCheckError(error: unknown): AppUpdateStatus {
-  return failure('check', error, 'Could not check for updates');
+export function statusAfterCheckError(error: unknown, t: T = tEn): AppUpdateStatus {
+  return failure('check', error, t('lib.updates.checkFailed'), t);
 }
 
-export function statusAfterDownloadFailure(error: unknown): AppUpdateStatus {
-  return failure('download', error, 'Could not download the update');
+export function statusAfterDownloadFailure(error: unknown, t: T = tEn): AppUpdateStatus {
+  return failure('download', error, t('lib.updates.downloadFailed'), t);
 }
 
-export function statusAfterInstallFailure(error: unknown): AppUpdateStatus {
-  return failure('install', error, 'Could not install the update');
+export function statusAfterInstallFailure(error: unknown, t: T = tEn): AppUpdateStatus {
+  return failure('install', error, t('lib.updates.installFailed'), t);
 }
 
 export function statusAfterDownloadEvent(
@@ -157,24 +159,24 @@ export function shouldShowUpdateBanner(
 export function manualCheckFeedback(
   status: AppUpdateStatus,
   currentVersion: string,
+  t: T = tEn,
 ): { message: string; kind: 'success' | 'error' } | null {
   if (status.phase === 'upToDate') {
     return {
-      message: `You're on the latest version (${currentVersion})`,
+      message: t('lib.updates.upToDateToast', { version: currentVersion }),
       kind: 'success',
     };
   }
   if (status.phase === 'error' && status.stage === 'check') {
     return {
-      message: `Couldn't check for updates: ${status.message}`,
+      message: t('lib.updates.checkFailedToast', { message: status.message }),
       kind: 'error',
     };
   }
   return null;
 }
 
-export const SELF_UPDATE_UNSUPPORTED_MESSAGE =
-  'This copy of Bizzi DB was not installed from the AppImage or the .deb package, so it cannot update itself. Download the latest version from the releases page.';
+export const SELF_UPDATE_UNSUPPORTED_MESSAGE = tEn('lib.updates.selfUpdateUnsupported');
 
 export function checkOptions(channel: UpdateChannel): { target: string } | undefined {
   return channel.target ? { target: channel.target } : undefined;
@@ -186,9 +188,10 @@ export function canAutoCheck(channel: UpdateChannel): boolean {
 
 export function manualCheckBlocked(
   channel: UpdateChannel,
+  t: T = tEn,
 ): { message: string; kind: 'error' } | null {
   if (channel.selfUpdate) return null;
-  return { message: SELF_UPDATE_UNSUPPORTED_MESSAGE, kind: 'error' };
+  return { message: t('lib.updates.selfUpdateUnsupported'), kind: 'error' };
 }
 
 /** Native installs (macOS, Windows) must keep updating as before if the command fails. */

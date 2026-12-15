@@ -1,3 +1,4 @@
+import { tEn, type T } from '../i18n';
 import type { DatabaseDialect } from '../types';
 import { moduleFor, pagedSql, qualify } from './dialectQuote';
 
@@ -18,19 +19,20 @@ export function defaultQuerySql(
   return `${pagedSql(dialect, `SELECT * FROM ${qualifyTableSql(table.schema, table.name, dialect)}`, 50, 0)};`;
 }
 
-export function nextUntitledQueryTitle(existingTitles: string[]): string {
+export function nextUntitledQueryTitle(existingTitles: string[], t: T = tEn): string {
   const used = new Set(existingTitles);
-  if (!used.has('Untitled Query')) return 'Untitled Query';
+  const first = t('lib.query.untitled');
+  if (!used.has(first)) return first;
   let n = 2;
-  while (used.has(`Untitled Query ${n}`)) n += 1;
-  return `Untitled Query ${n}`;
+  while (used.has(t('lib.query.untitledNumbered', { number: String(n) }))) n += 1;
+  return t('lib.query.untitledNumbered', { number: String(n) });
 }
 
-export function queryErrorText(error: string | undefined): string {
+export function queryErrorText(error: string | undefined, t: T = tEn): string {
   const trimmed = error?.trim();
-  return trimmed || 'Query failed with no message from the server.';
+  return trimmed || t('errors.query.noMessage');
 }
 
-export function resultTabLabel(index: number): string {
-  return `Query ${index + 1} Results`;
+export function resultTabLabel(index: number, t: T = tEn): string {
+  return t('lib.query.resultTab', { number: String(index + 1) });
 }

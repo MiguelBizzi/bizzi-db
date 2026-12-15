@@ -18,6 +18,7 @@ import {
   withoutDroppedCollections,
   type DocumentApplyEffects,
 } from './documentApply';
+import { translatorFor } from '../../i18n';
 
 const collection = (name: string): CollectionSchema => ({
   id: `shop.${name}`,
@@ -215,5 +216,13 @@ describe('stageCollectionAction', () => {
   });
   test('stages on a collection with nothing staged', () => {
     expect(stageCollectionAction({}, 'shop.users', 'drop')).toEqual({ 'shop.users': dropping() });
+  });
+});
+
+describe('documentApplyStatus localized', () => {
+  test('plural forms in Portuguese', () => {
+    const pt = translatorFor('pt-BR').t;
+    expect(documentApplyStatus(1, null, pt)).toBe('1 alteração aplicada');
+    expect(documentApplyStatus(3, null, pt)).toBe('3 alterações aplicadas');
   });
 });

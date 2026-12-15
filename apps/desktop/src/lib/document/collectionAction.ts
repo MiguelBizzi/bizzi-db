@@ -1,3 +1,5 @@
+import { tEn, type T } from '../../i18n';
+
 export type CollectionAction = 'truncate' | 'drop';
 
 export interface CollectionActionCopy {
@@ -12,26 +14,27 @@ export interface CollectionActionCopy {
 }
 
 /** Wording for the confirm that stages Empty or Drop Collection; the action runs from Pending Changes. */
-export function collectionActionCopy(action: CollectionAction, kind: 'collection' | 'view'): CollectionActionCopy {
+export function collectionActionCopy(
+  action: CollectionAction,
+  kind: 'collection' | 'view',
+  t: T = tEn
+): CollectionActionCopy {
   const slug = action === 'drop' ? 'drop' : 'empty';
   const ids = { titleId: `${slug}-collection-title`, inputId: `confirm-${slug}-collection` };
-  const staged = 'Nothing changes until you apply it from Pending Changes. Once applied, it cannot be undone.';
+  const staged = t('lib.document.action.staged');
   if (action === 'drop') {
     return {
-      title: `Drop ${kind}`,
-      verb: 'Dropping',
-      effect:
-        kind === 'view'
-          ? 'removes the view; the collection it reads is not affected.'
-          : 'deletes the collection, its documents and its indexes.',
+      title: t(`lib.document.action.dropTitle.${kind}`),
+      verb: t('lib.document.action.dropping'),
+      effect: t(kind === 'view' ? 'lib.document.action.dropViewEffect' : 'lib.document.action.dropCollectionEffect'),
       staged,
       ...ids,
     };
   }
   return {
-    title: `Empty ${kind}`,
-    verb: 'Emptying',
-    effect: 'deletes every document. Its indexes and validation rules are kept.',
+    title: t(`lib.document.action.emptyTitle.${kind}`),
+    verb: t('lib.document.action.emptying'),
+    effect: t('lib.document.action.emptyEffect'),
     staged,
     ...ids,
   };

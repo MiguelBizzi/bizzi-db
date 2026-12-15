@@ -20,6 +20,7 @@ import {
   statusAfterInstallFailure,
   type AppUpdateStatus,
 } from './appUpdate';
+import { translatorFor } from '../i18n';
 
 const available: AppUpdateStatus = {
   phase: 'available',
@@ -335,5 +336,22 @@ describe('supersedesDownloaded', () => {
     expect(supersedesDownloaded(ready, { version: '0.1.27' })).toBe(false);
     expect(supersedesDownloaded(ready, null)).toBe(false);
     expect(supersedesDownloaded({ phase: 'idle' }, { version: '0.1.28' })).toBe(false);
+  });
+});
+
+describe('localized update feedback', () => {
+  const pt = translatorFor('pt-BR').t;
+
+  test('manual check feedback and failures', () => {
+    expect(manualCheckFeedback({ phase: 'upToDate' }, '0.1.29', pt)).toEqual({
+      message: 'Você está na versão mais recente (0.1.29)',
+      kind: 'success',
+    });
+    expect(statusAfterDownloadFailure(undefined, pt)).toEqual({
+      phase: 'error',
+      stage: 'download',
+      message: 'Não foi possível baixar a atualização',
+    });
+    expect(statusAfterCheckError('Connection not found', pt)).toMatchObject({ message: 'Conexão não encontrada' });
   });
 });

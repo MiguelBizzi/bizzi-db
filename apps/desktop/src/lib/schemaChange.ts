@@ -1,4 +1,5 @@
 import type { ColumnTypeDef, ColumnTypeFamily } from '@db/database';
+import { tEn, type T } from '../i18n';
 import type { ColumnDefinition, TableSchema } from '../types';
 
 export function qualifyTable(
@@ -11,21 +12,25 @@ export function qualifyTable(
 
 export const DEFAULT_VALUE_PRESETS = [
   { label: 'NULL', sql: 'NULL' },
-  { label: 'CURRENT_TIMESTAMP', sql: 'CURRENT_TIMESTAMP' },
-  { label: 'now()', sql: 'now()' },
-  { label: 'gen_random_uuid()', sql: 'gen_random_uuid()' },
-  { label: 'true', sql: 'true' },
-  { label: 'false', sql: 'false' },
+  { label: 'CURRENT_TIMESTAMP', sql: 'CURRENT_TIMESTAMP' }, // i18n-ignore: SQL expression
+  { label: 'now()', sql: 'now()' }, // i18n-ignore: SQL expression
+  { label: 'gen_random_uuid()', sql: 'gen_random_uuid()' }, // i18n-ignore: SQL expression
+  { label: 'true', sql: 'true' }, // i18n-ignore: SQL literal
+  { label: 'false', sql: 'false' }, // i18n-ignore: SQL literal
 ] as const;
 
-export const ON_DELETE_ACTIONS = [
-  { value: '', label: 'Default' },
-  { value: 'NO ACTION', label: 'NO ACTION' },
-  { value: 'RESTRICT', label: 'RESTRICT' },
-  { value: 'CASCADE', label: 'CASCADE' },
-  { value: 'SET NULL', label: 'SET NULL' },
-  { value: 'SET DEFAULT', label: 'SET DEFAULT' },
-] as const;
+export function foreignKeyActions(t: T = tEn) {
+  return [
+    { value: '', label: t('lib.columnDraft.defaultAction') },
+    { value: 'NO ACTION', label: 'NO ACTION' }, // i18n-ignore: SQL keyword
+    { value: 'RESTRICT', label: 'RESTRICT' }, // i18n-ignore: SQL keyword
+    { value: 'CASCADE', label: 'CASCADE' }, // i18n-ignore: SQL keyword
+    { value: 'SET NULL', label: 'SET NULL' }, // i18n-ignore: SQL keyword
+    { value: 'SET DEFAULT', label: 'SET DEFAULT' }, // i18n-ignore: SQL keyword
+  ] as const;
+}
+
+export const ON_DELETE_ACTIONS = foreignKeyActions();
 
 export interface ForeignKeyDraft {
   targetSchema: string;
@@ -213,45 +218,48 @@ export function validateColumnDraft(
   draft: ColumnDraft,
   table: TableSchema,
   types: ColumnTypeDef[],
-  options?: { excludeName?: string; tables?: TableSchema[] }
+  options?: { excludeName?: string; tables?: TableSchema[] },
+  t: T = tEn
 ): Record<string, string> {
   const errors: Record<string, string> = {};
   const name = draft.name.trim();
   if (!name) {
-    errors.name = 'Column name is required';
+    errors.name = t('lib.columnDraft.nameRequired');
   } else {
     const taken = table.columns.some(
       (column) => column.name === name && column.name !== options?.excludeName
     );
-    if (taken) errors.name = 'A column with this name already exists';
+    if (taken) errors.name = t('lib.columnDraft.nameTaken');
   }
 
   const def = types.find((entry) => entry.id === draft.typeId);
   if (!def) {
-    errors.type = 'Select a data type';
+    errors.type = t('lib.columnDraft.selectType');
   } else if (def.params === 'custom') {
-    if (!(draft.customType ?? '').trim()) errors.type = 'Enter a type';
+    if (!(draft.customType ?? '').trim()) errors.type = t('lib.columnDraft.enterType');
   } else if (def.params === 'length') {
     const length = draft.length ?? def.defaultLength;
     const min = def.minLength ?? 1;
     const max = def.maxLength;
     if (length == null) {
-      if (min > 0) errors.type = 'Length must be greater than 0';
+      if (min > 0) errors.type = t('lib.columnDraft.lengthPositive');
     } else if (
       !Number.isInteger(length) ||
       length < min ||
       (max != null && length > max)
     ) {
       errors.type =
-        max != null ? `Length must be between ${min} and ${max}` : 'Length must be greater than 0';
+        max != null
+          ? t('lib.columnDraft.lengthRange', { min: String(min), max: String(max) })
+          : t('lib.columnDraft.lengthPositive');
     }
   } else if (def.params === 'precisionScale') {
     const precision = draft.precision ?? def.defaultPrecision;
     const scale = draft.scale ?? def.defaultScale ?? 0;
     if (precision == null || !Number.isInteger(precision) || precision <= 0) {
-      errors.type = 'Precision must be greater than 0';
+      errors.type = t('lib.columnDraft.precisionPositive');
     } else if (scale < 0 || !Number.isInteger(scale) || scale > precision) {
-      errors.type = 'Scale must be between 0 and precision';
+      errors.type = t('lib.columnDraft.scaleRange');
     }
   }
 
@@ -266,7 +274,7 @@ export function validateColumnDraft(
       (column) => column.name === draft.foreignKey?.targetColumn
     );
     if (!target || !targetColumn) {
-      errors.foreignKey = 'Select a valid referenced column';
+      errors.foreignKey = t('lib.columnDraft.selectReferencedColumn');
     }
   }
 
@@ -286,26 +294,27 @@ export function validateNewTable(
   columns: NewTableColumn[],
   types: ColumnTypeDef[],
   tables: TableSchema[],
-  options?: { requireSchema?: boolean }
+  options?: { requireSchema?: boolean },
+  t: T = tEn
 ): { table?: string; columns: Record<string, string>[]; form?: string } {
   const result: { table?: string; columns: Record<string, string>[]; form?: string } = {
     columns: [],
   };
   const name = table.name.trim();
   if (!name) {
-    result.table = 'Table name is required';
+    result.table = t('lib.columnDraft.tableNameRequired');
   } else if (options?.requireSchema && !table.schema.trim()) {
-    result.table = 'Choose a database';
+    result.table = t('lib.columnDraft.chooseDatabase');
   } else if (tables.some((t) => t.schema === table.schema && t.name === name)) {
-    result.table = 'A table with this name already exists';
+    result.table = t('lib.columnDraft.tableNameTaken');
   }
-  if (columns.length === 0) result.form = 'Add at least one column';
+  if (columns.length === 0) result.form = t('lib.columnDraft.addColumn');
   const seen = new Set<string>();
   const empty: TableSchema = { columns: [] } as unknown as TableSchema;
   result.columns = columns.map((column) => {
-    const errors = validateColumnDraft(column, empty, types, { tables });
+    const errors = validateColumnDraft(column, empty, types, { tables }, t);
     const key = column.name.trim();
-    if (key && seen.has(key)) errors.name = 'A column with this name already exists';
+    if (key && seen.has(key)) errors.name = t('lib.columnDraft.nameTaken');
     seen.add(key);
     return errors;
   });
@@ -328,22 +337,19 @@ export function canConfirmDelete(typed: string, columnName: string): boolean {
 export function alterWarnings(
   current: ColumnDefinition,
   draft: ColumnDraft,
-  types: ColumnTypeDef[]
+  types: ColumnTypeDef[],
+  t: T = tEn
 ): string[] {
   const warnings: string[] = [];
   const nextType = formatColumnType(draft, types);
   const risk = typeChangeRisk(current.type, nextType);
   if (risk === 'lossy') {
-    warnings.push(
-      `Changing from ${current.type} to ${nextType} may result in data loss or fail if values cannot be cast.`
-    );
+    warnings.push(t('lib.columnDraft.warnings.lossy', { from: current.type, to: nextType }));
   } else if (risk === 'incompatible') {
-    warnings.push(
-      `Changing from ${current.type} to ${nextType} is likely incompatible and may fail or cause data loss.`
-    );
+    warnings.push(t('lib.columnDraft.warnings.incompatible', { from: current.type, to: nextType }));
   }
   if (current.isNullable !== false && !draft.nullable) {
-    warnings.push('Setting NOT NULL will fail if existing rows contain NULL.');
+    warnings.push(t('lib.columnDraft.warnings.notNull'));
   }
   if (
     current.identity &&
@@ -351,11 +357,11 @@ export function alterWarnings(
       (current.isNullable !== false) !== draft.nullable ||
       (current.defaultValue?.trim() ?? '') !== draft.defaultValue.trim())
   ) {
-    warnings.push('IDENTITY cannot be added or removed with ALTER COLUMN. Add a new column and copy the values.');
+    warnings.push(t('lib.columnDraft.warnings.identity'));
   }
   const hadDefault = Boolean(current.defaultValue?.trim());
   if (hadDefault && !draft.defaultValue.trim()) {
-    warnings.push('Removing the default value will not change existing rows.');
+    warnings.push(t('lib.columnDraft.warnings.removeDefault'));
   }
   return warnings;
 }

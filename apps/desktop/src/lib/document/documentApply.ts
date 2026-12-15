@@ -5,6 +5,7 @@ import type {
   Namespace,
   PendingModifications,
 } from '@db/shared';
+import { tEn, type T } from '../../i18n';
 import { emptyPending, stageTableAction, type PendingChangeRef, type TablePendingBundle } from '../pendingChanges';
 import type { StagedSchemaChange } from '../schemaQueue';
 import { withoutCollectionSchemaOps } from './collectionStructure';
@@ -107,9 +108,11 @@ export function withoutDroppedCollections(
   return Object.fromEntries(Object.entries(pendingByTable).filter(([tableId]) => !droppedIds.has(tableId)));
 }
 
-export function documentApplyStatus(applied: number, only: PendingChangeRef | null): string | null {
+export function documentApplyStatus(applied: number, only: PendingChangeRef | null, t: T = tEn): string | null {
   if (applied === 0) return null;
-  return only ? 'Change applied' : `Applied ${applied} change${applied === 1 ? '' : 's'}`;
+  return only
+    ? t('lib.document.applied.single')
+    : t('lib.document.applied.many', { count: applied, changes: String(applied) });
 }
 
 /**

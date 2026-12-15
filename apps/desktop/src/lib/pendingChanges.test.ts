@@ -24,6 +24,7 @@ import {
   type TablePendingBundle,
   tableActionCopy,
 } from './pendingChanges';
+import { translatorFor } from '../i18n';
 
 function table(name: string, extras: Partial<TableSchema> = {}): TableSchema {
   return {
@@ -420,5 +421,19 @@ describe('tableActionCopy', () => {
       title: 'Empty collection',
       detail: 'Remove all documents. The collection structure is kept.',
     });
+  });
+});
+
+describe('tableActionCopy localized', () => {
+  test('relational and generic wording', () => {
+    const pt = translatorFor('pt-BR').t;
+    expect(tableActionCopy('drop', undefined, pt)).toEqual({
+      group: 'Excluir tabela',
+      title: 'Excluir tabela',
+      detail: 'Exclui a tabela e todos os seus dados de forma permanente.',
+    });
+    expect(tableActionCopy('truncate', { container: 'Collection', records: 'Documents' }, translatorFor('es').t).detail).toBe(
+      'Quita documents. La estructura de collection se conserva.'
+    );
   });
 });

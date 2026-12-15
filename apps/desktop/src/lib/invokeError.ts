@@ -1,17 +1,19 @@
-const FALLBACK = 'Execution error';
+import { tEn, type T } from '../i18n';
+import { localizeInvokeError } from './rustMessages';
 
-export function invokeErrorMessage(err: unknown, fallback = FALLBACK): string {
+export function invokeErrorMessage(err: unknown, fallback?: string, t: T = tEn): string {
+  const fallbackText = fallback ?? t('errors.invoke.fallback');
   if (typeof err === 'string') {
     const trimmed = err.trim();
-    return trimmed || fallback;
+    return trimmed ? localizeInvokeError(trimmed, t) : fallbackText;
   }
   if (err instanceof Error) {
     const trimmed = err.message.trim();
-    return trimmed || fallback;
+    return trimmed ? localizeInvokeError(trimmed, t) : fallbackText;
   }
   if (err && typeof err === 'object' && 'message' in err) {
     const message = (err as { message: unknown }).message;
-    if (typeof message === 'string' && message.trim()) return message.trim();
+    if (typeof message === 'string' && message.trim()) return localizeInvokeError(message.trim(), t);
   }
-  return fallback;
+  return fallbackText;
 }

@@ -1,14 +1,15 @@
 import type { IndexDraft } from '@db/shared';
 import type { DocumentCapabilities } from '@db/database';
+import { tEn, type T } from '../../i18n';
 
 /** User-facing sentences; the server still has the last word. */
-export function validateIndexDraft(draft: IndexDraft, caps: DocumentCapabilities): string[] {
-  if (draft.keys.length === 0) return ['Add at least one key.'];
+export function validateIndexDraft(draft: IndexDraft, caps: DocumentCapabilities, t: T = tEn): string[] {
+  if (draft.keys.length === 0) return [t('lib.document.indexDraft.addKey')];
   const errors: string[] = [];
   const fields = draft.keys.map(([field]) => field.trim());
   const kinds = draft.keys.map(([, kind]) => kind);
 
-  if (fields.some((field) => field === '')) errors.push('Every key needs a field name.');
+  if (fields.some((field) => field === '')) errors.push(t('lib.document.indexDraft.keyNeedsField'));
 
   const seen = new Set<string>();
   const repeated = new Set<string>();
@@ -17,27 +18,27 @@ export function validateIndexDraft(draft: IndexDraft, caps: DocumentCapabilities
     if (seen.has(field)) repeated.add(field);
     seen.add(field);
   }
-  for (const field of repeated) errors.push(`The field "${field}" is used in more than one key.`);
+  for (const field of repeated) errors.push(t('lib.document.indexDraft.repeatedField', { field }));
 
   if (kinds.includes('hashed')) {
-    if (draft.keys.length > 1) errors.push('A hashed index can have only one key.');
-    if (draft.unique) errors.push('A hashed index cannot be unique.');
+    if (draft.keys.length > 1) errors.push(t('lib.document.indexDraft.hashedOneKey'));
+    if (draft.unique) errors.push(t('lib.document.indexDraft.hashedNotUnique'));
   }
 
   if (draft.ttlSeconds != null) {
-    if (draft.keys.length !== 1) errors.push('A TTL index needs exactly one key.');
+    if (draft.keys.length !== 1) errors.push(t('lib.document.indexDraft.ttlOneKey'));
     if (!Number.isInteger(draft.ttlSeconds) || draft.ttlSeconds < 0) {
-      errors.push('TTL seconds must be a whole number of 0 or more.');
+      errors.push(t('lib.document.indexDraft.ttlSeconds'));
     }
   }
 
-  if (!caps.textIndexes && kinds.includes('text')) errors.push('Text indexes are not supported.');
-  if (!caps.geoIndexes && kinds.includes('2dsphere')) errors.push('Geospatial indexes are not supported.');
-  if (!caps.hashedIndexes && kinds.includes('hashed')) errors.push('Hashed indexes are not supported.');
-  if (!caps.ttlIndexes && draft.ttlSeconds != null) errors.push('TTL indexes are not supported.');
-  if (!caps.hiddenIndexes && draft.hidden) errors.push('Hidden indexes are not supported.');
+  if (!caps.textIndexes && kinds.includes('text')) errors.push(t('lib.document.indexDraft.textUnsupported'));
+  if (!caps.geoIndexes && kinds.includes('2dsphere')) errors.push(t('lib.document.indexDraft.geoUnsupported'));
+  if (!caps.hashedIndexes && kinds.includes('hashed')) errors.push(t('lib.document.indexDraft.hashedUnsupported'));
+  if (!caps.ttlIndexes && draft.ttlSeconds != null) errors.push(t('lib.document.indexDraft.ttlUnsupported'));
+  if (!caps.hiddenIndexes && draft.hidden) errors.push(t('lib.document.indexDraft.hiddenUnsupported'));
   if (!caps.partialIndexes && draft.partialFilter.trim() !== '') {
-    errors.push('Partial indexes are not supported.');
+    errors.push(t('lib.document.indexDraft.partialUnsupported'));
   }
   return errors;
 }

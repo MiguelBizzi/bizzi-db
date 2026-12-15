@@ -829,9 +829,9 @@ fn settings_save(state: State<'_, AppState>, settings: AppSettings) -> Result<Ap
 }
 
 #[tauri::command]
-async fn ssh_pick_private_key() -> Result<Option<String>, String> {
+async fn ssh_pick_private_key(title: String) -> Result<Option<String>, String> {
     let file = rfd::AsyncFileDialog::new()
-        .set_title("Select SSH private key")
+        .set_title(title)
         .pick_file()
         .await;
     Ok(file.map(|handle| handle.path().to_string_lossy().into_owned()))

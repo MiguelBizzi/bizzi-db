@@ -1,3 +1,5 @@
+import { tEn, type T } from '../i18n';
+
 export interface SqlDiagnostic {
   from: number;
   to: number;
@@ -12,14 +14,14 @@ export interface SqlDiagnosticOptions {
   hashComments?: boolean;
 }
 
-export function sqlDiagnostics(sql: string, options: SqlDiagnosticOptions = {}): SqlDiagnostic[] {
+export function sqlDiagnostics(sql: string, options: SqlDiagnosticOptions = {}, t: T = tEn): SqlDiagnostic[] {
   const diags: SqlDiagnostic[] = [];
-  diags.push(...delimiterErrors(sql, options));
-  diags.push(...logicWarnings(sql));
+  diags.push(...delimiterErrors(sql, options, t));
+  diags.push(...logicWarnings(sql, t));
   return diags;
 }
 
-function delimiterErrors(sql: string, options: SqlDiagnosticOptions): SqlDiagnostic[] {
+function delimiterErrors(sql: string, options: SqlDiagnosticOptions, t: T): SqlDiagnostic[] {
   const dollarQuotes = options.dollarQuotes !== false;
   const hashComments = options.hashComments === true;
   const diags: SqlDiagnostic[] = [];
@@ -61,7 +63,7 @@ function delimiterErrors(sql: string, options: SqlDiagnosticOptions): SqlDiagnos
             from: start,
             to: sql.length,
             severity: 'error',
-            message: 'Unclosed dollar-quoted string',
+            message: t('lib.sqlDiagnostics.unclosedDollarQuote'),
           });
         }
         continue;
@@ -89,7 +91,7 @@ function delimiterErrors(sql: string, options: SqlDiagnosticOptions): SqlDiagnos
           from: start,
           to: sql.length,
           severity: 'error',
-          message: quote === "'" ? 'Unclosed string quote' : 'Unclosed identifier quote',
+          message: t(quote === "'" ? 'lib.sqlDiagnostics.unclosedString' : 'lib.sqlDiagnostics.unclosedIdentifier'),
         });
       }
       continue;
@@ -112,13 +114,13 @@ function delimiterErrors(sql: string, options: SqlDiagnosticOptions): SqlDiagnos
       from,
       to: sql.length,
       severity: 'error',
-      message: 'Unbalanced parentheses',
+      message: t('lib.sqlDiagnostics.unbalancedParentheses'),
     });
   }
   return diags;
 }
 
-function logicWarnings(sql: string): SqlDiagnostic[] {
+function logicWarnings(sql: string, t: T): SqlDiagnostic[] {
   const diags: SqlDiagnostic[] = [];
   const upper = stripStringsAndComments(sql).toUpperCase();
   const first = firstKeyword(upper);
@@ -130,7 +132,7 @@ function logicWarnings(sql: string): SqlDiagnostic[] {
       from: 0,
       to: Math.min(sql.length, 12),
       severity: 'warning',
-      message: `${first} without WHERE`,
+      message: t('lib.sqlDiagnostics.withoutWhere', { keyword: first }),
     });
   }
   return diags;

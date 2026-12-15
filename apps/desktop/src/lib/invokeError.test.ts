@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test';
+import { translatorFor } from '../i18n';
 import { invokeErrorMessage } from './invokeError';
 
 describe('invokeErrorMessage', () => {
@@ -19,5 +20,14 @@ describe('invokeErrorMessage', () => {
     expect(invokeErrorMessage({ code: 1 })).toBe('Execution error');
     expect(invokeErrorMessage('')).toBe('Execution error');
     expect(invokeErrorMessage('', 'Failed to connect')).toBe('Failed to connect');
+  });
+
+  test('translates app-authored Rust messages and leaves server text alone', () => {
+    const { t } = translatorFor('pt-BR');
+    expect(invokeErrorMessage('Connection not found', undefined, t)).toBe('Conexão não encontrada');
+    expect(invokeErrorMessage(new Error('relation "x" does not exist'), undefined, t)).toBe(
+      'relation "x" does not exist'
+    );
+    expect(invokeErrorMessage(undefined, undefined, t)).toBe('Erro de execução');
   });
 });
