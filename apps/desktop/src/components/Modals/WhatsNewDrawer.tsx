@@ -322,7 +322,7 @@ const WhatsNewDrawerBody: React.FC<WhatsNewDrawerProps> = ({
           <button
             type="button"
             onClick={onClose}
-            className="absolute right-5 top-5 p-2 rounded-full bg-background/60 border border-border text-muted-foreground hover:text-foreground hover:bg-accent transition-colors"
+            className="absolute right-5 top-5 z-10 p-2 rounded-full bg-background/60 border border-border text-muted-foreground hover:text-foreground hover:bg-accent transition-colors"
             aria-label="Close what's new"
           >
             <X className="w-4 h-4" />
