@@ -28,7 +28,7 @@ tauri-runtime-wry = "=2.3.0"
 tokio.workspace = true
 uuid.workspace = true
 chrono.workspace = true
-url = "=2.5.8"
+url = "=2.5.9"
 indexmap = "=2.14.2"
 # Vendored OpenSSL so the universal macOS build can cross-compile
 # x86_64 without a second system OpenSSL.
