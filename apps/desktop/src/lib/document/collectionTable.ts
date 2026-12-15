@@ -183,13 +183,13 @@ function sampledChildren(name: string, sample: FieldSample | null): Map<string, 
 
 /**
  * A column can expand when it has held an object and every path into it is
- * unambiguous: a literal dotted key, or an object with a dotted key of its own,
- * would split into the wrong path when read or written.
+ * unambiguous: a literal dotted key, or an object with a dotted or empty key
+ * of its own, would split into the wrong path when read or written.
  */
 function canExpand(name: string, aliases: readonly string[] | undefined, ctx: Expansion): boolean {
   if (name.includes('.') && ctx.topLevel.has(name)) return false;
   const objects = loadedObjects(name, ctx);
-  if (objects.some((object) => topLevelFields(object).some(([key]) => key.includes('.')))) return false;
+  if (objects.some((object) => topLevelFields(object).some(([key]) => key === '' || key.includes('.')))) return false;
   return objects.length > 0 || Boolean(aliases?.includes('object'));
 }
 

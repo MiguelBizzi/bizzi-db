@@ -248,6 +248,16 @@ describe('Expand Field', () => {
     expect([...built.expandable]).toEqual([]);
   });
 
+  test('an object with an empty key cannot expand, since `address.` would read as a top-level name', () => {
+    const empty = [doc(['_id', oid(1)], ['address', obj(['', int('1')], ['city', str('Lisbon')])])];
+    const built = tableFor(collection, NO_FIELDS_SEEN, empty, null, new Set(['address']));
+    expect(names(built)).toEqual(['_id', 'address']);
+    expect([...built.expandable]).toEqual([]);
+    const edited = obj(['', int('2')], ['city', str('Lisbon')]);
+    const update = { rowId: 'r', primaryKeyValue: 'r', columnName: 'address', oldValue: MISSING_FIELD, newValue: edited };
+    expect(applyCells(empty[0], [update])).toEqual(doc(['_id', oid(1)], ['address', edited]));
+  });
+
   test('a literal dotted key holding an object cannot expand', () => {
     const literal = [doc(['_id', oid(1)], ['a.b', obj(['c', int('1')])])];
     const built = tableFor(collection, NO_FIELDS_SEEN, literal, null, new Set(['a.b']));
