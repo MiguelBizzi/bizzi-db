@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import type { DocValue } from '@db/shared';
-import { bsonAliasLabel, documentId, flattenTree, formatEditable, formatShell, previewText, treeKey, typeLabel } from './docTree';
+import { bsonAliasLabel, documentId, flattenTree, formatEditable, formatShell, inlinePreview, previewText, treeKey, typeLabel } from './docTree';
 
 interface FixtureEntry {
   name: string;
@@ -168,5 +168,43 @@ describe('formatShell', () => {
   test('keeps formatEditable layout for containers', () => {
     const v: DocValue = { t: 'array', items: [{ t: 'objectId', v: '65a000000000000000000001' }, { t: 'int32', v: '1' }] };
     expect(formatShell(v)).toBe('[\n  ObjectId("65a000000000000000000001"),\n  1\n]');
+  });
+});
+
+describe('inlinePreview', () => {
+  const s = (v: string): DocValue => ({ t: 'string', v });
+  test('object lists its fields within max', () => {
+    const doc: DocValue = {
+      t: 'object',
+      entries: [['street', s('10 Main Street')], ['city', s('Lisbon')], ['country', s('Portugal')], ['zip', s('1000-001')]],
+    };
+    const text = inlinePreview(doc);
+    expect(text).toBe('{ street: "10 Main Street", city: "Lisbon", … }');
+    expect(text.length).toBeLessThanOrEqual(60);
+    expect(inlinePreview(doc, 40).length).toBeLessThanOrEqual(40);
+    expect(inlinePreview(doc, 40)).toBe('{ street: "10 Main Street", … }');
+  });
+  test('short object is not truncated', () => {
+    expect(inlinePreview({ t: 'object', entries: [['a', { t: 'int32', v: '1' }]] })).toBe('{ a: 1 }');
+  });
+  test('array lists items', () => {
+    expect(inlinePreview({ t: 'array', items: [s('beta'), s('newsletter')] })).toBe('["beta", "newsletter"]');
+  });
+  test('nested containers collapse', () => {
+    const doc: DocValue = {
+      t: 'object',
+      entries: [['o', { t: 'object', entries: [['x', s('1')]] }], ['a', { t: 'array', items: [s('1')] }], ['e', { t: 'object', entries: [] }], ['f', { t: 'array', items: [] }]],
+    };
+    expect(inlinePreview(doc)).toBe('{ o: {…}, a: […], e: {}, f: [] }');
+  });
+  test('empty containers', () => {
+    expect(inlinePreview({ t: 'object', entries: [] })).toBe('{}');
+    expect(inlinePreview({ t: 'array', items: [] })).toBe('[]');
+  });
+  test('newlines in strings collapse', () => {
+    expect(inlinePreview({ t: 'array', items: [s('a\nb')] })).toBe('["a b"]');
+  });
+  test('scalars match previewText', () => {
+    expect(inlinePreview({ t: 'int32', v: '5' })).toBe('5');
   });
 });

@@ -42,6 +42,10 @@ export const UPCOMING: UpcomingEntry | null = {
       "text": "Connect through an SSH tunnel to a single MongoDB host, and use SCRAM-SHA-1 or SCRAM-SHA-256 authentication. Kerberos, LDAP, X.509, AWS IAM and OIDC are not supported yet."
     },
     {
+      "kind": "new",
+      "text": "The MongoDB grid now shows the start of an object or array in its cell, such as `{ street: \"10 Main Street\", city: \"Lisbon\", … }`, instead of `{ 4 fields }`, and shows text in string columns without quotes."
+    },
+    {
       "kind": "fixed",
       "text": "Editing a nested MongoDB value (an object or array) now shows it as a document with `ObjectId(\"…\")`, `NumberLong(\"…\")` and `ISODate(\"…\")`, and saving ordinary JSON stages it as an object instead of the text \"[object Object]\"."
     },

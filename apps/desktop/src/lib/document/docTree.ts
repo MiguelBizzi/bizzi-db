@@ -163,6 +163,36 @@ function truncate(text: string, max: number): string {
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
+
+const collapseLines = (text: string) => text.replace(/\s*[\r\n]+\s*/g, ' ');
+
+function inlineItem(v: DocValue): string {
+  if (v.t === 'object') return v.entries.length === 0 ? '{}' : '{…}';
+  if (v.t === 'array') return v.items.length === 0 ? '[]' : '[…]';
+  return v.t === 'string' ? previewText({ t: 'string', v: collapseLines(v.v) }, 40) : previewText(v, 40);
+}
+
+function inlineList(open: string, close: string, parts: string[], pad: string, max: number): string {
+  const wrap = (shown: string[], more: boolean) =>
+    `${open}${pad}${[...shown, ...(more ? ['…'] : [])].join(', ')}${pad}${close}`;
+  let fit = 0;
+  while (fit < parts.length && wrap(parts.slice(0, fit + 1), fit + 1 < parts.length).length <= max) fit++;
+  return truncate(wrap(parts.slice(0, fit), fit < parts.length), max);
+}
+
+/** One-line grid text: the first fields or items of a container, nested containers collapsed. */
+export function inlinePreview(v: DocValue, max = 60): string {
+  if (v.t === 'object') {
+    if (v.entries.length === 0) return '{}';
+    return inlineList('{', '}', v.entries.map(([k, child]) => `${k}: ${inlineItem(child)}`), ' ', max);
+  }
+  if (v.t === 'array') {
+    if (v.items.length === 0) return '[]';
+    return inlineList('[', ']', v.items.map(inlineItem), '', max);
+  }
+  return v.t === 'string' ? previewText({ t: 'string', v: collapseLines(v.v) }, max) : previewText(v, max);
+}
+
 export function previewText(v: DocValue, max = 80): string {
   switch (v.t) {
     case 'object':

@@ -63,12 +63,20 @@ describe('documentCellCodec', () => {
     expect(codec.isJson(arr, col('o'))).toBe(true);
     expect(codec.isJson(str('x'), col('o'))).toBe(false);
     expect(codec.isJson(MISSING_FIELD, col('o'))).toBe(false);
-    expect(codec.display(obj, col('o'))).toEqual({ kind: 'json', text: '{ 2 fields }' });
-    expect(codec.display(arr, col('o'))).toEqual({ kind: 'json', text: '[ 3 items ]' });
+    expect(codec.display(obj, col('o'))).toEqual({ kind: 'json', text: '{ a: 1, b: "x" }' });
+    expect(codec.display(arr, col('o'))).toEqual({ kind: 'json', text: '[1, 2, 3]' });
+  });
+
+  test('strings drop quotes only in string columns', () => {
+    expect(codec.display(str('Ada Lovelace'), col('s', 'string'))).toEqual({ kind: 'text', text: 'Ada Lovelace' });
+    expect(codec.display(str('thirty-one'), col('s', 'mixed'))).toEqual({ kind: 'text', text: '"thirty-one"' });
+    expect(codec.display(str(''), col('s', 'string'))).toEqual({ kind: 'text', text: '""' });
+    expect(codec.display(str('a\n\nb'), col('s', 'string')).text).toBe('a b');
+    expect(codec.display(str('a\r\nb'), col('s', 'mixed')).text).toBe('"a b"');
   });
 
   test('scalars display as previewText and booleans as bool', () => {
-    expect(codec.display(str('Ada'), col('s'))).toEqual({ kind: 'text', text: '"Ada"' });
+    expect(codec.display(str('Ada'), col('s'))).toEqual({ kind: 'text', text: 'Ada' });
     expect(codec.display({ t: 'objectId', v: 'a'.repeat(24) }, col('_id'))).toEqual({
       kind: 'text',
       text: `ObjectId('${'a'.repeat(24)}')`,

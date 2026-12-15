@@ -2,7 +2,7 @@ import { documentValueParse } from '@db/core';
 import type { ColumnDefinition, DocValue } from '@db/shared';
 import { CellParseError, type CellCodec } from '../cellCodec';
 import { convertScalar, DocEditError, scalarText, scalarTypeOf, type ScalarType } from './docEdit';
-import { formatEditable, formatShell, previewText, typeLabel } from './docTree';
+import { formatEditable, formatShell, inlinePreview, previewText, typeLabel } from './docTree';
 
 /**
  * A field the document does not have. Distinct from BSON null: `{ a: null }`
@@ -62,8 +62,14 @@ function plainText(cell: DocumentCell): string {
   return scalarTypeOf(cell) ? scalarText(cell) : formatEditable(cell);
 }
 
+function unquotedString(text: string): string {
+  if (text === '') return '""';
+  const flat = text.replace(/\s*[\r\n]+\s*/g, ' ');
+  return flat.length > 80 ? flat.slice(0, 79) + '…' : flat;
+}
+
 export const documentCellCodec: CellCodec = {
-  display(value) {
+  display(value, column) {
     const cell = cellDocValue(value);
     if (isAbsent(cell)) return { kind: 'missing', text: '' };
     switch (cell.t) {
@@ -73,9 +79,12 @@ export const documentCellCodec: CellCodec = {
         return { kind: 'bool', text: cell.v ? 'true' : 'false' };
       case 'object':
       case 'array':
-        return { kind: 'json', text: previewText(cell) };
+        return { kind: 'json', text: inlinePreview(cell) };
+      case 'string':
+        // A `mixed` column keeps its quotes so 31 and "31" stay apart.
+        return { kind: 'text', text: column.type === 'string' ? unquotedString(cell.v) : inlinePreview(cell, 80) };
       default:
-        return { kind: 'text', text: previewText(cell) };
+        return { kind: 'text', text: inlinePreview(cell, 80) };
     }
   },
   editText(value) {
