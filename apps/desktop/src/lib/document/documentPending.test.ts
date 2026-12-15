@@ -1,13 +1,14 @@
 import { describe, expect, test } from 'bun:test';
 import type { CollectionSchema, DocValue } from '@db/shared';
 import { emptyPending, flattenPending } from '../pendingChanges';
-import { collectionTable, NO_FIELDS_SEEN } from './collectionTable';
+import { collectionTable, fieldValue, NO_FIELDS_SEEN } from './collectionTable';
 import { DocEditError } from './docEdit';
 import { MISSING_FIELD, REMOVE_FIELD } from './documentCellCodec';
 import { formatEditable } from './docTree';
 import {
   documentCopyText,
   documentValueLabel,
+  replacedEditsNotice,
   shownDocument,
   shownRowDocument,
   stageDocumentCell,
@@ -227,6 +228,63 @@ describe('a parent edit after a child edit', () => {
     const shown = shownDocument(original, pending);
     expect(shown).toEqual(doc(['_id', oid(1)], ['address', doc(['city', str('Faro')], ['zip', str('2')])]));
     expect(written(pending)).toBe(formatEditable(shown));
+  });
+});
+
+describe('a parent edit two levels down', () => {
+  const geo = (lat: string, lng: string) => doc(['lat', str(lat)], ['lng', str(lng)]);
+  const original = doc(['_id', oid(1)], ['address', doc(['geo', geo('1', '2')])], ['x.y', int('1')], ['x', doc(['y', int('2')])]);
+  const [deepRow] = collectionTable(collection, NO_FIELDS_SEEN, [original], null, new Set(['address', 'address.geo', 'x'])).rows;
+  const [midRow] = collectionTable(collection, NO_FIELDS_SEEN, [original], null, new Set(['address'])).rows;
+
+  test('drops staged edits under the edited path, and the write matches what is shown', () => {
+    let pending = stageDocumentCell(emptyPending(), deepRow, 'address.geo.lat', str('1'), str('9'));
+    pending = stageDocumentCell(pending, midRow, 'address.geo', midRow['address.geo'], geo('1', '5'));
+    expect(pending.updates.map((u) => u.columnName)).toEqual(['address.geo']);
+    pending = stageDocumentCell(pending, deepRow, 'address.geo.lat', str('1'), str('7'));
+    expect(pending.updates.map((u) => u.columnName)).toEqual(['address.geo', 'address.geo.lat']);
+    const shown = shownDocument(original, pending);
+    expect(fieldValue(shown, 'address.geo')).toEqual(geo('7', '5'));
+    const [bundle] = flattenPending({ 'shop.users': pending }, [], 'shop');
+    const [{ op }] = documentOpsForBundle(bundle, pending.documentOriginals ?? {});
+    expect(op).toEqual(expect.objectContaining({ replacement: formatEditable(shown) }));
+  });
+
+  test('a literal dotted key is not under the object that shares its prefix', () => {
+    let pending = stageDocumentCell(emptyPending(), deepRow, 'x.y', int('1'), int('5'));
+    pending = stageDocumentCell(pending, deepRow, 'x', doc(['y', int('2')]), doc(['y', int('3')]));
+    expect(pending.updates.map((u) => u.columnName)).toEqual(['x.y', 'x']);
+  });
+
+  test('an edit of a sibling or of the same column drops nothing', () => {
+    let pending = stageDocumentCell(emptyPending(), deepRow, 'address.geo.lat', str('1'), str('9'));
+    pending = stageDocumentCell(pending, deepRow, 'address.geo.lng', str('2'), str('8'));
+    pending = stageDocumentCell(pending, deepRow, 'address.geo.lat', str('1'), str('6'));
+    expect(pending.updates.map((u) => u.columnName)).toEqual(['address.geo.lat', 'address.geo.lng']);
+  });
+});
+
+describe('replacedEditsNotice', () => {
+  const original = doc(['_id', oid(1)], ['address', doc(['city', str('Lisbon')], ['zip', str('1')])], ['name', str('Ada')]);
+  const [expandedRow] = collectionTable(collection, NO_FIELDS_SEEN, [original], null, new Set(['address'])).rows;
+  const [row] = rowsOf(original);
+
+  test('names how many staged edits a parent edit replaced', () => {
+    let before = stageDocumentCell(emptyPending(), expandedRow, 'address.city', str('Lisbon'), str('Porto'));
+    before = stageDocumentCell(before, expandedRow, 'address.zip', str('1'), str('2'));
+    before = stageDocumentCell(before, row, 'name', str('Ada'), str('Grace'));
+    const after = stageDocumentCell(before, row, 'address', row.address, str('moved'));
+    expect(replacedEditsNotice(before, after, 'address')).toBe('Replaced 2 staged edits inside address');
+    const one = stageDocumentCell(emptyPending(), expandedRow, 'address.city', str('Lisbon'), str('Porto'));
+    expect(replacedEditsNotice(one, stageDocumentCell(one, row, 'address', row.address, str('moved')), 'address')).toBe(
+      'Replaced 1 staged edit inside address',
+    );
+  });
+
+  test('is null when nothing staged was replaced', () => {
+    const before = stageDocumentCell(emptyPending(), row, 'name', str('Ada'), str('Grace'));
+    expect(replacedEditsNotice(before, stageDocumentCell(before, row, 'name', str('Grace'), str('Lin')), 'name')).toBeNull();
+    expect(replacedEditsNotice(before, stageDocumentCell(before, row, 'address', row.address, str('x')), 'address')).toBeNull();
   });
 });
 

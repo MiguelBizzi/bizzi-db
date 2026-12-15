@@ -61,7 +61,12 @@ const cellsOf = (pending: PendingModifications, rowId: string) =>
 
 /** Staged edits inside `key` (an expanded field), which a new value for `key` replaces. */
 function dropChildCells(pending: PendingModifications, rowId: string, snapshot: DocValue, key: string): PendingModifications {
-  const inside = (name: string) => name.startsWith(`${key}.`) && fieldPath(snapshot, name)[0] === key;
+  // Compared as resolved paths, so a literal `a.b` key (one step) is not inside `a`.
+  const parent = fieldPath(snapshot, key);
+  const inside = (name: string) => {
+    const path = fieldPath(snapshot, name);
+    return path.length > parent.length && parent.every((step, i) => path[i] === step);
+  };
   const updates = pending.updates.filter((u) => String(u.primaryKeyValue) !== rowId || !inside(u.columnName));
   return updates.length === pending.updates.length ? pending : { ...pending, updates };
 }
@@ -144,4 +149,17 @@ export function shownRowDocument(row: Record<string, unknown>, pending: PendingM
 /** The text Copy Document puts on the clipboard: the shown document, pasteable into mongosh. */
 export function documentCopyText(doc: DocValue, pending: PendingModifications): string {
   return formatShell(shownDocument(doc, pending), { forPaste: true });
+}
+
+/** The notice for staged edits that staging a value for `field` dropped, which the user may not have seen. */
+export function replacedEditsNotice(
+  before: PendingModifications,
+  after: PendingModifications,
+  field: string,
+): string | null {
+  const cellKey = (u: PendingModifications['updates'][number]) => JSON.stringify([String(u.primaryKeyValue), u.columnName]);
+  const kept = new Set(after.updates.map(cellKey));
+  const dropped = before.updates.filter((u) => !kept.has(cellKey(u))).length;
+  if (dropped === 0) return null;
+  return `Replaced ${dropped} staged ${dropped === 1 ? 'edit' : 'edits'} inside ${field}`;
 }

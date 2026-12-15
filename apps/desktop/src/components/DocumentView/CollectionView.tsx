@@ -58,6 +58,7 @@ import {
 import { documentId, formatShell, type ShellOptions } from '../../lib/document/docTree';
 import {
   documentCopyText,
+  replacedEditsNotice,
   shownDocument,
   shownRowDocument,
   stageDocumentCell,
@@ -255,9 +256,12 @@ export function CollectionView({
   const stageCell = (pk: unknown, column: string, oldValue: unknown, newValue: unknown) => {
     const row = rowFor(pk);
     if (!row) return;
+    let notice: string | null;
     try {
       // Run once here so a refused edit (inside a field that is not an object) is reported and nothing is staged.
-      stageDocumentCell(pendingModifications, row, column, oldValue, newValue);
+      const next = stageDocumentCell(pendingModifications, row, column, oldValue, newValue);
+      // The field's editor opened on the loaded value, so the edits it replaced were not on screen.
+      notice = replacedEditsNotice(pendingModifications, next, column);
     } catch (err) {
       if (err instanceof DocEditError) {
         toast.error(err.message);
@@ -266,6 +270,7 @@ export function CollectionView({
       throw err;
     }
     onStagePending((pending) => stageDocumentCell(pending, row, column, oldValue, newValue));
+    if (notice) toast.error(notice);
   };
 
   // The grid stays mounted under the JSON view and keeps its last active column, which is not on screen there.
