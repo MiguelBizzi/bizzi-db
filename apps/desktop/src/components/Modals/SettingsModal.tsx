@@ -3,7 +3,9 @@ import { OverlayPresence } from "../ui/OverlayPresence";
 import { Modal, ModalPanel } from "../ui/Modal";
 import { Settings, X, AlertTriangle } from "lucide-react";
 import { currentPlatform } from "../../lib/commands/shortcutLabel";
-import { secretStoreLongName, secretStoreName } from "../../lib/platformCopy";
+import { LOCALE_LABELS, SUPPORTED_LOCALES, type Locale } from "@db/i18n";
+import { useI18n, type T } from "../../i18n";
+import { useLocalePreference } from "../../lib/localePreference";
 import { Switch } from "../ui/Switch";
 import { Select, type SelectOption } from "../ui/Select";
 import type { MotionPreference } from "../../lib/motionPreference";
@@ -27,40 +29,42 @@ interface SettingsModalProps {
   onRestartToUpdate: () => Promise<void> | void;
 }
 
-const MOTION_OPTIONS: SelectOption<MotionPreference>[] = [
-  { value: "on", label: "On" },
-  { value: "system", label: "Match system" },
-  { value: "reduced", label: "Reduced" },
-];
+const LANGUAGE_OPTIONS: SelectOption<Locale>[] = SUPPORTED_LOCALES.map((value) => ({
+  value,
+  label: LOCALE_LABELS[value],
+}));
 
-function updateStatusCopy(status: AppUpdateStatus): string {
+function updateStatusCopy(status: AppUpdateStatus, t: T): string {
   switch (status.phase) {
     case "idle":
-      return "Bizzi DB checks for updates automatically and downloads them in the background.";
+      return t("settings.updates.idle");
     case "checking":
-      return "Checking for updates…";
+      return t("settings.updates.checking");
     case "upToDate":
-      return "You're on the latest version.";
+      return t("settings.updates.upToDate");
     case "available":
-      return `Version ${status.version} is available.`;
+      return t("settings.updates.available", { version: status.version });
     case "ready":
-      return `Version ${status.version} is downloaded. Restart to finish updating.`;
+      return t("settings.updates.ready", { version: status.version });
     case "downloading": {
       const percent = downloadPercent(status.received, status.total);
       return percent == null
-        ? "Downloading update…"
-        : `Downloading update… ${percent}%`;
+        ? t("settings.updates.downloading")
+        : t("settings.updates.downloadingPercent", { percent: String(percent) });
     }
     case "installing":
-      return "Installing update. The app will restart.";
+      return t("settings.updates.installing");
     case "error":
-      return `${
-        status.stage === "check"
-          ? "Couldn't check for updates"
-          : status.stage === "download"
-            ? "Couldn't download the update"
-            : "Couldn't install the update"
-      }: ${status.message}`;
+      return t("settings.updates.failure", {
+        reason: t(
+          status.stage === "check"
+            ? "settings.updates.checkFailed"
+            : status.stage === "download"
+              ? "settings.updates.downloadFailed"
+              : "settings.updates.installFailed",
+        ),
+        message: status.message,
+      });
   }
 }
 
@@ -77,11 +81,19 @@ const SettingsModalBody: React.FC<SettingsModalProps> = ({
   onCheckForUpdates,
   onRestartToUpdate,
 }) => {
+  const { t } = useI18n();
+  const [locale, setLocale] = useLocalePreference();
   if (!isOpen) return null;
 
   const platform = currentPlatform();
-  const secretStore = secretStoreName(platform);
-  const storeLabel = secretStore.charAt(0).toUpperCase() + secretStore.slice(1);
+  const shortStore = t(`settings.keychain.stores.${platform}.short`);
+  const longStore = t(`settings.keychain.stores.${platform}.long`);
+  const storeLabel = shortStore.charAt(0).toUpperCase() + shortStore.slice(1);
+  const motionOptions: SelectOption<MotionPreference>[] = [
+    { value: "on", label: t("settings.state.on") },
+    { value: "system", label: t("settings.motion.system") },
+    { value: "reduced", label: t("settings.motion.reduced") },
+  ];
   // An enabled toggle stays usable so the user can turn it off when the keyring disappears.
   const toggleDisabled = keychainAvailable !== true && !keychainEnabled;
 
@@ -100,7 +112,7 @@ const SettingsModalBody: React.FC<SettingsModalProps> = ({
         <div className="px-5 py-4 border-b border-border flex items-center justify-between bg-background/60 rounded-t-2xl">
           <div className="flex items-center gap-2.5 font-mono">
             <Settings className="w-5 h-5 text-muted-foreground" />
-            <span className="text-sm font-bold text-foreground">Settings</span>
+            <span className="text-sm font-bold text-foreground">{t("common.actions.settings")}</span>
           </div>
           <button
             type="button"
@@ -133,18 +145,15 @@ const SettingsModalBody: React.FC<SettingsModalProps> = ({
                   keychainEnabled ? "text-primary" : "text-muted-foreground"
                 }`}
               >
-                {keychainEnabled ? "On" : "Off"}
+                {keychainEnabled ? t("settings.state.on") : t("settings.state.off")}
               </span>
             </div>
             <p className="text-[10px] text-muted-foreground">
-              When on, passwords and SSH secrets are stored in the{" "}
-              {secretStoreLongName(platform)}. When off, they are stored locally in
-              an owner-only file.
+              {t("settings.keychain.storedIn", { store: longStore })}
             </p>
             {keychainAvailable === false && !keychainEnabled && (
               <p className="text-[10px] text-muted-foreground">
-                No {secretStoreLongName(platform)} was found. Passwords are
-                stored in a local file only you can read.
+                {t("settings.keychain.notFound", { store: longStore })}
               </p>
             )}
           </div>
@@ -152,40 +161,51 @@ const SettingsModalBody: React.FC<SettingsModalProps> = ({
           {!keychainEnabled && (
             <div className="p-2.5 rounded-xl border text-xs flex items-center gap-2 bg-amber-500/10 border-amber-500/30 text-amber-200">
               <AlertTriangle className="w-4 h-4 shrink-0" />
-              <span>
-                Local secret storage is less secure. Enable the {secretStore} to
-                protect credentials with the OS.
-              </span>
+              <span>{t("settings.keychain.lessSecure", { store: shortStore })}</span>
             </div>
           )}
+
+          <div className="space-y-1.5">
+            <label
+              htmlFor="settings-language"
+              className="text-[10px] font-bold uppercase text-muted-foreground"
+            >
+              {t("common.language.label")}
+            </label>
+            <Select
+              id="settings-language"
+              size="sm"
+              value={locale}
+              options={LANGUAGE_OPTIONS}
+              onChange={setLocale}
+            />
+          </div>
 
           <div className="space-y-1.5">
             <label
               htmlFor="settings-motion"
               className="text-[10px] font-bold uppercase text-muted-foreground"
             >
-              Motion
+              {t("settings.motion.label")}
             </label>
             <Select
               id="settings-motion"
               size="sm"
               value={motionPreference}
-              options={MOTION_OPTIONS}
+              options={motionOptions}
               onChange={onChangeMotionPreference}
             />
             <p className="text-[10px] text-muted-foreground">
-              Animations are on by default. Choose Match system to follow your
-              operating system's reduce-motion setting, or Reduced to turn most
-              animation off.
+              {t("settings.motion.description")}
             </p>
           </div>
 
           <div className="space-y-1.5 pt-1">
             <span className="text-[10px] font-bold uppercase text-muted-foreground">
-              Updates
+              {t("settings.updates.title")}
             </span>
             <p className="text-[10px] text-muted-foreground">
-              Version {appVersion}
+              {t("settings.updates.version", { version: appVersion })}
             </p>
             <p
               className={`text-[10px] ${
@@ -194,7 +214,7 @@ const SettingsModalBody: React.FC<SettingsModalProps> = ({
                   : "text-muted-foreground"
               }`}
             >
-              {updateStatusCopy(updateStatus)}
+              {updateStatusCopy(updateStatus, t)}
             </p>
             {(updateStatus.phase === "available" ||
               updateStatus.phase === "downloading" ||
@@ -213,7 +233,9 @@ const SettingsModalBody: React.FC<SettingsModalProps> = ({
                 }}
                 className="pressable h-9 px-3 rounded-xl border border-border bg-background font-bold uppercase text-[10px] hover:bg-accent disabled:opacity-50"
               >
-                {updateStatus.phase === "error" ? "Retry" : "Check for updates"}
+                {updateStatus.phase === "error"
+                  ? t("settings.updates.retry")
+                  : t("settings.updates.check")}
               </button>
               <button
                 type="button"
@@ -223,7 +245,7 @@ const SettingsModalBody: React.FC<SettingsModalProps> = ({
                 }}
                 className="pressable h-9 px-3 rounded-xl border border-border bg-primary text-primary-foreground font-bold uppercase text-[10px] hover:opacity-90 disabled:opacity-50 disabled:bg-background disabled:text-muted-foreground"
               >
-                Restart to update
+                {t("settings.updates.restart")}
               </button>
             </div>
           </div>

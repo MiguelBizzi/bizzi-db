@@ -24,6 +24,7 @@
         "@codemirror/view": "^6.43.15",
         "@db/core": "workspace:*",
         "@db/database": "workspace:*",
+        "@db/i18n": "workspace:*",
         "@db/shared": "workspace:*",
         "@db/storage": "workspace:*",
         "@lezer/highlight": "^1.2.5",

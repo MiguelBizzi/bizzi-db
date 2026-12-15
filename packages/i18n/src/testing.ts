@@ -155,3 +155,4 @@ export function glossaryIssues(catalogSets: readonly Record<Locale, Messages>[])
   }
   return issues;
 }
+export { findHardcodedCopy, type HardcodedCopy } from './hardcodedCopy';
