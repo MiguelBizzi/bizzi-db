@@ -11,15 +11,15 @@ export const UPCOMING: UpcomingEntry | null = {
     },
     {
       "kind": "new",
-      "text": "Browse a MongoDB collection in the same grid as a SQL table, one column per field, or switch to JSON. Filter with the table filter bar (`age > 30 AND address.city = 'Lisbon'`), with suggestions for fields, including nested ones; turn on Advanced to filter with shell syntax such as `{ age: { $gt: 30 } }` instead. Sort by clicking a column header, search the page, and hide columns as in a table. Open Fields to see which fields a sample of documents has, how often, and with which types. Views and time-series collections open read-only."
+      "text": "Browse a MongoDB collection in the same grid as a SQL table, one column per field, or switch to JSON. Filter with the table filter bar (`age > 30 AND address.city = 'Lisbon'`), with suggestions for fields, including nested ones; turn on Advanced to filter with shell syntax such as `{ age: { $gt: 30 } }` instead. `ObjectId(…)`, `ISODate(…)`, `NumberInt(…)`, `NumberLong(…)`, `NumberDecimal(…)` and `UUID(…)` in the filter bar are read as those types, also inside `IN (…)` lists, and a malformed one shows an error. Sort by clicking a column header, search the page, and hide columns as in a table. Open Fields to see which fields a sample of documents has, how often, and with which types, and click a field there to add it to the filter bar as `field = `, ready for a value. Views and time-series collections open read-only."
     },
     {
       "kind": "new",
-      "text": "Edit MongoDB documents the way you edit table rows. Double-click a value (or select it and press Enter) to change it, use Set as → NULL or Remove field from the right-click menu, and delete selected rows. Edits and deletes wait in Pending Changes until you approve or discard them, and the Query view there shows each one as a shell command such as `db.users.replaceOne(…)`. Edit Document… (⌘⌥E or Ctrl+Alt+E) opens the whole document as text, where shell syntax such as `ObjectId(\"…\")` and `ISODate(\"…\")` works, and stages its changes the same way. Insert Document… (⌘I or Ctrl+I) opens the same Add row form tables use, with a type for each field and Add field for fields no document has yet, and inserts right away; Clone Row… in a row's right-click menu opens it filled in from that document, without its `_id`. If someone else changed a document after you staged an edit to it, applying stops there and keeps that edit staged, and the changes before it are applied; discard that edit and make it again on the reloaded document. Review Pending Changes (⌘⇧P or Ctrl+Shift+P) opens the drawer on MongoDB connections too."
+      "text": "Edit MongoDB documents the way you edit table rows. Double-click a value (or select it and press Enter) to change it; an object or array opens as a document in shell notation. Use Set as → NULL or Remove field from the right-click menu, and delete selected rows. Edits and deletes wait in Pending Changes until you approve or discard them, and the Query view there shows each one as a shell command such as `db.users.replaceOne(…)`. Edit Document… (⌘⌥E or Ctrl+Alt+E) opens the whole document as text in shell notation, such as `ObjectId(\"…\")` and `ISODate(\"…\")`, and stages its changes the same way. Insert Document… (⌘I or Ctrl+I) opens the Add Document form, laid out like a table's Add Row form, with a type for each field and Add field for fields no document has yet, and inserts right away; Clone Row… in a row's right-click menu opens it filled in from that document as the grid shows it, staged edits included, without its `_id`. If someone else changed a document after you staged an edit to it, applying stops there and keeps that edit staged, and the changes before it are applied; discard that edit and make it again on the reloaded document. Review Pending Changes (⌘⇧P or Ctrl+Shift+P) opens the drawer on MongoDB connections too."
     },
     {
       "kind": "new",
-      "text": "MongoDB's JSON view now shows documents in shell notation (`ObjectId(\"…\")`, `ISODate(\"…\")`, `NumberLong(\"…\")`), and Copy Document (⌘⌥C or Ctrl+Alt+C, or the right-click menu) copies the selected document in that notation."
+      "text": "MongoDB's JSON view now shows documents in shell notation (`ObjectId(\"…\")`, `ISODate(\"…\")`, `NumberLong(\"…\")`), and Copy Document (⌘⌥C or Ctrl+Alt+C, or the right-click menu) copies the selected document in that notation. Text copied this way, including `BinData(…)`, `NaN` and `Infinity`, pastes back into Edit Document, Insert Document as JSON and a query tab."
     },
     {
       "kind": "new",
@@ -63,19 +63,11 @@ export const UPCOMING: UpcomingEntry | null = {
     },
     {
       "kind": "fixed",
-      "text": "Editing a nested MongoDB value (an object or array) now shows it as a document with `ObjectId(\"…\")`, `NumberLong(\"…\")` and `ISODate(\"…\")`, and saving ordinary JSON stages it as an object instead of the text \"[object Object]\"."
+      "text": "The empty connection list no longer mentions only PostgreSQL and MySQL."
     },
     {
       "kind": "fixed",
-      "text": "Filtering a MongoDB collection with `_id = ObjectId('…')` no longer returns nothing. `ObjectId(…)`, `ISODate(…)`, `NumberInt(…)`, `NumberLong(…)`, `NumberDecimal(…)` and `UUID(…)` in the filter bar are read as those types, also inside `IN (…)` lists, and a malformed one shows an error instead of an empty result."
-    },
-    {
-      "kind": "fixed",
-      "text": "Clicking a field in a MongoDB collection's Fields panel now adds it to the filter bar as `field = `, ready for a value, instead of only copying its name."
-    },
-    {
-      "kind": "fixed",
-      "text": "On a MongoDB connection the empty workspace now says \"Open a collection from the sidebar\" and \"Write a query in a new query tab\", and the collection grid and its insert form say \"Add Document\" and \"Insert document\" instead of \"Add Row\" and \"Insert row\". The empty connection list no longer mentions only PostgreSQL and MySQL."
+      "text": "The JSON value editor no longer spell-checks or autocorrects what you type, so quotes you type stay straight quotes."
     }
   ]
 };
