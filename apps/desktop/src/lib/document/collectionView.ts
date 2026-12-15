@@ -109,7 +109,6 @@ export function findRequestFor(
 
 export interface AdvancedState {
   enabled: boolean;
-  /** The text in the Advanced input. */
   draft: string;
   /** The text the loaded page was found with. */
   applied: string;

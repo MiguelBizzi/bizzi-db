@@ -229,7 +229,6 @@ interface TableDataGridProps {
   onInsertAsJson?: (form: InsertFormPreview, cloneOf?: Record<string, unknown>) => void;
   /** The primary key values of the selected rows, after each change. */
   onSelectionChange?: (selectedRowPkValues: unknown[]) => void;
-  /** Extra entries for a column's header and cell menus. */
   columnActions?: (column: ColumnDefinition) => GridColumnAction[];
   /** Extra entries for a row's cell menu. */
   rowMenuActions?: (row: Record<string, unknown>) => GridColumnAction[];
