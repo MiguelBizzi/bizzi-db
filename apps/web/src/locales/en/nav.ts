@@ -5,6 +5,7 @@ export const nav = {
   philosophy: 'Philosophy',
   features: 'Features',
   architecture: 'Architecture',
+  changelog: 'Changelog',
   faq: 'FAQ',
   releases: 'Releases',
   github: 'GitHub',

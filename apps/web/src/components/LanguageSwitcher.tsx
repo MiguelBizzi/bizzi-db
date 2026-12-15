@@ -39,7 +39,7 @@ export function LanguageSwitcher({ variant }: { variant: 'compact' | 'full' }) {
         className="list-none cursor-pointer inline-flex items-center gap-1.5 px-2 py-2 rounded-xl hover:text-foreground [&::-webkit-details-marker]:hidden"
       >
         <Globe className="w-3.5 h-3.5" />
-        <span className="hidden sm:inline">{LOCALE_LABELS[locale]}</span>
+        <span className="hidden sm:inline whitespace-nowrap">{LOCALE_LABELS[locale]}</span>
       </summary>
       <div className="absolute right-0 top-full mt-2 min-w-40 p-1 rounded-xl border border-border bg-card shadow-lg">
         {links}

@@ -8,6 +8,7 @@ export const nav = {
   philosophy: 'Filosofia',
   features: 'Recursos',
   architecture: 'Arquitetura',
+  changelog: 'Novidades',
   faq: 'FAQ',
   releases: 'Versões',
   github: 'GitHub',
