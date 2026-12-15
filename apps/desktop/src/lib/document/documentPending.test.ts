@@ -1,11 +1,19 @@
 import { describe, expect, test } from 'bun:test';
 import type { CollectionSchema, DocValue } from '@db/shared';
-import { emptyPending } from '../pendingChanges';
+import { emptyPending, flattenPending } from '../pendingChanges';
 import { collectionTable, NO_FIELDS_SEEN } from './collectionTable';
 import { DocEditError } from './docEdit';
 import { MISSING_FIELD, REMOVE_FIELD } from './documentCellCodec';
 import { formatEditable } from './docTree';
-import { documentCopyText, documentValueLabel, stageDocumentCell, stageDocumentDeletes, stageDocumentReplace } from './documentPending';
+import {
+  documentCopyText,
+  documentValueLabel,
+  shownDocument,
+  stageDocumentCell,
+  stageDocumentDeletes,
+  stageDocumentReplace,
+} from './documentPending';
+import { documentOpsForBundle } from './documentPlan';
 
 const collection: CollectionSchema = {
   id: 'shop.users',
@@ -125,6 +133,21 @@ describe('stageDocumentReplace', () => {
   });
 });
 
+describe('stageDocumentReplace before values', () => {
+  test('a parent field with staged child edits records the loaded value as its before', () => {
+    const original = doc(['_id', oid(1)], ['address', doc(['city', str('Lisbon')])], ['tags', doc(['a', int('1')])]);
+    const [row] = collectionTable(collection, NO_FIELDS_SEEN, [original], null, new Set(['address', 'tags'])).rows;
+    let pending = stageDocumentCell(emptyPending(), row, 'address.city', str('Lisbon'), str('Porto'));
+    pending = stageDocumentCell(pending, row, 'tags.a', int('1'), int('2'));
+    const shown = shownDocument(original, pending);
+    const next = stageDocumentReplace(pending, shown, doc(['_id', oid(1)], ['address', str('moved')]));
+    expect(next.updates.map((u) => [u.columnName, u.oldValue, u.newValue])).toEqual([
+      ['address', doc(['city', str('Lisbon')]), str('moved')],
+      ['tags', doc(['a', int('1')]), REMOVE_FIELD],
+    ]);
+  });
+});
+
 describe('documentValueLabel', () => {
   test('reads BSON values, the grid sentinels and the raw Set as values', () => {
     expect(documentValueLabel(str('Ada'))).toBe('"Ada"');
@@ -171,6 +194,38 @@ describe('expanded fields', () => {
       ['address', str('moved')],
       ['a', doc(['z', int('1')])],
     ]);
+  });
+});
+
+describe('a parent edit after a child edit', () => {
+  const original = doc(['_id', oid(1)], ['address', doc(['city', str('Lisbon')], ['zip', str('1')])]);
+  const [expandedRow] = collectionTable(collection, NO_FIELDS_SEEN, [original], null, new Set(['address'])).rows;
+  const [collapsedRow] = rowsOf(original);
+  const written = (pending: ReturnType<typeof emptyPending>) => {
+    const [bundle] = flattenPending({ 'shop.users': pending }, [], 'shop');
+    const [{ op }] = documentOpsForBundle(bundle, pending.documentOriginals ?? {});
+    return op.kind === 'replace' ? op.replacement : null;
+  };
+
+  test('the parent value replaces the staged child edit, which Pending Changes stops listing', () => {
+    let pending = stageDocumentCell(emptyPending(), expandedRow, 'address.city', str('Lisbon'), str('Porto'));
+    const parent = doc(['city', str('Lisbon')], ['zip', str('2')]);
+    pending = stageDocumentCell(pending, collapsedRow, 'address', collapsedRow.address, parent);
+    expect(pending.updates.map((u) => u.columnName)).toEqual(['address']);
+    expect(shownDocument(original, pending)).toEqual(doc(['_id', oid(1)], ['address', parent]));
+  });
+
+  test('a child edit after that applies over the parent value, and the write matches what is shown', () => {
+    let pending = stageDocumentCell(emptyPending(), expandedRow, 'address.city', str('Lisbon'), str('Porto'));
+    pending = stageDocumentCell(pending, collapsedRow, 'address', collapsedRow.address, doc(['city', str('Lisbon')], ['zip', str('2')]));
+    pending = stageDocumentCell(pending, expandedRow, 'address.city', str('Lisbon'), str('Faro'));
+    expect(pending.updates.map((u) => [u.columnName, u.newValue])).toEqual([
+      ['address', doc(['city', str('Lisbon')], ['zip', str('2')])],
+      ['address.city', str('Faro')],
+    ]);
+    const shown = shownDocument(original, pending);
+    expect(shown).toEqual(doc(['_id', oid(1)], ['address', doc(['city', str('Faro')], ['zip', str('2')])]));
+    expect(written(pending)).toBe(formatEditable(shown));
   });
 });
 

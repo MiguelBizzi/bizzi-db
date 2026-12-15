@@ -5,6 +5,7 @@ import {
   bsonAlias,
   collectionTable as tableFor,
   fieldExpansion,
+  fieldPath,
   fieldValue,
   filterColumns,
   filterTypes as typesFor,
@@ -14,6 +15,7 @@ import {
 } from './collectionTable';
 import { canSetNull } from '../tableCellActions';
 import { MISSING_FIELD } from './documentCellCodec';
+import { applyCells } from './documentPlan';
 
 const collection: CollectionSchema = {
   id: 'shop.users',
@@ -301,5 +303,31 @@ describe('fieldExpansion', () => {
     const expanded = new Set(['address', 'address.geo', 'other']);
     expect([...applyFieldExpansion(expanded, { kind: 'collapse', field: 'address' })]).toEqual(['other']);
     expect([...applyFieldExpansion(new Set(), { kind: 'expand', field: 'address' })]).toEqual(['address']);
+  });
+});
+
+describe('fieldPath', () => {
+  test('a name with an empty segment is a literal key, never a path', () => {
+    const plain = doc(['_id', oid(1)]);
+    for (const name of ['.x', 'x.', 'a..b', '.', '']) expect(fieldPath(plain, name)).toEqual([name]);
+    expect(fieldPath(plain, 'a.b')).toEqual(['a', 'b']);
+  });
+});
+
+describe('a dotted column across documents', () => {
+  const literal = doc(['_id', oid(1)], ['a.b', int('1')]);
+  const nested = doc(['_id', oid(2)], ['a', doc(['b', int('7')])]);
+  const neither = doc(['_id', oid(3)], ['name', str('x')]);
+
+  test('a document without the literal key shows its nested value in the column', () => {
+    const { rows } = tableFor(collection, NO_FIELDS_SEEN, [literal, nested, neither], null);
+    expect(rows.map((row) => row['a.b'])).toEqual([int('1'), int('7'), MISSING_FIELD]);
+  });
+
+  test('applying the column writes nested where the document has no literal key', () => {
+    const update = (value: DocValue) => ({ rowId: 'r', primaryKeyValue: 'r', columnName: 'a.b', oldValue: MISSING_FIELD, newValue: value });
+    expect(applyCells(literal, [update(int('2'))])).toEqual(doc(['_id', oid(1)], ['a.b', int('2')]));
+    expect(applyCells(nested, [update(int('8'))])).toEqual(doc(['_id', oid(2)], ['a', doc(['b', int('8')])]));
+    expect(applyCells(neither, [update(int('9'))])).toEqual(doc(['_id', oid(3)], ['name', str('x')], ['a', doc(['b', int('9')])]));
   });
 });

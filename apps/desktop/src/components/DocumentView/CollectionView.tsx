@@ -267,7 +267,8 @@ export function CollectionView({
     onStagePending((pending) => stageDocumentCell(pending, row, column, oldValue, newValue));
   };
 
-  const expansion = fieldExpansion(expanded, activeColumn, built.expandable, topNames);
+  // The grid stays mounted under the JSON view and keeps its last active column, which is not on screen there.
+  const expansion = viewMode === 'grid' ? fieldExpansion(expanded, activeColumn, built.expandable, topNames) : null;
   const toggleField = () => {
     if (expansion) setExpanded((prev) => applyFieldExpansion(prev, expansion));
   };

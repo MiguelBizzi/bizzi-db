@@ -139,7 +139,9 @@ export function mergeSeenFields(seen: SeenFields, documents: readonly DocValue[]
  */
 export function fieldPath(doc: DocValue, name: string): string[] {
   if (!name.includes('.') || topLevelFields(doc).some(([key]) => key === name)) return [name];
-  return name.split('.');
+  const path = name.split('.');
+  // `.x` or `a..b` can only be a literal key: no path step is ever named "".
+  return path.includes('') ? [name] : path;
 }
 
 function valueAt(doc: DocValue, name: string): DocValue | undefined {

@@ -47,7 +47,10 @@ export function stageDocumentCell(
 ): PendingModifications {
   const doc = rowDocument(row);
   const rowId = idText(doc);
-  const next = upsertCell(withSnapshot(pending, rowId, doc), rowId, columnName, oldValue, newValue);
+  const withDoc = withSnapshot(pending, rowId, doc);
+  const snapshot = withDoc.documentOriginals?.[rowId] ?? doc;
+  // A later child edit must come after this value in staging order, or the parent would overwrite it on apply.
+  const next = upsertCell(dropChildCells(withDoc, rowId, snapshot, columnName), rowId, columnName, oldValue, newValue);
   // Refuses here, not at apply, an edit inside a field that is not an object.
   applyCells(next.documentOriginals?.[rowId] ?? doc, cellsOf(next, rowId));
   return next;
@@ -100,16 +103,18 @@ export function stageDocumentReplace(
   const snapshot = next.documentOriginals?.[rowId] ?? original;
   const before = new Map(original.entries);
   const after = new Map(edited.entries);
+  // Pending Changes shows the loaded value as "before", not one with staged child edits applied.
+  const loaded = new Map(snapshot.t === 'object' ? snapshot.entries : []);
   for (const [key, value] of edited.entries) {
     if (key === '_id') continue;
     const old = before.get(key);
     if (old && formatEditable(old) === formatEditable(value)) continue;
     if (!old && key.includes('.')) throw new DocEditError(NEW_DOTTED_KEY(key));
-    next = upsertCell(dropChildCells(next, rowId, snapshot, key), rowId, key, old ?? MISSING_FIELD, value);
+    next = upsertCell(dropChildCells(next, rowId, snapshot, key), rowId, key, loaded.get(key) ?? MISSING_FIELD, value);
   }
-  for (const [key, old] of original.entries) {
+  for (const [key] of original.entries) {
     if (key === '_id' || after.has(key)) continue;
-    next = upsertCell(dropChildCells(next, rowId, snapshot, key), rowId, key, old, REMOVE_FIELD);
+    next = upsertCell(dropChildCells(next, rowId, snapshot, key), rowId, key, loaded.get(key) ?? MISSING_FIELD, REMOVE_FIELD);
   }
   return next;
 }
