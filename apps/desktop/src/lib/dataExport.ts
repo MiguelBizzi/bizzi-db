@@ -33,9 +33,9 @@ export const DATA_EXPORT_FORMATS: {
   label: string;
   extension: string;
 }[] = [
-  { id: 'csv', label: 'CSV', extension: 'csv' },
-  { id: 'json', label: 'JSON', extension: 'json' },
-  { id: 'markdown', label: 'Markdown', extension: 'md' },
+  { id: 'csv', label: 'CSV', extension: 'csv' }, // i18n-ignore: file format name
+  { id: 'json', label: 'JSON', extension: 'json' }, // i18n-ignore: file format name
+  { id: 'markdown', label: 'Markdown', extension: 'md' }, // i18n-ignore: file format name
   { id: 'sql', label: 'SQL', extension: 'sql' },
 ];
 
@@ -44,9 +44,9 @@ export const DOCUMENT_EXPORT_FORMATS: {
   label: string;
   extension: string;
 }[] = [
-  { id: 'jsonArray', label: 'JSON array', extension: 'json' },
-  { id: 'ndjson', label: 'NDJSON', extension: 'ndjson' },
-  { id: 'csv', label: 'CSV', extension: 'csv' },
+  { id: 'jsonArray', label: 'JSON array', extension: 'json' }, // i18n-ignore: shown through documentFormatLabel
+  { id: 'ndjson', label: 'NDJSON', extension: 'ndjson' }, // i18n-ignore: file format name
+  { id: 'csv', label: 'CSV', extension: 'csv' }, // i18n-ignore: file format name
 ];
 
 export function documentExportFileName(collection: CollectionSchema, format: DocumentExportFormat): string {

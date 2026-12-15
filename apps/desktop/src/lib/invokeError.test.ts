@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { translatorFor } from '../i18n';
 import { invokeErrorMessage } from './invokeError';
+import { MessageError } from './messageError';
 
 describe('invokeErrorMessage', () => {
   test('returns a Tauri string rejection as-is', () => {
@@ -29,5 +30,12 @@ describe('invokeErrorMessage', () => {
       'relation "x" does not exist'
     );
     expect(invokeErrorMessage(undefined, undefined, t)).toBe('Erro de execução');
+  });
+
+  test('renders a MessageError in the reader language', () => {
+    const { t } = translatorFor('pt-BR');
+    const error = new MessageError('app.errors.schemaEmpty');
+    expect(invokeErrorMessage(error)).toBe('Schema refresh returned no schema');
+    expect(invokeErrorMessage(error, 'fallback', t)).toBe('A atualização do schema não retornou nenhum schema');
   });
 });

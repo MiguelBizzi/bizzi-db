@@ -309,8 +309,8 @@ function SingleResultView({
   const { t } = useI18n();
   const [activeSubTab, setActiveSubTab] = useState<'grid' | 'explain'>('grid');
   const analysis = useMemo(
-    () => analyzeQueryResult(result, grid.tables),
-    [result, grid.tables]
+    () => analyzeQueryResult(result, grid.tables, t),
+    [result, grid.tables, t]
   );
 
   if (result.error && !isLoading) {

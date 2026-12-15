@@ -226,4 +226,22 @@ export const lib = {
       many: { one: 'Applied {changes} change', other: 'Applied {changes} changes' },
     },
   },
+  queryResult: {
+    onlySelect: 'Only plain SELECT queries can be edited.',
+    clauses: 'Joins, aggregates, DISTINCT and similar clauses mix rows, so this result is read-only.',
+    subqueries: 'Queries with subqueries are read-only.',
+    singleTable: 'Only queries reading from a single table can be edited.',
+    ambiguousTable: 'Several tables share this name; qualify it with a schema to edit.',
+    sourceMissing: 'The source table was not found in the loaded schema.',
+    view: 'Views cannot be edited.',
+    duplicateColumns: 'Duplicate column names make rows ambiguous.',
+    noPrimaryKey: 'The table has no primary key, so rows cannot be identified.',
+    compositeKey: 'Tables with a composite primary key cannot be edited yet.',
+    selectKey: 'Select the primary key column ({name}) to edit rows.',
+  },
+  completion: {
+    table: 'table',
+    schema: 'schema',
+    operator: 'operator',
+  },
 } as const;

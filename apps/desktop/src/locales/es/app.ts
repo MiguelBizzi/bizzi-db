@@ -1,0 +1,63 @@
+import type { Translation } from '@db/i18n';
+import type { app as en } from '../en/app';
+
+export const app = {
+  tab: {
+    structure: '{name} (Estructura)',
+    schema: '{name} (Esquema)',
+    view: '{name} (Vista)',
+    materializedView: '{name} (Vista materializada)',
+    function: '{name} (Función)',
+    procedure: '{name} (Procedimiento)',
+    query: 'Consulta · {name}',
+    newView: 'Nueva vista',
+    newFunction: 'Nueva función',
+    newCollection: 'Nueva colección',
+    newTable: 'Nueva tabla',
+    erd: 'ERD del esquema',
+    metrics: 'Métricas de estado',
+  },
+  loading: 'Cargando el esquema de la base de datos…',
+  connectingTo: 'Conectando a <name>{name}</name>',
+  missing: {
+    collection: 'Colección no encontrada en el esquema actual.',
+    table: 'Tabla no encontrada en el esquema actual.',
+    selectTable: 'Selecciona una tabla para inspeccionar su esquema.',
+    routine: 'Esta rutina ya no existe en el esquema actual.',
+    view: 'Esta vista ya no existe en el esquema actual.',
+    closedTab: 'No hay pestañas cerradas para reabrir',
+  },
+  errors: {
+    workspaceLoadFailed: 'No se pudo cargar el espacio de trabajo',
+    schemaEmpty: 'La actualización del esquema no devolvió ningún esquema',
+    noConnection: 'No hay ninguna conexión abierta.',
+    reconnect: 'Vuelve a conectarte a una base de datos para aplicar los cambios.',
+    connectFailed: 'No se pudo conectar',
+    keychainChangeFailed: 'No se pudo cambiar la configuración del llavero del sistema',
+    openLinkFailed: 'No se pudo abrir el enlace',
+    loadDefinitionFailed: 'No se pudo cargar la definición',
+    refreshSchemaFailed: 'No se pudo actualizar el esquema',
+    createCollectionFailed: 'No se pudo crear la colección',
+    applyChangeFailed: 'No se pudo aplicar el cambio',
+    applyChangesFailed: 'No se pudieron aplicar los cambios',
+    viewHasNoIndexes: 'Una vista no tiene índices propios. Abre una colección para agregar uno.',
+    indexesOnTables: 'Los índices se agregan a las tablas. Abre una tabla para agregar uno.',
+  },
+  toast: {
+    collectionCreated: 'Colección {name} creada',
+    tableCreated: 'Tabla {name} creada',
+    connectionUpdated: 'Conexión actualizada',
+    signatureCopied: 'Firma copiada',
+    viewDefinitionCopied: 'Definición de la vista copiada',
+    tableSchemaCopied: 'Esquema de la tabla copiado',
+    staged: 'Preparado: {title}. Revísalo en Cambios pendientes.',
+    stagedUpdated: 'Cambio preparado actualizado: {title}. Revísalo en Cambios pendientes.',
+  },
+  pending: {
+    discarded: 'Cambio descartado',
+    discardedMany: { one: '{changes} cambio descartado', other: '{changes} cambios descartados' },
+  },
+  staged: {
+    deleteView: 'Eliminar {noun} {name}',
+  },
+} satisfies Translation<typeof en>;

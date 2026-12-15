@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import type { ColumnDefinition, TableSchema } from '../types';
+import { translatorFor } from '../i18n';
 import { analyzeQueryResult } from './queryResultTable';
 
 function table(
@@ -198,5 +199,22 @@ describe('analyzeQueryResult grid table', () => {
       tables
     );
     expect(result.table.columns.map((c) => c.name)).toEqual(['id']);
+  });
+});
+
+describe('analyzeQueryResult read-only reasons', () => {
+  const reason = (query: string, columns: string[], locale: 'en' | 'pt-BR' | 'es') =>
+    analyzeQueryResult({ query, columns }, tables, translatorFor(locale).t).readOnlyReason;
+
+  test('read in the reader language', () => {
+    expect(reason('SELECT email FROM users', ['email'], 'en')).toBe(
+      'Select the primary key column (id) to edit rows.'
+    );
+    expect(reason('SELECT email FROM users', ['email'], 'pt-BR')).toBe(
+      'Selecione a coluna da chave primária (id) para editar as linhas.'
+    );
+    expect(reason('UPDATE users SET email = 1', ['id'], 'es')).toBe(
+      'Solo se pueden editar consultas SELECT simples.'
+    );
   });
 });

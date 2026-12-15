@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test';
+import { translatorFor } from '../i18n';
 import { sqlCompletions, type SqlSchemaTable } from './sqlComplete';
 
 const tables: SqlSchemaTable[] = [
@@ -322,5 +323,29 @@ describe('sqlCompletions', () => {
     const sql = 'SELECT id FROM shop.users WHERE "users"."em';
     const items = sqlCompletions(sql, sql.length, tables, 'PostgreSQL');
     expect(items.map((item) => item.label)).toEqual(['email']);
+  });
+});
+
+describe('sqlCompletions · detail labels', () => {
+  test('name the kind of object in the reader language, without changing what is offered', () => {
+    const cursor = 'SELECT * FROM '.length;
+    const english = sqlCompletions('SELECT * FROM ', cursor, shopTables, 'PostgreSQL');
+    const portuguese = sqlCompletions('SELECT * FROM ', cursor, shopTables, 'PostgreSQL', translatorFor('pt-BR').t);
+    expect(english.find((item) => item.type === 'table')?.detail).toBe('table');
+    expect(english.find((item) => item.type === 'schema')?.detail).toBe('schema');
+    expect(portuguese.find((item) => item.type === 'table')?.detail).toBe('tabela');
+    expect(labels(portuguese)).toEqual(labels(english));
+  });
+
+  test('keeps listing tables after a schema name in another language', () => {
+    const sql = 'SELECT * FROM shop.';
+    const items = sqlCompletions(sql, sql.length, shopTables, 'PostgreSQL', translatorFor('es').t);
+    expect(ofType(items, 'table')).toEqual(['shop.users', 'shop.orders', 'shop.order_items']);
+  });
+
+  test('names operators in the reader language', () => {
+    const sql = 'SELECT * FROM shop.users WHERE id ';
+    const items = sqlCompletions(sql, sql.length, shopTables, 'PostgreSQL', translatorFor('pt-BR').t);
+    expect(items.find((item) => item.label === '=')?.detail).toBe('operador');
   });
 });

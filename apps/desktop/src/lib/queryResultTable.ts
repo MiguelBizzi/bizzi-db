@@ -1,3 +1,4 @@
+import { tEn, type T } from '../i18n';
 import type { ColumnDefinition, QueryExecutionResult, TableSchema } from '../types';
 import { inferQualifiedTable } from './dataExport';
 import { resultTotalRows } from './queryPaging';
@@ -51,17 +52,17 @@ function namesMatch(candidate: string, ref: { name: string; quoted: boolean }): 
   return ref.quoted ? candidate === ref.name : candidate.toLowerCase() === ref.name.toLowerCase();
 }
 
-function structureProblem(scrubbed: string): string | null {
-  if (!/^select\b/i.test(scrubbed)) return 'Only plain SELECT queries can be edited.';
+function structureProblem(scrubbed: string, t: T): string | null {
+  if (!/^select\b/i.test(scrubbed)) return t('lib.queryResult.onlySelect');
   const withoutQuotedIdents = scrubbed.replace(/"[^"]*"/g, '""');
   if (UNSUPPORTED_CLAUSE.test(withoutQuotedIdents) || AGGREGATE.test(withoutQuotedIdents)) {
-    return 'Joins, aggregates, DISTINCT and similar clauses mix rows, so this result is read-only.';
+    return t('lib.queryResult.clauses');
   }
   if (/\(\s*select\b/i.test(withoutQuotedIdents)) {
-    return 'Queries with subqueries are read-only.';
+    return t('lib.queryResult.subqueries');
   }
   if ((withoutQuotedIdents.match(/\bfrom\b/gi) ?? []).length !== 1) {
-    return 'Only queries reading from a single table can be edited.';
+    return t('lib.queryResult.singleTable');
   }
   return null;
 }
@@ -99,35 +100,37 @@ function resultColumnNames(result: ResultShape): string[] {
 
 function editabilityProblem(
   source: TableSchema | 'ambiguous' | undefined,
-  columns: string[]
+  columns: string[],
+  t: T
 ): string | null {
-  if (source === 'ambiguous') return 'Several tables share this name; qualify it with a schema to edit.';
-  if (!source) return 'The source table was not found in the loaded schema.';
-  if (source.isView) return 'Views cannot be edited.';
-  if (new Set(columns).size !== columns.length) return 'Duplicate column names make rows ambiguous.';
+  if (source === 'ambiguous') return t('lib.queryResult.ambiguousTable');
+  if (!source) return t('lib.queryResult.sourceMissing');
+  if (source.isView) return t('lib.queryResult.view');
+  if (new Set(columns).size !== columns.length) return t('lib.queryResult.duplicateColumns');
   const keys = source.columns.filter((column) => column.isPrimary);
-  if (keys.length === 0) return 'The table has no primary key, so rows cannot be identified.';
-  if (keys.length > 1) return 'Tables with a composite primary key cannot be edited yet.';
+  if (keys.length === 0) return t('lib.queryResult.noPrimaryKey');
+  if (keys.length > 1) return t('lib.queryResult.compositeKey');
   if (!columns.includes(keys[0].name)) {
-    return `Select the primary key column (${keys[0].name}) to edit rows.`;
+    return t('lib.queryResult.selectKey', { name: keys[0].name });
   }
   return null;
 }
 
 export function analyzeQueryResult(
   result: ResultShape,
-  tables: TableSchema[]
+  tables: TableSchema[],
+  t: T = tEn
 ): QueryResultAnalysis {
   const columns = resultColumnNames(result);
   const rowCount = resultTotalRows(result);
   const scrubbed = scrub(result.query);
 
-  const structure = structureProblem(scrubbed);
+  const structure = structureProblem(scrubbed, t);
   const target = structure ? null : parseFromTarget(scrubbed);
   const resolved = target ? resolveTable(target, tables) : undefined;
   const problem =
     structure ??
-    (target ? editabilityProblem(resolved, columns) : 'Only queries reading from a single table can be edited.');
+    (target ? editabilityProblem(resolved, columns, t) : t('lib.queryResult.singleTable'));
 
   const mappedFrom = typeof resolved === 'object' ? resolved : undefined;
   const readOnlyColumns = new Set<string>();

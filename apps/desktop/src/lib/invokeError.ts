@@ -1,7 +1,9 @@
 import { tEn, type T } from '../i18n';
+import { MessageError } from './messageError';
 import { localizeInvokeError } from './rustMessages';
 
 export function invokeErrorMessage(err: unknown, fallback?: string, t: T = tEn): string {
+  if (err instanceof MessageError) return err.text(t);
   const fallbackText = fallback ?? t('errors.invoke.fallback');
   if (typeof err === 'string') {
     const trimmed = err.trim();

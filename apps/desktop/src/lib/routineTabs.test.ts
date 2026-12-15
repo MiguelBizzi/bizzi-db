@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import type { RoutineDefinition } from '../types';
+import { translatorFor } from '../i18n';
 import { filterRoutines, resolveRoutine, routineTabTitle } from './routineTabs';
 
 function routine(schema: string, name: string, args = ''): RoutineDefinition {
@@ -41,5 +42,11 @@ describe('routineTabTitle', () => {
   test('names the kind', () => {
     expect(routineTabTitle({ name: 'purge', kind: 'procedure' })).toBe('purge (Procedure)');
     expect(routineTabTitle({ name: 'total', kind: 'function' })).toBe('total (Function)');
+  });
+
+  test('names the kind in the reader language', () => {
+    const { t } = translatorFor('es');
+    expect(routineTabTitle({ name: 'purge', kind: 'procedure' }, t)).toBe('purge (Procedimiento)');
+    expect(routineTabTitle({ name: 'total', kind: 'function' }, t)).toBe('total (Función)');
   });
 });

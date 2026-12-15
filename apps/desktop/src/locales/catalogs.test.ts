@@ -38,6 +38,10 @@ describe('desktop catalogs', () => {
           'schema.indexDrawer.tablespace',
           'schema.ddl.index.constraintKind.unique',
           'document.kind.view',
+          'app.tab.schema',
+          'app.tab.view',
+          'app.tab.procedure',
+          'lib.completion.schema',
         ],
       })
     ).toEqual([]);

@@ -132,6 +132,7 @@ export const SqlCodeEditor = forwardRef<SqlCodeEditorHandle, SqlCodeEditorProps>
                 context.pos,
                 tablesRef.current,
                 dialectRef.current,
+                tRef.current,
               );
               // `[` opens a quoted identifier on SQL Server, so the replacement includes it.
               const brackets = dialectModule(dialectRef.current)?.capabilities.bracketIdents;

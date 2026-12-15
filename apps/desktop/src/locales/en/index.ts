@@ -1,4 +1,5 @@
 import { activity } from './activity';
+import { app } from './app';
 import { commands } from './commands';
 import { connection } from './connection';
 import { document } from './document';
@@ -21,6 +22,7 @@ import { whatsNew } from './whatsNew';
 
 export const enApp = {
   activity,
+  app,
   commands,
   connection,
   document,

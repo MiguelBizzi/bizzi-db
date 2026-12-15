@@ -233,4 +233,22 @@ export const lib = {
       many: { one: '{changes} alteração aplicada', other: '{changes} alterações aplicadas' },
     },
   },
+  queryResult: {
+    onlySelect: 'Só consultas SELECT simples podem ser editadas.',
+    clauses: 'Joins, agregações, DISTINCT e cláusulas parecidas misturam linhas, então este resultado é somente leitura.',
+    subqueries: 'Consultas com subconsultas são somente leitura.',
+    singleTable: 'Só consultas que leem de uma única tabela podem ser editadas.',
+    ambiguousTable: 'Várias tabelas têm este nome; qualifique com um schema para editar.',
+    sourceMissing: 'A tabela de origem não foi encontrada no schema carregado.',
+    view: 'Views não podem ser editadas.',
+    duplicateColumns: 'Nomes de coluna repetidos deixam as linhas ambíguas.',
+    noPrimaryKey: 'A tabela não tem chave primária, então as linhas não podem ser identificadas.',
+    compositeKey: 'Tabelas com chave primária composta ainda não podem ser editadas.',
+    selectKey: 'Selecione a coluna da chave primária ({name}) para editar as linhas.',
+  },
+  completion: {
+    table: 'tabela',
+    schema: 'schema',
+    operator: 'operador',
+  },
 } satisfies Translation<typeof en>;
