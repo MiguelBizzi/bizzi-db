@@ -196,7 +196,7 @@ const InsertRowDrawerBody: React.FC<InsertRowDrawerProps> = ({
       onClose();
     } catch (error: unknown) {
       setSubmitError(
-        error instanceof Error ? error.message : "Failed to insert row",
+        error instanceof Error ? error.message : workspaceCopy(paradigm).insertFailed,
       );
       setArmed(false);
     } finally {
@@ -222,7 +222,7 @@ const InsertRowDrawerBody: React.FC<InsertRowDrawerProps> = ({
                 id="insert-row-title"
                 className="font-mono text-xs font-bold text-foreground"
               >
-                Add row
+                {workspaceCopy(paradigm).title}
               </div>
               <div className="text-[10px] text-muted-foreground font-mono truncate">
                 {table.schema}.{table.name}
@@ -236,7 +236,7 @@ const InsertRowDrawerBody: React.FC<InsertRowDrawerProps> = ({
             type="button"
             onClick={onClose}
             className="p-1 rounded-lg hover:bg-accent text-muted-foreground hover:text-foreground"
-            aria-label="Close insert row"
+            aria-label={workspaceCopy(paradigm).closeLabel}
           >
             <X className="w-4 h-4" />
           </button>

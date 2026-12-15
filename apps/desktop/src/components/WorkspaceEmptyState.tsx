@@ -27,8 +27,7 @@ export function WorkspaceEmptyState({
           Nothing open yet
         </h2>
         <p className="text-sm text-muted-foreground mt-1 max-w-sm">
-          Pick a table from the explorer, or start a SQL query to inspect this
-          database.
+          {copy.subtitle}
         </p>
 
         <div className="mt-5 w-full max-w-xs space-y-2 text-left">

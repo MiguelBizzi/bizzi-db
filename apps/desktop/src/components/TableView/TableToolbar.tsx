@@ -111,7 +111,7 @@ export const TableToolbar: React.FC<TableToolbarProps> = ({
     ? (readOnlyReason ?? 'This result is read-only')
     : table.isView
       ? 'Cannot insert into a view'
-      : 'Add a row';
+      : workspaceCopy(paradigm).insertHint;
   const loadingHint = 'Unavailable while table data is loading';
   const [draft, setDraft] = useState('');
   const [expressionError, setExpressionError] = useState<string | null>(null);
@@ -198,7 +198,7 @@ export const TableToolbar: React.FC<TableToolbarProps> = ({
             <Search className="w-3.5 h-3.5 absolute left-2.5 top-2 text-muted-foreground" />
             <input
               type="text"
-              placeholder="Search data in rows..."
+              placeholder={workspaceCopy(paradigm).searchPlaceholder}
               value={searchTerm}
               onChange={(e) => onSearchChange(e.target.value)}
               className="pl-8 pr-3 py-1 bg-background border border-border rounded-lg text-xs font-mono text-foreground placeholder-muted-foreground focus:outline-none focus:border-primary w-48 sm:w-60"
@@ -260,9 +260,9 @@ export const TableToolbar: React.FC<TableToolbarProps> = ({
                 ? loadingHint
                 : isQuery
                   ? 'Re-run query'
-                  : `Refresh Table (${REFRESH_SHORTCUT})`
+                  : `${workspaceCopy(paradigm).refresh} (${REFRESH_SHORTCUT})`
             }
-            aria-label={isQuery ? 'Re-run query' : 'Refresh Table'}
+            aria-label={isQuery ? 'Re-run query' : workspaceCopy(paradigm).refresh}
             className="p-1.5 rounded-lg bg-background border border-border hover:bg-accent text-foreground transition-colors disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-background"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${isLoading ? 'animate-spin' : ''}`} />
