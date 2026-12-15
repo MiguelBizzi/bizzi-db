@@ -79,6 +79,10 @@ export const UPCOMING: UpcomingEntry | null = {
     },
     {
       "kind": "fixed",
+      "text": "The close button in the What's New sheet now closes it when clicked."
+    },
+    {
+      "kind": "fixed",
       "text": "After you change a table's columns, an open table now drops hidden columns, sorts, filters and selected cells that point at columns that no longer exist, instead of keeping them."
     }
   ]
