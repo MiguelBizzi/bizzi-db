@@ -124,6 +124,12 @@ export const COMMANDS: readonly Command[] = [
     enabled: (ctx) => writableCollectionActive(ctx) && ctx.selectedRowCount === 1,
   },
   {
+    id: 'edit.copyDocument',
+    label: 'Copy Document',
+    accelerator: 'CmdOrCtrl+Alt+C',
+    enabled: (ctx) => collectionActive(ctx) && ctx.selectedRowCount === 1,
+  },
+  {
     id: 'edit.deleteRows',
     label: 'Delete Selected Rows',
     dynamicLabel: (ctx) => (collectionActive(ctx) ? 'Delete Documents' : 'Delete Selected Rows'),

@@ -139,6 +139,7 @@ describe('COMMANDS registry invariants', () => {
         'edit.find',
         'edit.insertRow',
         'edit.editDocument',
+        'edit.copyDocument',
         'edit.deleteRows',
         'edit.chooseReferencedRow',
         'file.closeTab',
@@ -783,6 +784,19 @@ describe('paradigm gating', () => {
     expect(on('edit.editDocument', doc({ activeTabType: 'collection_documents', selectedRowCount: 2 }))).toBe(false);
     expect(on('edit.editDocument', doc({ activeTabType: 'collection_documents', selectedRowCount: 0 }))).toBe(false);
     expect(on('edit.editDocument', rel({ activeTabType: 'table_data', selectedRowCount: 1 }))).toBe(false);
+  });
+
+  test('edit.copyDocument needs exactly one selected document in a collection tab, read-only or not', () => {
+    const cmd = commandById('edit.copyDocument');
+    expect(cmd.label).toBe('Copy Document');
+    expect(cmd.accelerator).toBe('CmdOrCtrl+Alt+C');
+    const tab = (over: Partial<CommandContext>) =>
+      doc({ activeTabType: 'collection_documents', selectedRowCount: 1, ...over });
+    expect(on('edit.copyDocument', tab({}))).toBe(true);
+    expect(on('edit.copyDocument', tab({ collectionReadOnly: true }))).toBe(true);
+    expect(on('edit.copyDocument', tab({ selectedRowCount: 2 }))).toBe(false);
+    expect(on('edit.copyDocument', tab({ selectedRowCount: 0 }))).toBe(false);
+    expect(on('edit.copyDocument', rel({ activeTabType: 'table_data', selectedRowCount: 1 }))).toBe(false);
   });
 
   test('view.toggleFieldExpansion needs an expandable field in a collection tab', () => {

@@ -5,7 +5,7 @@ import { EditorState } from '@codemirror/state';
 import { EditorView } from '@codemirror/view';
 import { syntaxHighlighting } from '@codemirror/language';
 import type { DocValue } from '@db/shared';
-import { formatEditable } from '../../lib/document/docTree';
+import { formatShell } from '../../lib/document/docTree';
 import { sqlHighlightStyle } from '../../lib/sqlSyntaxTheme';
 import { BASIC_SETUP_WITHOUT_KEYMAPS } from '../../lib/editorKeymap';
 import { sqlEditorTheme } from '../SqlEditor/editorTheme';
@@ -18,9 +18,9 @@ const extensions = [
   EditorView.contentAttributes.of({ 'aria-label': 'Documents as JSON' }),
 ];
 
-/** The page as the editable text of each document, comma-separated like a JSON array body. */
+/** The page as the shell notation of each document, comma-separated like a JSON array body. */
 export function DocumentJsonView({ documents }: { documents: DocValue[] }) {
-  const text = useMemo(() => documents.map(formatEditable).join(',\n'), [documents]);
+  const text = useMemo(() => documents.map(formatShell).join(',\n'), [documents]);
   return (
     <div className="flex-1 min-h-0">
       <CodeMirror

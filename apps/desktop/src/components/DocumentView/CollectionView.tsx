@@ -41,10 +41,10 @@ import {
   INSERT_VALUE_TYPES,
   insertDocumentText,
 } from '../../lib/document/documentInsert';
-import { documentId, formatEditable } from '../../lib/document/docTree';
+import { documentId, formatEditable, formatShell } from '../../lib/document/docTree';
 import { stageDocumentCell, stageDocumentDeletes, stageDocumentReplace } from '../../lib/document/documentPending';
 import { applyCells } from '../../lib/document/documentPlan';
-import { documentExportTargetFor, type DocumentExportTarget } from '../../lib/dataExport';
+import { documentExportTargetFor, writeClipboard, type DocumentExportTarget } from '../../lib/dataExport';
 import { registerScope, type CommandScope } from '../../lib/commands/commandBus';
 import { useMenuModalGate } from '../../lib/commands/useMenuModalGate';
 import { invokeErrorMessage } from '../../lib/invokeError';
@@ -330,11 +330,31 @@ export function CollectionView({
     }
   };
 
+  const copyDocument = (row: Record<string, unknown> | undefined) => {
+    if (!row) return;
+    writeClipboard(formatShell(rowDocument(row)))
+      .then(() => toast('Copied document'))
+      .catch(() => toast.error('Could not copy to clipboard'));
+  };
+  const rowMenuActions = (row: Record<string, unknown>): GridColumnAction[] => [
+    {
+      id: 'copy-document',
+      label: 'Copy Document',
+      hint: shortcutLabel('edit.copyDocument'),
+      onSelect: () => copyDocument(row),
+    },
+  ];
+  const copySelectedDocument = () => {
+    if (selected.length === 1) copyDocument(rowFor(selected[0]));
+  };
+
   const scopeId = useId();
   useMenuModalGate('collection-editor:' + scopeId, editor !== null);
   const scopeRef = useRef<CommandScope | null>(null);
   const openEditRef = useRef(openEdit);
   openEditRef.current = openEdit;
+  const copySelectedRef = useRef(copySelectedDocument);
+  copySelectedRef.current = copySelectedDocument;
   const toggleFieldRef = useRef(toggleField);
   toggleFieldRef.current = toggleField;
   const isFocusedPaneRef = useRef(isFocusedPane);
@@ -346,6 +366,7 @@ export function CollectionView({
   useEffect(() => {
     const scope = registerScope('collection:' + scopeId, {
       'edit.editDocument': () => openEditRef.current(),
+      'edit.copyDocument': () => copySelectedRef.current(),
       'view.toggleFieldExpansion': () => toggleFieldRef.current(),
     });
     // Only the focused pane's view is active, whatever order the panes mount in.
@@ -430,6 +451,7 @@ export function CollectionView({
           cloneRowFields={cloneRowFields}
           onSelectionChange={setSelected}
           columnActions={columnActions}
+          rowMenuActions={rowMenuActions}
           onActiveColumnChange={setActiveColumn}
           onLookup={noLookup}
           onOpenTable={noOpenTable}

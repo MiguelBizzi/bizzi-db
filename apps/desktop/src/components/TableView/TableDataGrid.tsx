@@ -221,6 +221,8 @@ interface TableDataGridProps {
   onSelectionChange?: (selectedRowPkValues: unknown[]) => void;
   /** Extra entries for a column's header and cell menus. */
   columnActions?: (column: ColumnDefinition) => GridColumnAction[];
+  /** Extra entries for a row's cell menu. */
+  rowMenuActions?: (row: Record<string, unknown>) => GridColumnAction[];
   /** The active cell's column after each change; null when no cell is active. */
   onActiveColumnChange?: (column: string | null) => void;
 }
@@ -300,6 +302,7 @@ export const TableDataGrid: React.FC<TableDataGridProps> = ({
   cloneRowFields,
   onSelectionChange,
   columnActions,
+  rowMenuActions,
   onActiveColumnChange,
 }) => {
   const isQuery = variant === "query";
@@ -824,6 +827,8 @@ export const TableDataGrid: React.FC<TableDataGridProps> = ({
     columnActionItems.length > 0
       ? [{ id: "column-actions-separator", label: "", separator: true }, ...columnActionItems]
       : [];
+  const rowActionItems: ContextMenuItem[] =
+    (contextMenu?.kind === "cell" && contextMenu.row && rowMenuActions?.(contextMenu.row)) || [];
   const contextMenuItems: ContextMenuItem[] = contextMenu
     ? contextMenu.kind === "header"
       ? [...headerMenuItems({
@@ -875,7 +880,7 @@ export const TableDataGrid: React.FC<TableDataGridProps> = ({
               newValue,
             );
           },
-        }), ...extraColumnItems]
+        }), ...rowActionItems, ...extraColumnItems]
     : [];
 
   const closeFkFloater = useCallback(() => {

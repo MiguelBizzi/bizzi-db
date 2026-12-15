@@ -19,6 +19,10 @@ export const UPCOMING: UpcomingEntry | null = {
     },
     {
       "kind": "new",
+      "text": "MongoDB's JSON view now shows documents in shell notation (`ObjectId(\"…\")`, `ISODate(\"…\")`, `NumberLong(\"…\")`), and Copy Document (⌘⌥C or Ctrl+Alt+C, or the right-click menu) copies the selected document in that notation."
+    },
+    {
+      "kind": "new",
       "text": "Run MongoDB shell commands in a query tab (⌘T on a MongoDB connection). ⌘↵ or Ctrl+Enter runs the statement under the cursor, ⌘⇧↵ or Ctrl+Shift+Enter runs the whole script, and a selection runs exactly the selected text. Pick the database to run against, complete collection names, methods, fields and operators as you type, and export any result as a JSON array. Errors link to the position in the script."
     },
     {
