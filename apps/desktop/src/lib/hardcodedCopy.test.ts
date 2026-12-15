@@ -54,6 +54,12 @@ const MIGRATED: string[] = [
   'components/WindowsCaptionButtons.tsx',
   'components/LinuxCaptionButtons.tsx',
   'components/ui',
+  'components/Modals/ConnectionModal.tsx',
+  'components/Modals/WhatsNewDrawer.tsx',
+  'components/ActivityLog',
+  'components/DataExport',
+  'lib/connectionSecurity.ts',
+  'lib/whatsNew.ts',
 ];
 
 const SOURCE_FILE = /\.tsx?$/;

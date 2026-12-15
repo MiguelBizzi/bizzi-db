@@ -1,6 +1,9 @@
 import type { Translation } from '@db/i18n';
 import type { enApp } from '../en';
+import { activity } from './activity';
 import { commands } from './commands';
+import { connection } from './connection';
+import { dataExport } from './export';
 import { errors } from './errors';
 import { lib } from './lib';
 import { menu } from './menu';
@@ -8,5 +11,19 @@ import { palette } from './palette';
 import { settings } from './settings';
 import { shell } from './shell';
 import { ui } from './ui';
+import { whatsNew } from './whatsNew';
 
-export const esApp = { commands, errors, lib, menu, palette, settings, shell, ui } satisfies Translation<typeof enApp>;
+export const esApp = {
+  activity,
+  commands,
+  connection,
+  errors,
+  export: dataExport,
+  lib,
+  menu,
+  palette,
+  settings,
+  shell,
+  ui,
+  whatsNew,
+} satisfies Translation<typeof enApp>;

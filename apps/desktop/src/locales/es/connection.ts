@@ -1,0 +1,98 @@
+import type { Translation } from '@db/i18n';
+import type { connection as en } from '../en/connection';
+
+export const connection = {
+  errors: {
+    nameRequired: 'Ingresa un nombre',
+    hostRequired: 'Ingresa el host',
+    databaseNameRequired: 'Ingresa el nombre de la base de datos',
+    usernameRequired: 'Ingresa el usuario',
+    passwordRequired: 'Ingresa la contraseña',
+    sshHostRequired: 'Ingresa el servidor SSH',
+    sshUserRequired: 'Ingresa el usuario SSH',
+    sshPasswordRequired: 'Ingresa la contraseña SSH',
+    sshKeyPathRequired: 'Ingresa la ruta de la clave privada',
+  },
+  security: {
+    productionPlaintext:
+      'Las conexiones de producción deben usar SSL. Las credenciales y los datos se enviarán en texto plano.',
+    remoteHost: 'Este host no es local. Activa SSL para cifrar las credenciales y los datos en tránsito.',
+  },
+  tabs: {
+    security: 'SSH / SSL',
+  },
+  string: {
+    label: 'Cadena de conexión',
+    placeholder: 'Pega aquí tu cadena de conexión…',
+    ignoredOptions: 'Opciones ignoradas: {options}',
+    orManual: 'o completa manualmente',
+  },
+  engine: 'Tipo de base de datos',
+  name: 'Nombre de la conexión',
+  folder: 'Carpeta',
+  ungrouped: 'Sin carpeta',
+  host: 'Host / Endpoint',
+  port: 'Puerto',
+  databaseName: 'Nombre de la base de datos',
+  databaseOptional: 'opcional, define el esquema predeterminado',
+  username: 'Usuario',
+  password: 'Contraseña',
+  params: {
+    srv: 'Usar lista de seeds DNS (SRV)',
+    authSource: 'Base de datos de autenticación',
+    authMechanism: 'Mecanismo de autenticación',
+    replicaSet: 'Replica set',
+    directConnection: 'Conexión directa',
+    readPreference: 'Preferencia de lectura',
+    hosts: 'Hosts adicionales',
+  },
+  paramOptions: {
+    default: 'Predeterminado',
+    primary: 'Primario',
+    primaryPreferred: 'Primario preferido',
+    secondary: 'Secundario',
+    secondaryPreferred: 'Secundario preferido',
+    nearest: 'Más cercano',
+  },
+  environment: 'Entorno',
+  environments: {
+    development: 'Desarrollo',
+    staging: 'Preproducción',
+    production: 'Producción',
+  },
+  poolSize: 'Tamaño del pool',
+  ssl: {
+    modes: {
+      disabled: 'Desactivado',
+      require: 'Requerir',
+      enabled: 'Activado',
+    },
+    help: 'Desactivado no cifra la conexión. Requerir cifra y acepta cualquier certificado. Activado cifra y verifica la cadena de certificados.',
+  },
+  ssh: {
+    tunnel: 'Túnel SSH',
+    off: 'Desactivado',
+    on: 'Mediante SSH',
+    server: 'Servidor SSH',
+    authentication: 'Autenticación',
+    authenticationAria: 'Autenticación SSH',
+    methods: {
+      password: 'Contraseña',
+      privateKey: 'Clave privada',
+    },
+    password: 'Contraseña SSH',
+    needsStore: 'La autenticación SSH con contraseña requiere el almacén seguro del sistema ({store}).',
+    enableStore: 'Activar {store}',
+    privateKey: 'Clave privada',
+    import: 'Importar',
+    passphrase: 'Frase de contraseña',
+    keepPassphrase: 'Déjalo en blanco para conservar la frase de contraseña actual',
+  },
+  actions: {
+    test: 'Probar conexión',
+    testing: 'Probando…',
+    fillRequired: 'Completa todos los campos obligatorios',
+    testFailed: 'La prueba falló',
+    saveFailed: 'No se pudo guardar la conexión',
+  },
+} satisfies Translation<typeof en>;

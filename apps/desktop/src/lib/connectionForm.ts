@@ -129,39 +129,38 @@ export function connectionFormErrors(
   t: T = tEn
 ): Partial<Record<ConnectionFormField, string>> {
   const next: Partial<Record<ConnectionFormField, string>> = {};
-  const required = t('lib.connection.required');
-  if (!values.name.trim()) next.name = required;
-  if (!values.host.trim()) next.host = required;
+  if (!values.name.trim()) next.name = t('connection.errors.nameRequired');
+  if (!values.host.trim()) next.host = t('connection.errors.hostRequired');
   const portVisible = visibleConnectionFields(engineMeta(values.dialect), values).includes('port');
   if (portVisible && (!Number.isFinite(values.port) || values.port < 1 || values.port > 65535)) {
     next.port = t('lib.connection.portRange');
   }
   const databaseOptional = engineMeta(values.dialect)?.databaseOptional === true;
-  if (!databaseOptional && !values.databaseName.trim()) next.databaseName = required;
+  if (!databaseOptional && !values.databaseName.trim()) next.databaseName = t('connection.errors.databaseNameRequired');
   const credentials = credentialsRequired(values.dialect);
-  if (credentials && !values.username.trim()) next.username = required;
+  if (credentials && !values.username.trim()) next.username = t('connection.errors.usernameRequired');
   if (passwordRequiredFor(values.dialect, values.username) && options.passwordRequired && !values.password) {
-    next.password = required;
+    next.password = t('connection.errors.passwordRequired');
   }
   if (!Number.isFinite(values.poolSize) || values.poolSize < 1 || values.poolSize > 32) {
     next.poolSize = t('lib.connection.poolSizeRange');
   }
   if (values.sshEnabled) {
-    if (!values.sshHost.trim()) next.sshHost = required;
+    if (!values.sshHost.trim()) next.sshHost = t('connection.errors.sshHostRequired');
     if (!Number.isFinite(values.sshPort) || values.sshPort < 1 || values.sshPort > 65535) {
       next.sshPort = t('lib.connection.portRange');
     }
-    if (!values.sshUser.trim()) next.sshUser = required;
+    if (!values.sshUser.trim()) next.sshUser = t('connection.errors.sshUserRequired');
     if (values.sshAuth === 'password') {
       if (!options.keychainEnabled) {
         next.sshPassword = t('lib.connection.sshNeedsKeychain', {
           store: secretStoreName(options.platform ?? currentPlatform(), t),
         });
       } else if (options.passwordRequired && !values.sshPassword) {
-        next.sshPassword = required;
+        next.sshPassword = t('connection.errors.sshPasswordRequired');
       }
     } else if (!values.sshKeyPath.trim()) {
-      next.sshKeyPath = required;
+      next.sshKeyPath = t('connection.errors.sshKeyPathRequired');
     }
   }
   return next;

@@ -40,6 +40,8 @@ import {
 import { currentPlatform } from "../../lib/commands/shortcutLabel";
 import { secretStoreName } from "../../lib/platformCopy";
 import { invokeErrorMessage } from "../../lib/invokeError";
+import { localizeInvokeError } from "../../lib/rustMessages";
+import { useI18n, type T } from "../../i18n";
 
 interface ConnectionModalProps {
   isOpen: boolean;
@@ -56,27 +58,59 @@ interface ConnectionModalProps {
   onPickPrivateKey: () => Promise<string | null>;
 }
 
-const ENVIRONMENT_OPTIONS: SelectOption<Environment>[] = [
-  { value: "development", label: "Development", dotClassName: "bg-blue-400" },
-  { value: "staging", label: "Staging", dotClassName: "bg-amber-400" },
-  { value: "production", label: "Production", dotClassName: "bg-emerald-400" },
+const environmentOptions = (t: T): SelectOption<Environment>[] => [
+  { value: "development", label: t("connection.environments.development"), dotClassName: "bg-blue-400" },
+  { value: "staging", label: t("connection.environments.staging"), dotClassName: "bg-amber-400" },
+  { value: "production", label: t("connection.environments.production"), dotClassName: "bg-emerald-400" },
 ];
 
-const SSL_OPTIONS: SelectOption<SslMode>[] = [
-  { value: "disabled", label: "Disabled" },
-  { value: "require", label: "Require" },
-  { value: "enabled", label: "Enabled" },
+const sslOptions = (t: T): SelectOption<SslMode>[] => [
+  { value: "disabled", label: t("connection.ssl.modes.disabled") },
+  { value: "require", label: t("connection.ssl.modes.require") },
+  { value: "enabled", label: t("connection.ssl.modes.enabled") },
 ];
 
-const SSH_MODE_OPTIONS: SelectOption<"off" | "on">[] = [
-  { value: "off", label: "Off" },
-  { value: "on", label: "Over SSH" },
+const sshModeOptions = (t: T): SelectOption<"off" | "on">[] => [
+  { value: "off", label: t("connection.ssh.off") },
+  { value: "on", label: t("connection.ssh.on") },
 ];
 
-const SSH_AUTH_OPTIONS: SelectOption<SshAuthMethod>[] = [
-  { value: "password", label: "Password" },
-  { value: "privateKey", label: "Private Key" },
+const sshAuthOptions = (t: T): SelectOption<SshAuthMethod>[] => [
+  { value: "password", label: t("connection.ssh.methods.password") },
+  { value: "privateKey", label: t("connection.ssh.methods.privateKey") },
 ];
+
+type MessageKey = Parameters<T>[0];
+
+const PARAM_LABEL_KEYS: Record<string, MessageKey> = {
+  srv: "connection.params.srv",
+  authSource: "connection.params.authSource",
+  authMechanism: "connection.params.authMechanism",
+  replicaSet: "connection.params.replicaSet",
+  directConnection: "connection.params.directConnection",
+  readPreference: "connection.params.readPreference",
+  hosts: "connection.params.hosts",
+};
+
+const PARAM_OPTION_KEYS: Record<string, MessageKey> = {
+  "": "connection.paramOptions.default",
+  primary: "connection.paramOptions.primary",
+  primaryPreferred: "connection.paramOptions.primaryPreferred",
+  secondary: "connection.paramOptions.secondary",
+  secondaryPreferred: "connection.paramOptions.secondaryPreferred",
+  nearest: "connection.paramOptions.nearest",
+};
+
+const paramLabel = (key: string, fallback: string, t: T): string => {
+  const messageKey = PARAM_LABEL_KEYS[key];
+  return messageKey ? t(messageKey) : fallback;
+};
+
+const paramOptions = (options: SelectOption<string>[], t: T): SelectOption<string>[] =>
+  options.map((option) => {
+    const messageKey = PARAM_OPTION_KEYS[option.value];
+    return messageKey ? { ...option, label: t(messageKey) } : option;
+  });
 
 const fieldClass =
   "h-9 w-full px-3 bg-background border border-border rounded-xl text-foreground focus:outline-none focus:border-primary";
@@ -106,9 +140,10 @@ const ConnectionModalBody: React.FC<ConnectionModalProps> = ({
   onEnableKeychain,
   onPickPrivateKey,
 }) => {
+  const { t } = useI18n();
   const isEdit = Boolean(editingProfile);
-  const copy = connectionModalCopy(isEdit);
-  const secretStore = secretStoreName(currentPlatform());
+  const copy = connectionModalCopy(isEdit, t);
+  const secretStore = secretStoreName(currentPlatform(), t);
   const [form, setForm] = useState<ConnectionFormValues>(defaultConnectionForm);
   const [connectionString, setConnectionString] = useState("");
   const [parseError, setParseError] = useState<string | null>(null);
@@ -140,11 +175,15 @@ const ConnectionModalBody: React.FC<ConnectionModalProps> = ({
 
   const errors = useMemo(
     () =>
-      connectionFormErrors(form, {
-        passwordRequired: !isEdit,
-        keychainEnabled,
-      }),
-    [form, isEdit, keychainEnabled],
+      connectionFormErrors(
+        form,
+        {
+          passwordRequired: !isEdit,
+          keychainEnabled,
+        },
+        t,
+      ),
+    [form, isEdit, keychainEnabled, t],
   );
   const isValid = Object.keys(errors).length === 0;
   const meta = engineMeta(form.dialect);
@@ -159,6 +198,7 @@ const ConnectionModalBody: React.FC<ConnectionModalProps> = ({
     form.host,
     form.sslMode,
     form.environment,
+    t,
   );
   const showError = (field: ConnectionFormField) =>
     (touched[field] || attempted) && errors[field];
@@ -169,7 +209,7 @@ const ConnectionModalBody: React.FC<ConnectionModalProps> = ({
 
   const handleConnectionStringChange = (raw: string) => {
     setConnectionString(raw);
-    const result = parseConnectionString(raw);
+    const result = parseConnectionString(raw, t);
     if (!result.ok) {
       setParseError(result.error);
       setIgnoredOptions([]);
@@ -207,10 +247,10 @@ const ConnectionModalBody: React.FC<ConnectionModalProps> = ({
     try {
       const res = await onTest(input());
       setTestOk(res.ok);
-      setTestResult(res.message);
+      setTestResult(localizeInvokeError(res.message, t));
     } catch (e: unknown) {
       setTestOk(false);
-      setTestResult(invokeErrorMessage(e, "Test failed"));
+      setTestResult(invokeErrorMessage(e, t("connection.actions.testFailed"), t));
     } finally {
       setIsTesting(false);
     }
@@ -229,7 +269,7 @@ const ConnectionModalBody: React.FC<ConnectionModalProps> = ({
       onClose();
     } catch (err: unknown) {
       setTestOk(false);
-      setTestResult(invokeErrorMessage(err, "Failed to save connection"));
+      setTestResult(invokeErrorMessage(err, t("connection.actions.saveFailed"), t));
     } finally {
       setIsSaving(false);
     }
@@ -268,14 +308,14 @@ const ConnectionModalBody: React.FC<ConnectionModalProps> = ({
             onClick={() => setTab("connection")}
             className={tabClass("connection")}
           >
-            Connection
+            {t("common.terms.connection")}
           </button>
           <button
             type="button"
             onClick={() => setTab("security")}
             className={tabClass("security")}
           >
-            SSH / SSL
+            {t("connection.tabs.security")}
           </button>
         </div>
 
@@ -289,12 +329,12 @@ const ConnectionModalBody: React.FC<ConnectionModalProps> = ({
               <>
                 <div className="space-y-1.5">
                   <label className="text-[10px] font-bold uppercase text-muted-foreground">
-                    Connection string
+                    {t("connection.string.label")}
                   </label>
                   <textarea
                     value={connectionString}
                     onChange={(e) => handleConnectionStringChange(e.target.value)}
-                    placeholder="Paste your connection string here..."
+                    placeholder={t("connection.string.placeholder")}
                     rows={3}
                     aria-invalid={Boolean(parseError)}
                     className={`min-h-18 w-full px-3 py-2 bg-background border rounded-xl text-foreground font-mono text-xs resize-y focus:outline-none ${
@@ -308,7 +348,7 @@ const ConnectionModalBody: React.FC<ConnectionModalProps> = ({
                   )}
                   {!parseError && ignoredOptions.length > 0 && (
                     <p className="field-message text-[10px] text-muted-foreground">
-                      Ignored options: {ignoredOptions.join(", ")}
+                      {t("connection.string.ignoredOptions", { options: ignoredOptions.join(", ") })}
                     </p>
                   )}
                 </div>
@@ -316,14 +356,14 @@ const ConnectionModalBody: React.FC<ConnectionModalProps> = ({
                 <div className="flex items-center gap-3">
                   <div className="h-px flex-1 bg-border" />
                   <span className="text-[10px] font-bold uppercase text-muted-foreground shrink-0">
-                    or fill in manually
+                    {t("connection.string.orManual")}
                   </span>
                   <div className="h-px flex-1 bg-border" />
                 </div>
 
                 <div className="space-y-1.5">
                   <label className="text-[10px] font-bold uppercase text-muted-foreground">
-                    Database Engine
+                    {t("connection.engine")}
                   </label>
                   <div className="grid grid-cols-2 gap-2">
                     {SUPPORTED_ENGINES.map((d) => {
@@ -352,7 +392,7 @@ const ConnectionModalBody: React.FC<ConnectionModalProps> = ({
 
                 <div className="space-y-1.5">
                   <label className="text-[10px] font-bold uppercase text-muted-foreground">
-                    Connection Display Name
+                    {t("connection.name")}
                     <RequiredMark />
                   </label>
                   <input
@@ -373,12 +413,12 @@ const ConnectionModalBody: React.FC<ConnectionModalProps> = ({
 
                 <div className="space-y-1.5">
                   <label className="text-[10px] font-bold uppercase text-muted-foreground">
-                    Folder
+                    {t("connection.folder")}
                   </label>
                   <Select
                     value={form.folderId}
                     options={[
-                      { value: "", label: "Ungrouped" },
+                      { value: "", label: t("connection.ungrouped") },
                       ...folders.map((folder) => ({
                         value: folder.id,
                         label: folder.name,
@@ -386,14 +426,14 @@ const ConnectionModalBody: React.FC<ConnectionModalProps> = ({
                     ]}
                     onChange={(folderId) => patchForm({ folderId })}
                     placement="bottom"
-                    aria-label="Folder"
+                    aria-label={t("connection.folder")}
                   />
                 </div>
 
                 <div className="grid grid-cols-3 gap-3">
                   <div className={`${showPort ? "col-span-2" : "col-span-3"} space-y-1.5`}>
                     <label className="text-[10px] font-bold uppercase text-muted-foreground">
-                      Host / Endpoint
+                      {t("connection.host")}
                       <RequiredMark />
                     </label>
                     <input
@@ -418,7 +458,7 @@ const ConnectionModalBody: React.FC<ConnectionModalProps> = ({
                   {showPort && (
                     <div className="space-y-1.5">
                       <label className="text-[10px] font-bold uppercase text-muted-foreground">
-                        Port
+                        {t("connection.port")}
                         <RequiredMark />
                       </label>
                       <input
@@ -447,10 +487,10 @@ const ConnectionModalBody: React.FC<ConnectionModalProps> = ({
                 <div className="grid grid-cols-2 gap-3">
                   <div className="space-y-1.5">
                     <label className="text-[10px] font-bold uppercase text-muted-foreground">
-                      Database Name
+                      {t("connection.databaseName")}
                       {meta?.databaseOptional ? (
                         <span className="ml-1 font-normal normal-case tracking-normal text-muted-foreground">
-                          optional, sets the default schema
+                          {t("connection.databaseOptional")}
                         </span>
                       ) : (
                         <RequiredMark />
@@ -475,7 +515,7 @@ const ConnectionModalBody: React.FC<ConnectionModalProps> = ({
                   </div>
                   <div className="space-y-1.5">
                     <label className="text-[10px] font-bold uppercase text-muted-foreground">
-                      Username
+                      {t("connection.username")}
                       {credentials && <RequiredMark />}
                     </label>
                     <input
@@ -499,7 +539,7 @@ const ConnectionModalBody: React.FC<ConnectionModalProps> = ({
 
                 <div className="space-y-1.5">
                   <label className="text-[10px] font-bold uppercase text-muted-foreground">
-                    Password
+                    {t("connection.password")}
                     {passwordRequiredFor(form.dialect, form.username) && !isEdit && <RequiredMark />}
                   </label>
                   <input
@@ -535,7 +575,7 @@ const ConnectionModalBody: React.FC<ConnectionModalProps> = ({
                           htmlFor={`param-${spec.key}`}
                           className="text-[10px] font-bold uppercase text-muted-foreground"
                         >
-                          {spec.label}
+                          {paramLabel(spec.key, spec.label, t)}
                         </label>
                       );
                       if (spec.kind === "boolean") {
@@ -562,10 +602,10 @@ const ConnectionModalBody: React.FC<ConnectionModalProps> = ({
                             <Select
                               id={`param-${spec.key}`}
                               value={value || spec.options?.[0]?.value || ""}
-                              options={spec.options ?? []}
+                              options={paramOptions(spec.options ?? [], t)}
                               onChange={(next) => patchParam(spec.key, next)}
                               placement="top"
-                              aria-label={spec.label}
+                              aria-label={paramLabel(spec.key, spec.label, t)}
                             />
                           ) : (
                             <input
@@ -586,19 +626,19 @@ const ConnectionModalBody: React.FC<ConnectionModalProps> = ({
                 <div className="grid grid-cols-2 gap-3">
                   <div className="space-y-1.5 min-w-0">
                     <label className="text-[10px] font-bold uppercase text-muted-foreground">
-                      Environment
+                      {t("connection.environment")}
                     </label>
                     <Select
                       value={form.environment}
-                      options={ENVIRONMENT_OPTIONS}
+                      options={environmentOptions(t)}
                       onChange={(environment) => patchForm({ environment })}
                       placement="top"
-                      aria-label="Environment"
+                      aria-label={t("connection.environment")}
                     />
                   </div>
                   <div className="space-y-1.5 min-w-0">
                     <label className="text-[10px] font-bold uppercase text-muted-foreground">
-                      Pool Size
+                      {t("connection.poolSize")}
                     </label>
                     <input
                       type="number"
@@ -632,18 +672,16 @@ const ConnectionModalBody: React.FC<ConnectionModalProps> = ({
               <>
                 <div className="space-y-1.5">
                   <label className="text-[10px] font-bold uppercase text-muted-foreground">
-                    SSL mode
+                    {t("common.terms.sslMode")}
                   </label>
                   <Select
                     value={form.sslMode}
-                    options={SSL_OPTIONS}
+                    options={sslOptions(t)}
                     onChange={(sslMode) => patchForm({ sslMode })}
-                    aria-label="SSL mode"
+                    aria-label={t("common.terms.sslMode")}
                   />
                   <p className="text-[10px] text-muted-foreground">
-                    Disabled skips encryption. Require encrypts and accepts any
-                    certificate. Enabled encrypts and verifies the certificate
-                    chain.
+                    {t("connection.ssl.help")}
                   </p>
                 </div>
 
@@ -656,13 +694,13 @@ const ConnectionModalBody: React.FC<ConnectionModalProps> = ({
 
                 <div className="space-y-1.5">
                   <label className="text-[10px] font-bold uppercase text-muted-foreground">
-                    SSH tunnel
+                    {t("connection.ssh.tunnel")}
                   </label>
                   <Select
                     value={form.sshEnabled ? "on" : "off"}
-                    options={SSH_MODE_OPTIONS}
+                    options={sshModeOptions(t)}
                     onChange={(mode) => patchForm({ sshEnabled: mode === "on" })}
-                    aria-label="SSH tunnel"
+                    aria-label={t("connection.ssh.tunnel")}
                   />
                 </div>
 
@@ -671,7 +709,7 @@ const ConnectionModalBody: React.FC<ConnectionModalProps> = ({
                     <div className="grid grid-cols-3 gap-3">
                       <div className="col-span-2 space-y-1.5">
                         <label className="text-[10px] font-bold uppercase text-muted-foreground">
-                          SSH Server
+                          {t("connection.ssh.server")}
                           <RequiredMark />
                         </label>
                         <input
@@ -693,7 +731,7 @@ const ConnectionModalBody: React.FC<ConnectionModalProps> = ({
                       </div>
                       <div className="space-y-1.5">
                         <label className="text-[10px] font-bold uppercase text-muted-foreground">
-                          Port
+                          {t("connection.port")}
                           <RequiredMark />
                         </label>
                         <input
@@ -722,7 +760,7 @@ const ConnectionModalBody: React.FC<ConnectionModalProps> = ({
 
                     <div className="space-y-1.5">
                       <label className="text-[10px] font-bold uppercase text-muted-foreground">
-                        Username
+                        {t("connection.username")}
                         <RequiredMark />
                       </label>
                       <input
@@ -745,20 +783,20 @@ const ConnectionModalBody: React.FC<ConnectionModalProps> = ({
 
                     <div className="space-y-1.5">
                       <label className="text-[10px] font-bold uppercase text-muted-foreground">
-                        Authentication
+                        {t("connection.ssh.authentication")}
                       </label>
                       <Select
                         value={form.sshAuth}
-                        options={SSH_AUTH_OPTIONS}
+                        options={sshAuthOptions(t)}
                         onChange={(sshAuth) => patchForm({ sshAuth })}
-                        aria-label="SSH authentication"
+                        aria-label={t("connection.ssh.authenticationAria")}
                       />
                     </div>
 
                     {form.sshAuth === "password" ? (
                       <div className="space-y-1.5">
                         <label className="text-[10px] font-bold uppercase text-muted-foreground">
-                          SSH Password
+                          {t("connection.ssh.password")}
                           {!isEdit && <RequiredMark />}
                         </label>
                         <input
@@ -766,7 +804,7 @@ const ConnectionModalBody: React.FC<ConnectionModalProps> = ({
                           value={form.sshPassword}
                           placeholder={
                             isEdit
-                              ? "Leave blank to keep the current password"
+                              ? t("lib.connection.modal.passwordHint")
                               : undefined
                           }
                           onChange={(e) => {
@@ -785,8 +823,7 @@ const ConnectionModalBody: React.FC<ConnectionModalProps> = ({
                         {!keychainEnabled && (
                           <div className="p-2.5 rounded-xl border text-xs flex items-center justify-between gap-2 bg-amber-500/10 border-amber-500/30 text-amber-200">
                             <span>
-                              SSH password authentication requires the{" "}
-                              {secretStore}.
+                              {t("connection.ssh.needsStore", { store: secretStore })}
                             </span>
                             <button
                               type="button"
@@ -795,7 +832,7 @@ const ConnectionModalBody: React.FC<ConnectionModalProps> = ({
                               }}
                               className="px-2 py-1 rounded-lg bg-primary text-primary-foreground font-bold shrink-0"
                             >
-                              Enable {secretStore}
+                              {t("connection.ssh.enableStore", { store: secretStore })}
                             </button>
                           </div>
                         )}
@@ -804,7 +841,7 @@ const ConnectionModalBody: React.FC<ConnectionModalProps> = ({
                       <>
                         <div className="space-y-1.5">
                           <label className="text-[10px] font-bold uppercase text-muted-foreground">
-                            Private Key
+                            {t("connection.ssh.privateKey")}
                             <RequiredMark />
                           </label>
                           <div className="flex gap-2">
@@ -831,7 +868,7 @@ const ConnectionModalBody: React.FC<ConnectionModalProps> = ({
                               className="pressable h-9 px-3 rounded-xl bg-muted hover:bg-accent text-foreground font-bold border border-border shrink-0 inline-flex items-center gap-1.5"
                             >
                               <FolderOpen className="w-3.5 h-3.5" />
-                              Import
+                              {t("connection.ssh.import")}
                             </button>
                           </div>
                           {showError("sshKeyPath") && (
@@ -842,14 +879,14 @@ const ConnectionModalBody: React.FC<ConnectionModalProps> = ({
                         </div>
                         <div className="space-y-1.5">
                           <label className="text-[10px] font-bold uppercase text-muted-foreground">
-                            Passphrase
+                            {t("connection.ssh.passphrase")}
                           </label>
                           <input
                             type="password"
                             value={form.sshPassphrase}
                             placeholder={
                               isEdit
-                                ? "Leave blank to keep the current passphrase"
+                                ? t("connection.ssh.keepPassphrase")
                                 : undefined
                             }
                             onChange={(e) => {
@@ -890,10 +927,10 @@ const ConnectionModalBody: React.FC<ConnectionModalProps> = ({
               type="button"
               onClick={handleTestConnection}
               disabled={isTesting || !isValid}
-              title={!isValid ? "Fill in all required fields" : undefined}
+              title={!isValid ? t("connection.actions.fillRequired") : undefined}
               className="pressable px-3 py-2 rounded-xl bg-muted hover:bg-accent text-foreground font-bold border border-border transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
             >
-              {isTesting ? "Testing..." : "Test Connection"}
+              {isTesting ? t("connection.actions.testing") : t("connection.actions.test")}
             </button>
             <div className="flex items-center gap-2">
               <button
@@ -901,12 +938,12 @@ const ConnectionModalBody: React.FC<ConnectionModalProps> = ({
                 onClick={onClose}
                 className="pressable px-3 py-2 rounded-xl hover:bg-accent text-muted-foreground hover:text-foreground font-bold transition-colors"
               >
-                Cancel
+                {t("common.actions.cancel")}
               </button>
               <button
                 type="submit"
                 disabled={isSaving || !isValid}
-                title={!isValid ? "Fill in all required fields" : undefined}
+                title={!isValid ? t("connection.actions.fillRequired") : undefined}
                 className="pressable px-4 py-2 rounded-xl bg-primary hover:opacity-90 text-primary-foreground font-bold shadow-md transition-colors disabled:opacity-40 disabled:bg-muted disabled:text-muted-foreground disabled:shadow-none disabled:cursor-not-allowed"
               >
                 {isSaving ? copy.submitting : copy.submit}

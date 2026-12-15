@@ -1,0 +1,35 @@
+import type { Translation } from '@db/i18n';
+import type { dataExport as en } from '../en/export';
+
+export const dataExport = {
+  copying: 'Copiando…',
+  copied: 'Copiado',
+  exporting: 'Exportando…',
+  export: 'Exportar',
+  copyTitle: 'Copiar ({shortcut} para CSV)',
+  downloadTitle: 'Baixar como arquivo',
+  unavailableRows: 'Indisponível enquanto os dados da tabela carregam',
+  noRows: 'Nenhuma linha para copiar ou exportar',
+  unavailableDocuments: 'Indisponível enquanto os documentos carregam',
+  exportDocumentsTitle: 'Exportar os documentos que correspondem à consulta aplicada',
+  loadingRows: 'Carregando todas as linhas…',
+  choosePath: 'Escolha onde salvar…',
+  copiedAs: 'Copiado como {format}',
+  savedRows: { one: '{amount} linha salva em {path}', other: '{amount} linhas salvas em {path}' },
+  savedCollection: '{name} salva em {path}',
+  showInFolder: 'Mostrar na pasta',
+  unknownError: 'erro desconhecido',
+  openFolderFailed: 'Não foi possível abrir a pasta: {reason}',
+  loadFailed: 'Não foi possível carregar todas as linhas: {reason}',
+  copyFailed: 'Não foi possível copiar para a área de transferência: {reason}',
+  exportFailed: 'Não foi possível exportar as linhas: {reason}',
+  exportCollectionFailed: 'Não foi possível exportar a coleção: {reason}',
+  jsonArray: 'Array JSON',
+  extJson: {
+    label: 'Modo Extended JSON',
+    relaxed: 'Relaxado',
+    relaxedTitle: 'Números simples e datas ISO quando não há perda',
+    canonical: 'Canônico',
+    canonicalTitle: 'Todo número e data leva seu tipo BSON',
+  },
+} satisfies Translation<typeof en>;

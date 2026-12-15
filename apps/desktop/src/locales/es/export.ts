@@ -1,0 +1,35 @@
+import type { Translation } from '@db/i18n';
+import type { dataExport as en } from '../en/export';
+
+export const dataExport = {
+  copying: 'Copiando…',
+  copied: 'Copiado',
+  exporting: 'Exportando…',
+  export: 'Exportar',
+  copyTitle: 'Copiar ({shortcut} para CSV)',
+  downloadTitle: 'Descargar como archivo',
+  unavailableRows: 'No disponible mientras se cargan los datos de la tabla',
+  noRows: 'No hay filas para copiar ni exportar',
+  unavailableDocuments: 'No disponible mientras se cargan los documentos',
+  exportDocumentsTitle: 'Exportar los documentos que coinciden con la consulta aplicada',
+  loadingRows: 'Cargando todas las filas…',
+  choosePath: 'Elige dónde guardar…',
+  copiedAs: 'Copiado como {format}',
+  savedRows: { one: '{amount} fila guardada en {path}', other: '{amount} filas guardadas en {path}' },
+  savedCollection: '{name} guardada en {path}',
+  showInFolder: 'Mostrar en la carpeta',
+  unknownError: 'error desconocido',
+  openFolderFailed: 'No se pudo abrir la carpeta: {reason}',
+  loadFailed: 'No se pudieron cargar todas las filas: {reason}',
+  copyFailed: 'No se pudo copiar al portapapeles: {reason}',
+  exportFailed: 'No se pudieron exportar las filas: {reason}',
+  exportCollectionFailed: 'No se pudo exportar la colección: {reason}',
+  jsonArray: 'Array JSON',
+  extJson: {
+    label: 'Modo Extended JSON',
+    relaxed: 'Relajado',
+    relaxedTitle: 'Números simples y fechas ISO cuando no hay pérdida',
+    canonical: 'Canónico',
+    canonicalTitle: 'Cada número y fecha lleva su tipo BSON',
+  },
+} satisfies Translation<typeof en>;

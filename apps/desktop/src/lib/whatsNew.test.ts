@@ -12,7 +12,10 @@ import {
   releasesBetween,
   saveLastSeenVersion,
   splitInlineCode,
+  whatsNewDrawerModel,
 } from './whatsNew';
+import { createFormatters } from '@db/i18n';
+import { translatorFor } from '../i18n';
 
 const entry = (version: string, extra: Partial<ChangelogEntry> = {}): ChangelogEntry => ({
   version,
@@ -261,5 +264,34 @@ describe('followScroll', () => {
       active: 1,
       target: null,
     });
+  });
+});
+
+describe('whatsNewDrawerModel', () => {
+  const model = (locale: 'en' | 'pt-BR' | 'es', entries: ChangelogEntry[] = [entry('0.1.24', { date: '2026-11-14' })], since: string | null = null) =>
+    whatsNewDrawerModel(entries, since, { locale, t: translatorFor(locale).t, format: createFormatters(locale) });
+
+  test('notes that release notes are in English under a non-English locale only', () => {
+    expect(model('en').notice).toBeNull();
+    expect(model('pt-BR').notice).toBe('As notas de versão são publicadas em inglês.');
+    expect(model('es').notice).toBe('Las notas de versión se publican en inglés.');
+  });
+
+  test('formats release dates for the locale', () => {
+    expect(model('en').releases[0]?.dateLabel).toBe('Nov 14, 2026');
+    expect(model('pt-BR').releases[0]?.dateLabel).toBe('14 de nov. de 2026');
+  });
+
+  test('leaves an unparseable date as written', () => {
+    expect(model('en', [entry('0.1.24', { date: 'soon' })]).releases[0]?.dateLabel).toBe('soon');
+  });
+
+  test('the subtitle follows the situation and the language', () => {
+    const two = [entry('0.1.24', { releases: 2 }), entry('0.1.23')];
+    expect(model('en', two, '0.1.20').subtitle).toBe('Everything since v0.1.20, across 3 releases.');
+    expect(model('en', [entry('0.1.24')], '0.1.23').subtitle).toBe("You're up to date from v0.1.23.");
+    expect(model('en', two).subtitle).toBe('Every release so far, 3 in all.');
+    expect(model('en', [entry('0.1.24')]).subtitle).toBe('Release 0.1.24');
+    expect(model('pt-BR', two, '0.1.20').subtitle).toContain('0.1.20');
   });
 });

@@ -70,7 +70,6 @@ export const lib = {
       'Esta cópia do Bizzi DB não foi instalada pelo AppImage nem pelo pacote .deb, então não consegue se atualizar sozinha. Baixe a versão mais recente na página de lançamentos.',
   },
   connection: {
-    required: 'Obrigatório',
     portRange: 'Informe uma porta de 1 a 65535',
     poolSizeRange: 'Informe um tamanho de pool de 1 a 32',
     sshNeedsKeychain:

@@ -1,3 +1,4 @@
+import { tEn, type T } from '../i18n';
 import type { Environment, SslMode } from '../types';
 
 const LOOPBACK_HOSTS = new Set([
@@ -22,10 +23,11 @@ export function warnInsecureConnection(
   host: string,
   sslMode: SslMode,
   environment?: Environment,
+  t: T = tEn,
 ): string | null {
   if (sslMode !== 'disabled' || isLoopbackHost(host)) return null;
   if (environment === 'production') {
-    return 'Production connections should use SSL. Credentials and data will be sent in plaintext.';
+    return t('connection.security.productionPlaintext');
   }
-  return 'This host is not local. Enable SSL to encrypt credentials and data in transit.';
+  return t('connection.security.remoteHost');
 }

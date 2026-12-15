@@ -468,7 +468,7 @@ describe('connectionForm localized', () => {
       { passwordRequired: true, keychainEnabled: true },
       es
     );
-    expect(errors.name).toBe('Obligatorio');
+    expect(errors.name).toBe('Ingresa un nombre');
     expect(errors.port).toBe('Ingresa un puerto del 1 al 65535');
     const ssh = connectionFormErrors(
       { ...defaultConnectionForm('postgres'), sshEnabled: true, sshHost: 'h', sshUser: 'u', sshAuth: 'password' },
@@ -479,5 +479,17 @@ describe('connectionForm localized', () => {
       'Ative o armazenamento seguro do sistema (chaves do sistema) para usar a autenticação SSH por senha'
     );
     expect(connectionModalCopy(false, es).submit).toBe('Conectar a la base de datos');
+  });
+});
+
+describe('connectionFormErrors in another language', () => {
+  test('required-field messages come from the connection catalog', () => {
+    const { t } = translatorFor('es');
+    const errors = connectionFormErrors(
+      { ...defaultConnectionForm(), host: '' },
+      { passwordRequired: false, keychainEnabled: true },
+      t,
+    );
+    expect(errors.host).toBe('Ingresa el host');
   });
 });

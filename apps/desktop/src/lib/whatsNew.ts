@@ -1,3 +1,5 @@
+import type { Formatters, Locale } from '@db/i18n';
+import type { T } from '../i18n';
 import type { ChangeKind, ChangelogEntry } from './changelog';
 
 export const LAST_SEEN_VERSION_KEY = 'bizzi.lastSeenVersion';
@@ -191,5 +193,42 @@ export function followScroll(
   return {
     active: activeReleaseIndex(sectionTops, scrollTop, { atBottom: options.atBottom }),
     target: null,
+  };
+}
+
+export interface WhatsNewDrawerModel {
+  subtitle: string;
+  /** Shown under every locale but English: release notes are not translated. */
+  notice: string | null;
+  releases: { entry: ChangelogEntry; dateLabel: string }[];
+}
+
+function releaseDate(iso: string, format: Formatters): string {
+  const date = new Date(`${iso}T00:00:00`);
+  if (Number.isNaN(date.getTime())) return iso;
+  return format.date(date, { year: 'numeric', month: 'short', day: 'numeric' });
+}
+
+export function whatsNewDrawerModel(
+  entries: readonly ChangelogEntry[],
+  since: string | null,
+  i18n: { locale: Locale; t: T; format: Formatters },
+): WhatsNewDrawerModel {
+  const { locale, t, format } = i18n;
+  const releaseCount = entries.reduce((sum, e) => sum + e.releases, 0);
+  const releases = String(releaseCount);
+  let subtitle: string;
+  if (since) {
+    subtitle =
+      releaseCount > 1
+        ? t('whatsNew.subtitle.sinceMany', { since, releases })
+        : t('whatsNew.subtitle.upToDate', { since });
+  } else {
+    subtitle = entries.length > 1 ? t('whatsNew.subtitle.all', { releases }) : (entries[0]?.title ?? '');
+  }
+  return {
+    subtitle,
+    notice: locale === 'en' ? null : t('common.language.releaseNotesInEnglish'),
+    releases: entries.map((entry) => ({ entry, dateLabel: releaseDate(entry.date, format) })),
   };
 }

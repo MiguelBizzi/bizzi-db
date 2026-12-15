@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test';
+import { translatorFor } from '../i18n';
 import {
   defaultSslForHost,
   isLoopbackHost,
@@ -45,5 +46,13 @@ describe('warnInsecureConnection', () => {
     expect(
       warnInsecureConnection('db.example.com', 'disabled', 'production'),
     ).toContain('Production');
+  });
+});
+
+describe('warnInsecureConnection in another language', () => {
+  test('uses the connection catalog', () => {
+    const { t } = translatorFor('pt-BR');
+    expect(warnInsecureConnection('db.example.com', 'disabled', 'production', t)).toContain('SSL');
+    expect(warnInsecureConnection('db.example.com', 'disabled', 'production', t)).not.toContain('Production');
   });
 });
