@@ -400,7 +400,7 @@ export const InteractiveErd: React.FC<InteractiveErdProps> = ({
   return (
     <div className="flex-1 flex flex-col h-full bg-background overflow-hidden font-sans select-none text-foreground">
       <div className="p-3 bg-card border-b border-border flex flex-wrap items-center justify-between gap-2 shrink-0 font-mono text-xs">
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-3 min-w-0">
           <div className="flex items-center gap-2 font-bold text-foreground">
             <Network className="w-4 h-4 text-primary" />
             <span>{t('schema.erd.title')}</span>
@@ -417,7 +417,10 @@ export const InteractiveErd: React.FC<InteractiveErdProps> = ({
               }),
             })}
           </span>
-          <span className="hidden sm:inline text-[10px] text-muted-foreground font-sans italic">
+          <span
+            className="hidden sm:block min-w-0 truncate text-[10px] text-muted-foreground font-sans italic"
+            title={t('schema.erd.panHint')}
+          >
             {t('schema.erd.panHint')}
           </span>
         </div>
