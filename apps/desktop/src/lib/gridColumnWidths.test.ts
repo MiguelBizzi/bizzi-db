@@ -106,3 +106,18 @@ describe("estimateColumnWidths", () => {
     expect(narrow).toBeLessThan(wide);
   });
 });
+
+test("a codec that previews json inline sizes json cells from the preview text", () => {
+  const preview = "{ street: \"10 Main Street\", city: \"Lisbon\", … }";
+  const inline = {
+    display: () => ({ kind: "json" as const, text: preview }),
+    isJson: () => true,
+    previewsJsonInline: true,
+  };
+  const sql = { display: () => ({ kind: "json" as const, text: preview }), isJson: () => true };
+  const col = { name: "a", type: "object", isNullable: true } as any;
+  const [inlineWidth] = estimateColumnWidths([col], [{ a: 1 }], { charWidth: 7, pending: [], codec: inline });
+  const [sqlWidth] = estimateColumnWidths([col], [{ a: 1 }], { charWidth: 7, pending: [], codec: sql });
+  expect(inlineWidth).toBeGreaterThan(sqlWidth);
+  expect(inlineWidth).toBeGreaterThanOrEqual(Math.ceil(preview.length * 7 * (11 / 12)));
+});

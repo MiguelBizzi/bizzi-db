@@ -207,4 +207,17 @@ describe('inlinePreview', () => {
   test('scalars match previewText', () => {
     expect(inlinePreview({ t: 'int32', v: '5' })).toBe('5');
   });
+  test('a huge array stays fast and bounded', () => {
+    const items: DocValue[] = Array.from({ length: 2_000_000 }, (_, i) => ({ t: 'int32', v: String(i) }));
+    const start = performance.now();
+    const text = inlinePreview({ t: 'array', items });
+    expect(performance.now() - start).toBeLessThan(5);
+    expect(text.length).toBeLessThanOrEqual(60);
+    expect(text.startsWith('[0, 1, 2')).toBe(true);
+    expect(text.endsWith(', …]')).toBe(true);
+  });
+  test('a huge string is cut before it is processed', () => {
+    const text = inlinePreview({ t: 'array', items: [s('x'.repeat(5_000_000))] });
+    expect(text.length).toBeLessThanOrEqual(60);
+  });
 });

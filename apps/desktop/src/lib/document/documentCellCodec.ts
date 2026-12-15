@@ -64,11 +64,12 @@ function plainText(cell: DocumentCell): string {
 
 function unquotedString(text: string): string {
   if (text === '') return '""';
-  const flat = text.replace(/\s*[\r\n]+\s*/g, ' ');
+  const flat = text.slice(0, 320).replace(/\s*[\r\n]+\s*/g, ' ');
   return flat.length > 80 ? flat.slice(0, 79) + '…' : flat;
 }
 
 export const documentCellCodec: CellCodec = {
+  previewsJsonInline: true,
   display(value, column) {
     const cell = cellDocValue(value);
     if (isAbsent(cell)) return { kind: 'missing', text: '' };

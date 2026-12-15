@@ -56,17 +56,20 @@ export interface ColumnWidthOptions {
   charWidth: number;
   /** Staged edits: their new value can be wider than anything loaded. */
   pending: readonly PendingCellText[];
-  codec?: Pick<CellCodec, "display" | "isJson">;
+  codec?: Pick<CellCodec, "display" | "isJson" | "previewsJsonInline">;
 }
 
 function valueWidth(
   value: unknown,
   column: ColumnDefinition,
   charWidth: number,
-  codec: Pick<CellCodec, "display" | "isJson">,
+  codec: Pick<CellCodec, "display" | "isJson" | "previewsJsonInline">,
 ): number {
   // Checked before `display` so a JSON cell is never stringified just to be measured.
   if (codec.isJson(value, column)) {
+    if (codec.previewsJsonInline) {
+      return cellTextUnits(codec.display(value, column).text) * charWidth * (11 / 12) + JSON_BUTTON_CHROME;
+    }
     return JSON_PREVIEW_CHARS * charWidth * (11 / 12) + JSON_BUTTON_CHROME;
   }
   const { kind, text } = codec.display(value, column);

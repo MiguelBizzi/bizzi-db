@@ -23,6 +23,8 @@ export interface CellCodec {
   parse(text: string, column: ColumnDefinition, previous: unknown): unknown;
   equal(a: unknown, b: unknown): boolean;
   isJson(value: unknown, column: ColumnDefinition): boolean;
+  /** JSON cells show their `display` text, so column widths measure it instead of a fixed preview. */
+  previewsJsonInline?: boolean;
   searchText(value: unknown): string;
   sortKey(value: unknown): string | number | null;
   filterText(value: unknown): string;

@@ -163,34 +163,42 @@ function truncate(text: string, max: number): string {
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
-
 const collapseLines = (text: string) => text.replace(/\s*[\r\n]+\s*/g, ' ');
+
+/** Characters kept before collapsing and quoting: far more than any preview shows. */
+const CUT_MARGIN = 4;
+
+function inlineString(text: string, max: number): string {
+  return previewText({ t: 'string', v: collapseLines(text.slice(0, max * CUT_MARGIN)) }, max);
+}
 
 function inlineItem(v: DocValue): string {
   if (v.t === 'object') return v.entries.length === 0 ? '{}' : '{…}';
   if (v.t === 'array') return v.items.length === 0 ? '[]' : '[…]';
-  return v.t === 'string' ? previewText({ t: 'string', v: collapseLines(v.v) }, 40) : previewText(v, 40);
+  return v.t === 'string' ? inlineString(v.v, 40) : previewText(v, 40);
 }
 
-function inlineList(open: string, close: string, parts: string[], pad: string, max: number): string {
+function inlineList(open: string, close: string, count: number, part: (i: number) => string, pad: string, max: number): string {
   const wrap = (shown: string[], more: boolean) =>
     `${open}${pad}${[...shown, ...(more ? ['…'] : [])].join(', ')}${pad}${close}`;
+  // Every part is at least one character, so `max` parts always overfill the preview.
+  const parts = Array.from({ length: Math.min(count, max) }, (_, i) => part(i));
   let fit = 0;
-  while (fit < parts.length && wrap(parts.slice(0, fit + 1), fit + 1 < parts.length).length <= max) fit++;
-  return truncate(wrap(parts.slice(0, fit), fit < parts.length), max);
+  while (fit < parts.length && wrap(parts.slice(0, fit + 1), fit + 1 < count).length <= max) fit++;
+  return truncate(wrap(parts.slice(0, fit), fit < count), max);
 }
 
 /** One-line grid text: the first fields or items of a container, nested containers collapsed. */
 export function inlinePreview(v: DocValue, max = 60): string {
   if (v.t === 'object') {
     if (v.entries.length === 0) return '{}';
-    return inlineList('{', '}', v.entries.map(([k, child]) => `${k}: ${inlineItem(child)}`), ' ', max);
+    return inlineList('{', '}', v.entries.length, (i) => `${v.entries[i][0]}: ${inlineItem(v.entries[i][1])}`, ' ', max);
   }
   if (v.t === 'array') {
     if (v.items.length === 0) return '[]';
-    return inlineList('[', ']', v.items.map(inlineItem), '', max);
+    return inlineList('[', ']', v.items.length, (i) => inlineItem(v.items[i]), '', max);
   }
-  return v.t === 'string' ? previewText({ t: 'string', v: collapseLines(v.v) }, max) : previewText(v, max);
+  return v.t === 'string' ? inlineString(v.v, max) : previewText(v, max);
 }
 
 export function previewText(v: DocValue, max = 80): string {
