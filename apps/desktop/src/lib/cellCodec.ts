@@ -32,7 +32,7 @@ export interface CellCodec {
   filterText(value: unknown): string;
   clipboardText(value: unknown): string;
   /** Text of a staged, not yet applied, inserted row's cell (never null or undefined). */
-  insertText(value: unknown): string;
+  insertText(value: unknown, t?: T): string;
   /** Extra "Set as" entries beyond Empty/NULL/Default. */
   extraSetActions?(column: ColumnDefinition, t?: T): CellSetAction[];
   /** Whether "Set as → Empty" applies to this value; offered everywhere when absent. */

@@ -302,3 +302,11 @@ describe('collectionStats', () => {
     expect(stats(pt, { kind: 'view', documentCount: null, sizeMb: null })).toEqual(['View somente leitura']);
   });
 });
+
+describe('collectionStats of zero documents', () => {
+  test('pt-BR says Nenhum documento, es keeps 0 documentos', () => {
+    const empty = { ...users, documentCount: 0, sizeMb: null };
+    expect(collectionStats(empty, translatorFor('pt-BR').t)[1]).toBe('Nenhum documento');
+    expect(collectionStats(empty, translatorFor('es').t)[1]).toBe('0 documentos');
+  });
+});

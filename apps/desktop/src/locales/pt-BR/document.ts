@@ -82,7 +82,7 @@ export const document = {
     collapse: 'Recolher',
   },
   results: {
-    documents: { one: '{amount} documento', other: '{amount} documentos' },
+    documents: { zero: 'Nenhum documento', one: '{amount} documento', other: '{amount} documentos' },
     affected: '{amount} afetados',
     ariaLabel: 'Resultado de {command}',
     saved: 'Salvo em {path}',
@@ -143,7 +143,7 @@ export const document = {
   structure: {
     title: 'Estrutura — {id}',
     database: 'banco de dados {database}',
-    documents: { one: '{amount} documento', other: '{amount} documentos' },
+    documents: { zero: 'Nenhum documento', one: '{amount} documento', other: '{amount} documentos' },
     fields: 'Campos',
     validation: 'Regras de validação',
     noIndexes: 'Nenhum índice nesta coleção.',

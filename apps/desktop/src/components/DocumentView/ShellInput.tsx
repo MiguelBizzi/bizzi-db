@@ -8,6 +8,7 @@ import { autocompletion } from '@codemirror/autocomplete';
 import { documentHighlightStyle } from '../../lib/sqlSyntaxTheme';
 import { filterCompletions, type ShellField } from '../../lib/document/shellComplete';
 import { BASIC_SETUP_WITHOUT_KEYMAPS, EDITOR_KEYMAP } from '../../lib/editorKeymap';
+import { useI18n } from '../../i18n';
 import { sqlEditorTheme } from '../SqlEditor/editorTheme';
 import { shellCompletionSource } from './shellCompletion';
 import { shellMarks } from './shellMarks';
@@ -68,6 +69,9 @@ export function ShellInput({
   'aria-label': ariaLabel,
   className,
 }: ShellInputProps) {
+  const { t } = useI18n();
+  const tRef = useRef(t);
+  tRef.current = t;
   const viewRef = useRef<EditorView | null>(null);
   const onSubmitRef = useRef(onSubmit);
   onSubmitRef.current = onSubmit;
@@ -99,7 +103,7 @@ export function ShellInput({
       // Listed before the Enter keymap below so Enter picks an open completion instead of applying.
       autocompletion({
         activateOnTyping: true,
-        override: [shellCompletionSource((text, caret) => filterCompletions(text, caret, fieldsRef.current))],
+        override: [shellCompletionSource((text, caret) => filterCompletions(text, caret, fieldsRef.current, tRef.current))],
       }),
       sqlEditorTheme,
       singleLineTheme,

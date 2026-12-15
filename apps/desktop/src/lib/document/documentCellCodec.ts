@@ -137,9 +137,9 @@ export const documentCellCodec: CellCodec = {
   },
   filterText: (value) => plainText(cellDocValue(value)),
   clipboardText: (value) => plainText(cellDocValue(value)),
-  insertText(value) {
+  insertText(value, t: T = tEn) {
     const cell = cellDocValue(value);
-    return isAbsent(cell) ? '' : previewText(cell);
+    return isAbsent(cell) ? '' : previewText(cell, undefined, t);
   },
   extraSetActions(column, t: T = tEn) {
     return column.name === '_id' ? [] : [{ id: 'remove-field', label: t('document.cell.removeField'), value: REMOVE_FIELD }];

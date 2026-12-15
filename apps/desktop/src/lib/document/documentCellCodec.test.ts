@@ -234,3 +234,11 @@ describe('documentCellCodec messages localized', () => {
     expect(action?.label).toBe('Quitar campo');
   });
 });
+
+describe('insertText localized', () => {
+  test('container summaries of a staged insert read in the reader locale', () => {
+    const value: DocValue = { t: 'object', entries: [['a', { t: 'int32', v: '1' }]] };
+    expect(codec.insertText(value)).toBe('{ 1 field }');
+    expect(codec.insertText(value, translatorFor('pt-BR').t)).toBe('{ 1 campo }');
+  });
+});

@@ -1261,7 +1261,7 @@ export const TableDataGrid: React.FC<TableDataGridProps> = ({
                             NULL
                           </span>
                         ) : (
-                          cellCodec.insertText(insert.data[col.name])
+                          cellCodec.insertText(insert.data[col.name], t)
                         )}
                       </td>
                     ))}

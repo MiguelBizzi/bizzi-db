@@ -63,3 +63,10 @@ describe('resultSummary localized', () => {
     expect(resultSummary({ ...base, documents: many }, translatorFor('en').t)).toEqual(['12 ms', '1234 documents']);
   });
 });
+
+describe('document counts of zero', () => {
+  test('pt-BR says Nenhum documento, es keeps 0 documentos', () => {
+    expect(resultSummary({ ...base, documents: [] }, translatorFor('pt-BR').t)[1]).toBe('Nenhum documento');
+    expect(resultSummary({ ...base, documents: [] }, translatorFor('es').t)[1]).toBe('0 documentos');
+  });
+});
