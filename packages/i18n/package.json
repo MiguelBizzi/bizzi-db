@@ -5,7 +5,9 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
-    "./react": "./src/react.tsx"
+    "./react": "./src/react.tsx",
+    "./testing": "./src/testing.ts",
+    "./catalogs": "./src/catalogs/index.ts"
   },
   "scripts": {
     "lint": "tsc --noEmit",

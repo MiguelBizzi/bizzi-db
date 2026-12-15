@@ -37,6 +37,8 @@ export interface Translator<M> {
   has(key: string): boolean;
 }
 
+export const PLACEHOLDER_PATTERN = /\{(\w+)\}/g;
+
 const pluralRules = new Map<Locale, Intl.PluralRules>();
 const numberFormats = new Map<Locale, Intl.NumberFormat>();
 
@@ -79,7 +81,7 @@ function selectForm(forms: PluralForms, count: number, locale: Locale): string {
 
 function interpolate(template: string, params: Params | undefined, locale: Locale): string {
   if (!params) return template;
-  return template.replace(/\{(\w+)\}/g, (placeholder, name: string) => {
+  return template.replace(PLACEHOLDER_PATTERN, (placeholder, name: string) => {
     const value = params[name];
     if (value === undefined) return placeholder;
     return typeof value === 'number' ? numberFormatFor(locale).format(value) : String(value);
