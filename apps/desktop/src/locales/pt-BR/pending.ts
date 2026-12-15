@@ -5,8 +5,8 @@ export const pending = {
   summary: {
     none: 'Nada preparado',
     waiting: {
-      one: '{amount} alteração pendente de revisão',
-      other: '{amount} alterações pendentes de revisão',
+      one: '{amount} alteração para revisar',
+      other: '{amount} alterações para revisar',
     },
   },
   schemaCommitNotice:

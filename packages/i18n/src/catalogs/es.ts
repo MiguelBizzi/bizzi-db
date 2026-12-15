@@ -41,11 +41,11 @@ export const commonEs = {
     settings: 'Configuración',
     keyboardShortcuts: 'Atajos de teclado',
     whatsNew: 'Novedades',
-    changelog: 'Novedades',
+    changelog: 'Registro de cambios',
     learnMore: 'Más información',
   },
   language: {
     label: 'Idioma',
-    releaseNotesInEnglish: 'Las notas de versión se publican en inglés.',
+    releaseNotesInEnglish: 'Las notas de la versión se publican en inglés.',
   },
 } satisfies Translation<typeof commonEn>;

@@ -2,11 +2,11 @@ import type { Translation } from '@db/i18n';
 import type { metrics as en } from '../en/metrics';
 
 export const metrics = {
-  title: 'Desempenho e saúde do armazenamento do banco',
+  title: 'Desempenho e armazenamento do banco',
   realtime: 'Análise em tempo real de {name} ({dialect})',
   status: '🟢 Status: saudável',
   throughput: 'Vazão (QPS)',
-  throughputTrend: '↑ +12,4% em relação a 1h atrás',
+  throughputTrend: '↑ +{percent} vs. 1 h atrás',
   activeConnections: 'Conexões ativas',
   poolUtilization: 'Uso do pool: 36%',
   cacheHitRatio: 'Taxa de acerto do cache',
@@ -22,19 +22,20 @@ export const metrics = {
   storage: {
     title: 'Distribuição do armazenamento',
     headline: {
-      one: 'Top {amount}: a tabela usa {percent}% de {size}',
-      other: 'Top {amount}: as tabelas usam {percent}% de {size}',
+      one: 'A maior tabela usa {percent}% de {size}',
+      other: 'As {amount} maiores tabelas usam {percent}% de {size}',
     },
     none: 'Nenhum dado de armazenamento disponível',
     withoutSize: {
-      one: '{amount} sem dados de tamanho',
-      other: '{amount} sem dados de tamanho',
+      one: '{amount} sem tamanho disponível',
+      other: '{amount} sem tamanho disponível',
     },
     shareLabel: 'Participação das maiores tabelas no armazenamento total',
     rowTitle: '{name} · {size} · {percent}% do total',
     segmentTitle: '{name} · {size} · {percent}',
     otherTitle: 'Todas as outras tabelas · {size}',
     search: {
+      zero: 'Buscar tabelas…',
       one: 'Buscar em {amount} tabela…',
       other: 'Buscar em {amount} tabelas…',
     },
@@ -52,8 +53,8 @@ export const metrics = {
       other: 'Mostrando todas as {amount} tabelas',
     },
     unknownSize: {
-      one: '{amount} tabela/view sem dados de tamanho',
-      other: '{amount} tabelas/views sem dados de tamanho',
+      one: '{amount} tabela ou view sem tamanho disponível',
+      other: '{amount} tabelas ou views sem tamanho disponível',
     },
   },
 } satisfies Translation<typeof en>;

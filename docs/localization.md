@@ -48,13 +48,70 @@ The baseline. Entries in bold are enforced by tests: a message whose English tex
 | download | baixar (button: Baixar) | descargar |
 | **SSH tunnel** | **túnel SSH** | **túnel SSH** |
 | **schema designer** | **designer de schema** | **diseñador de esquema** |
-| changelog / What's New | Novidades | Novedades |
+| What's New (the sheet) | Novidades | Novedades |
+| changelog (full history) | Novidades | Registro de cambios |
+| grid (data grid) | grade | cuadrícula |
+| activity log | log de atividade | registro de actividad |
+| stage / staged | preparar / preparado | preparar / preparado |
+| workspace | espaço de trabalho | espacio de trabajo |
+| write (database) | gravação | escritura |
+| not supported (feature or syntax) | não é suportado | no se admite / no se admite |
+| save | salvar | guardar |
+| report an issue | relatar um problema | reportar un problema |
+| statement | instrução | instrucción |
+| pane | painel | panel |
+| collation | collation | intercalación |
+| database engine | tipo de banco de dados | motor |
+| release | versão | versión |
+| index scan | varredura | escaneo |
+| release notes | notas de versão | notas de la versión |
 
 Notes:
 
 - pt-BR keeps `schema`, `view` and `procedure` as developers say them in Brazil. Those leaves are identical to English by design and are listed in `allowIdentical` where a test checks them.
 - The enforced keychain term in pt-BR is "chaves do sistema"; "chaveiro" and "Acesso às Chaves" (the macOS app name) are also accepted, so natural macOS wording passes.
 - "Delete" for a row and "Drop" for an object both read `excluir` / `eliminar`. "Truncate" and "Empty" read `esvaziar` / `vaciar`.
+
+## Review rules
+
+Findings from the native-speaker review that keep recurring. Forbidden forms are enforced by `FORBIDDEN_TERMS`.
+
+### pt-BR
+
+- Unsupported features and syntax read "não é suportado/suportada", never "não é compatível". "Compatível" stays for engines, versions and platforms ("bancos compatíveis", "macOS 12 ou superior").
+- Saving is "salvar/salvo", never "guardar/guardado". Storage in prose can also use "armazenar".
+- Database writes are "gravações", never "escritas".
+- A row is always "linha", never "registro". The activity log is "Log de atividade" everywhere; "registro de auditoria" is not used.
+- The system keychain is "chaves do sistema" mid-sentence and "Chaves do sistema" only at the start of a label. The macOS app name "Acesso às Chaves" keeps its capitals.
+- Gender: procedure and view are feminine ("a procedure", "nova view"), schema is masculine.
+- Staging is "preparar/preparado" in the app and on the landing page, never "em espera" or "aguardando". Write "em Alterações pendentes", not "aguardando em Alterações pendentes".
+- Drawer close buttons read "Fechar exclusão de X", "Fechar edição de X", "Fechar adição de X", never "Fechar excluir X".
+- Dialog titles are "Nova conexão" and "Editar conexão", never "perfil de conexão".
+- "Reportar" is a calque; use "relatar". A banner is dismissed with "Fechar", not "Dispensar".
+- Prose says "espaço de trabalho", not "workspace".
+- Join is "join" in running text ("usam em joins", "fazer join com"); do not use "juntar".
+- Compact ERD labels use "lin." for rows, since a lone "l" reads as litres.
+- Keep a short toggle or chip within about 1.6 times the English length.
+
+### es
+
+- `{store}` and similar interpolated platform names already carry the noun ("llavero del sistema"). Write "el {store}", never "almacén seguro del sistema ({store})".
+- "In place" is "directamente", not "en el lugar". "Carry over" is "trasladar", not "pasar". "Follow" in the sense of adapt is "adaptarse", not "seguir".
+- Closing a panel reads "Cerrar panel de <nombre>", never "Cerrar <infinitivo> <objeto>" ("Cerrar eliminar tabla").
+- Never "Falló al" plus an infinitive; write "No se pudo" plus the infinitive.
+- Staging is "preparar/preparado" (never "en espera", "esperando"). Committing a staged change is "aplicar", never "confirmar". A banner is dismissed with "Cerrar", never "Descartar".
+- One word per concept: "tipo de dato" (singular), "escaneo" for an index scan (not "recorrido"), "versión" (never "lanzamiento"), "registro de actividad", "notas de la versión", "motor" for the database engine, "instrucción" for a SQL statement (not "sentencia"), "intercalación" for collation.
+- Region: avoid "seguido" for "often", "liviano", "letra chica", "letra pequeña", "grilla". Use "con frecuencia", "ligero", "sin condiciones ocultas", "cuadrícula". "Pulsa/pulse" is Spain-only; use "presiona" or "haz clic".
+- Quoted OS and vendor strings keep their own wording and are exempt from the `tú` rule: the Windows SmartScreen text "Windows protegió su PC" keeps `su`.
+- A count such as "affected" is a plural object with `one` and `other`, never a bare plural adjective.
+- Prefer `Orden ascendente` to `Ordenar de forma ascendente`, `Distinguir mayúsculas` to `Distinguir mayúsculas y minúsculas`, `Usar NULL` to `Establecer como NULL`.
+
+### Both
+
+- Never translate a code identifier inside a placeholder or hint (`deleted_at`, `shop.user_role`, `{ field: value }`); translate only the surrounding prose. The forbidden-term check skips snake_case identifiers.
+- Use the single ellipsis `…` even where the English source has `...`.
+- A plural that can render 0 needs a `zero` form where the language reads badly without it (pt-BR field and item counts, "search in N tables", affected counts).
+- A number embedded in a message is a parameter filled by `format`, so each locale gets its own decimal separator (`metrics.throughputTrend`); never write "12,4%" in a catalog.
 
 ## Never translate
 

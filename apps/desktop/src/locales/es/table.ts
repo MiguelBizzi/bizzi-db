@@ -56,7 +56,7 @@ export const table = {
     closeHint: 'esc cerrar',
     rowsLoaded: { one: '{amount} fila', other: '{amount} filas' },
     rowsLoadedMore: { one: '{amount} fila cargada, hay más disponibles', other: '{amount} filas cargadas, hay más disponibles' },
-    setNull: 'Establecer como NULL',
+    setNull: 'Usar NULL',
   },
   filterInput: {
     placeholder: 'Escribe una condición y presiona Enter',
@@ -137,8 +137,8 @@ export const table = {
     copiedCell: 'Valor de la celda copiado',
     copiedAs: 'Copiado como {format}',
     menu: {
-      sortAscending: 'Ordenar de forma ascendente',
-      sortDescending: 'Ordenar de forma descendente',
+      sortAscending: 'Orden ascendente',
+      sortDescending: 'Orden descendente',
       hideColumn: 'Ocultar columna',
       copyCell: 'Copiar el valor de esta celda',
       chooseReferenced: 'Elegir la fila referenciada…',

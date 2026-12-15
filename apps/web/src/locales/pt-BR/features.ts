@@ -3,7 +3,7 @@ import type { features as en } from '../en/features';
 
 export const features = {
   kicker: 'O que vem na v{version}',
-  title: 'O espaço de trabalho que você realmente recebe',
+  title: 'O espaço de trabalho como ele é',
   intro:
     'SQL, tabelas, schema e conexões, para PostgreSQL, MySQL e SQL Server, rodando na sua máquina.',
   tableGrid: {
@@ -15,7 +15,7 @@ export const features = {
   },
   erd: {
     title: 'ERD interativo',
-    body: 'Relações de chave estrangeira a partir do catálogo ao vivo. Mova, amplie, busque, arraste tabelas e exporte um PNG. Abra um nó direto na grade de dados ou no designer de schema.',
+    body: 'Relações de chave estrangeira a partir do catálogo ao vivo. Navegue, dê zoom, busque, arraste tabelas e exporte um PNG. Abra um nó direto na grade de dados ou no designer de schema.',
   },
   schemaDesigner: {
     body: 'Inspecione colunas e índices e adicione, edite ou exclua colunas executando o DDL gerado no seu banco.',
@@ -26,6 +26,6 @@ export const features = {
   },
   palette: {
     title: 'Paleta de comandos',
-    body: '⌘K / Ctrl+K leva você a tabelas, consultas salvas, ao ERD, às métricas, às alterações pendentes e ao log de atividades sem tirar as mãos do teclado.',
+    body: '⌘K / Ctrl+K leva você a tabelas, consultas salvas, ao ERD, às métricas, às alterações pendentes e ao log de atividade sem tirar as mãos do teclado.',
   },
 } satisfies Translation<typeof en>;

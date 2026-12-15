@@ -9,7 +9,7 @@ export const faq = {
   },
   passwords: {
     q: 'Onde ficam as senhas das conexões?',
-    a: 'Na sua máquina. Ative as Chaves do sistema em Configurações ou guarde os segredos em um arquivo local no diretório de dados do app. Nada é enviado para fora.',
+    a: 'Na sua máquina. Ative as chaves do sistema em Configurações ou salve os segredos em um arquivo local no diretório de dados do app. Nada é enviado para fora.',
   },
   offline: {
     q: 'Funciona offline?',
@@ -20,7 +20,7 @@ export const faq = {
     a: 'Sim. Cada conexão pode abrir um túnel SSH com senha ou chave privada. Os modos SSL são configurados por perfil.',
   },
   install: {
-    q: 'Como eu instalo?',
+    q: 'Como instalar o Bizzi DB?',
     a: 'Baixe o DMG universal para macOS, o instalador x64 para Windows ou o .deb ou AppImage para Linux x86_64 na última versão do GitHub Releases. No Windows, o instalador ainda não tem assinatura de código, então na primeira vez o SmartScreen mostra "O Windows protegeu o computador": clique em Mais informações e depois em Executar assim mesmo. As atualizações seguintes são instaladas de dentro do app e verificadas antes de rodar.',
   },
   why: {

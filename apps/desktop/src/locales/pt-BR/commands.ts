@@ -78,7 +78,7 @@ export const commands = {
     docs: 'Documentação',
     whatsNew: 'Novidades',
     releaseNotes: 'Notas de versão',
-    reportIssue: 'Reportar um problema',
+    reportIssue: 'Relatar um problema',
     shortcuts: 'Atalhos de teclado…',
   },
   variants: {

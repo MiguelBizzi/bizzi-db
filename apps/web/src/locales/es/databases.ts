@@ -14,7 +14,7 @@ export const databases = {
     highlight3: 'ERD interactivo a partir del catálogo en vivo',
   },
   mysql: {
-    body: 'Un adaptador nativo con mysql_async y el mismo espacio de trabajo. Apúntalo a un servidor MySQL y la cuadrícula, el editor y el diseñador lo siguen.',
+    body: 'Un adaptador nativo con mysql_async y el mismo espacio de trabajo. Conéctalo a un servidor MySQL y la cuadrícula, el editor y el diseñador se adaptan.',
     highlight1: 'Bases de datos, tablas, vistas y rutinas',
     highlight2: 'Dialecto MySQL para el DDL generado',
     highlight3: 'ERD interactivo a partir de las claves foráneas',

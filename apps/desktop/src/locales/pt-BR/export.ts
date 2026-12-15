@@ -30,6 +30,6 @@ export const dataExport = {
     relaxed: 'Relaxado',
     relaxedTitle: 'Números simples e datas ISO quando não há perda',
     canonical: 'Canônico',
-    canonicalTitle: 'Todo número e data leva seu tipo BSON',
+    canonicalTitle: 'Cada número e data mantém seu tipo BSON',
   },
 } satisfies Translation<typeof en>;

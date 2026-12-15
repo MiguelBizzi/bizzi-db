@@ -15,7 +15,7 @@ export function resultSummary(result: DocumentCommandResult, t: T = tEn): string
     const n = result.documents.length;
     parts.push(t('document.results.documents', { count: n, amount: String(n) }));
   }
-  if (result.affected != null) parts.push(t('document.results.affected', { amount: String(result.affected) }));
+  if (result.affected != null) parts.push(t('document.results.affected', { count: result.affected, amount: String(result.affected) }));
   return parts;
 }
 

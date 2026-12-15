@@ -8,9 +8,9 @@ export const settings = {
   },
   keychain: {
     storedIn:
-      'Quando ativado, as senhas e os segredos de SSH são guardados no armazenamento seguro do sistema ({store}). Quando desativado, ficam guardados localmente em um arquivo que só o seu usuário pode ler.',
+      'Quando ativado, as senhas e os segredos de SSH são salvos no armazenamento seguro do sistema ({store}). Quando desativado, ficam salvos localmente em um arquivo que só o seu usuário pode ler.',
     notFound:
-      'Não foi encontrado um armazenamento seguro do sistema ({store}). As senhas ficam guardadas em um arquivo local que só o seu usuário pode ler.',
+      'O armazenamento seguro do sistema ({store}) não foi encontrado. As senhas ficam salvas em um arquivo local que só o seu usuário pode ler.',
     lessSecure:
       'O armazenamento local de segredos é menos seguro. Ative o armazenamento seguro do sistema ({store}) para proteger as credenciais com o sistema operacional.',
     stores: {

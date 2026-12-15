@@ -67,15 +67,15 @@ export const lib = {
     upToDateToast: 'Tienes la versión más reciente ({version})',
     checkFailedToast: 'No se pudo buscar actualizaciones: {message}',
     selfUpdateUnsupported:
-      'Esta copia de Bizzi DB no se instaló desde el AppImage ni desde el paquete .deb, así que no puede actualizarse sola. Descarga la versión más reciente desde la página de lanzamientos.',
+      'Esta copia de Bizzi DB no se instaló desde el AppImage ni desde el paquete .deb, así que no puede actualizarse sola. Descarga la versión más reciente desde la página de versiones.',
   },
   connection: {
     portRange: 'Ingresa un puerto del 1 al 65535',
     poolSizeRange: 'Ingresa un tamaño de pool del 1 al 32',
     sshNeedsKeychain:
-      'Activa el almacén seguro del sistema ({store}) para usar la autenticación SSH con contraseña',
+      'Activa el {store} para usar la autenticación SSH con contraseña',
     modal: {
-      editTitle: 'Actualizar perfil de conexión a la base de datos',
+      editTitle: 'Editar conexión',
       editSubmit: 'Guardar cambios',
       editSubmitting: 'Guardando…',
       passwordHint: 'Déjala en blanco para conservar la contraseña actual',
@@ -103,7 +103,7 @@ export const lib = {
     unclosedDollarQuote: 'Cadena con delimitador $ sin cerrar',
     unclosedString: 'Comillas de cadena sin cerrar',
     unclosedIdentifier: 'Comillas de identificador sin cerrar',
-    unbalancedParentheses: 'Paréntesis desbalanceados',
+    unbalancedParentheses: 'Paréntesis sin cerrar',
     withoutWhere: '{keyword} sin WHERE',
   },
   filter: {
@@ -170,14 +170,14 @@ export const lib = {
     redundant: {
       label: 'Redundante',
       message:
-        '"{name}" empieza con las mismas claves, así que las consultas pueden usarlo en su lugar. Eliminar este ahorra espacio y acelera las escrituras.',
+        '"{name}" empieza con las mismas claves, así que las consultas pueden usarlo en su lugar. Eliminar este índice ahorra espacio y acelera las escrituras.',
     },
     unused: {
       label: 'Sin uso',
       message:
-        'No hubo recorridos del índice desde el último reinicio de las estadísticas. Aun así cuesta tiempo en cada escritura. Revisa las réplicas y las tareas poco frecuentes antes de eliminarlo.',
+        'No hubo escaneos del índice desde el último reinicio de las estadísticas. Aun así cuesta tiempo en cada escritura. Revisa las réplicas y las tareas poco frecuentes antes de eliminarlo.',
       messageWithSize:
-        'No hubo recorridos del índice desde el último reinicio de las estadísticas. Aun así cuesta tiempo en cada escritura y ocupa {size}. Revisa las réplicas y las tareas poco frecuentes antes de eliminarlo.',
+        'No hubo escaneos del índice desde el último reinicio de las estadísticas. Aun así cuesta tiempo en cada escritura y ocupa {size}. Revisa las réplicas y las tareas poco frecuentes antes de eliminarlo.',
     },
     describe: {
       primary: 'Garantiza la clave primaria',
@@ -238,7 +238,7 @@ export const lib = {
     clauses: 'Los joins, las agregaciones, DISTINCT y cláusulas similares mezclan filas, así que este resultado es de solo lectura.',
     subqueries: 'Las consultas con subconsultas son de solo lectura.',
     singleTable: 'Solo se pueden editar las consultas que leen de una única tabla.',
-    ambiguousTable: 'Varias tablas comparten este nombre; califícalo con un esquema para editar.',
+    ambiguousTable: 'Varias tablas comparten este nombre; indica el esquema para poder editar.',
     sourceMissing: 'No se encontró la tabla de origen en el esquema cargado.',
     view: 'Las vistas no se pueden editar.',
     duplicateColumns: 'Los nombres de columna repetidos vuelven ambiguas las filas.',

@@ -13,7 +13,7 @@ export const errors = {
       constraint: 'Violación de restricción',
       permission: 'Permiso denegado',
       connection: 'Error de conexión',
-      timeout: 'Tiempo agotado',
+      timeout: 'Tiempo de espera agotado',
       generic: 'Error',
     },
     facts: {
@@ -44,7 +44,7 @@ export const errors = {
     noStoredPassword: 'No hay una contraseña guardada para esta conexión',
     passwordRequired: 'Ingresa la contraseña',
     connectionNotFound: 'Conexión no encontrada',
-    notConnected: 'Sin conexión',
+    notConnected: 'No conectado',
     notSqlConnection: 'Esta conexión es de una base de documentos; los comandos SQL no están disponibles',
     notDocumentConnection: 'Esta conexión es de una base SQL; los comandos de documentos no están disponibles',
     dialectNotSql: '{dialect} es una base de documentos; SQL no está disponible en esta conexión',
@@ -52,7 +52,7 @@ export const errors = {
     unknownOption: 'Opción de conexión desconocida: {key}',
     invalidOption: 'La opción de conexión {key} no es válida',
     sshSingleHost:
-      'Los túneles SSH llegan a un solo host. Desactiva SRV y quita los hosts adicionales, o desactiva SSH.',
+      'Los túneles SSH se conectan a un solo host. Desactiva SRV y quita los hosts adicionales, o desactiva SSH.',
     keyringUnavailableLinux:
       'El llavero del sistema no está disponible. Desbloquea o inicia tu llavero (GNOME Keyring o KWallet) e inténtalo de nuevo.',
     keychainUnavailable: 'El llavero del sistema no está disponible.',
@@ -60,8 +60,8 @@ export const errors = {
     sshConnectFailed: 'Falló la conexión SSH: {e}',
     sshSessionFailed: 'Falló la sesión SSH: {e}',
     sshHandshakeFailed: 'Falló el handshake SSH: {e}',
-    sshBindFailed: 'Falló al abrir el puerto del túnel SSH: {e}',
-    sshAddressFailed: 'Falló al obtener la dirección del túnel SSH: {e}',
+    sshBindFailed: 'No se pudo abrir el puerto del túnel SSH: {e}',
+    sshAddressFailed: 'No se pudo obtener la dirección del túnel SSH: {e}',
     sshPasswordAuthFailed: 'Falló la autenticación SSH con contraseña: {e}',
     sshKeyAuthFailed: 'Falló la autenticación SSH con clave: {e}',
     sshAuthFailed: 'Falló la autenticación SSH',

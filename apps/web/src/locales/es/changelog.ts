@@ -4,15 +4,15 @@ import type { changelog as en } from '../en/changelog';
 export const changelog = {
   title: 'Mejor con cada versión',
   intro:
-    'Bizzi DB se actualiza seguido. Aquí está lo que cambió, en palabras simples, desde la primera versión hasta hoy.',
+    'Bizzi DB se actualiza con frecuencia. Aquí está lo que cambió, en palabras simples, desde la primera versión hasta hoy.',
   currentVersion: 'Versión actual',
-  since: 'Desde el {date}',
+  since: 'Desde {date}',
   allReleases: 'todas las versiones en GitHub',
   latest: 'Última',
   pending: 'Recién lanzada. Las notas de esta versión están en camino.',
   seeRelease: 'Ver la versión',
   nextRelease: 'Próxima versión',
-  unreleased: 'Integrada, aún sin lanzar',
+  unreleased: 'Integrada, todavía sin publicar',
   showEarlier: 'Mostrar versiones anteriores',
   more: '{count} más',
   kinds: {

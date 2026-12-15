@@ -29,7 +29,7 @@ describe('Changelog section', () => {
   test('Spanish formats dates with es-419 and says the notes are in English', () => {
     const html = render('es');
     expect(html).toContain(firstReleaseDate('es-419'));
-    expect(html).toContain('Las notas de versión se publican en inglés.');
+    expect(html).toContain('Las notas de la versión se publican en inglés.');
   });
 
   test('Portuguese says the notes are in English', () => {

@@ -15,7 +15,7 @@ export const document = {
     advanced: 'Avançado',
     copyQueryTitle: 'Copiar consulta como mongosh ({shortcut})',
     fields: 'Campos',
-    filterPlaceholder: '{ campo: valor }',
+    filterPlaceholder: '{ field: value }',
     filter: 'Filtro',
     findTitle: 'Buscar (Enter)',
     find: 'Buscar',
@@ -28,7 +28,7 @@ export const document = {
     loadFailed: 'Não foi possível carregar os documentos',
     expandField: 'Expandir campo',
     collapseField: 'Recolher {field}',
-    carryFailed: 'Não foi possível levar as condições da barra de filtros para o modo Avançado',
+    carryFailed: 'Não foi possível passar as condições da barra de filtros para o modo Avançado',
     copyQueryFailed: 'Não foi possível copiar a consulta',
     copiedQuery: 'Consulta copiada',
     insertFailed: 'Não foi possível inserir o documento',
@@ -61,7 +61,7 @@ export const document = {
     },
   },
   cell: {
-    unreadable: 'Este valor não é um valor do MongoDB que a grade consiga ler.',
+    unreadable: 'A grade não consegue ler este valor.',
     notEditable: 'Valores {type} não podem ser editados na grade. Use Editar documento….',
     removeField: 'Remover campo',
     noField: '(sem campo)',
@@ -72,7 +72,7 @@ export const document = {
     objectOrArray: 'Objeto / Array',
     startingFromClone: 'Começando pelo documento clonado.',
     startingFromEmpty: 'Começando por um documento vazio.',
-    notCarried: 'Não foi possível levar os valores do formulário: {reason} {startingFrom}',
+    notCarried: 'Não foi possível aproveitar os valores do formulário: {reason} {startingFrom}',
   },
   tree: {
     documentNumber: 'Documento {number}',
@@ -83,7 +83,11 @@ export const document = {
   },
   results: {
     documents: { zero: 'Nenhum documento', one: '{amount} documento', other: '{amount} documentos' },
-    affected: '{amount} afetados',
+    affected: {
+      zero: 'Nenhum afetado',
+      one: '{amount} afetado',
+      other: '{amount} afetados',
+    },
     ariaLabel: 'Resultado de {command}',
     saved: 'Salvo em {path}',
     exportFailed: 'Não foi possível exportar o resultado: {reason}',
@@ -157,7 +161,7 @@ export const document = {
     fieldHead: 'Campo',
     typesSeen: 'Tipos encontrados',
     presentIn: 'Presente em',
-    pendingRules: 'Há uma alteração nestas regras aguardando em Alterações pendentes. Preparar de novo a substitui.',
+    pendingRules: 'Há uma alteração nestas regras em Alterações pendentes. Preparar de novo a substitui.',
     shownAsJsonSchema:
       'Estas regras usam mais do que tipos de campo e campos obrigatórios, então aparecem como texto $jsonSchema. Nível {level}, ação {action}.',
     shownAsQuery:
@@ -241,13 +245,13 @@ export const document = {
     },
     stage: {
       match: 'filtrar documentos',
-      project: 'moldar campos',
+      project: 'projetar campos',
       group: 'agrupar por uma chave',
       sort: 'ordenar documentos',
       limit: 'manter os n primeiros',
       skip: 'pular os n primeiros',
       unwind: 'um documento por elemento do array',
-      lookup: 'juntar outra coleção',
+      lookup: 'fazer join com outra coleção',
       addFields: 'adicionar campos calculados',
       count: 'contar documentos',
       facet: 'executar subpipelines',

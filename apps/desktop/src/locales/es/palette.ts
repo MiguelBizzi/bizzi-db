@@ -15,7 +15,7 @@ export const palette = {
     newQuery: 'Abrir nueva pestaña de consulta SQL',
     newView: 'Crear nueva vista',
     newFunction: 'Crear nueva función',
-    toggleSidebar: 'Alternar barra lateral',
+    toggleSidebar: 'Mostrar u ocultar barra lateral',
     erd: 'Abrir diagrama visual interactivo del esquema (ERD)',
     metrics: 'Estado de la base de datos y análisis de consultas lentas',
     pending: 'Revisar cambios pendientes',

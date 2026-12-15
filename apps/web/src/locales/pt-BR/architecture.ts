@@ -20,6 +20,6 @@ export const architecture = {
   },
   machine: {
     title: 'Os segredos ficam na máquina',
-    body: 'Ative as Chaves do sistema (Acesso às Chaves no macOS, Gerenciador de Credenciais do Windows ou o chaveiro do Secret Service no Linux) ou mantenha um arquivo local de segredos. Os metadados dos perfis ficam em SQLite, no diretório de dados do app.',
+    body: 'Ative as chaves do sistema (Acesso às Chaves no macOS, Gerenciador de Credenciais do Windows ou o chaveiro do Secret Service no Linux) ou mantenha um arquivo local de segredos. Os metadados dos perfis ficam em SQLite, no diretório de dados do app.',
   },
 } satisfies Translation<typeof en>;

@@ -80,7 +80,7 @@ export const document = {
   },
   results: {
     documents: { one: '{amount} document', other: '{amount} documents' },
-    affected: '{amount} affected',
+    affected: { one: '{amount} affected', other: '{amount} affected' },
     ariaLabel: 'Result of {command}',
     saved: 'Saved to {path}',
     exportFailed: 'Could not export the result: {reason}',

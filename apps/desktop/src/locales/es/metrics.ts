@@ -4,9 +4,9 @@ import type { metrics as en } from '../en/metrics';
 export const metrics = {
   title: 'Rendimiento de la base de datos y estado del almacenamiento',
   realtime: 'Análisis en tiempo real de {name} ({dialect})',
-  status: '🟢 Estado: saludable',
+  status: '🟢 Estado: sin problemas',
   throughput: 'Rendimiento (QPS)',
-  throughputTrend: '↑ +12,4% frente a hace 1 h',
+  throughputTrend: '↑ +{percent} respecto a hace 1 h',
   activeConnections: 'Conexiones activas',
   poolUtilization: 'Uso del pool: 36%',
   cacheHitRatio: 'Tasa de aciertos de caché',
@@ -21,15 +21,15 @@ export const metrics = {
   storage: {
     title: 'Distribución del almacenamiento',
     headline: {
-      one: 'Top {amount}: la tabla usa {percent}% de {size}',
-      other: 'Top {amount}: las tablas usan {percent}% de {size}',
+      one: 'La tabla más grande usa {percent}% de {size}',
+      other: 'Las {amount} tablas más grandes usan {percent}% de {size}',
     },
     none: 'No hay datos de almacenamiento disponibles',
     withoutSize: {
       one: '{amount} sin datos de tamaño',
       other: '{amount} sin datos de tamaño',
     },
-    shareLabel: 'Participación de las tablas más grandes en el almacenamiento total',
+    shareLabel: 'Proporción del almacenamiento total que ocupan las tablas más grandes',
     rowTitle: '{name} · {size} · {percent}% del total',
     segmentTitle: '{name} · {size} · {percent}',
     otherTitle: 'Todas las demás tablas · {size}',
@@ -43,11 +43,11 @@ export const metrics = {
       other: 'Otras ({amount} tablas)',
     },
     showingLargest: {
-      one: 'Mostrando la tabla más grande ({amount}); las más pequeñas se agrupan en Otras.',
+      one: 'Mostrando la tabla más grande; las demás se agrupan en Otras.',
       other: 'Mostrando las {amount} tablas más grandes; las más pequeñas se agrupan en Otras.',
     },
     allShown: {
-      one: 'Mostrando la única tabla ({amount})',
+      one: 'Se muestra la única tabla',
       other: 'Mostrando las {amount} tablas',
     },
     unknownSize: {

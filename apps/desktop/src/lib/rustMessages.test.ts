@@ -114,7 +114,7 @@ describe('localizeInvokeError', () => {
 
   test('carries named parts of a message as params', () => {
     expect(localizeInvokeError('PostgreSQL is not supported', translatorFor('pt-BR').t)).toBe(
-      'PostgreSQL não é compatível'
+      'PostgreSQL não é suportado'
     );
     expect(localizeInvokeError('Connection option authSource is not valid', translatorFor('es').t)).toBe(
       'La opción de conexión authSource no es válida'

@@ -274,7 +274,7 @@ describe('whatsNewDrawerModel', () => {
   test('notes that release notes are in English under a non-English locale only', () => {
     expect(model('en').notice).toBeNull();
     expect(model('pt-BR').notice).toBe('As notas de versão são publicadas em inglês.');
-    expect(model('es').notice).toBe('Las notas de versión se publican en inglés.');
+    expect(model('es').notice).toBe('Las notas de la versión se publican en inglés.');
   });
 
   test('formats release dates for the locale', () => {

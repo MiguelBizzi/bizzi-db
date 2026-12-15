@@ -67,7 +67,7 @@ export const lib = {
     upToDateToast: 'Você está na versão mais recente ({version})',
     checkFailedToast: 'Não foi possível verificar atualizações: {message}',
     selfUpdateUnsupported:
-      'Esta cópia do Bizzi DB não foi instalada pelo AppImage nem pelo pacote .deb, então não consegue se atualizar sozinha. Baixe a versão mais recente na página de lançamentos.',
+      'Esta cópia do Bizzi DB não foi instalada pelo AppImage nem pelo pacote .deb, então não consegue se atualizar sozinha. Baixe a versão mais recente na página de versões do GitHub.',
   },
   connection: {
     portRange: 'Informe uma porta de 1 a 65535',
@@ -75,12 +75,12 @@ export const lib = {
     sshNeedsKeychain:
       'Ative o armazenamento seguro do sistema ({store}) para usar a autenticação SSH por senha',
     modal: {
-      editTitle: 'Atualizar perfil de conexão do banco de dados',
+      editTitle: 'Editar conexão',
       editSubmit: 'Salvar alterações',
       editSubmitting: 'Salvando…',
       passwordHint: 'Deixe em branco para manter a senha atual',
-      newTitle: 'Novo perfil de conexão do banco de dados',
-      newSubmit: 'Conectar ao banco de dados',
+      newTitle: 'Nova conexão',
+      newSubmit: 'Conectar',
       newSubmitting: 'Conectando…',
     },
     folderDelete: {
@@ -94,9 +94,9 @@ export const lib = {
     string: {
       parseFailed: 'Não foi possível interpretar a string de conexão. Verifique o formato.',
       unsupportedEngine:
-        '{name} ainda não é compatível. Escolha um banco de dados compatível ou preencha o formulário manualmente.',
+        '{name} ainda não é suportado. Escolha um banco de dados suportado ou preencha o formulário manualmente.',
       singleHostSrv: 'URIs {scheme} aceitam um único host, sem porta.',
-      unsupportedOption: 'Opção não compatível: {key}. Remova-a ou defina-a depois de conectar.',
+      unsupportedOption: 'Opção não suportada: {key}. Remova-a ou defina-a depois de conectar.',
     },
   },
   sqlDiagnostics: {
@@ -107,10 +107,10 @@ export const lib = {
     withoutWhere: '{keyword} sem WHERE',
   },
   filter: {
-    orNotSupported: 'OR não é compatível; combine as condições com AND',
-    notSupported: 'NOT não é compatível',
-    betweenNotSupported: 'BETWEEN não é compatível',
-    parenthesesNotSupported: 'Parênteses não são compatíveis',
+    orNotSupported: 'OR não é suportado; combine as condições com AND',
+    notSupported: 'NOT não é suportado',
+    betweenNotSupported: 'BETWEEN não é suportado',
+    parenthesesNotSupported: 'Parênteses não são suportados',
     unexpectedToken: "Token inesperado '{token}'",
     invalidColumn: "Expressão inválida: '{column}' não é uma coluna válida",
   },
@@ -165,19 +165,19 @@ export const lib = {
     invalid: {
       label: 'Inválido',
       message:
-        'Este índice é INVALID, geralmente por uma criação concorrente que falhou. Ele deixa as escritas mais lentas e nunca é usado pelas consultas. Exclua-o e crie-o de novo.',
+        'Este índice é INVALID, geralmente por uma criação concorrente que falhou. Ele deixa as gravações mais lentas e nunca é usado pelas consultas. Exclua-o e crie-o de novo.',
     },
     redundant: {
       label: 'Redundante',
       message:
-        '"{name}" começa com as mesmas chaves, então as consultas podem usá-lo no lugar deste. Excluir este economiza espaço e acelera as escritas.',
+        '"{name}" começa com as mesmas chaves, então as consultas podem usá-lo no lugar deste. Excluir este economiza espaço e acelera as gravações.',
     },
     unused: {
       label: 'Sem uso',
       message:
-        'Nenhuma varredura de índice desde a última redefinição das estatísticas. Ele ainda custa tempo a cada escrita. Verifique réplicas e tarefas raras antes de excluí-lo.',
+        'Nenhuma varredura de índice desde a última redefinição das estatísticas. Ele ainda custa tempo a cada gravação. Verifique réplicas e tarefas raras antes de excluí-lo.',
       messageWithSize:
-        'Nenhuma varredura de índice desde a última redefinição das estatísticas. Ele ainda custa tempo a cada escrita e ocupa {size}. Verifique réplicas e tarefas raras antes de excluí-lo.',
+        'Nenhuma varredura de índice desde a última redefinição das estatísticas. Ele ainda custa tempo a cada gravação e ocupa {size}. Verifique réplicas e tarefas raras antes de excluí-lo.',
     },
     describe: {
       primary: 'Garante a chave primária',
@@ -221,12 +221,12 @@ export const lib = {
       hashedNotUnique: 'Um índice hash não pode ser único.',
       ttlOneKey: 'Um índice TTL precisa de exatamente uma chave.',
       ttlSeconds: 'Os segundos de TTL devem ser um número inteiro igual ou maior que 0.',
-      textUnsupported: 'Índices de texto não são compatíveis.',
-      geoUnsupported: 'Índices geoespaciais não são compatíveis.',
-      hashedUnsupported: 'Índices hash não são compatíveis.',
-      ttlUnsupported: 'Índices TTL não são compatíveis.',
-      hiddenUnsupported: 'Índices ocultos não são compatíveis.',
-      partialUnsupported: 'Índices parciais não são compatíveis.',
+      textUnsupported: 'Índices de texto não são suportados.',
+      geoUnsupported: 'Índices geoespaciais não são suportados.',
+      hashedUnsupported: 'Índices hash não são suportados.',
+      ttlUnsupported: 'Índices TTL não são suportados.',
+      hiddenUnsupported: 'Índices ocultos não são suportados.',
+      partialUnsupported: 'Índices parciais não são suportados.',
     },
     applied: {
       single: 'Alteração aplicada',

@@ -6,7 +6,7 @@ export const palette = {
   close: 'Fechar paleta de comandos',
   placeholder: 'Busque tabelas e consultas SQL ou vá direto a uma ação… ({shortcut})',
   sections: {
-    quick: 'Comandos rápidos do workspace',
+    quick: 'Ações rápidas',
     tables: 'Tabelas e views ({count})',
     functions: 'Funções ({count})',
     queries: 'Consultas salvas ({count})',
@@ -19,7 +19,7 @@ export const palette = {
     erd: 'Abrir diagrama visual interativo do schema (ERD)',
     metrics: 'Saúde do banco e análise de consultas lentas',
     pending: 'Revisar alterações pendentes',
-    activity: 'Abrir o registro de atividade em tempo real',
+    activity: 'Abrir o log de atividade em tempo real',
   },
   rows: { zero: 'Nenhuma linha', one: '{amount} linha', other: '{amount} linhas' },
   empty: 'Nenhuma tabela, função, consulta ou comando encontrado.',

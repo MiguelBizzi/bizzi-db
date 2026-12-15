@@ -71,9 +71,13 @@ function onlyNeverTranslate(text: string): boolean {
   return !/\p{L}/u.test(rest);
 }
 
+const SNAKE_CASE_IDENTIFIER = /\b[a-z0-9]+(?:_[a-z0-9]+)+\b/gi;
+
 // Matches at the start of a word only, so a stem like "pulsad" catches its inflections.
+// Code identifiers such as `deleted_at` are never translated, so they are not searched.
 function containsForbidden(text: string, term: string): boolean {
-  return new RegExp(`${NOT_A_LETTER_OR_DIGIT}${escapeRegExp(fold(term))}`, 'u').test(fold(text));
+  const prose = fold(text.replace(SNAKE_CASE_IDENTIFIER, ' '));
+  return new RegExp(`${NOT_A_LETTER_OR_DIGIT}${escapeRegExp(fold(term))}`, 'u').test(prose);
 }
 
 function containsWord(text: string, term: string): boolean {

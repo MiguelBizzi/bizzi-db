@@ -292,7 +292,7 @@ describe('insert copy localized', () => {
       cloneOf: null,
     };
     const start = await jsonEditorStart(form as never, async () => ({ t: 'object', entries: [] }), es);
-    expect(start.warning).toBe('No se pudieron pasar los valores del formulario: bad value. Se parte de un documento vacío.');
+    expect(start.warning).toBe('No se pudieron trasladar los valores del formulario: bad value. Se empieza con un documento vacío.');
   });
 
   test('the object type option is named per locale', () => {

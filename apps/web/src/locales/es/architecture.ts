@@ -16,7 +16,7 @@ export const architecture = {
   },
   window: {
     title: 'Tauri 2 en lugar de Electron',
-    body: 'La capa de escritorio es Tauri 2. Obtienes una ventana nativa y la WebView del sistema. Las actualizaciones llegan desde GitHub Releases y se verifica su firma antes de instalarse.',
+    body: 'La ventana de escritorio es Tauri 2. Obtienes una ventana nativa y la WebView del sistema. Las actualizaciones llegan desde GitHub Releases y se verifica su firma antes de instalarse.',
   },
   machine: {
     title: 'Los secretos se quedan en tu máquina',

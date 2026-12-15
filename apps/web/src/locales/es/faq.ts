@@ -20,11 +20,11 @@ export const faq = {
     a: 'Sí. Cada conexión puede abrir un túnel SSH con contraseña o con clave privada. Los modos SSL se configuran por perfil.',
   },
   install: {
-    q: '¿Cómo la instalo?',
-    a: 'Descarga el DMG universal para macOS, el instalador x64 para Windows o el .deb o AppImage para Linux x86_64 desde el último GitHub Release. En Windows, el instalador aún no tiene firma de código, así que la primera vez SmartScreen muestra "Windows protegió su PC": elige Más información y luego Ejecutar de todas formas. Las actualizaciones posteriores se instalan desde la propia app y se verifican antes de ejecutarse.',
+    q: '¿Cómo se instala?',
+    a: 'Descarga el DMG universal para macOS, el instalador x64 para Windows o el .deb o AppImage para Linux x86_64 desde la última versión en GitHub. En Windows, el instalador aún no tiene firma de código, así que la primera vez SmartScreen muestra "Windows protegió su PC": elige Más información y luego Ejecutar de todas formas. Las actualizaciones posteriores se instalan desde la propia app y se verifican antes de ejecutarse.',
   },
   why: {
     q: '¿Por qué Rust y Tauri?',
-    a: 'Rust ejecuta la sesión con la base de datos, SSH y la validación, así el manejo de las conexiones queda fuera del hilo de la interfaz. Tauri 2 lo envuelve en una ventana nativa con la WebView del sistema, en lugar de incluir Chromium.',
+    a: 'Rust ejecuta la sesión con la base de datos, SSH y la validación, para que la gestión de las conexiones quede fuera del hilo de la interfaz. Tauri 2 lo envuelve en una ventana nativa con la WebView del sistema, en lugar de incluir Chromium.',
   },
 } satisfies Translation<typeof en>;

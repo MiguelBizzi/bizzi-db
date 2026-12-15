@@ -15,7 +15,7 @@ export const connection = {
   },
   security: {
     productionPlaintext:
-      'Conexões de produção devem usar SSL. Credenciais e dados serão enviados em texto puro.',
+      'Conexões de produção devem usar SSL. Credenciais e dados serão enviados em texto simples.',
     remoteHost: 'Este host não é local. Ative o SSL para criptografar credenciais e dados em trânsito.',
   },
   tabs: {

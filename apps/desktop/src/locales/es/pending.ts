@@ -3,7 +3,7 @@ import type { pending as en } from '../en/pending';
 
 export const pending = {
   summary: {
-    none: 'Nada preparado',
+    none: 'Sin cambios preparados',
     waiting: {
       one: '{amount} cambio pendiente de revisión',
       other: '{amount} cambios pendientes de revisión',
@@ -52,7 +52,7 @@ export const pending = {
     truncate: 'vaciar',
     drop: 'eliminar',
     add: 'agregar',
-    alter: 'alterar',
+    alter: 'modificar',
     replace: 'reemplazar',
     recreate: 'recrear',
   },

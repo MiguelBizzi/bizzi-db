@@ -20,6 +20,13 @@ import {
   ShieldAlert,
 } from "lucide-react";
 
+const THROUGHPUT_TREND = 0.124;
+const PERCENT_ONE_DECIMAL: Intl.NumberFormatOptions = {
+  style: "percent",
+  minimumFractionDigits: 1,
+  maximumFractionDigits: 1,
+};
+
 interface DatabaseMetricsProps {
   database: DatabaseSchema;
 }
@@ -69,7 +76,7 @@ export const DatabaseMetrics: React.FC<DatabaseMetricsProps> = ({
           <div className="text-2xl font-bold text-foreground">
             {systemFormat.number(database.queriesPerSecond)}
           </div>
-          <div className="text-[10px] text-emerald-400">{t("metrics.throughputTrend")}</div>
+          <div className="text-[10px] text-emerald-400">{t("metrics.throughputTrend", { percent: format.number(THROUGHPUT_TREND, PERCENT_ONE_DECIMAL) })}</div>
         </div>
 
         <div className="p-4 rounded-2xl bg-card border border-border space-y-1">

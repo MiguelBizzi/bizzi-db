@@ -59,8 +59,19 @@ describe('resultSummary localized', () => {
   test('counts use plural forms of the reader locale and keep the raw number', () => {
     const pt = translatorFor('pt-BR').t;
     const many = Array.from({ length: 1234 }, (_, i) => doc(i));
-    expect(resultSummary({ ...base, documents: [doc(1)], affected: 1 }, pt)).toEqual(['12 ms', '1 documento', '1 afetados']);
+    expect(resultSummary({ ...base, documents: [doc(1)], affected: 1 }, pt)).toEqual(['12 ms', '1 documento', '1 afetado']);
     expect(resultSummary({ ...base, documents: many }, translatorFor('en').t)).toEqual(['12 ms', '1234 documents']);
+  });
+
+  test('affected counts agree in number in pt-BR and es, and read the same in English', () => {
+    const affected = (n: number, locale: 'en' | 'pt-BR' | 'es') =>
+      resultSummary({ ...base, affected: n }, translatorFor(locale).t)[1];
+    expect(affected(0, 'pt-BR')).toBe('Nenhum afetado');
+    expect(affected(5, 'pt-BR')).toBe('5 afetados');
+    expect(affected(1, 'es')).toBe('1 afectado');
+    expect(affected(2, 'es')).toBe('2 afectados');
+    expect(affected(1, 'en')).toBe('1 affected');
+    expect(affected(3, 'en')).toBe('3 affected');
   });
 });
 

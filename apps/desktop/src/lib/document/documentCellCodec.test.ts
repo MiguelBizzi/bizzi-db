@@ -225,7 +225,7 @@ describe('documentCellCodec messages localized', () => {
       'Los valores Regex no se pueden editar en la cuadrícula. Usa Editar documento….',
     );
     expect(attempt(() => cellDocValue({ city: 'Porto' }))?.text(pt)).toBe(
-      'Este valor não é um valor do MongoDB que a grade consiga ler.',
+      'A grade não consegue ler este valor.',
     );
   });
 

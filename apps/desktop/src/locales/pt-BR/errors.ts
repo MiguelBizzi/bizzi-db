@@ -28,9 +28,9 @@ export const errors = {
     folderNameRequired: 'Informe o nome da pasta',
     hostRequired: 'Informe o host',
     sqlServerNamedInstance:
-      'Instâncias nomeadas do SQL Server não são compatíveis. Use um host e uma porta.',
+      'Instâncias nomeadas do SQL Server não são suportadas. Use um host e uma porta.',
     portRange: 'A porta deve estar entre {min} e {max}',
-    dialectNotSupported: '{dialect} não é compatível',
+    dialectNotSupported: '{dialect} não é suportado',
     databaseRequired: 'Informe o banco de dados',
     usernameRequired: 'Informe o usuário',
     sshHostRequired: 'Informe o host SSH',
@@ -41,7 +41,7 @@ export const errors = {
     sshPasswordNeedsKeychain: 'A autenticação SSH por senha exige as chaves do sistema',
     sshPasswordRequired: 'Informe a senha SSH',
     sshPrivateKeyRequired: 'Informe a chave privada SSH',
-    noStoredPassword: 'Não há senha guardada para esta conexão',
+    noStoredPassword: 'Não há senha salva para esta conexão',
     passwordRequired: 'Informe a senha',
     connectionNotFound: 'Conexão não encontrada',
     notConnected: 'Não conectado',
@@ -52,7 +52,7 @@ export const errors = {
     unknownOption: 'Opção de conexão desconhecida: {key}',
     invalidOption: 'A opção de conexão {key} não é válida',
     sshSingleHost:
-      'Túneis SSH chegam a um único host. Desative SRV e remova os hosts extras, ou desative o SSH.',
+      'Um túnel SSH se conecta a um único host. Desative o SRV e remova os hosts extras, ou desative o SSH.',
     keyringUnavailableLinux:
       'O chaveiro do sistema não está disponível. Desbloqueie ou inicie o chaveiro (GNOME Keyring ou KWallet) e tente novamente.',
     keychainUnavailable: 'As chaves do sistema não estão disponíveis.',

@@ -8,11 +8,11 @@ export const settings = {
   },
   keychain: {
     storedIn:
-      'Cuando está activado, las contraseñas y los secretos de SSH se guardan en el almacén seguro del sistema ({store}). Cuando está desactivado, se guardan localmente en un archivo que solo tú puedes leer.',
+      'Cuando está activado, las contraseñas y los secretos de SSH se guardan en el {store}. Cuando está desactivado, se guardan localmente en un archivo que solo tú puedes leer.',
     notFound:
-      'No se encontró un almacén seguro del sistema ({store}). Las contraseñas se guardan en un archivo local que solo tú puedes leer.',
+      'No se encontró el {store}. Las contraseñas se guardan en un archivo local que solo tú puedes leer.',
     lessSecure:
-      'El almacenamiento local de secretos es menos seguro. Activa el almacén seguro del sistema ({store}) para proteger las credenciales con el sistema operativo.',
+      'El almacenamiento local de secretos es menos seguro. Activa el {store} para proteger las credenciales con el sistema operativo.',
     stores: {
       windows: {
         short: 'Administrador de credenciales de Windows',
@@ -30,7 +30,7 @@ export const settings = {
     system: 'Seguir el sistema',
     reduced: 'Reducido',
     description:
-      'Las animaciones vienen activadas por defecto. Elige Seguir el sistema para respetar la configuración de reducir movimiento de tu sistema operativo, o Reducido para desactivar casi todas las animaciones.',
+      'Las animaciones vienen activadas de forma predeterminada. Elige Seguir el sistema para respetar la configuración de reducir movimiento de tu sistema operativo, o Reducido para desactivar casi todas las animaciones.',
   },
   updates: {
     title: 'Actualizaciones',

@@ -96,6 +96,11 @@ describe('catalogIssues', () => {
     expect(issues.map((issue) => issue.kind)).toEqual(['forbidden']);
   });
 
+  test('ignores a code identifier that happens to contain a forbidden stem', () => {
+    const set = catalogs({ a: 'e.g. deleted_at IS NULL' }, { a: 'ex.: deleted_at IS NULL' });
+    expect(catalogIssues(set)).toEqual([]);
+  });
+
   test('applies each locale its own forbidden list', () => {
     const issues = issuesFor(catalogs({ a: 'Computer' }, { a: 'Computador' }, { a: 'Ordenador' }), 'es');
     expect(issues).toHaveLength(1);

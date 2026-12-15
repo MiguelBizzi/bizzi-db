@@ -4,7 +4,7 @@ import type { cta as en } from '../en/cta';
 export const cta = {
   title: 'Es gratis.',
   emphasis: 'Totalmente gratis.',
-  body: 'Descarga Bizzi DB desde GitHub Releases. Sin cuenta, sin suscripción, sin letra chica: gratis para siempre. Rust para la sesión. Tauri para la ventana.',
+  body: 'Descarga Bizzi DB desde GitHub Releases. Sin cuenta, sin suscripción, sin condiciones ocultas: gratis para siempre. Rust para la sesión. Tauri para la ventana.',
   enjoying: '¿Te está gustando Bizzi DB?',
   platforms: {
     macos: 'DMG universal',

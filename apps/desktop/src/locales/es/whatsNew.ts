@@ -6,7 +6,7 @@ export const whatsNew = {
   closeLabel: 'Cerrar novedades',
   installed: 'Instalada',
   releases: 'Versiones',
-  allNotes: 'Todas las notas de versión en GitHub',
+  allNotes: 'Todas las notas de la versión en GitHub',
   gotIt: 'Entendido',
   kinds: {
     new: 'Nuevo',

@@ -3,7 +3,7 @@ export const metrics = {
   realtime: 'Real-time analytics for {name} ({dialect})',
   status: '🟢 Status: Healthy',
   throughput: 'Throughput (QPS)',
-  throughputTrend: '↑ +12.4% vs 1h ago',
+  throughputTrend: '↑ +{percent} vs 1h ago',
   activeConnections: 'Active Connections',
   poolUtilization: 'Pool utilization: 36%',
   cacheHitRatio: 'Cache Hit Ratio',

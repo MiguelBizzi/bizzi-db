@@ -37,7 +37,7 @@ export const commands = {
   query: {
     run: 'Ejecutar instrucción',
     runAll: 'Ejecutar todo',
-    commit: 'Confirmar cambios pendientes',
+    commit: 'Aplicar cambios pendientes',
     discard: 'Descartar cambios pendientes',
     review: 'Revisar cambios pendientes',
   },
@@ -52,7 +52,7 @@ export const commands = {
   },
   view: {
     palette: 'Paleta de comandos…',
-    toggleSidebar: 'Alternar barra lateral',
+    toggleSidebar: 'Mostrar u ocultar barra lateral',
     erd: 'Diagrama del esquema (ERD)',
     metrics: 'Métricas de la base de datos',
     activity: 'Registro de actividad',

@@ -42,6 +42,7 @@ describe('desktop catalogs', () => {
           'app.tab.view',
           'app.tab.procedure',
           'lib.completion.schema',
+          'document.toolbar.filterPlaceholder',
         ],
       })
     ).toEqual([]);
