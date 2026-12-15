@@ -4,11 +4,18 @@ All notable changes to Bizzi DB are recorded here. The format follows [Keep a Ch
 
 New entries go under `## [Unreleased]`; the release process moves them under a version heading. Write for people who use the app, not for people who read commits. See [RELEASING.md](RELEASING.md).
 
-## [Unreleased] - MongoDB connections
+## [Unreleased] - Portuguese and Spanish
 
 ### New
 
 - Bizzi DB and its website are now available in Portuguese (Brazil) and Spanish. Pick a language in Settings; it follows your system language until you do.
+
+## [0.1.30] - 2026-12-15 - MongoDB connections
+
+Bizzi DB now connects to MongoDB as well as PostgreSQL, MySQL and SQL Server.
+
+### New
+
 - Connect to MongoDB servers. Paste a `mongodb://` or `mongodb+srv://` connection string, or fill in the form with an auth database, replica set, additional hosts, read preference and SRV lookup. The string from Atlas's Connect → Drivers pastes as it is: `retryWrites`, `retryReads`, `w` and `appName` are ignored and listed under the field. Username and password are optional for servers without authentication; a username needs a password.
 - Browse a MongoDB collection in the same grid as a SQL table, one column per field, or switch to JSON. Filter with the table filter bar (`age > 30 AND address.city = 'Lisbon'`), with suggestions for fields, including nested ones; turn on Advanced to filter with shell syntax such as `{ age: { $gt: 30 } }` instead. `ObjectId(…)`, `ISODate(…)`, `NumberInt(…)`, `NumberLong(…)`, `NumberDecimal(…)` and `UUID(…)` in the filter bar are read as those types, also inside `IN (…)` lists, and a malformed one shows an error. Sort by clicking a column header, search the page, and hide columns as in a table. Open Fields to see which fields a sample of documents has, how often, and with which types, and click a field there to add it to the filter bar as `field = `, ready for a value. Views and time-series collections open read-only.
 - Edit MongoDB documents the way you edit table rows. Double-click a value (or select it and press Enter) to change it; an object or array opens as a document in shell notation. Use Set as → NULL or Remove field from the right-click menu, and delete selected rows. Edits and deletes wait in Pending Changes until you approve or discard them, and the Query view there shows each one as a shell command such as `db.users.replaceOne(…)`. Edit Document… (⌘⌥E or Ctrl+Alt+E) opens the whole document as text in shell notation, such as `ObjectId("…")` and `ISODate("…")`, and stages its changes the same way. Insert Document… (⌘I or Ctrl+I) opens the Add Document form, laid out like a table's Add Row form, with a type for each field and Add field for fields no document has yet, and inserts right away; Clone Row… in a row's right-click menu opens it filled in from that document as the grid shows it, staged edits included, without its `_id`. If someone else changed a document after you staged an edit to it, applying stops there and keeps that edit staged, and the changes before it are applied; discard that edit and make it again on the reloaded document. Review Pending Changes (⌘⇧P or Ctrl+Shift+P) opens the drawer on MongoDB connections too.
@@ -26,18 +33,14 @@ New entries go under `## [Unreleased]`; the release process moves them under a v
 
 ### Better
 
-- Find in the SQL editor
-
-### Better
-
 - Find in the SQL editor is now a floating panel with a live match counter, previous and next buttons, match case, whole word and regular expression toggles, and a replace row.
 
 ### Fixed
 
 - The empty connection list no longer mentions only PostgreSQL and MySQL.
 - The JSON value editor no longer spell-checks or autocorrects what you type.
-- After you change a table's columns, an open table now drops hidden columns, sorts, filters and selected cells that point at columns that no longer exist, instead of keeping them.
 - The close button in the What's New sheet now closes it when clicked.
+- After you change a table's columns, an open table now drops hidden columns, sorts, filters and selected cells that point at columns that no longer exist, instead of keeping them.
 
 ## [0.1.29] - 2026-11-14 - Foreign key sheet and What's New
 
