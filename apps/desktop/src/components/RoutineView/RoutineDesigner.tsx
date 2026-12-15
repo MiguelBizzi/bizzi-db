@@ -138,10 +138,10 @@ export const RoutineDesigner: React.FC<RoutineDesignerProps> = ({
 
   const result = useMemo(() => {
     if (!draft || !ddl) return null;
-    if (!routine) return ddl.createRoutine(draft);
+    if (!routine) return ddl.createRoutine(draft, t);
     if (source.status !== "ready") return null;
-    return ddl.planRoutineChange(routine, source.source.body, draft);
-  }, [draft, ddl, routine, source]);
+    return ddl.planRoutineChange(routine, source.source.body, draft, t);
+  }, [draft, ddl, routine, source, t]);
   const plan = result?.ok ? result : null;
   const sql = plan ? planScript(plan, dialect) : "";
 

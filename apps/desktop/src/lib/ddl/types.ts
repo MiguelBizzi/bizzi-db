@@ -7,6 +7,7 @@ import type {
   TableSchema,
 } from '../../types';
 import { moduleFor, wrapTransaction } from '../dialectQuote';
+import type { T } from '../../i18n';
 
 export interface IndexKeyDraft {
   kind: 'column' | 'expression';
@@ -135,24 +136,34 @@ export interface ObjectDdl {
   emptyIndexDraft(table: TableSchema): IndexDraft;
   indexDraftFrom(index: IndexDefinition): IndexDraft;
   suggestIndexName(draft: IndexDraft, ctx: IndexContext): string;
-  validateIndex(draft: IndexDraft, ctx: IndexContext, original?: IndexDefinition): string[];
-  createIndex(draft: IndexDraft, ctx: IndexContext): DdlResult;
-  planIndexChange(original: IndexDefinition, draft: IndexDraft, ctx: IndexContext): DdlResult;
-  dropIndex(index: IndexDefinition, table: TableSchema, opts: { concurrently: boolean }): DdlResult;
+  validateIndex(draft: IndexDraft, ctx: IndexContext, original?: IndexDefinition, t?: T): string[];
+  createIndex(draft: IndexDraft, ctx: IndexContext, t?: T): DdlResult;
+  planIndexChange(original: IndexDefinition, draft: IndexDraft, ctx: IndexContext, t?: T): DdlResult;
+  dropIndex(
+    index: IndexDefinition,
+    table: TableSchema,
+    opts: { concurrently: boolean },
+    t?: T
+  ): DdlResult;
 
   emptyRoutineDraft(schema: string, kind: RoutineKind): RoutineDraft;
   routineDraftFrom(routine: RoutineDefinition, body: string): RoutineDraft;
-  validateRoutine(draft: RoutineDraft): string[];
-  createRoutine(draft: RoutineDraft): DdlResult;
-  planRoutineChange(original: RoutineDefinition, body: string, draft: RoutineDraft): DdlResult;
-  dropRoutine(routine: RoutineDefinition): DdlResult;
+  validateRoutine(draft: RoutineDraft, t?: T): string[];
+  createRoutine(draft: RoutineDraft, t?: T): DdlResult;
+  planRoutineChange(
+    original: RoutineDefinition,
+    body: string,
+    draft: RoutineDraft,
+    t?: T
+  ): DdlResult;
+  dropRoutine(routine: RoutineDefinition, t?: T): DdlResult;
 
   emptyViewDraft(schema: string): ViewDraft;
   viewDraftFrom(view: TableSchema): ViewDraft;
-  validateView(draft: ViewDraft): string[];
-  createView(draft: ViewDraft): DdlResult;
-  planViewChange(view: TableSchema, draft: ViewDraft): DdlResult;
-  dropView(view: TableSchema): DdlResult;
+  validateView(draft: ViewDraft, t?: T): string[];
+  createView(draft: ViewDraft, t?: T): DdlResult;
+  planViewChange(view: TableSchema, draft: ViewDraft, t?: T): DdlResult;
+  dropView(view: TableSchema, t?: T): DdlResult;
 }
 
 export function planScript(plan: DdlPlan, dialect: DatabaseDialect): string {

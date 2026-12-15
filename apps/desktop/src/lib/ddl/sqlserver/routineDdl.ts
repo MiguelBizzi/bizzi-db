@@ -1,4 +1,5 @@
 import { DIALECTS } from '@db/database';
+import { tEn, type T } from '../../../i18n';
 import type { RoutineDefinition, RoutineKind } from '../../../types';
 import { qualifyTable as qualifyQuoted } from '../../schemaChange';
 import type { DdlResult, RoutineDraft } from '../types';
@@ -44,18 +45,18 @@ export function routineDraftFrom(routine: RoutineDefinition, body: string): Rout
   };
 }
 
-export function validateRoutine(draft: RoutineDraft): string[] {
+export function validateRoutine(draft: RoutineDraft, t: T = tEn): string[] {
   const errors: string[] = [];
-  if (!draft.name.trim()) errors.push('Name is required.');
-  if (!draft.schema.trim()) errors.push('Schema is required.');
+  if (!draft.name.trim()) errors.push(t('schema.ddl.nameRequired'));
+  if (!draft.schema.trim()) errors.push(t('schema.ddl.schemaRequired'));
   if (draft.kind === 'function' && (draft.returns.kind !== 'type' || !draft.returns.type.trim())) {
-    errors.push('Functions need a return type.');
+    errors.push(t('schema.ddl.functionNeedsReturn'));
   }
-  if (!draft.body.trim()) errors.push('Body is required.');
+  if (!draft.body.trim()) errors.push(t('schema.ddl.bodyRequired'));
   if (draft.kind === 'function' && draft.parameters.some((param) => param.mode !== 'in')) {
-    errors.push('Function parameters are input only. Use a procedure for OUTPUT.');
+    errors.push(t('schema.ddl.routine.inputOnly'));
   }
-  if (draft.language.trim().toUpperCase() !== 'T-SQL') errors.push('SQL Server routines in this app are T-SQL.');
+  if (draft.language.trim().toUpperCase() !== 'T-SQL') errors.push(t('schema.ddl.routine.tsqlOnly'));
   return errors;
 }
 
@@ -90,18 +91,23 @@ function createStatement(draft: RoutineDraft): string {
   return `CREATE OR ALTER FUNCTION ${qualified}(${params})\nRETURNS ${returns}${executeAs}\nAS\n${bodySql(draft.body)}`;
 }
 
-export function planCreateRoutine(draft: RoutineDraft, _orReplace: boolean): DdlResult {
-  return createRoutine(draft);
+export function planCreateRoutine(draft: RoutineDraft, _orReplace: boolean, t: T = tEn): DdlResult {
+  return createRoutine(draft, t);
 }
 
-export function createRoutine(draft: RoutineDraft): DdlResult {
-  const errors = validateRoutine(draft);
+export function createRoutine(draft: RoutineDraft, t: T = tEn): DdlResult {
+  const errors = validateRoutine(draft, t);
   if (errors.length > 0) return { ok: false, reason: errors[0] };
   return { ok: true, mode: 'create', statements: [createStatement(draft)], transactional: true, warnings: [] };
 }
 
-export function planRoutineChange(original: RoutineDefinition, body: string, draft: RoutineDraft): DdlResult {
-  const errors = validateRoutine(draft);
+export function planRoutineChange(
+  original: RoutineDefinition,
+  body: string,
+  draft: RoutineDraft,
+  t: T = tEn
+): DdlResult {
+  const errors = validateRoutine(draft, t);
   if (errors.length > 0) return { ok: false, reason: errors[0] };
   if (createStatement(draft) === createStatement(routineDraftFrom(original, body))) {
     return { ok: true, mode: 'none', statements: [], transactional: true, warnings: [] };

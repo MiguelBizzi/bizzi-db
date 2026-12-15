@@ -12,6 +12,7 @@ import {
   type ColumnDraft,
 } from "../../lib/schemaChange";
 import { ColumnDraftFields } from "./ColumnDraftFields";
+import { useI18n } from "../../i18n";
 
 interface AddColumnDrawerProps {
   isOpen: boolean;
@@ -34,6 +35,7 @@ const AddColumnDrawerBody: React.FC<AddColumnDrawerProps> = ({
   onClose,
   onExecute,
 }) => {
+  const { t } = useI18n();
   const [draft, setDraft] = useState<ColumnDraft>(emptyColumnDraft);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [submitError, setSubmitError] = useState<string | null>(null);
@@ -66,7 +68,7 @@ const AddColumnDrawerBody: React.FC<AddColumnDrawerProps> = ({
     [dialect, table, draft, types],
   );
   const valid =
-    Object.keys(validateColumnDraft(draft, table, types, { tables })).length ===
+    Object.keys(validateColumnDraft(draft, table, types, { tables }, t)).length ===
     0;
 
   if (!isOpen) return null;
@@ -74,7 +76,7 @@ const AddColumnDrawerBody: React.FC<AddColumnDrawerProps> = ({
   const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
     if (submitting || disabled) return;
-    const nextErrors = validateColumnDraft(draft, table, types, { tables });
+    const nextErrors = validateColumnDraft(draft, table, types, { tables }, t);
     setErrors(nextErrors);
     setSubmitError(null);
     if (Object.keys(nextErrors).length > 0 || !sql) return;
@@ -88,7 +90,7 @@ const AddColumnDrawerBody: React.FC<AddColumnDrawerProps> = ({
       onClose();
     } catch (error: unknown) {
       setSubmitError(
-        error instanceof Error ? error.message : "Failed to add column",
+        error instanceof Error ? error.message : t("schema.addColumnDrawer.failed"),
       );
     } finally {
       setSubmitting(false);
@@ -113,7 +115,7 @@ const AddColumnDrawerBody: React.FC<AddColumnDrawerProps> = ({
                 id="add-column-title"
                 className="font-mono text-xs font-bold text-foreground"
               >
-                Add column
+                {t("schema.addColumn")}
               </div>
               <div className="text-[10px] text-muted-foreground font-mono truncate">
                 {table.schema}.{table.name}
@@ -124,7 +126,7 @@ const AddColumnDrawerBody: React.FC<AddColumnDrawerProps> = ({
             type="button"
             onClick={onClose}
             className="p-1 rounded-lg hover:bg-accent text-muted-foreground hover:text-foreground"
-            aria-label="Close add column"
+            aria-label={t("schema.addColumnDrawer.close")}
           >
             <X className="w-4 h-4" />
           </button>
@@ -154,10 +156,10 @@ const AddColumnDrawerBody: React.FC<AddColumnDrawerProps> = ({
           <footer className="px-4 py-3 border-t border-border bg-background/60 space-y-2.5 shrink-0">
             <div className="rounded-xl bg-background border border-primary/20 p-2.5 space-y-1">
               <div className="text-[10px] font-bold uppercase tracking-wider text-primary">
-                SQL preview
+                {t("viewDesigner.sqlPreview")}
               </div>
               <pre className="text-[11px] font-mono text-foreground/90 whitespace-pre-wrap break-all leading-relaxed">
-                {sql || "Fill in the required fields to preview ALTER TABLE."}
+                {sql || t("schema.addColumnDrawer.preview")}
               </pre>
             </div>
             <div className="flex items-center justify-end gap-2">
@@ -166,7 +168,7 @@ const AddColumnDrawerBody: React.FC<AddColumnDrawerProps> = ({
                 onClick={onClose}
                 className="px-2.5 py-1.5 rounded-lg bg-background hover:bg-accent text-foreground border border-border text-xs font-medium transition-colors"
               >
-                Cancel
+                {t("common.actions.cancel")}
               </button>
               <button
                 type="submit"
@@ -174,7 +176,7 @@ const AddColumnDrawerBody: React.FC<AddColumnDrawerProps> = ({
                 className="pressable flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-primary hover:opacity-90 text-primary-foreground text-xs font-bold shadow-md transition-colors disabled:opacity-50"
               >
                 <Check className="w-3.5 h-3.5" />
-                <span>{submitting ? "Staging…" : "Stage add column"}</span>
+                <span>{submitting ? t("schema.staging") : t("schema.addColumnDrawer.stage")}</span>
               </button>
             </div>
           </footer>

@@ -67,6 +67,9 @@ const MIGRATED: string[] = [
   'components/ViewDesigner',
   'components/MetricsView',
   'lib/editorPhrases.ts',
+  'components/SchemaView',
+  'lib/ddl',
+  'lib/schemaQueue.ts',
 ];
 
 const SOURCE_FILE = /\.tsx?$/;

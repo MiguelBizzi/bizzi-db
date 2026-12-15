@@ -46,7 +46,7 @@ const DropRoutineModalBody: React.FC<DropRoutineModalProps> = ({
   const ddl = objectDdlFor(dialect);
   if (!isOpen || !routine || !ddl) return null;
 
-  const result = ddl.dropRoutine(routine);
+  const result = ddl.dropRoutine(routine, t);
   const sql = result.ok ? planScript(result, dialect) : "";
   const matched = canConfirmDelete(typed, routine.name);
   const kind = routine.kind === "procedure" ? "Procedure" : "Function";

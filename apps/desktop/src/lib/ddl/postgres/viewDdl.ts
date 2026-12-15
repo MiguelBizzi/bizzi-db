@@ -1,4 +1,5 @@
 import { DIALECTS } from '@db/database';
+import { tEn, type T } from '../../../i18n';
 import type { TableSchema } from '../../../types';
 import { qualifyTable as qualifyQuoted } from '../../schemaChange';
 import type { DdlResult, ViewDraft } from '../types';
@@ -40,15 +41,15 @@ export function viewDraftFrom(view: TableSchema): ViewDraft {
   };
 }
 
-export function validateView(draft: ViewDraft): string[] {
+export function validateView(draft: ViewDraft, t: T = tEn): string[] {
   const errors: string[] = [];
   const name = draft.name.trim();
-  if (!name) errors.push('Name is required.');
+  if (!name) errors.push(t('schema.ddl.nameRequired'));
   else if (new TextEncoder().encode(name).length > MAX_NAME_BYTES) {
-    errors.push(`Name is longer than ${MAX_NAME_BYTES} bytes.`);
+    errors.push(t('schema.ddl.nameTooLong', { max: String(MAX_NAME_BYTES) }));
   }
-  if (!draft.schema.trim()) errors.push('Schema is required.');
-  if (!cleanDefinition(draft.definition)) errors.push('Definition is required.');
+  if (!draft.schema.trim()) errors.push(t('schema.ddl.schemaRequired'));
+  if (!cleanDefinition(draft.definition)) errors.push(t('schema.ddl.definitionRequired'));
   return errors;
 }
 
@@ -71,8 +72,8 @@ function refuse(reason: string): DdlResult {
   return { ok: false, reason };
 }
 
-export function createView(draft: ViewDraft): DdlResult {
-  const errors = validateView(draft);
+export function createView(draft: ViewDraft, t: T = tEn): DdlResult {
+  const errors = validateView(draft, t);
   if (errors.length > 0) return refuse(errors[0]);
   const statements = [createStatement(draft)];
   if (draft.comment.trim()) statements.push(commentStatement(draft));
@@ -83,8 +84,8 @@ export function createView(draft: ViewDraft): DdlResult {
  * A plain view's SELECT changes with CREATE OR REPLACE, which only accepts
  * new columns at the end; a materialized view has no OR REPLACE and is rebuilt.
  */
-export function planViewChange(view: TableSchema, draft: ViewDraft): DdlResult {
-  const errors = validateView(draft);
+export function planViewChange(view: TableSchema, draft: ViewDraft, t: T = tEn): DdlResult {
+  const errors = validateView(draft, t);
   if (errors.length > 0) return refuse(errors[0]);
   const before = viewDraftFrom(view);
   const materialized = before.materialized;
@@ -106,9 +107,9 @@ export function planViewChange(view: TableSchema, draft: ViewDraft): DdlResult {
       transactional: true,
       warnings: [
         materialized
-          ? 'A materialized view cannot be redefined in place, so it is dropped and rebuilt in one transaction. Its indexes are dropped with it; recreate them afterwards.'
-          : 'The view is dropped and recreated in one transaction.',
-        'The drop fails if other views or functions depend on it, and privileges granted on it are lost.',
+          ? t('schema.ddl.view.recreateMaterialized')
+          : t('schema.ddl.view.recreatePlain'),
+        t('schema.ddl.view.dropFails'),
       ],
     };
   }
@@ -117,9 +118,7 @@ export function planViewChange(view: TableSchema, draft: ViewDraft): DdlResult {
   const warnings: string[] = [];
   if (definitionChanged) {
     statements.push(createStatement(target, true, view.schema, view.name));
-    warnings.push(
-      'CREATE OR REPLACE VIEW keeps existing columns: it can add columns at the end but cannot remove, rename or retype them. If PostgreSQL rejects the change, use Drop and recreate.'
-    );
+    warnings.push(t('schema.ddl.view.replaceKeepsColumns'));
   }
   if (newName !== view.name) statements.push(`ALTER ${kind} ${oldName} RENAME TO ${quoteIdent(newName)};`);
   if (newSchema !== view.schema) {

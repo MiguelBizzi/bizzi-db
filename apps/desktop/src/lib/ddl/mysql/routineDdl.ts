@@ -1,4 +1,5 @@
 import { DIALECTS } from '@db/database';
+import { tEn, type T } from '../../../i18n';
 import type { RoutineDefinition, RoutineKind } from '../../../types';
 import { qualifyTable as qualifyQuoted } from '../../schemaChange';
 import type { DdlResult, RoutineDraft } from '../types';
@@ -6,10 +7,6 @@ import type { DdlResult, RoutineDraft } from '../types';
 const { quoteIdent, quoteLiteral } = DIALECTS.MySQL;
 const qualify = (schema: string, name: string) => qualifyQuoted(schema, name, quoteIdent);
 const caps = DIALECTS.MySQL.objects.routines;
-const NOT_ATOMIC =
-  'The new body is created under a temporary name first. If that fails, the original routine is left in place. MySQL still commits each statement immediately.';
-const BINLOG_WARNING =
-  'A binary-logged server rejects this function (errno 1418) unless it is DETERMINISTIC, or NO SQL, or READS SQL DATA.';
 
 export function emptyRoutineDraft(schema: string, kind: RoutineKind): RoutineDraft {
   return {
@@ -66,24 +63,24 @@ function dataAccessOf(
   return kind === 'function' ? 'READS SQL DATA' : 'MODIFIES SQL DATA';
 }
 
-function binlogWarning(draft: RoutineDraft): string | undefined {
+function binlogWarning(draft: RoutineDraft, t: T): string | undefined {
   if (draft.kind !== 'function' || draft.volatility === 'immutable') return undefined;
   if (draft.dataAccess === 'NO SQL' || draft.dataAccess === 'READS SQL DATA') return undefined;
-  return BINLOG_WARNING;
+  return t('schema.ddl.routine.binlog');
 }
 
-export function validateRoutine(draft: RoutineDraft): string[] {
+export function validateRoutine(draft: RoutineDraft, t: T = tEn): string[] {
   const errors: string[] = [];
-  if (!draft.name.trim()) errors.push('Name is required.');
-  if (!draft.schema.trim()) errors.push('Schema is required.');
+  if (!draft.name.trim()) errors.push(t('schema.ddl.nameRequired'));
+  if (!draft.schema.trim()) errors.push(t('schema.ddl.schemaRequired'));
   if (draft.kind === 'function' && (draft.returns.kind !== 'type' || !draft.returns.type.trim())) {
-    errors.push('Functions need a return type.');
+    errors.push(t('schema.ddl.functionNeedsReturn'));
   }
-  if (!draft.body.trim()) errors.push('Body is required.');
+  if (!draft.body.trim()) errors.push(t('schema.ddl.bodyRequired'));
   if (draft.kind === 'function' && draft.parameters.some((param) => param.mode !== 'in')) {
-    errors.push('Function parameters are IN only.');
+    errors.push(t('schema.ddl.routine.inOnly'));
   }
-  if (draft.language.trim().toUpperCase() !== 'SQL') errors.push('MySQL routines in this app are SQL.');
+  if (draft.language.trim().toUpperCase() !== 'SQL') errors.push(t('schema.ddl.routine.mysqlSql'));
   return errors;
 }
 
@@ -122,11 +119,11 @@ function createStatement(draft: RoutineDraft, name = draft.name.trim()): string 
   return `${header}\n${characteristics(draft)}\n${draft.body.trim()}`;
 }
 
-export function createRoutine(draft: RoutineDraft): DdlResult {
-  const errors = validateRoutine(draft);
+export function createRoutine(draft: RoutineDraft, t: T = tEn): DdlResult {
+  const errors = validateRoutine(draft, t);
   if (errors.length > 0) return { ok: false, reason: errors[0] };
   const statement = createStatement(draft);
-  const warning = binlogWarning(draft);
+  const warning = binlogWarning(draft, t);
   return {
     ok: true,
     mode: 'create',
@@ -136,8 +133,13 @@ export function createRoutine(draft: RoutineDraft): DdlResult {
   };
 }
 
-export function planRoutineChange(original: RoutineDefinition, body: string, draft: RoutineDraft): DdlResult {
-  const errors = validateRoutine(draft);
+export function planRoutineChange(
+  original: RoutineDefinition,
+  body: string,
+  draft: RoutineDraft,
+  t: T = tEn
+): DdlResult {
+  const errors = validateRoutine(draft, t);
   if (errors.length > 0) return { ok: false, reason: errors[0] };
   if (createStatement(draft) === createStatement(routineDraftFrom(original, body))) {
     return { ok: true, mode: 'none', statements: [], transactional: true, warnings: [] };
@@ -148,23 +150,24 @@ export function planRoutineChange(original: RoutineDefinition, body: string, dra
   const drop = `DROP ${kind} IF EXISTS ${qualify(original.schema, original.name)}`;
   const statement = createStatement(draft);
   const dropTemp = `DROP ${kind} IF EXISTS ${qualify(original.schema, temp)}`;
-  const warning = binlogWarning(draft);
+  const warning = binlogWarning(draft, t);
+  const notAtomic = t('schema.ddl.routine.notAtomic');
   return {
     ok: true,
     mode: 'recreate',
     statements: [`DELIMITER $$\n${probe}$$\n${drop}$$\n${statement}$$\n${dropTemp}$$\nDELIMITER ;`],
     transactional: false,
-    warnings: warning ? [NOT_ATOMIC, warning] : [NOT_ATOMIC],
+    warnings: warning ? [notAtomic, warning] : [notAtomic],
   };
 }
 
-export function dropRoutine(routine: RoutineDefinition): DdlResult {
+export function dropRoutine(routine: RoutineDefinition, t: T = tEn): DdlResult {
   const kind = routine.kind === 'procedure' ? 'PROCEDURE' : 'FUNCTION';
   return {
     ok: true,
     mode: 'drop',
     statements: [`DROP ${kind} IF EXISTS ${qualify(routine.schema, routine.name)};`],
     transactional: false,
-    warnings: ['MySQL commits this DDL immediately. It cannot be rolled back.'],
+    warnings: [t('schema.ddl.mysqlCommits')],
   };
 }

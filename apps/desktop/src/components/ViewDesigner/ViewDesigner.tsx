@@ -108,8 +108,8 @@ export const ViewDesigner: React.FC<ViewDesignerProps> = ({
 
   const result = useMemo(() => {
     if (!ddl || !draft) return null;
-    return view ? ddl.planViewChange(view, draft) : ddl.createView(draft);
-  }, [ddl, draft, view]);
+    return view ? ddl.planViewChange(view, draft, t) : ddl.createView(draft, t);
+  }, [ddl, draft, view, t]);
   const plan = result?.ok ? result : null;
   const sql = plan ? planScript(plan, dialect) : "";
 

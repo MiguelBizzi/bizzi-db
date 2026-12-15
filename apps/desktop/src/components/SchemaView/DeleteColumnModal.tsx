@@ -6,6 +6,7 @@ import { ErrorNotice } from '../ui/ErrorNotice';
 import type { ColumnDefinition, DatabaseDialect, TableSchema } from '../../types';
 import { tableDdlFor } from '../../lib/ddl/registry';
 import { canConfirmDelete } from '../../lib/schemaChange';
+import { useI18n } from '../../i18n';
 
 interface DeleteColumnModalProps {
   isOpen: boolean;
@@ -26,6 +27,7 @@ const DeleteColumnModalBody: React.FC<DeleteColumnModalProps> = ({
   onClose,
   onExecute,
 }) => {
+  const { t, rich } = useI18n();
   const [typed, setTyped] = useState('');
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
@@ -64,7 +66,7 @@ const DeleteColumnModalBody: React.FC<DeleteColumnModalProps> = ({
       }
       onClose();
     } catch (error: unknown) {
-      setSubmitError(error instanceof Error ? error.message : 'Failed to delete column');
+      setSubmitError(error instanceof Error ? error.message : t('schema.deleteColumn.failed'));
     } finally {
       setSubmitting(false);
     }
@@ -82,14 +84,14 @@ const DeleteColumnModalBody: React.FC<DeleteColumnModalProps> = ({
           <div className="flex items-center gap-2 min-w-0">
             <Trash2 className="w-4 h-4 text-rose-500 shrink-0" aria-hidden="true" />
             <span id="delete-column-title" className="font-mono text-xs font-bold text-foreground truncate">
-              Delete column
+              {t('schema.deleteColumn.title')}
             </span>
           </div>
           <button
             type="button"
             onClick={onClose}
             className="p-1 rounded-lg hover:bg-accent text-muted-foreground hover:text-foreground"
-            aria-label="Close delete column"
+            aria-label={t('schema.deleteColumn.close')}
           >
             <X className="w-4 h-4" />
           </button>
@@ -103,8 +105,11 @@ const DeleteColumnModalBody: React.FC<DeleteColumnModalProps> = ({
           <div className="p-2.5 rounded-lg bg-rose-500/10 border border-rose-500/30 text-rose-200 text-[11px] font-mono flex items-start gap-2">
             <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
             <span>
-              This cannot be undone. Dropping <span className="font-bold">{column.name}</span> will
-              permanently delete that column and all of its data.
+              {rich(
+                'schema.deleteColumn.warning',
+                { b: (chunk) => <span className="font-bold">{chunk}</span> },
+                { name: column.name }
+              )}
             </span>
           </div>
 
@@ -113,9 +118,11 @@ const DeleteColumnModalBody: React.FC<DeleteColumnModalProps> = ({
               htmlFor="delete-column-confirm"
               className="block text-[10px] font-bold tracking-wide text-muted-foreground mb-1"
             >
-              Type{' '}
-              <span className="font-mono text-foreground normal-case">{column.name}</span> to
-              confirm
+              {rich(
+                'schema.typeToConfirm',
+                { code: (chunk) => <span className="font-mono text-foreground normal-case">{chunk}</span> },
+                { name: column.name }
+              )}
             </label>
             <input
               id="delete-column-confirm"
@@ -133,7 +140,7 @@ const DeleteColumnModalBody: React.FC<DeleteColumnModalProps> = ({
 
           <div className="rounded-xl bg-background border border-rose-500/20 p-2.5 space-y-1">
             <div className="text-[10px] font-bold uppercase tracking-wider text-rose-300">
-              SQL preview
+              {t('viewDesigner.sqlPreview')}
             </div>
             <pre className="text-[11px] font-mono text-foreground/90 whitespace-pre-wrap break-all">
               {sql}
@@ -146,7 +153,7 @@ const DeleteColumnModalBody: React.FC<DeleteColumnModalProps> = ({
               onClick={onClose}
               className="pressable px-3 py-1.5 rounded-lg hover:bg-accent text-muted-foreground text-xs transition-colors"
             >
-              Cancel
+              {t('common.actions.cancel')}
             </button>
             <button
               type="submit"
@@ -154,7 +161,7 @@ const DeleteColumnModalBody: React.FC<DeleteColumnModalProps> = ({
               className="pressable flex items-center gap-1.5 px-4 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-500 text-white text-xs font-semibold shadow-md transition-colors disabled:opacity-50"
             >
               <Trash2 className="w-3.5 h-3.5" />
-              <span>{submitting ? 'Staging…' : 'Stage delete'}</span>
+              <span>{submitting ? t('schema.staging') : t('schema.stageDelete')}</span>
             </button>
           </div>
         </form>

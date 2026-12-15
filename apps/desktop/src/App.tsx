@@ -1216,7 +1216,7 @@ export default function App() {
     const ddl = dialect ? objectDdlFor(dialect) : undefined;
     const viewSql =
       table.isView && ddl
-        ? ddl.createView(ddl.viewDraftFrom(table))
+        ? ddl.createView(ddl.viewDraftFrom(table), t)
         : undefined;
     void navigator.clipboard
       .writeText(
@@ -1239,7 +1239,7 @@ export default function App() {
     const { table, action } = tableActionConfirm;
     if (table.isView) {
       const dialect = currentDatabase?.dialect;
-      const result = dialect && objectDdlFor(dialect)?.dropView(table);
+      const result = dialect && objectDdlFor(dialect)?.dropView(table, t);
       if (action === "drop" && result?.ok && dialect) {
         stageSchema(
           stagedFromPlan(result, {

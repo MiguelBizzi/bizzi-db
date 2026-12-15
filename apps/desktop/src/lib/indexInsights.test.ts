@@ -110,6 +110,18 @@ describe('describeIndex localized', () => {
     expect(describeIndex(index, translatorFor('es').t)).toBe('Garantiza la unicidad en a, b.');
   });
 
+  test('Portuguese uses the glossary words for index and key', () => {
+    const index = { name: 'i', columns: ['a'], isUnique: false, isPrimary: true, type: 'btree' } as IndexDefinition;
+    expect(describeIndex(index, translatorFor('pt-BR').t)).toBe('Garante a chave primária em a.');
+    const table = {
+      indexes: [
+        { name: 'i', columns: ['a'], isUnique: false, type: 'btree', isValid: false },
+      ],
+    } as unknown as TableSchema;
+    const [invalid] = indexInsights(table, undefined, translatorFor('pt-BR').t).get('i')!;
+    expect(invalid!.message).toContain('Este índice é INVALID');
+  });
+
   test('sizes use the locale separators', () => {
     const table = {
       indexes: [{ name: 'i', columns: ['a'], isUnique: false, type: 'btree', scans: 0, sizeBytes: 1536 }],

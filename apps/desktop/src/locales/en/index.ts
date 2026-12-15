@@ -10,6 +10,7 @@ import { metrics } from './metrics';
 import { palette } from './palette';
 import { pending } from './pending';
 import { routine } from './routine';
+import { schema } from './schema';
 import { settings } from './settings';
 import { shell } from './shell';
 import { table } from './table';
@@ -30,6 +31,7 @@ export const enApp = {
   palette,
   pending,
   routine,
+  schema,
   settings,
   shell,
   table,

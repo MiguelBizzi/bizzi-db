@@ -13,6 +13,7 @@ import {
   type ColumnDraft,
 } from "../../lib/schemaChange";
 import { ColumnDraftFields } from "./ColumnDraftFields";
+import { useI18n } from "../../i18n";
 
 interface EditColumnModalProps {
   isOpen: boolean;
@@ -37,6 +38,7 @@ const EditColumnModalBody: React.FC<EditColumnModalProps> = ({
   onClose,
   onExecute,
 }) => {
+  const { t } = useI18n();
   const [draft, setDraft] = useState<ColumnDraft>(() =>
     column
       ? draftFromColumn(column, types)
@@ -71,8 +73,8 @@ const EditColumnModalBody: React.FC<EditColumnModalProps> = ({
     [dialect, table, column, draft, types],
   );
   const warnings = useMemo(
-    () => (column ? alterWarnings(column, draft, types) : []),
-    [column, draft, types],
+    () => (column ? alterWarnings(column, draft, types, t) : []),
+    [column, draft, types, t],
   );
   const valid =
     column != null &&
@@ -81,7 +83,7 @@ const EditColumnModalBody: React.FC<EditColumnModalProps> = ({
       validateColumnDraft(draft, table, types, {
         excludeName: column.name,
         tables,
-      }),
+      }, t),
     ).length === 0;
 
   if (!isOpen || !column) return null;
@@ -92,7 +94,7 @@ const EditColumnModalBody: React.FC<EditColumnModalProps> = ({
     const nextErrors = validateColumnDraft(draft, table, types, {
       excludeName: column.name,
       tables,
-    });
+    }, t);
     setErrors(nextErrors);
     setSubmitError(null);
     if (Object.keys(nextErrors).length > 0) return;
@@ -106,7 +108,7 @@ const EditColumnModalBody: React.FC<EditColumnModalProps> = ({
       onClose();
     } catch (error: unknown) {
       setSubmitError(
-        error instanceof Error ? error.message : "Failed to update column",
+        error instanceof Error ? error.message : t("schema.editColumn.failed"),
       );
     } finally {
       setSubmitting(false);
@@ -128,14 +130,14 @@ const EditColumnModalBody: React.FC<EditColumnModalProps> = ({
               id="edit-column-title"
               className="font-mono text-xs font-bold text-foreground truncate"
             >
-              Update column — {column.name}
+              {t("schema.editColumn.title", { name: column.name })}
             </span>
           </div>
           <button
             type="button"
             onClick={onClose}
             className="p-1 rounded-lg hover:bg-accent text-muted-foreground hover:text-foreground"
-            aria-label="Close update column"
+            aria-label={t("schema.editColumn.close")}
           >
             <X className="w-4 h-4" />
           </button>
@@ -148,8 +150,7 @@ const EditColumnModalBody: React.FC<EditColumnModalProps> = ({
         <form onSubmit={handleSubmit} className="flex-1 min-h-0 flex flex-col">
           <div className="flex-1 overflow-y-auto p-4 space-y-3">
             <p className="text-[11px] text-muted-foreground font-mono leading-relaxed">
-              Changing type or tightening nullability can fail if existing rows
-              cannot satisfy the new definition. Review the SQL before applying.
+              {t("schema.editColumn.hint")}
             </p>
             {warnings.length > 0 && (
               <div className="p-2.5 rounded-lg bg-amber-500/10 border border-amber-500/30 text-amber-200 text-[11px] font-mono space-y-1">
@@ -163,7 +164,7 @@ const EditColumnModalBody: React.FC<EditColumnModalProps> = ({
             )}
             {column.generated != null && (
               <div className="p-2.5 rounded-lg bg-amber-500/10 border border-amber-500/30 text-amber-200 text-[11px] font-mono">
-                Generated columns cannot be altered here.
+                {t("schema.editColumn.generated")}
               </div>
             )}
             <ColumnDraftFields
@@ -184,10 +185,10 @@ const EditColumnModalBody: React.FC<EditColumnModalProps> = ({
           <footer className="px-4 py-3 border-t border-border bg-background/60 space-y-2.5 shrink-0">
             <div className="rounded-xl bg-background border border-primary/20 p-2.5 space-y-1">
               <div className="text-[10px] font-bold uppercase tracking-wider text-primary">
-                SQL preview
+                {t("viewDesigner.sqlPreview")}
               </div>
               <pre className="text-[11px] font-mono text-foreground/90 whitespace-pre-wrap break-all leading-relaxed max-h-28 overflow-y-auto">
-                {sql || "No changes to apply."}
+                {sql || t("viewDesigner.noChanges")}
               </pre>
             </div>
             <div className="flex items-center justify-end gap-2">
@@ -196,7 +197,7 @@ const EditColumnModalBody: React.FC<EditColumnModalProps> = ({
                 onClick={onClose}
                 className="pressable px-3 py-1.5 rounded-lg hover:bg-accent text-muted-foreground text-xs transition-colors"
               >
-                Cancel
+                {t("common.actions.cancel")}
               </button>
               <button
                 type="submit"
@@ -204,7 +205,7 @@ const EditColumnModalBody: React.FC<EditColumnModalProps> = ({
                 className="pressable flex items-center gap-1.5 px-4 py-1.5 rounded-lg bg-primary hover:opacity-90 text-primary-foreground text-xs font-semibold shadow-md transition-colors disabled:opacity-50"
               >
                 <Check className="w-3.5 h-3.5" />
-                <span>{submitting ? "Staging…" : "Stage update"}</span>
+                <span>{submitting ? t("schema.staging") : t("schema.editColumn.stage")}</span>
               </button>
             </div>
           </footer>
