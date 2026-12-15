@@ -61,14 +61,14 @@ export function tableActionCopy(
   nouns: { container: string; records: string } = { container: 'Table', records: 'Rows' },
   t: T = tEn,
 ): { group: string; title: string; detail: string } {
-  const relational = nouns.container === 'Table' && nouns.records === 'Rows';
-  const scope = relational ? 'lib.pending.relational' : 'lib.pending.generic';
-  const params = { container: nouns.container.toLowerCase(), records: nouns.records.toLowerCase() };
+  // The engine's English nouns only pick the wording; each locale writes its own sentence, since a
+  // noun spliced into one reads wrong where nouns carry gender.
+  const scope = nouns.container === 'Table' && nouns.records === 'Rows' ? 'lib.pending.relational' : 'lib.pending.collection';
   const kind = action === 'drop' ? 'drop' : 'empty';
   return {
-    group: t(`${scope}.${kind}Group`, params),
-    title: t(`${scope}.${kind}Title`, params),
-    detail: t(`${scope}.${kind}Detail`, params),
+    group: t(`${scope}.${kind}Group`),
+    title: t(`${scope}.${kind}Title`),
+    detail: t(`${scope}.${kind}Detail`),
   };
 }
 

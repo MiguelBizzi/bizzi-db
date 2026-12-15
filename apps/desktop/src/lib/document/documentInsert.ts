@@ -1,4 +1,5 @@
 import type { ColumnDefinition, DocValue, TableSchema } from '@db/shared';
+import { tEn, type T } from '../../i18n';
 import type { InsertExtraField, InsertFieldState, InsertFormPreview } from '../insertRow';
 import { convertScalar, DocEditError, SCALAR_TYPES, scalarText, scalarTypeOf, type ScalarType } from './docEdit';
 import { scalarTypeForColumn } from './documentCellCodec';
@@ -11,8 +12,15 @@ export type ExtraField = InsertExtraField;
 
 export const INSERT_VALUE_TYPES: { value: InsertValueType; label: string }[] = [
   ...SCALAR_TYPES.map(({ type, label }) => ({ value: type as InsertValueType, label })),
-  { value: 'ejson', label: 'Object / Array' },
+  { value: 'ejson', label: tEn('document.insert.objectOrArray') },
 ];
+
+/** The type options with the JSON entry named in the reader's language. */
+export function insertValueTypes(t: T): { value: InsertValueType; label: string }[] {
+  return INSERT_VALUE_TYPES.map((entry) =>
+    entry.value === 'ejson' ? { ...entry, label: t('document.insert.objectOrArray') } : entry
+  );
+}
 
 const JSON_COLUMNS = new Set(['object', 'array']);
 
@@ -29,12 +37,12 @@ const isValueType = (type: string | undefined): type is InsertValueType =>
  * is then assigned by the server). Without one, `_id` would be required and
  * every other field would start as null.
  */
-export function documentInsertTable(table: TableSchema): TableSchema {
+export function documentInsertTable(table: TableSchema, t: T = tEn): TableSchema {
   return {
     ...table,
     columns: table.columns.map((column) => ({
       ...column,
-      defaultValue: column.name === '_id' ? 'new ObjectId' : 'field left out',
+      defaultValue: column.name === '_id' ? 'new ObjectId' : t('document.insert.fieldLeftOut'),
     })),
   };
 }
@@ -68,13 +76,13 @@ export function cloneInsertFields(columns: ColumnDefinition[], doc: DocValue): R
 function valueText(name: string, type: InsertValueType, input: string): string {
   if (type === 'ejson') {
     const trimmed = input.trim();
-    if (trimmed === '') throw new DocEditError(`${name}: Enter a JSON value.`);
+    if (trimmed === '') throw new DocEditError('document.edit.enterJson', {}, name);
     return trimmed.replaceAll('\n', '\n  ');
   }
   try {
     return formatEditable(convertScalar(input, type));
   } catch (error) {
-    if (error instanceof DocEditError) throw new DocEditError(`${name}: ${error.message}`);
+    if (error instanceof DocEditError) throw new DocEditError(error.key, error.params, name);
     throw error;
   }
 }
@@ -105,8 +113,8 @@ export function insertDocumentText(
   const names = new Set(columns.map((column) => column.name));
   for (const field of extra) {
     const name = field.name.trim();
-    if (name === '') throw new DocEditError('New fields need a name.');
-    if (names.has(name)) throw new DocEditError(`${name} is already a field.`);
+    if (name === '') throw new DocEditError('document.edit.fieldNeedsName');
+    if (names.has(name)) throw new DocEditError('document.edit.fieldTaken', { name });
     names.add(name);
     const type = isValueType(field.type) ? field.type : 'string';
     lines.push(`${JSON.stringify(name)}: ${valueText(name, type, field.value)}`);
@@ -139,16 +147,17 @@ export interface JsonEditorStart {
 export async function jsonEditorStart(
   form: (InsertFormPreview & { cloneOf: DocValue | null }) | null,
   parse: (text: string) => Promise<DocValue>,
+  t: T = tEn,
 ): Promise<JsonEditorStart> {
   const template = jsonInsertTemplate(form?.cloneOf ?? null);
   if (!form) return { text: template, carried: false };
   const { current, initial } = form;
   if (current.text === initial.text && current.error === initial.error) return { text: template, carried: false };
-  const startingFrom = form.cloneOf ? 'Starting from the cloned document.' : 'Starting from an empty document.';
+  const startingFrom = t(form.cloneOf ? 'document.insert.startingFromClone' : 'document.insert.startingFromEmpty');
   const fallback = (reason: string): JsonEditorStart => ({
     text: template,
     carried: false,
-    warning: `The form's values could not be carried over: ${reason.replace(/\.?$/, '.')} ${startingFrom}`,
+    warning: t('document.insert.notCarried', { reason: reason.replace(/\.?$/, '.'), startingFrom }),
   });
   if (current.error !== undefined) return fallback(current.error);
   let doc: DocValue;

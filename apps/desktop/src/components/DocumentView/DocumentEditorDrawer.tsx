@@ -11,6 +11,7 @@ import { BASIC_SETUP_WITHOUT_KEYMAPS, EDITOR_KEYMAP } from '../../lib/editorKeym
 import { formatAccelerator } from '../../lib/commands/accelerator';
 import { currentPlatform } from '../../lib/commands/shortcutLabel';
 import { sqlEditorTheme } from '../SqlEditor/editorTheme';
+import { useI18n } from '../../i18n';
 import { Drawer, DrawerPanel } from '../ui/Drawer';
 import { ErrorNotice } from '../ui/ErrorNotice';
 import { OverlayPresence } from '../ui/OverlayPresence';
@@ -20,11 +21,6 @@ export interface DocumentEditorRequest {
   /** `insert` writes a new document; omitted edits the loaded one. */
   mode?: 'edit' | 'insert';
 }
-
-const MODE_COPY = {
-  edit: { title: 'Edit document', save: 'Stage changes' },
-  insert: { title: 'Insert document', save: 'Insert' },
-} as const;
 
 interface DocumentEditorDrawerProps {
   request: DocumentEditorRequest | null;
@@ -41,7 +37,8 @@ const placeCaretInside = (view: EditorView) => {
 };
 
 function Body({ request, namespace, onSave, onClose }: DocumentEditorDrawerProps & { request: DocumentEditorRequest }) {
-  const copy = MODE_COPY[request.mode ?? 'edit'];
+  const { t } = useI18n();
+  const isInsert = request.mode === 'insert';
   const [text, setText] = useState(request.text);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -80,7 +77,7 @@ function Body({ request, namespace, onSave, onClose }: DocumentEditorDrawerProps
       syntaxHighlighting(sqlHighlightStyle),
       sqlEditorTheme,
       EditorView.lineWrapping,
-      EditorView.contentAttributes.of({ 'aria-label': 'Document' }),
+      EditorView.contentAttributes.of({ 'aria-label': t('common.terms.document') }),
       // The page sees Mod-Enter before the native menu, and the default keymap would insert a line.
       Prec.highest(
         keymap.of([
@@ -95,7 +92,7 @@ function Body({ request, namespace, onSave, onClose }: DocumentEditorDrawerProps
       ),
       keymap.of(EDITOR_KEYMAP),
     ],
-    [],
+    [t],
   );
 
   return (
@@ -111,7 +108,7 @@ function Body({ request, namespace, onSave, onClose }: DocumentEditorDrawerProps
             <FileJson className="w-4 h-4 text-emerald-400 shrink-0" />
             <div className="min-w-0">
               <div id="document-editor-title" className="font-mono text-xs font-bold text-foreground">
-                {copy.title}
+                {t(isInsert ? 'document.editor.insertTitle' : 'document.editor.editTitle')}
               </div>
               <div className="text-[10px] text-muted-foreground font-mono truncate">{namespace}</div>
             </div>
@@ -120,7 +117,7 @@ function Body({ request, namespace, onSave, onClose }: DocumentEditorDrawerProps
             type="button"
             onClick={onClose}
             className="p-1 rounded-lg hover:bg-accent text-muted-foreground hover:text-foreground"
-            aria-label="Close document editor"
+            aria-label={t('document.editor.close')}
           >
             <X className="w-4 h-4" />
           </button>
@@ -154,7 +151,7 @@ function Body({ request, namespace, onSave, onClose }: DocumentEditorDrawerProps
 
         <footer className="px-4 py-3 border-t border-border bg-background/60 flex items-center justify-between gap-2 shrink-0">
           <span className="text-[10px] text-muted-foreground font-mono">
-            Shell syntax works: ObjectId(…), ISODate(…), NumberLong(…)
+            {t('document.editor.hint')}
           </span>
           <div className="flex items-center gap-2">
             <button
@@ -162,7 +159,7 @@ function Body({ request, namespace, onSave, onClose }: DocumentEditorDrawerProps
               onClick={onClose}
               className="px-2.5 py-1.5 rounded-lg bg-background hover:bg-accent text-foreground border border-border text-xs font-medium transition-colors"
             >
-              Cancel
+              {t('common.actions.cancel')}
             </button>
             <button
               type="button"
@@ -172,7 +169,7 @@ function Body({ request, namespace, onSave, onClose }: DocumentEditorDrawerProps
               className="pressable flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold shadow-md transition-colors disabled:opacity-50 bg-emerald-600 hover:bg-emerald-500 text-white"
             >
               {busy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Check className="w-3.5 h-3.5" />}
-              <span>{copy.save}</span>
+              <span>{t(isInsert ? 'document.editor.insert' : 'document.editor.stage')}</span>
             </button>
           </div>
         </footer>

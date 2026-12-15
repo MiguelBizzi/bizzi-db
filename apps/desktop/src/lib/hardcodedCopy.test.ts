@@ -70,6 +70,8 @@ const MIGRATED: string[] = [
   'components/SchemaView',
   'lib/ddl',
   'lib/schemaQueue.ts',
+  'components/DocumentView',
+  'lib/document',
 ];
 
 const SOURCE_FILE = /\.tsx?$/;

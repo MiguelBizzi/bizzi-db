@@ -4,6 +4,7 @@ import type { DocumentCapabilities } from '@db/database';
 import type { IndexDraft, Namespace } from '@db/shared';
 import { createIndexPreview } from '../../lib/document/collectionStructure';
 import { validateIndexDraft } from '../../lib/document/indexDraft';
+import { useI18n } from '../../i18n';
 import { Checkbox } from '../ui/Checkbox';
 import { Drawer, DrawerPanel } from '../ui/Drawer';
 import { ErrorNotice } from '../ui/ErrorNotice';
@@ -80,7 +81,15 @@ function CheckRow({
   );
 }
 
+const KIND_KEYS = {
+  '1': 'document.index.kinds.ascending',
+  '-1': 'document.index.kinds.descending',
+  text: 'document.index.kinds.text',
+  hashed: 'document.index.kinds.hashed',
+} as const;
+
 function Body({ ns, capabilities, keyKinds, disabled, onCreate, onClose }: DocumentIndexDrawerProps) {
+  const { t } = useI18n();
   const [draft, setDraft] = useState<IndexDraft>(EMPTY);
   const [ttlText, setTtlText] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -96,9 +105,16 @@ function Body({ ns, capabilities, keyKinds, disabled, onCreate, onClose }: Docum
     return () => window.removeEventListener('keydown', onKey);
   }, [onClose, busy]);
 
+  // 2dsphere is the index type's own name, so it has no entry and keeps the engine's label.
   const kinds = useMemo(
-    () => keyKinds.filter((kind) => kindAllowed(kind.value, capabilities)),
-    [keyKinds, capabilities],
+    () =>
+      keyKinds
+        .filter((kind) => kindAllowed(kind.value, capabilities))
+        .map((kind) => {
+          const key = KIND_KEYS[kind.value as keyof typeof KIND_KEYS];
+          return key ? { ...kind, label: t(key) } : kind;
+        }),
+    [keyKinds, capabilities, t],
   );
 
   // An empty TTL box means no TTL; anything else is parsed so a decimal or negative reaches validation.
@@ -111,7 +127,7 @@ function Body({ ns, capabilities, keyKinds, disabled, onCreate, onClose }: Docum
       ttlSeconds: ttlText.trim() === '' ? null : Number(ttlText),
     };
   }, [draft, ttlText]);
-  const errors = useMemo(() => validateIndexDraft(effective, capabilities), [effective, capabilities]);
+  const errors = useMemo(() => validateIndexDraft(effective, capabilities, t), [effective, capabilities, t]);
 
   const patch = (next: Partial<IndexDraft>) => setDraft((prev) => ({ ...prev, ...next }));
   const setKey = (index: number, key: [string, string]) =>
@@ -143,7 +159,7 @@ function Body({ ns, capabilities, keyKinds, disabled, onCreate, onClose }: Docum
             <ListTree className="w-4 h-4 text-primary shrink-0" />
             <div className="min-w-0">
               <div id="document-index-title" className="font-mono text-xs font-bold text-foreground">
-                New index
+                {t('schema.designer.newIndex')}
               </div>
               <div className="text-[10px] text-muted-foreground font-mono truncate">
                 {ns.database}.{ns.collection}
@@ -154,7 +170,7 @@ function Body({ ns, capabilities, keyKinds, disabled, onCreate, onClose }: Docum
             type="button"
             onClick={onClose}
             className="p-1 rounded-lg hover:bg-accent text-muted-foreground hover:text-foreground"
-            aria-label="Close index editor"
+            aria-label={t('schema.indexDrawer.close')}
           >
             <X className="w-4 h-4" />
           </button>
@@ -177,14 +193,14 @@ function Body({ ns, capabilities, keyKinds, disabled, onCreate, onClose }: Docum
           <div className="flex-1 overflow-y-auto p-4 space-y-4">
             <div className={sectionClass}>
               <label htmlFor="document-index-name" className={labelClass}>
-                Index name
+                {t('schema.indexDrawer.name')}
               </label>
               <input
                 id="document-index-name"
                 value={draft.name ?? ''}
                 disabled={locked}
                 onChange={(event) => patch({ name: event.target.value })}
-                placeholder="Generated from the keys"
+                placeholder={t('document.index.namePlaceholder')}
                 autoComplete="off"
                 spellCheck={false}
                 className={inputClass}
@@ -192,7 +208,7 @@ function Body({ ns, capabilities, keyKinds, disabled, onCreate, onClose }: Docum
             </div>
 
             <div className={sectionClass}>
-              <span className={labelClass}>Keys</span>
+              <span className={labelClass}>{t('schema.indexDrawer.keys')}</span>
               <div className="space-y-2">
                 {draft.keys.map(([field, kind], index) => (
                   <div key={index} className="rounded-xl border border-border bg-card p-2">
@@ -202,8 +218,8 @@ function Body({ ns, capabilities, keyKinds, disabled, onCreate, onClose }: Docum
                           value={field}
                           disabled={locked}
                           onChange={(event) => setKey(index, [event.target.value, kind])}
-                          placeholder="field.path"
-                          aria-label={`Key ${index + 1} field`}
+                          placeholder={t('document.index.fieldPlaceholder')}
+                          aria-label={t('document.index.keyField', { number: String(index + 1) })}
                           autoFocus={index === 0}
                           autoComplete="off"
                           spellCheck={false}
@@ -217,7 +233,7 @@ function Body({ ns, capabilities, keyKinds, disabled, onCreate, onClose }: Docum
                           disabled={locked}
                           options={kinds}
                           onChange={(value) => setKey(index, [field, value])}
-                          aria-label={`Key ${index + 1} kind`}
+                          aria-label={t('schema.indexDrawer.keyKind', { number: String(index + 1) })}
                         />
                       </div>
                       <button
@@ -225,7 +241,7 @@ function Body({ ns, capabilities, keyKinds, disabled, onCreate, onClose }: Docum
                         className={`${iconButton} hover:text-destructive`}
                         onClick={() => patch({ keys: draft.keys.filter((_, i) => i !== index) })}
                         disabled={locked || draft.keys.length === 1}
-                        aria-label={`Remove key ${index + 1}`}
+                        aria-label={t('schema.indexDrawer.removeKey', { number: String(index + 1) })}
                       >
                         <Trash2 className="w-3.5 h-3.5" />
                       </button>
@@ -240,7 +256,7 @@ function Body({ ns, capabilities, keyKinds, disabled, onCreate, onClose }: Docum
                 className="pressable flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-dashed border-border text-muted-foreground hover:text-foreground hover:border-primary/50 text-xs transition-colors disabled:opacity-40"
               >
                 <Plus className="w-3.5 h-3.5" />
-                <span>Add key</span>
+                <span>{t('schema.indexDrawer.addKey')}</span>
               </button>
             </div>
 
@@ -248,23 +264,23 @@ function Body({ ns, capabilities, keyKinds, disabled, onCreate, onClose }: Docum
               <CheckRow
                 checked={draft.unique}
                 disabled={locked}
-                label="Unique"
-                hint="Reject documents that repeat these key values."
+                label={t('schema.columnFields.unique')}
+                hint={t('document.index.uniqueHint')}
                 onChange={(unique) => patch({ unique })}
               />
               <CheckRow
                 checked={draft.sparse}
                 disabled={locked}
-                label="Sparse"
-                hint="Skip documents that lack the indexed fields."
+                label={t('document.index.sparse')}
+                hint={t('document.index.sparseHint')}
                 onChange={(sparse) => patch({ sparse })}
               />
               {capabilities.hiddenIndexes && (
                 <CheckRow
                   checked={draft.hidden}
                   disabled={locked}
-                  label="Hidden"
-                  hint="Keep the index up to date without letting queries use it."
+                  label={t('document.index.hidden')}
+                  hint={t('document.index.hiddenHint')}
                   onChange={(hidden) => patch({ hidden })}
                 />
               )}
@@ -273,14 +289,14 @@ function Body({ ns, capabilities, keyKinds, disabled, onCreate, onClose }: Docum
             {capabilities.ttlIndexes && (
               <div className={sectionClass}>
                 <label htmlFor="document-index-ttl" className={labelClass}>
-                  Expire after (seconds)
+                  {t('document.index.ttl')}
                 </label>
                 <input
                   id="document-index-ttl"
                   value={ttlText}
                   disabled={locked}
                   onChange={(event) => setTtlText(event.target.value)}
-                  placeholder="No expiry"
+                  placeholder={t('document.index.ttlPlaceholder')}
                   inputMode="numeric"
                   autoComplete="off"
                   className={inputClass}
@@ -291,14 +307,14 @@ function Body({ ns, capabilities, keyKinds, disabled, onCreate, onClose }: Docum
             {capabilities.partialIndexes && (
               <div className={sectionClass}>
                 <label htmlFor="document-index-partial" className={labelClass}>
-                  Partial filter
+                  {t('document.index.partial')}
                 </label>
                 <textarea
                   id="document-index-partial"
                   value={draft.partialFilter}
                   disabled={locked}
                   onChange={(event) => patch({ partialFilter: event.target.value })}
-                  placeholder="Leave empty to index every document, e.g. { status: 'active' }"
+                  placeholder={t('document.index.partialPlaceholder')}
                   rows={2}
                   spellCheck={false}
                   className={`${inputClass} resize-y`}
@@ -309,9 +325,9 @@ function Body({ ns, capabilities, keyKinds, disabled, onCreate, onClose }: Docum
 
           <footer className="px-4 py-3 border-t border-border bg-background/60 space-y-2.5 shrink-0">
             <div className="rounded-xl bg-background border border-primary/20 p-2.5 space-y-1">
-              <div className="text-[10px] font-bold uppercase tracking-wider text-primary">Command preview</div>
+              <div className="text-[10px] font-bold uppercase tracking-wider text-primary">{t('document.commandPreview')}</div>
               {errors.length > 0 ? (
-                <ul className="field-message space-y-0.5 text-[11px] font-mono text-rose-300" aria-label="Problems">
+                <ul className="field-message space-y-0.5 text-[11px] font-mono text-rose-300" aria-label={t('document.index.problems')}>
                   {errors.map((message) => (
                     <li key={message}>{message}</li>
                   ))}
@@ -329,7 +345,7 @@ function Body({ ns, capabilities, keyKinds, disabled, onCreate, onClose }: Docum
                 disabled={busy}
                 className="px-2.5 py-1.5 rounded-lg bg-background hover:bg-accent text-foreground border border-border text-xs font-medium transition-colors disabled:opacity-50"
               >
-                Cancel
+                {t('common.actions.cancel')}
               </button>
               <button
                 type="submit"
@@ -337,7 +353,7 @@ function Body({ ns, capabilities, keyKinds, disabled, onCreate, onClose }: Docum
                 className="pressable flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-primary hover:opacity-90 text-primary-foreground text-xs font-bold shadow-md transition-colors disabled:opacity-50"
               >
                 <Check className="w-3.5 h-3.5" />
-                <span>{busy ? 'Creating…' : 'Create index'}</span>
+                <span>{busy ? t('schema.createTable.creating') : t('schema.indexDrawer.create')}</span>
               </button>
             </div>
           </footer>

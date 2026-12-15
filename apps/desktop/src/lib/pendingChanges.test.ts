@@ -433,8 +433,13 @@ describe('tableActionCopy localized', () => {
       title: 'Excluir tabela',
       detail: 'Exclui a tabela e todos os seus dados de forma permanente.',
     });
+    expect(tableActionCopy('drop', { container: 'Collection', records: 'Documents' }, pt)).toEqual({
+      group: 'Excluir coleção',
+      title: 'Excluir coleção',
+      detail: 'Exclui a coleção e todos os seus dados de forma permanente.',
+    });
     expect(tableActionCopy('truncate', { container: 'Collection', records: 'Documents' }, translatorFor('es').t).detail).toBe(
-      'Quita documents. La estructura de collection se conserva.'
+      'Quita todos los documentos. La estructura de la colección se conserva.'
     );
   });
 });

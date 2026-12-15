@@ -5,6 +5,7 @@ import { collectionActionCopy } from '../../lib/document/collectionAction';
 import { canConfirmDelete } from '../../lib/schemaChange';
 import { Modal, ModalPanel } from '../ui/Modal';
 import { OverlayPresence } from '../ui/OverlayPresence';
+import { useI18n } from '../../i18n';
 
 interface CollectionActionModalProps {
   collection: CollectionSchema | null;
@@ -14,6 +15,7 @@ interface CollectionActionModalProps {
 }
 
 const Body: React.FC<CollectionActionModalProps> = ({ collection, action, onClose, onConfirm }) => {
+  const { t, rich } = useI18n();
   const [typed, setTyped] = useState('');
 
   useEffect(() => setTyped(''), [collection?.id, action]);
@@ -28,7 +30,7 @@ const Body: React.FC<CollectionActionModalProps> = ({ collection, action, onClos
 
   if (!collection) return null;
   const matched = canConfirmDelete(typed, collection.name);
-  const copy = collectionActionCopy(action, collection.kind === 'view' ? 'view' : 'collection');
+  const copy = collectionActionCopy(action, collection.kind === 'view' ? 'view' : 'collection', t);
   const { title } = copy;
   const Icon = action === 'drop' ? Trash2 : Eraser;
 
@@ -51,7 +53,7 @@ const Body: React.FC<CollectionActionModalProps> = ({ collection, action, onClos
             type="button"
             onClick={onClose}
             className="p-1 rounded-lg hover:bg-accent text-muted-foreground hover:text-foreground"
-            aria-label={`Close ${title.toLowerCase()}`}
+            aria-label={t('document.actionModal.close', { title: title.toLowerCase() })}
           >
             <X className="w-4 h-4" />
           </button>
@@ -75,7 +77,11 @@ const Body: React.FC<CollectionActionModalProps> = ({ collection, action, onClos
               htmlFor={copy.inputId}
               className="block text-[10px] font-bold tracking-wide text-muted-foreground mb-1"
             >
-              Type <span className="font-mono text-foreground normal-case">{collection.name}</span> to confirm
+              {rich(
+                'schema.typeToConfirm',
+                { code: (chunk) => <span className="font-mono text-foreground normal-case">{chunk}</span> },
+                { name: collection.name }
+              )}
             </label>
             <input
               id={copy.inputId}
@@ -95,7 +101,7 @@ const Body: React.FC<CollectionActionModalProps> = ({ collection, action, onClos
               onClick={onClose}
               className="pressable px-3 py-1.5 rounded-lg hover:bg-accent text-muted-foreground text-xs transition-colors"
             >
-              Cancel
+              {t('common.actions.cancel')}
             </button>
             <button
               type="submit"

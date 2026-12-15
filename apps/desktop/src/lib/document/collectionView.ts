@@ -6,6 +6,7 @@ import type {
   FindRequest,
   QueryExecutionResult,
 } from '@db/shared';
+import { tEn, type T } from '../../i18n';
 import { documentId, formatEditable } from './docTree';
 
 export const DEFAULT_DOCUMENT_PAGE_SIZE = 50;
@@ -18,9 +19,9 @@ export function collectionWritable(collection: Pick<CollectionSchema, 'kind'>): 
   return collection.kind === 'collection';
 }
 
-export function readOnlyBadge(collection: Pick<CollectionSchema, 'kind'>): string | null {
-  if (collection.kind === 'view') return 'Read-only view';
-  if (collection.kind === 'timeseries') return 'Read-only time series';
+export function readOnlyBadge(collection: Pick<CollectionSchema, 'kind'>, t: T = tEn): string | null {
+  if (collection.kind === 'view') return t('document.readOnly.view');
+  if (collection.kind === 'timeseries') return t('document.readOnly.timeSeries');
   return null;
 }
 

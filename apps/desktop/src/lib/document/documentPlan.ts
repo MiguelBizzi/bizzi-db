@@ -6,6 +6,8 @@ import type {
   PendingCellUpdate,
   PendingModifications,
 } from '@db/shared';
+import { tEn, type T } from '../../i18n';
+import { localizeInvokeError } from '../rustMessages';
 import { removeChange, type PendingChangeRef, type TablePendingBundle } from '../pendingChanges';
 import type { StagedSchemaChange } from '../schemaQueue';
 import { cellDocValue, MISSING_FIELD, REMOVE_FIELD } from './documentCellCodec';
@@ -31,7 +33,7 @@ function setField(entries: Entries, path: string[], value: DocValue | null, colu
   if (current !== undefined && current.t !== 'object') {
     if (value === null) return entries;
     const parent = path.slice(0, depth + 1).join('.');
-    throw new DocEditError(`${parent} is not an object in this document, so ${column} cannot be set.`);
+    throw new DocEditError('document.edit.notAnObject', { parent, column });
   }
   if (current === undefined && value === null) return entries;
   const child: DocValue = { t: 'object', entries: setField(current?.entries ?? [], path, value, column, depth + 1) };
@@ -175,12 +177,10 @@ export function sameRef(a: PendingChangeRef, b: PendingChangeRef): boolean {
 // immediate save; a staged edit keeps its load-time snapshot, so reloading the
 // grid alone would fail the guard again.
 const SERVER_CONFLICT = 'The document changed on the server after it was loaded.';
-const STAGED_CONFLICT =
-  'The document changed on the server after you edited it. Discard this change, then edit the reloaded document.';
 
-function applyError(error: string | null | undefined): string {
-  if (!error) return 'Operation failed';
-  return error.startsWith(SERVER_CONFLICT) ? STAGED_CONFLICT : error;
+function applyError(error: string | null | undefined, t: T): string {
+  if (!error) return t('document.apply.failed');
+  return error.startsWith(SERVER_CONFLICT) ? t('document.apply.stagedConflict') : localizeInvokeError(error, t);
 }
 
 /**
@@ -192,12 +192,13 @@ export function remainingAfterApply(
   pending: PendingModifications,
   refs: PendingChangeRef[],
   results: DocumentOpResult[],
+  t: T = tEn,
 ): { pending: PendingModifications; failure: string | null } {
   let next = pending;
   let failure: string | null = null;
   results.forEach((result, i) => {
     if (!result.ok) {
-      failure ??= applyError(result.error);
+      failure ??= applyError(result.error, t);
       return;
     }
     const ref = refs[i];

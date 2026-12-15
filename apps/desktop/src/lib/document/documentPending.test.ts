@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import type { CollectionSchema, DocValue } from '@db/shared';
 import { emptyPending, flattenPending } from '../pendingChanges';
 import { collectionTable, fieldValue, NO_FIELDS_SEEN } from './collectionTable';
+import { translatorFor } from '../../i18n';
 import { DocEditError } from './docEdit';
 import { MISSING_FIELD, REMOVE_FIELD } from './documentCellCodec';
 import { formatEditable } from './docTree';
@@ -311,5 +312,42 @@ describe('documentCopyText', () => {
     const [row] = rowsOf(original);
     const pending = stageDocumentCell(emptyPending(), row, 'name', str('Ada'), str('Grace'));
     expect(documentCopyText(original, pending)).toContain('"name": "Grace"');
+  });
+});
+
+describe('document edit messages localized', () => {
+  const pt = translatorFor('pt-BR').t;
+  const es = translatorFor('es').t;
+
+  test('a refused replace reads in the reader locale', () => {
+    const attempt = (edited: DocValue) => {
+      try {
+        stageDocumentReplace(emptyPending(), doc(['_id', oid(1)], ['name', str('Ada')]), edited);
+      } catch (error) {
+        return error as DocEditError;
+      }
+    };
+    expect(attempt(doc(['_id', oid(2)]))?.text(es)).toBe('El _id no se puede cambiar. Inserta una copia y elimina el original.');
+    expect(attempt({ t: 'array', items: [] })?.text(pt)).toBe(
+      'Um documento deve ser um objeto, como { name: "Ada" }.',
+    );
+    expect(attempt(doc(['_id', oid(1)], ['a.b', int('1')]))?.text(es)).toContain('a.b: un nombre de campo nuevo con punto');
+  });
+
+  test('labels for staged cells', () => {
+    expect(documentValueLabel(MISSING_FIELD, pt)).toBe('(sem campo)');
+    expect(documentValueLabel(REMOVE_FIELD, es)).toBe('(campo quitado)');
+    expect(documentValueLabel(doc(['a', int('1')], ['b', int('2')]), pt)).toBe('{ 2 campos }');
+    expect(documentValueLabel(str('Ada'), pt)).toBe('"Ada"');
+  });
+
+  test('the replaced-edits notice pluralizes per locale', () => {
+    const original = doc(['_id', oid(1)], ['address', doc(['city', str('Lisbon')], ['zip', str('1')])]);
+    const [expandedRow] = collectionTable(collection, NO_FIELDS_SEEN, [original], null, new Set(['address'])).rows;
+    const [row] = rowsOf(original);
+    const before = stageDocumentCell(emptyPending(), expandedRow, 'address.city', str('Lisbon'), str('Porto'));
+    const after = stageDocumentCell(before, row, 'address', row.address, str('moved'));
+    expect(replacedEditsNotice(before, after, 'address', pt)).toBe('Substituída 1 edição preparada dentro de address');
+    expect(replacedEditsNotice(before, after, 'address', es)).toBe('Se reemplazó 1 edición preparada dentro de address');
   });
 });

@@ -147,13 +147,13 @@ export const lib = {
       emptyTitle: 'Empty table',
       emptyDetail: 'Remove all rows. The table structure is kept.',
     },
-    generic: {
-      dropGroup: 'Drop {container}',
-      dropTitle: 'Delete {container}',
-      dropDetail: 'Permanently drop the {container} and all of its data.',
-      emptyGroup: 'Empty {container}',
-      emptyTitle: 'Empty {container}',
-      emptyDetail: 'Remove all {records}. The {container} structure is kept.',
+    collection: {
+      dropGroup: 'Drop collection',
+      dropTitle: 'Delete collection',
+      dropDetail: 'Permanently drop the collection and all of its data.',
+      emptyGroup: 'Empty collection',
+      emptyTitle: 'Empty collection',
+      emptyDetail: 'Remove all documents. The collection structure is kept.',
     },
   },
   indexInsights: {

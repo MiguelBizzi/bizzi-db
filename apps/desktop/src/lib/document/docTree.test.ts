@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import type { DocValue } from '@db/shared';
+import { translatorFor } from '../../i18n';
 import { bsonAliasLabel, documentId, flattenTree, formatEditable, formatShell, inlinePreview, previewText, treeKey, typeLabel } from './docTree';
 
 interface FixtureEntry {
@@ -315,5 +316,14 @@ describe('formatShell shell forms', () => {
   test('types with no shell literal keep their EJSON', () => {
     expect(formatShell({ t: 'undefined' }, { forPaste: true })).toBe('{"$undefined": true}');
     expect(formatShell({ t: 'other', ejson: '{"$code": "x"}' }, { forPaste: true })).toBe('{"$code": "x"}');
+  });
+});
+
+describe('tree copy localized', () => {
+  const pt = translatorFor('pt-BR').t;
+  test('container previews and unnamed documents', () => {
+    expect(previewText(obj(['a', int32(1)]), 80, pt)).toBe('{ 1 campo }');
+    expect(previewText(arr(int32(1), int32(2)), 80, translatorFor('es').t)).toBe('[ 2 elementos ]');
+    expect(flattenTree([obj(['a', int32(1)])], new Set(), pt)[0]?.key).toBe('Documento 1');
   });
 });

@@ -52,6 +52,7 @@ export const RUST_MESSAGES: Record<string, RustKey> = {
   'The validation level must be off, moderate or strict.': 'errors.rust.validationLevel',
   'The validation action must be warn or error.': 'errors.rust.validationAction',
   'The loaded document has no _id, so it cannot be replaced.': 'errors.rust.noIdReplace',
+  '_id cannot be changed. Insert a copy and delete the original instead.': 'errors.rust.idChanged',
   'The _id index cannot be dropped.': 'errors.rust.idIndexDrop',
   'The document changed on the server after it was loaded. Reload it and apply your edit again.':
     'errors.rust.documentChanged',

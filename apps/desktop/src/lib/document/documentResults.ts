@@ -1,5 +1,6 @@
 import type { DocValue, DocumentCommandResult } from '@db/shared';
 import type { ExportFile } from '@db/core';
+import { tEn, type T } from '../../i18n';
 import { formatEditable } from './docTree';
 
 export function resultDocuments(result: DocumentCommandResult): DocValue[] {
@@ -8,13 +9,13 @@ export function resultDocuments(result: DocumentCommandResult): DocValue[] {
 }
 
 /** Time, document count and affected, as the short labels shown on a result panel. */
-export function resultSummary(result: DocumentCommandResult): string[] {
+export function resultSummary(result: DocumentCommandResult, t: T = tEn): string[] {
   const parts = [`${result.executionTimeMs} ms`];
   if (result.documents) {
     const n = result.documents.length;
-    parts.push(`${n} ${n === 1 ? 'document' : 'documents'}`);
+    parts.push(t('document.results.documents', { count: n, amount: String(n) }));
   }
-  if (result.affected != null) parts.push(`${result.affected} affected`);
+  if (result.affected != null) parts.push(t('document.results.affected', { amount: String(result.affected) }));
   return parts;
 }
 
@@ -22,7 +23,7 @@ export function resultExportFile(result: DocumentCommandResult, name: string): E
   const body = resultDocuments(result).map((doc) => formatEditable(doc));
   return {
     fileName: `${name || 'result'}.json`,
-    filterLabel: 'JSON',
+    filterLabel: 'JSON', // i18n-ignore: file format name
     extension: 'json',
     content: `[${body.join(',\n')}]\n`,
   };

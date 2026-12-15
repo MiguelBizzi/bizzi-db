@@ -37,6 +37,7 @@ describe('desktop catalogs', () => {
           'schema.designer.title',
           'schema.indexDrawer.tablespace',
           'schema.ddl.index.constraintKind.unique',
+          'document.kind.view',
         ],
       })
     ).toEqual([]);

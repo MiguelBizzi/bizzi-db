@@ -226,3 +226,12 @@ describe('documentApplyStatus localized', () => {
     expect(documentApplyStatus(3, null, pt)).toBe('3 alterações aplicadas');
   });
 });
+
+describe('missingCollectionFailure localized', () => {
+  test('names the collection id in the reader locale', () => {
+    expect(missingCollectionFailure('shop.users')).toBe('shop.users: Collection no longer exists. Discard its changes.');
+    expect(missingCollectionFailure('shop.users', translatorFor('pt-BR').t)).toBe(
+      'shop.users: a coleção não existe mais. Descarte as alterações dela.',
+    );
+  });
+});

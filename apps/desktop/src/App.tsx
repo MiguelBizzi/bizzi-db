@@ -1699,9 +1699,9 @@ export default function App() {
         await refreshHistory();
       },
       reloadSchema: () => loadSchema(connectionId),
-    });
+    }, t);
     if (result.failure) setPendingError(result.failure);
-    const status = documentApplyStatus(result.applied, only);
+    const status = documentApplyStatus(result.applied, only, t);
     if (status) setPendingStatus(status);
     return result;
   };
@@ -1802,6 +1802,7 @@ export default function App() {
         const { applied, failure } = await applyDocumentSchemaChanges(
           remaining,
           runDocumentSchemaOp(connectionId),
+          t,
         );
         await refreshHistory();
         if (applied.length > 0) {
@@ -1992,6 +1993,7 @@ export default function App() {
         const { failure } = await applyDocumentSchemaChanges(
           [change],
           runDocumentSchemaOp(currentDatabase.id),
+          t,
         );
         await refreshHistory();
         if (failure) {
@@ -3195,7 +3197,7 @@ export default function App() {
                   )
               : undefined
           }
-          formatValue={documentConnection ? documentValueLabel : undefined}
+          formatValue={documentConnection ? (value: unknown) => documentValueLabel(value, t) : undefined}
           applyingKey={applyingChangeKey}
           applyingAll={applyingAllChanges}
           statusMessage={pendingStatus}

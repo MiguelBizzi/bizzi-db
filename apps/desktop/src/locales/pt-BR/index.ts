@@ -3,6 +3,7 @@ import type { enApp } from '../en';
 import { activity } from './activity';
 import { commands } from './commands';
 import { connection } from './connection';
+import { document } from './document';
 import { dataExport } from './export';
 import { editor } from './editor';
 import { errors } from './errors';
@@ -24,6 +25,7 @@ export const ptBRApp = {
   activity,
   commands,
   connection,
+  document,
   editor,
   errors,
   export: dataExport,

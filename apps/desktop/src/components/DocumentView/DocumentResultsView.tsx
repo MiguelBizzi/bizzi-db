@@ -6,6 +6,7 @@ import { flattenTree, treeKey, type TreeRow } from '../../lib/document/docTree';
 import { resultDocuments, resultExportFile, resultSummary } from '../../lib/document/documentResults';
 import { invokeErrorMessage } from '../../lib/invokeError';
 import { toast } from '../../lib/toast';
+import { useI18n, type T } from '../../i18n';
 import { QueryErrorCard } from '../SqlEditor/QueryErrorCard';
 import { useGridWindow } from '../TableView/useGridWindow';
 import { DOCUMENT_ROW_HEIGHT, DocumentResultRow } from './DocumentResultRow';
@@ -25,10 +26,11 @@ interface DocumentResultsViewProps {
 }
 
 function ReadOnlyTree({ result }: { result: DocumentCommandResult }) {
+  const { t } = useI18n();
   const portRef = useRef<HTMLDivElement>(null);
   const [toggled, setToggled] = useState<ReadonlySet<string>>(NO_TOGGLES);
   const documents = useMemo(() => resultDocuments(result), [result]);
-  const rows = useMemo(() => flattenTree(documents, toggled), [documents, toggled]);
+  const rows = useMemo(() => flattenTree(documents, toggled, t), [documents, toggled, t]);
   const range = useGridWindow({
     portRef,
     rowCount: rows.length,
@@ -53,7 +55,7 @@ function ReadOnlyTree({ result }: { result: DocumentCommandResult }) {
     <div
       ref={portRef}
       role="tree"
-      aria-label={`Result of ${result.command}`}
+      aria-label={t('document.results.ariaLabel', { command: result.command })}
       className="overflow-auto"
       style={{ maxHeight: PANEL_MAX_ROWS * DOCUMENT_ROW_HEIGHT }}
     >
@@ -67,28 +69,30 @@ function ReadOnlyTree({ result }: { result: DocumentCommandResult }) {
   );
 }
 
-async function exportResult(result: DocumentCommandResult, name: string) {
+async function exportResult(result: DocumentCommandResult, name: string, t: T) {
+  const unknown = t('export.unknownError');
   try {
     const path = await exportSaveFile(resultExportFile(result, name));
     if (!path) return;
-    toast.success(`Saved to ${path}`, 8000, {
-      label: 'Show in folder',
+    toast.success(t('document.results.saved', { path }), 8000, {
+      label: t('export.showInFolder'),
       run: () => {
         exportReveal(path).catch((error: unknown) =>
-          toast.error(`Could not open the folder: ${invokeErrorMessage(error, 'unknown error')}`),
+          toast.error(t('export.openFolderFailed', { reason: invokeErrorMessage(error, unknown, t) })),
         );
       },
     });
   } catch (error) {
-    toast.error(`Could not export the result: ${invokeErrorMessage(error, 'unknown error')}`);
+    toast.error(t('document.results.exportFailed', { reason: invokeErrorMessage(error, unknown, t) }));
   }
 }
 
 export function DocumentResultsView({ results, runText, isLoading, exportName, onJump }: DocumentResultsViewProps) {
+  const { t } = useI18n();
   if (results.length === 0) {
     return (
       <div className="h-full flex items-center justify-center text-xs text-muted-foreground">
-        {isLoading ? 'Running…' : 'Run a command to see its result here.'}
+        {isLoading ? t('document.results.running') : t('document.results.empty')}
       </div>
     );
   }
@@ -104,17 +108,17 @@ export function DocumentResultsView({ results, runText, isLoading, exportName, o
                 {result.command}
               </code>
               {!result.error && (
-                <span className="shrink-0 text-muted-foreground">{resultSummary(result).join(' · ')}</span>
+                <span className="shrink-0 text-muted-foreground">{resultSummary(result, t).join(' · ')}</span>
               )}
               {exportable && (
                 <button
                   type="button"
-                  onClick={() => void exportResult(result, exportName)}
-                  title="Export the result as a JSON array"
+                  onClick={() => void exportResult(result, exportName, t)}
+                  title={t('document.results.exportTitle')}
                   className="pressable shrink-0 flex items-center gap-1 px-2 py-0.5 rounded-md bg-muted hover:bg-accent border border-border text-foreground"
                 >
                   <Download className="w-3 h-3" />
-                  Export JSON
+                  {t('document.results.exportJson')}
                 </button>
               )}
             </header>
@@ -122,7 +126,7 @@ export function DocumentResultsView({ results, runText, isLoading, exportName, o
               <div className="p-3">
                 <QueryErrorCard
                   onJump={onJump}
-                  fallbackHeading="Command failed"
+                  fallbackHeading={t('document.results.failed')}
                   result={{
                     id: result.id,
                     query: runText,
@@ -137,7 +141,7 @@ export function DocumentResultsView({ results, runText, isLoading, exportName, o
               <ReadOnlyTree result={result} />
             ) : (
               <p className="px-3 py-2 text-xs text-muted-foreground">
-                {result.documents ? 'No documents.' : 'Done.'}
+                {result.documents ? t('document.results.noDocuments') : t('document.results.done')}
               </p>
             )}
           </section>

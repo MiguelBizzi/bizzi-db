@@ -152,13 +152,13 @@ export const lib = {
       emptyTitle: 'Esvaziar tabela',
       emptyDetail: 'Remove todas as linhas. A estrutura da tabela é mantida.',
     },
-    generic: {
-      dropGroup: 'Excluir {container}',
-      dropTitle: 'Excluir {container}',
-      dropDetail: 'Exclui {container} e todos os seus dados de forma permanente.',
-      emptyGroup: 'Esvaziar {container}',
-      emptyTitle: 'Esvaziar {container}',
-      emptyDetail: 'Remove {records}. A estrutura de {container} é mantida.',
+    collection: {
+      dropGroup: 'Excluir coleção',
+      dropTitle: 'Excluir coleção',
+      dropDetail: 'Exclui a coleção e todos os seus dados de forma permanente.',
+      emptyGroup: 'Esvaziar coleção',
+      emptyTitle: 'Esvaziar coleção',
+      emptyDetail: 'Remove todos os documentos. A estrutura da coleção é mantida.',
     },
   },
   indexInsights: {

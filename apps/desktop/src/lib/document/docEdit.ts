@@ -1,9 +1,10 @@
 import type { DocValue } from '@db/shared';
+import { MessageError } from '../messageError';
 
-/** A value conversion or document edit the user asked for that cannot be applied; `message` is shown as is. */
-export class DocEditError extends Error {
-  constructor(message: string) {
-    super(message);
+/** A value conversion or document edit the user asked for that cannot be applied; the UI shows `text(t)`. */
+export class DocEditError extends MessageError {
+  constructor(...args: ConstructorParameters<typeof MessageError>) {
+    super(...args);
     this.name = 'DocEditError';
   }
 }
@@ -19,17 +20,22 @@ export type ScalarType =
   | 'objectId'
   | 'date';
 
-export const SCALAR_TYPES: { type: ScalarType; label: string }[] = [
-  { type: 'string', label: 'String' },
-  { type: 'int32', label: 'Int32' },
-  { type: 'int64', label: 'Int64' },
-  { type: 'double', label: 'Double' },
-  { type: 'decimal128', label: 'Decimal128' },
-  { type: 'bool', label: 'Boolean' },
-  { type: 'null', label: 'Null' },
-  { type: 'objectId', label: 'ObjectId' },
-  { type: 'date', label: 'Date' },
-];
+// BSON type names are shown as MongoDB spells them in every language.
+const SCALAR_TYPE_NAMES: Record<ScalarType, string> = {
+  string: 'String',
+  int32: 'Int32',
+  int64: 'Int64',
+  double: 'Double',
+  decimal128: 'Decimal128',
+  bool: 'Boolean',
+  null: 'Null',
+  objectId: 'ObjectId',
+  date: 'Date',
+};
+
+export const SCALAR_TYPES: { type: ScalarType; label: string }[] = (
+  Object.entries(SCALAR_TYPE_NAMES) as [ScalarType, string][]
+).map(([type, label]) => ({ type, label }));
 
 export function scalarTypeOf(v: DocValue): ScalarType | undefined {
   return SCALAR_TYPES.some(({ type }) => type === v.t) ? (v.t as ScalarType) : undefined;
@@ -64,9 +70,11 @@ const ISO_DATE =
 
 function integer(text: string, min: bigint, max: bigint, label: string): string {
   const trimmed = text.trim();
-  if (!INTEGER.test(trimmed)) throw new DocEditError(`${label} must be a whole number.`);
+  if (!INTEGER.test(trimmed)) throw new DocEditError('document.edit.wholeNumber', { label });
   const n = BigInt(trimmed);
-  if (n < min || n > max) throw new DocEditError(`${label} must be between ${min} and ${max}.`);
+  if (n < min || n > max) {
+    throw new DocEditError('document.edit.range', { label, min: String(min), max: String(max) });
+  }
   return n.toString();
 }
 
@@ -90,7 +98,7 @@ function doubleText(x: number): string {
 
 function dateText(text: string): string {
   const match = ISO_DATE.exec(text.trim());
-  const invalid = () => new DocEditError('Date must be ISO 8601, like 2024-01-31 or 2024-01-31T12:00:00Z.');
+  const invalid = () => new DocEditError('document.edit.date');
   if (!match) throw invalid();
   const [, y, mo, d, h = '0', mi = '0', s = '0', frac = '', zone = 'Z'] = match;
   const parts = [y, mo, d, h, mi, s].map(Number);
@@ -130,23 +138,23 @@ export function convertScalar(text: string, type: ScalarType): DocValue {
     case 'double': {
       if (SPECIAL_NUMBERS.has(trimmed)) return { t: 'double', v: trimmed };
       const x = DECIMAL.test(trimmed) ? Number(trimmed) : NaN;
-      if (!Number.isFinite(x)) throw new DocEditError('Double must be a finite number, NaN, Infinity or -Infinity.');
+      if (!Number.isFinite(x)) throw new DocEditError('document.edit.double');
       return { t: 'double', v: doubleText(x) };
     }
     case 'decimal128':
       if (!SPECIAL_NUMBERS.has(trimmed) && !DECIMAL.test(trimmed)) {
-        throw new DocEditError('Decimal128 must be a number, like 12.50 or 1.5E+3.');
+        throw new DocEditError('document.edit.decimal');
       }
       return { t: 'decimal128', v: trimmed };
     case 'bool': {
       const lower = trimmed.toLowerCase();
-      if (lower !== 'true' && lower !== 'false') throw new DocEditError('Boolean must be true or false.');
+      if (lower !== 'true' && lower !== 'false') throw new DocEditError('document.edit.bool');
       return { t: 'bool', v: lower === 'true' };
     }
     case 'null':
       return { t: 'null' };
     case 'objectId':
-      if (!OBJECT_ID.test(trimmed)) throw new DocEditError('ObjectId must be 24 hexadecimal characters.');
+      if (!OBJECT_ID.test(trimmed)) throw new DocEditError('document.edit.objectId');
       return { t: 'objectId', v: trimmed.toLowerCase() };
     case 'date':
       return { t: 'date', v: dateText(text) };

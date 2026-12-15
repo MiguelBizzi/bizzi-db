@@ -66,6 +66,7 @@ export const errors = {
     validationLevel: 'The validation level must be off, moderate or strict.',
     validationAction: 'The validation action must be warn or error.',
     noIdReplace: 'The loaded document has no _id, so it cannot be replaced.',
+    idChanged: '_id cannot be changed. Insert a copy and delete the original instead.',
     idIndexDrop: 'The _id index cannot be dropped.',
     documentChanged: 'The document changed on the server after it was loaded. Reload it and apply your edit again.',
     unrepresentable:

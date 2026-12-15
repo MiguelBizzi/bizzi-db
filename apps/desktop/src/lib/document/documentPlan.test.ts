@@ -4,6 +4,8 @@ import { emptyPending, flattenPending, type PendingChangeRef, type TablePendingB
 import { MISSING_FIELD, REMOVE_FIELD } from './documentCellCodec';
 import { DocEditError } from './docEdit';
 import { formatEditable } from './docTree';
+import { translatorFor } from '../../i18n';
+import { emptyPending } from '../pendingChanges';
 import { applyCells, documentOpPreview, documentOpsForBundle, documentScriptPreview, remainingAfterApply } from './documentPlan';
 
 const oid = (n: number): DocValue => ({ t: 'objectId', v: String(n).padStart(24, '0') });
@@ -296,5 +298,19 @@ describe('remainingAfterApply', () => {
     expect(failure).toBe('Operation failed');
     expect(next.updates).toEqual([]);
     expect(next.deletes).toHaveLength(1);
+  });
+});
+
+describe('remainingAfterApply localized', () => {
+  test('failures read in the reader locale', () => {
+    const refs = [{ kind: 'update' as const, tableId: 'shop.users', rowId: '1' }];
+    const pending = emptyPending();
+    const pt = translatorFor('pt-BR').t;
+    expect(remainingAfterApply(pending, refs, [{ ok: false, error: null }], pt).failure).toBe('A operação falhou');
+    const conflict = 'The document changed on the server after it was loaded. Reload it and apply your edit again.';
+    expect(remainingAfterApply(pending, refs, [{ ok: false, error: conflict }], translatorFor('es').t).failure).toBe(
+      'El documento cambió en el servidor después de que lo editaste. Descarta este cambio y edita el documento recargado.',
+    );
+    expect(remainingAfterApply(pending, refs, [{ ok: false, error: 'Host is required' }], pt).failure).toBe('Informe o host');
   });
 });

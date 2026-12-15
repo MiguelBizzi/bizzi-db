@@ -33,8 +33,8 @@ const nsOf = (collection: CollectionSchema): Namespace => ({
   collection: collection.name,
 });
 
-export function missingCollectionFailure(tableId: string): string {
-  return `${tableId}: Collection no longer exists. Discard its changes.`;
+export function missingCollectionFailure(tableId: string, t: T = tEn): string {
+  return t('document.apply.collectionGone', { id: tableId });
 }
 
 /**
@@ -48,6 +48,7 @@ export async function runDocumentApply(
   bundles: TablePendingBundle[],
   only: PendingChangeRef | null,
   effects: DocumentApplyEffects,
+  t: T = tEn,
 ): Promise<DocumentApplyResult> {
   let applied = 0;
   let failure: string | null = null;
@@ -58,7 +59,7 @@ export async function runDocumentApply(
     for (const bundle of bundles) {
       const collection = effects.findCollection(bundle.tableId);
       if (!collection) {
-        failure = missingCollectionFailure(bundle.tableId);
+        failure = missingCollectionFailure(bundle.tableId, t);
         break;
       }
       const planned = documentOpsForBundle(
@@ -78,7 +79,7 @@ export async function runDocumentApply(
       if (planned.some((item, i) => item.op.kind === 'drop' && results[i]?.ok)) {
         dropped.push(collection);
       }
-      failure = remainingAfterApply(effects.pending(bundle.tableId), refs, results).failure;
+      failure = remainingAfterApply(effects.pending(bundle.tableId), refs, results, t).failure;
       if (failure) break;
     }
   } catch (error) {

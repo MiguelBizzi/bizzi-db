@@ -1,14 +1,16 @@
 import type { Ref } from 'react';
 import { Braces, Copy, Lock, Play, Table2, TableProperties, Terminal } from 'lucide-react';
+import { commandLabel } from '../../lib/commands/registry';
 import { shortcutLabel } from '../../lib/commands/shortcutLabel';
+import { useI18n } from '../../i18n';
 import { ShellInput, type ShellInputHandle } from './ShellInput';
 import type { ShellField } from '../../lib/document/shellComplete';
 
 export type DocumentViewMode = 'grid' | 'json';
 
-const MODES: { id: DocumentViewMode; label: string; Icon: typeof Table2 }[] = [
-  { id: 'grid', label: 'Grid', Icon: Table2 },
-  { id: 'json', label: 'JSON', Icon: Braces },
+const MODES: { id: DocumentViewMode; Icon: typeof Table2 }[] = [
+  { id: 'grid', Icon: Table2 },
+  { id: 'json', Icon: Braces },
 ];
 
 const toggleClass = (on: boolean) =>
@@ -41,6 +43,7 @@ export function CollectionToolbar({
   onCopyQuery,
   readOnlyLabel,
 }: CollectionToolbarProps) {
+  const { t } = useI18n();
   return (
     <>
       {readOnlyLabel && (
@@ -53,27 +56,27 @@ export function CollectionToolbar({
         type="button"
         onClick={onToggleAdvanced}
         aria-pressed={advanced}
-        title="Filter with MongoDB shell syntax instead of the filter bar"
+        title={t('document.toolbar.advancedTitle')}
         className={toggleClass(advanced)}
       >
         <Terminal className="w-3.5 h-3.5" />
-        <span>Advanced</span>
+        <span>{t('document.toolbar.advanced')}</span>
       </button>
       <button
         type="button"
         onClick={onCopyQuery}
-        title={`Copy Query as mongosh (${shortcutLabel('edit.copyQuery')})`}
-        aria-label="Copy Query as mongosh"
+        title={t('document.toolbar.copyQueryTitle', { shortcut: shortcutLabel('edit.copyQuery') })}
+        aria-label={commandLabel('edit.copyQuery', t)}
         className="p-1.5 rounded-lg bg-background border border-border hover:bg-accent text-foreground transition-colors"
       >
         <Copy className="w-3.5 h-3.5" />
       </button>
       <button type="button" onClick={onToggleFields} aria-pressed={fieldsOpen} className={toggleClass(fieldsOpen)}>
         <TableProperties className="w-3.5 h-3.5" />
-        <span>Fields</span>
+        <span>{t('document.toolbar.fields')}</span>
       </button>
-      <div role="radiogroup" aria-label="View" className="flex items-center p-0.5 rounded-lg bg-background border border-border">
-        {MODES.map(({ id, label, Icon }) => (
+      <div role="radiogroup" aria-label={t('common.terms.view')} className="flex items-center p-0.5 rounded-lg bg-background border border-border">
+        {MODES.map(({ id, Icon }) => (
           <button
             key={id}
             type="button"
@@ -85,7 +88,7 @@ export function CollectionToolbar({
             }`}
           >
             <Icon className="w-3.5 h-3.5" />
-            {label}
+            {id === 'grid' ? t('document.toolbar.grid') : 'JSON'}
           </button>
         ))}
       </div>
@@ -103,6 +106,7 @@ interface AdvancedFilterInputProps {
 }
 
 export function AdvancedFilterInput({ value, onChange, onApply, inputRef, loading, fields }: AdvancedFilterInputProps) {
+  const { t } = useI18n();
   return (
     <div className="flex items-center gap-2 w-full">
       <ShellInput
@@ -110,20 +114,20 @@ export function AdvancedFilterInput({ value, onChange, onApply, inputRef, loadin
         value={value}
         onChange={onChange}
         onSubmit={onApply}
-        placeholder="{ field: value }"
+        placeholder={t('document.toolbar.filterPlaceholder')}
         fields={fields}
-        aria-label="Filter"
+        aria-label={t('document.toolbar.filter')}
         className="flex-1"
       />
       <button
         type="button"
         onClick={onApply}
         disabled={loading}
-        title="Find (Enter)"
+        title={t('document.toolbar.findTitle')}
         className="pressable shrink-0 flex items-center gap-1.5 px-2.5 h-[30px] rounded-lg bg-primary/20 text-primary border border-primary/40 hover:bg-primary/30 text-xs font-medium transition-colors disabled:opacity-50"
       >
         <Play className="w-3.5 h-3.5" />
-        <span>Find</span>
+        <span>{t('document.toolbar.find')}</span>
       </button>
     </div>
   );

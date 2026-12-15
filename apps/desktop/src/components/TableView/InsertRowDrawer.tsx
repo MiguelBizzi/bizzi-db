@@ -8,6 +8,7 @@ import { Select } from "../ui/Select";
 import { ForeignKeyField } from "./ForeignKeyField";
 import type { FkLookupFn } from "./ForeignKeySheet";
 import { insertSqlFor } from "../../lib/ddl/registry";
+import { MessageError } from "../../lib/messageError";
 import {
   enumValuesFor,
   hasDefault,
@@ -123,6 +124,7 @@ const InsertRowDrawerBody: React.FC<InsertRowDrawerProps> = ({
     try {
       return { text: statementFor(table, values, added) };
     } catch (error: unknown) {
+      if (error instanceof MessageError) return { error: error.text(t) };
       return { error: error instanceof Error ? error.message : String(error) };
     }
   };

@@ -809,7 +809,7 @@ export const TableDataGrid: React.FC<TableDataGridProps> = ({
     trigger: "enter" | "blur" = "enter",
   ) => {
     const column = table.columns.find((c) => c.name === colName);
-    const outcome = resolveCellEdit(cellCodec, column, oldVal, newValStr, trigger);
+    const outcome = resolveCellEdit(cellCodec, column, oldVal, newValStr, trigger, t);
     if (outcome.kind === "invalid" && outcome.keepEditing) {
       setEditingCell({ rowPk, column: colName, value: newValStr, error: outcome.message });
       return;
@@ -891,7 +891,7 @@ export const TableDataGrid: React.FC<TableDataGridProps> = ({
           pendingModifications,
           dialect,
           codec: cellCodec,
-          extraSetActions: cellCodec.extraSetActions?.(contextMenu.column) ?? [],
+          extraSetActions: cellCodec.extraSetActions?.(contextMenu.column, t) ?? [],
           onFilter: applyCellFilter,
           onChooseReferenced:
             contextMenu.rowPk !== undefined &&

@@ -71,6 +71,7 @@ export const errors = {
     validationLevel: 'O nível de validação deve ser off, moderate ou strict.',
     validationAction: 'A ação de validação deve ser warn ou error.',
     noIdReplace: 'O documento carregado não tem _id, então não pode ser substituído.',
+    idChanged: 'O _id não pode ser alterado. Insira uma cópia e exclua o original.',
     idIndexDrop: 'O índice _id não pode ser excluído.',
     documentChanged:
       'O documento foi alterado no servidor depois de carregado. Recarregue-o e aplique a edição novamente.',
