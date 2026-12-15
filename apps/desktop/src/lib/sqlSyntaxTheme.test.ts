@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
-import { sqlHighlightStyle } from './sqlSyntaxTheme';
+import { tags as t } from '@lezer/highlight';
+import { documentHighlightStyle, sqlHighlightStyle, SYNTAX_RULES } from './sqlSyntaxTheme';
 
 const css = readFileSync(new URL('../index.css', import.meta.url), 'utf8');
 
@@ -100,5 +101,33 @@ describe('sqlHighlightStyle', () => {
       const vars = themeVars(selector);
       for (const name of used) expect(`${name} ${vars[name.slice(2)] ? 'ok' : 'missing'}`).toBe(`${name} ok`);
     }
+  });
+});
+
+describe('highlight styles', () => {
+  test('sqlHighlightStyle rules unchanged', () => {
+    expect(SYNTAX_RULES.map((rule) => rule.tag)).toEqual([
+      t.keyword,
+      [t.string, t.special(t.string)],
+      [t.number, t.bool, t.null],
+      t.standard(t.name),
+      t.typeName,
+      t.operator,
+      [t.punctuation, t.paren, t.squareBracket, t.brace],
+      [t.lineComment, t.blockComment],
+      t.invalid,
+    ]);
+    expect(sqlHighlightStyle.specs).toEqual(SYNTAX_RULES);
+  });
+
+  test('documentHighlightStyle extends the SQL rules for shell syntax', () => {
+    expect(documentHighlightStyle.specs.slice(0, SYNTAX_RULES.length)).toEqual(SYNTAX_RULES);
+    const extra = documentHighlightStyle.specs.slice(SYNTAX_RULES.length);
+    expect(extra.map((rule) => [rule.tag, rule.color])).toEqual([
+      [t.propertyName, 'var(--syntax-type)'],
+      [[t.function(t.variableName), t.function(t.propertyName)], 'var(--syntax-function)'],
+      [t.regexp, 'var(--syntax-string)'],
+      [t.definition(t.variableName), 'var(--syntax-function)'],
+    ]);
   });
 });

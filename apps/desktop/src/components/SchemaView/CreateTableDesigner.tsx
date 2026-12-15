@@ -2,7 +2,20 @@ import React, { useMemo, useState } from "react";
 import { columnTypesFor, dialectModule } from "@db/database";
 import { Check, Plus, Table2, Trash2 } from "lucide-react";
 import { ErrorNotice } from "../ui/ErrorNotice";
-import type { DatabaseDialect, TableSchema } from "../../types";
+import type {
+  CollectionValidator,
+  DatabaseDialect,
+  TableSchema,
+} from "../../types";
+import {
+  validateCollectionName,
+  validateDatabaseName,
+} from "../../lib/document/collectionName";
+import {
+  fieldErrors,
+  validatorFromFields,
+  type ValidatorField,
+} from "../../lib/document/validator";
 import { tableDdlFor } from "../../lib/ddl/registry";
 import {
   emptyNewTableColumn,
@@ -12,9 +25,10 @@ import {
 import { Checkbox } from "../ui/Checkbox";
 import { Select } from "../ui/Select";
 import { ColumnDraftFields } from "./ColumnDraftFields";
+import { ValidatorFieldsEditor } from "../DocumentView/ValidatorFieldsEditor";
 import { useTabFormState } from "../../lib/tabFormState";
 
-interface CreateTableDesignerProps {
+interface SqlTableDesignerProps {
   tabId?: string;
   tables: TableSchema[];
   dialect: DatabaseDialect;
@@ -22,6 +36,21 @@ interface CreateTableDesignerProps {
   onExecute: (sql: string) => Promise<{ error?: string }>;
   onCreated?: (table: { schema: string; name: string }) => void;
 }
+
+export interface CollectionDesignerMode {
+  /** Databases that already hold a collection. */
+  databases: string[];
+  /** `validator` is `null` for a plain collection. */
+  onCreate: (
+    database: string,
+    name: string,
+    validator: CollectionValidator | null,
+  ) => Promise<{ error?: string }>;
+}
+
+type CreateTableDesignerProps =
+  | (SqlTableDesignerProps & { collectionMode?: undefined })
+  | { tabId?: string; disabled?: boolean; collectionMode: CollectionDesignerMode };
 
 const inputClass =
   "w-full px-3 py-2 bg-background border border-border rounded-xl text-xs font-mono text-foreground placeholder-muted-foreground focus:outline-none focus:border-primary disabled:opacity-50";
@@ -43,7 +72,18 @@ function initialColumns(dialect: DatabaseDialect): NewTableColumn[] {
   ];
 }
 
-export const CreateTableDesigner: React.FC<CreateTableDesignerProps> = ({
+export const CreateTableDesigner: React.FC<CreateTableDesignerProps> = (props) =>
+  props.collectionMode ? (
+    <CollectionDesigner
+      tabId={props.tabId}
+      disabled={props.disabled}
+      mode={props.collectionMode}
+    />
+  ) : (
+    <SqlTableDesigner {...props} />
+  );
+
+const SqlTableDesigner: React.FC<SqlTableDesignerProps> = ({
   tabId,
   tables,
   dialect,
@@ -297,6 +337,191 @@ export const CreateTableDesigner: React.FC<CreateTableDesignerProps> = ({
           </div>
           <pre className="text-[11px] font-mono text-foreground/90 whitespace-pre-wrap break-all leading-relaxed select-text">
             {sql || "Fill in the table and column names to preview CREATE TABLE."}
+          </pre>
+        </div>
+      </div>
+    </form>
+  );
+};
+
+// A database name cannot contain a null character, so this never collides with a real one.
+const NEW_DATABASE = "\0new";
+
+const CollectionDesigner: React.FC<{
+  tabId?: string;
+  disabled?: boolean;
+  mode: CollectionDesignerMode;
+}> = ({ tabId, disabled, mode }) => {
+  const { databases, onCreate } = mode;
+  const [choice, setChoice] = useTabFormState(
+    tabId,
+    "database",
+    databases[0] ?? NEW_DATABASE,
+  );
+  const [newDatabase, setNewDatabase] = useTabFormState(tabId, "newDatabase", "");
+  const [name, setName] = useTabFormState(tabId, "name", "");
+  const [fields, setFields] = useTabFormState<ValidatorField[]>(tabId, "fields", []);
+  const [reject, setReject] = useTabFormState(tabId, "reject", false);
+  const [showErrors, setShowErrors] = useTabFormState(tabId, "showErrors", false);
+  const [submitError, setSubmitError] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+
+  const databaseOptions = useMemo(
+    () => [
+      ...databases.map((database) => ({ value: database, label: database })),
+      { value: NEW_DATABASE, label: "New database…" },
+    ],
+    [databases],
+  );
+  const creatingDatabase = choice === NEW_DATABASE;
+  const database = creatingDatabase ? newDatabase.trim() : choice;
+  const databaseError = validateDatabaseName(database);
+  const nameError = validateCollectionName(name.trim());
+  const rowErrors = useMemo(() => fieldErrors(fields), [fields]);
+  const valid =
+    !databaseError && !nameError && rowErrors.every((error) => error === null);
+  const validator = useMemo(
+    () => validatorFromFields(fields, reject),
+    [fields, reject],
+  );
+  const readOnly = Boolean(disabled);
+
+  const handleSubmit = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (submitting || readOnly) return;
+    setShowErrors(true);
+    setSubmitError(null);
+    if (!valid) return;
+    setSubmitting(true);
+    try {
+      const result = await onCreate(database, name.trim(), validator);
+      if (result.error) {
+        setSubmitError(result.error);
+        return;
+      }
+      setName("");
+      setFields([]);
+      setReject(false);
+      setShowErrors(false);
+      if (creatingDatabase) {
+        setChoice(database);
+        setNewDatabase("");
+      }
+    } catch (error: unknown) {
+      setSubmitError(
+        error instanceof Error ? error.message : "Failed to create collection",
+      );
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  return (
+    <form
+      onSubmit={handleSubmit}
+      className="flex-1 flex flex-col h-full bg-background overflow-hidden font-sans text-foreground"
+    >
+      <div className="p-4 bg-card border-b border-border flex items-center justify-between shrink-0 gap-3">
+        <div className="flex items-center gap-3 font-mono min-w-0">
+          <Table2 className="w-5 h-5 text-amber-400 shrink-0" />
+          <div className="min-w-0">
+            <div className="text-sm font-bold text-foreground">
+              New collection
+            </div>
+            <div className="text-xs text-muted-foreground">
+              Optionally define fields, then create the collection
+            </div>
+          </div>
+        </div>
+        <button
+          type="submit"
+          disabled={submitting || readOnly || (showErrors && !valid)}
+          className="pressable flex items-center gap-1.5 px-4 py-2 rounded-lg bg-primary hover:opacity-90 text-primary-foreground font-bold text-xs shadow-md transition-colors disabled:opacity-50 shrink-0"
+        >
+          <Check className="w-4 h-4" />
+          <span>{submitting ? "Creating…" : "Create collection"}</span>
+        </button>
+      </div>
+
+      {submitError && (
+        <ErrorNotice message={submitError} className="px-4 py-2 text-[11px] font-mono border-b bg-rose-500/10 text-rose-300 border-rose-500/20" />
+      )}
+
+      <div className="flex-1 overflow-y-auto p-4 space-y-4">
+        <div className="grid grid-cols-1 sm:grid-cols-[12rem_1fr] gap-3 max-w-2xl">
+          <div>
+            <label className={labelClass} htmlFor="new-collection-database">
+              Database
+            </label>
+            <Select
+              id="new-collection-database"
+              className="font-mono"
+              value={choice}
+              disabled={readOnly}
+              aria-label="Database"
+              searchable={databases.length > 8}
+              options={databaseOptions}
+              onChange={setChoice}
+            />
+            {creatingDatabase && (
+              <input
+                type="text"
+                value={newDatabase}
+                disabled={readOnly}
+                placeholder="database_name"
+                aria-label="New database name"
+                autoComplete="off"
+                autoCapitalize="off"
+                spellCheck={false}
+                onChange={(event) => setNewDatabase(event.target.value)}
+                className={`${inputClass} mt-1.5`}
+              />
+            )}
+            {showErrors && databaseError && (
+              <div className="mt-1 text-[11px] text-rose-300">{databaseError}</div>
+            )}
+          </div>
+          <div>
+            <label className={labelClass} htmlFor="new-collection-name">
+              Collection name
+            </label>
+            <input
+              id="new-collection-name"
+              type="text"
+              autoFocus
+              value={name}
+              disabled={readOnly}
+              placeholder="collection_name"
+              autoComplete="off"
+              autoCapitalize="off"
+              spellCheck={false}
+              onChange={(event) => setName(event.target.value)}
+              className={inputClass}
+            />
+            {showErrors && nameError && (
+              <div className="mt-1 text-[11px] text-rose-300">{nameError}</div>
+            )}
+          </div>
+        </div>
+
+        <ValidatorFieldsEditor
+          idPrefix="new-collection"
+          fields={fields}
+          reject={reject}
+          disabled={readOnly}
+          showErrors={showErrors}
+          onFieldsChange={setFields}
+          onRejectChange={setReject}
+        />
+
+        <div className="rounded-xl bg-background border border-primary/20 p-2.5 space-y-1">
+          <div className="text-[10px] font-bold uppercase tracking-wider text-primary">
+            Validation preview
+          </div>
+          <pre className="text-[11px] font-mono text-foreground/90 whitespace-pre-wrap break-all leading-relaxed select-text">
+            {validator
+              ? `{ "$jsonSchema": ${validator.schema} }\nvalidationLevel: ${validator.level}\nvalidationAction: ${validator.action}`
+              : "No fields: a plain collection without validation rules."}
           </pre>
         </div>
       </div>

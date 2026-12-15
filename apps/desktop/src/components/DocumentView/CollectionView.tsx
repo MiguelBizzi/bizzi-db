@@ -1,0 +1,607 @@
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
+import { AnimatePresence } from 'motion/react';
+import { Loader2 } from 'lucide-react';
+import {
+  documentFilterText,
+  documentsFind,
+  documentsInsert,
+  documentsSampleFields,
+  documentValueParse,
+} from '@db/core';
+import type {
+  CollectionSchema,
+  DocValue,
+  DocumentPage,
+  FieldSample,
+  FilterClause,
+  FindRequest,
+  PendingModifications,
+} from '@db/shared';
+import type { ColumnDefinition, DatabaseDialect, TableSchema } from '../../types';
+import type { InsertExtraField, InsertFieldState, InsertFormPreview } from '../../lib/insertRow';
+import {
+  advancedDraftOnEnable,
+  collectionIndexesManageable,
+  collectionWritable,
+  copyQueryFilter,
+  disableAdvanced,
+  enableAdvanced,
+  documentSelectionKey,
+  findRequestFor,
+  insertFieldFilter,
+  latestRequest,
+  pageErrorResult,
+  readOnlyBadge,
+  type AdvancedState,
+} from '../../lib/document/collectionView';
+import { findCommandText } from '../../lib/document/findCommand';
+import {
+  applyFieldExpansion,
+  collectionTable,
+  fieldExpansion,
+  filterColumns,
+  filterTypes,
+  mergeSeenFields,
+  NO_FIELDS_SEEN,
+  rowDocument,
+} from '../../lib/document/collectionTable';
+import { documentCellCodec } from '../../lib/document/documentCellCodec';
+import { DocEditError } from '../../lib/document/docEdit';
+import {
+  cloneInsertFields,
+  documentInsertFields,
+  documentInsertTable,
+  INSERT_VALUE_TYPES,
+  insertDocumentText,
+  jsonEditorStart,
+} from '../../lib/document/documentInsert';
+import { documentId, formatShell, type ShellOptions } from '../../lib/document/docTree';
+import {
+  documentCopyText,
+  replacedEditsNotice,
+  shownDocument,
+  shownRowDocument,
+  stageDocumentCell,
+  stageDocumentDeletes,
+  stageDocumentReplace,
+} from '../../lib/document/documentPending';
+import { documentExportTargetFor, writeClipboard, type DocumentExportTarget } from '../../lib/dataExport';
+import { registerScope, type CommandScope } from '../../lib/commands/commandBus';
+import { useMenuModalGate } from '../../lib/commands/useMenuModalGate';
+import { invokeErrorMessage } from '../../lib/invokeError';
+import { shortcutLabel } from '../../lib/commands/shortcutLabel';
+import { toast } from '../../lib/toast';
+import { QueryErrorCard } from '../SqlEditor/QueryErrorCard';
+import { DataExportMenu } from '../DataExport/DataExportMenu';
+import { TableDataGrid, type GridColumnAction } from '../TableView/TableDataGrid';
+import { AdvancedFilterInput, CollectionToolbar, type DocumentViewMode } from './CollectionToolbar';
+import { DocumentEditorDrawer, type DocumentEditorRequest } from './DocumentEditorDrawer';
+import { DocumentJsonView } from './DocumentJsonView';
+import { FieldsPanel } from './FieldsPanel';
+import type { ShellInputHandle } from './ShellInput';
+
+const SAMPLE_SIZE = 200;
+const OR_HINT = 'Use Advanced for $or.';
+const ADVANCED_OFF: AdvancedState = { enabled: false, draft: '', applied: '', revision: 0 };
+
+interface CollectionViewProps {
+  connectionId: string;
+  dialect: DatabaseDialect;
+  collection: CollectionSchema;
+  isFocusedPane: boolean;
+  /** Called after the view changes the collection's document count. */
+  onSchemaChanged: () => void;
+  /** The sidebar's Insert Document… opened this tab; the grid opens its insert drawer once. */
+  insertRequested?: boolean;
+  onInsertRequestHandled?: () => void;
+  pendingModifications: PendingModifications;
+  /** Changes this collection's staged edits; the update must not throw. */
+  onStagePending: (update: (pending: PendingModifications) => PendingModifications) => void;
+  /** Bumped after staged changes to this collection are applied, so the page loads again. */
+  dataRevision: number;
+}
+
+type EditorState =
+  | (DocumentEditorRequest & {
+      mode: 'edit';
+      /** The document the editor opened on, staged edits included. */
+      shown: DocValue;
+    })
+  | (DocumentEditorRequest & { mode: 'insert' });
+
+interface Loaded {
+  page: DocumentPage;
+  request: FindRequest;
+}
+
+// Rows keep `_id` as a DocValue; staged changes carry its editable text, which `rowKey` maps both to.
+const pkText = (pk: unknown): string => documentCellCodec.rowKey?.(pk) ?? String(pk);
+
+const noLookup = async () => ({ rows: [] as Record<string, unknown>[] });
+const noOpenTable = () => {};
+const insertExtraFields = { types: INSERT_VALUE_TYPES };
+const insertStatementFor = (table: TableSchema, fields: Record<string, InsertFieldState>, extra: InsertExtraField[]) =>
+  insertDocumentText(table.columns, fields, extra);
+
+export function CollectionView({
+  connectionId,
+  dialect,
+  collection,
+  isFocusedPane,
+  onSchemaChanged,
+  insertRequested,
+  onInsertRequestHandled,
+  pendingModifications,
+  onStagePending,
+  dataRevision,
+}: CollectionViewProps) {
+  // Fields of every page loaded in this tab, so a column never disappears because the current page lacks it.
+  const [seen, setSeen] = useState(NO_FIELDS_SEEN);
+  const [loaded, setLoaded] = useState<Loaded | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [sample, setSample] = useState<FieldSample | null>(null);
+  const [viewMode, setViewMode] = useState<DocumentViewMode>('grid');
+  const [fieldsOpen, setFieldsOpen] = useState(false);
+  const [advanced, setAdvanced] = useState(ADVANCED_OFF);
+  // The filter bar's applied conditions. The grid remounts when Advanced switches, so it starts from these.
+  const [barFilters, setBarFilters] = useState<FilterClause[]>([]);
+  const [selected, setSelected] = useState<unknown[]>([]);
+  const [editor, setEditor] = useState<EditorState | null>(null);
+  // Fields shown as one column per nested field; staged edits are keyed by column name, so collapsing keeps them.
+  const [expanded, setExpanded] = useState<ReadonlySet<string>>(() => new Set());
+  const [activeColumn, setActiveColumn] = useState<string | null>(null);
+  const advancedRef = useRef<ShellInputHandle>(null);
+  const [filterDraftRequest, setFilterDraftRequest] = useState<{ column: string; revision: number }>();
+  const requestRef = useRef(0);
+  const exportTriggerRef = useRef<(() => void) | null>(null);
+  const ns = useMemo(
+    () => ({ database: collection.database, collection: collection.name }),
+    [collection.database, collection.name],
+  );
+  const writable = collectionWritable(collection);
+  const indexesManageable = collectionIndexesManageable(collection);
+
+  useEffect(() => {
+    let cancelled = false;
+    setSample(null);
+    documentsSampleFields(connectionId, ns, SAMPLE_SIZE).then(
+      (next) => !cancelled && setSample(next),
+      () => {
+        // Without a sample the filter bar offers the fields of the loaded pages only.
+      },
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [connectionId, ns]);
+
+  const documents = loaded?.page.documents;
+  const built = useMemo(
+    () => collectionTable(collection, seen, documents ?? [], sample, expanded),
+    [collection, seen, documents, sample, expanded],
+  );
+  // Filters and the shell offer every top-level field and every expanded one; Insert describes whole documents.
+  const topNames = useMemo(() => new Set(built.topColumns.map((column) => column.name)), [built.topColumns]);
+  const fieldTable = useMemo(() => {
+    const columns = [...built.topColumns, ...built.table.columns.filter((column) => !topNames.has(column.name))];
+    return { ...built.table, columns };
+  }, [built.table, built.topColumns, topNames]);
+  const total = loaded?.page.total ?? undefined;
+  // The page's own count also covers an Advanced filter, which the grid knows nothing about.
+  const table = useMemo(
+    () => (total == null ? built.table : { ...built.table, rowCount: total }),
+    [built.table, total],
+  );
+  const fields = useMemo(() => filterColumns(fieldTable, sample), [fieldTable, sample]);
+  const shellFields = useMemo(
+    () => Object.entries(filterTypes(fieldTable, sample, seen)).map(([path, types]) => ({ path, types })),
+    [fieldTable, sample, seen],
+  );
+  const insertTable = useMemo(
+    () => documentInsertTable({ ...built.table, columns: built.topColumns }),
+    [built.table, built.topColumns],
+  );
+  const insertFields = useMemo(() => documentInsertFields(insertTable.columns), [insertTable]);
+  const latest = useRef({ table: fieldTable, sample, seen, advanced });
+  latest.current = { table: fieldTable, sample, seen, advanced };
+
+  const runFind = useCallback(async (request: FindRequest) => {
+    const id = ++requestRef.current;
+    setLoading(true);
+    const page = await documentsFind(request).catch(
+      (err: unknown): DocumentPage => ({
+        documents: [],
+        executionTimeMs: 0,
+        error: invokeErrorMessage(err, 'Could not load documents'),
+      }),
+    );
+    // A slower earlier request must not overwrite the page the user asked for last.
+    if (id !== requestRef.current) return;
+    setLoaded({ page, request });
+    setSeen((prev) => mergeSeenFields(prev, page.documents));
+    setLoading(false);
+  }, []);
+
+  const loadRows = useCallback(
+    (limit: number, skip: number, filters: FilterClause[]) => {
+      const { table: current, sample: sampled, seen: fieldsSeen, advanced: adv } = latest.current;
+      const request = findRequestFor(
+        collection,
+        { connectionId, limit, skip, filters, filterTypes: filterTypes(current, sampled, fieldsSeen) },
+        { enabled: adv.enabled, text: adv.applied },
+      );
+      if (!adv.enabled) setBarFilters(filters);
+      return runFind(request);
+    },
+    [collection, connectionId, runFind],
+  );
+
+  const lastRequest = loaded?.request;
+  const reload = useCallback(() => {
+    if (lastRequest) void runFind(lastRequest);
+  }, [lastRequest, runFind]);
+  const reloadRef = useRef(reload);
+  reloadRef.current = reload;
+  const firstRevision = useRef(dataRevision);
+
+  useEffect(() => {
+    if (dataRevision !== firstRevision.current) reloadRef.current();
+  }, [dataRevision]);
+
+  const rowFor = (pk: unknown) => {
+    const key = pkText(pk);
+    return built.rows.find((row) => pkText(row._id) === key);
+  };
+
+  const stageCell = (pk: unknown, column: string, oldValue: unknown, newValue: unknown) => {
+    const row = rowFor(pk);
+    if (!row) return;
+    let notice: string | null;
+    try {
+      // Run once here so a refused edit (inside a field that is not an object) is reported and nothing is staged.
+      const next = stageDocumentCell(pendingModifications, row, column, oldValue, newValue);
+      // The field's editor opened on the loaded value, so the edits it replaced were not on screen.
+      notice = replacedEditsNotice(pendingModifications, next, column);
+    } catch (err) {
+      if (err instanceof DocEditError) {
+        toast.error(err.message);
+        return;
+      }
+      throw err;
+    }
+    onStagePending((pending) => stageDocumentCell(pending, row, column, oldValue, newValue));
+    if (notice) toast.error(notice);
+  };
+
+  // The grid stays mounted under the JSON view and keeps its last active column, which is not on screen there.
+  const expansion = viewMode === 'grid' ? fieldExpansion(expanded, activeColumn, built.expandable, topNames) : null;
+  const toggleField = () => {
+    if (expansion) setExpanded((prev) => applyFieldExpansion(prev, expansion));
+  };
+
+  const columnActions = (column: ColumnDefinition): GridColumnAction[] => {
+    const first = fieldExpansion(expanded, column.name, built.expandable, topNames);
+    // A field inside an expanded one that can expand itself also offers collapsing its parent.
+    const parent = first?.kind === 'expand' ? fieldExpansion(expanded, column.name, new Set(), topNames) : null;
+    return [first, parent]
+      .filter((action) => action !== null)
+      .map((action, i) => ({
+        id: `${action.kind}-field`,
+        label: action.kind === 'expand' ? 'Expand Field' : `Collapse ${action.field}`,
+        hint: i === 0 ? shortcutLabel('view.toggleFieldExpansion') : undefined,
+        onSelect: () => setExpanded((prev) => applyFieldExpansion(prev, action)),
+      }));
+  };
+
+  const stageDeletes = (pks: unknown[]) => {
+    const keys = new Set(pks.map(pkText));
+    const rows = built.rows.filter((row) => keys.has(pkText(row._id)));
+    if (rows.length > 0) onStagePending((pending) => stageDocumentDeletes(pending, rows));
+  };
+
+  const applyAdvanced = () =>
+    setAdvanced((prev) => ({ ...prev, applied: prev.draft, revision: prev.revision + 1 }));
+
+  // Read through `latest` so a toggle or copy awaiting the backend uses the types of the current page.
+  const barShell = (options?: ShellOptions) => async (filters: FilterClause[]) => {
+    const { table: current, sample: sampled, seen: fieldsSeen } = latest.current;
+    const text = await documentFilterText(filters, filterTypes(current, sampled, fieldsSeen));
+    return formatShell(await documentValueParse(text), options);
+  };
+
+  const prefillRequests = useRef(latestRequest()).current;
+  const toggleAdvanced = async () => {
+    const request = prefillRequests.next();
+    if (advanced.enabled) {
+      setAdvanced(disableAdvanced);
+      return;
+    }
+    let draft = '';
+    try {
+      draft = await advancedDraftOnEnable(advanced.draft, barFilters, barShell());
+    } catch (err) {
+      toast.error(invokeErrorMessage(err, 'Could not carry the filter bar conditions into Advanced'));
+    }
+    if (prefillRequests.isLatest(request)) setAdvanced((prev) => enableAdvanced(prev, draft));
+  };
+
+  const copyQuery = async () => {
+    const { advanced: adv } = latest.current;
+    let filter: string;
+    try {
+      filter = await copyQueryFilter(adv, barFilters, barShell({ forPaste: true }), async (draft) =>
+        formatShell(await documentValueParse(draft), { forPaste: true }),
+      );
+    } catch (err) {
+      toast.error(invokeErrorMessage(err, 'Could not copy the query'));
+      return;
+    }
+    writeClipboard(findCommandText(collection.name, filter))
+      .then(() => toast('Copied query'))
+      .catch(() => toast.error('Could not copy to clipboard'));
+  };
+
+  const focusAdvanced = useCallback(() => advancedRef.current?.focus(), []);
+
+  useEffect(() => {
+    if (advanced.enabled) focusAdvanced();
+  }, [advanced.enabled, focusAdvanced]);
+
+  const pickPath = (path: string) => {
+    if (advanced.enabled) {
+      const { text, caret } = insertFieldFilter(advanced.draft, path);
+      advancedRef.current?.setText(text, caret);
+      return;
+    }
+    setFilterDraftRequest((prev) => ({ column: path, revision: (prev?.revision ?? 0) + 1 }));
+  };
+
+  const insertDocument = async (text: string): Promise<{ error?: string }> => {
+    try {
+      await documentsInsert(connectionId, ns, text);
+    } catch (err) {
+      return { error: invokeErrorMessage(err, 'Could not insert the document') };
+    }
+    toast.success('Document inserted');
+    onSchemaChanged();
+    reload();
+    return {};
+  };
+
+  // The row's own document, not its cells: row keys are not in document order.
+  const cloneRowFields = (row: Record<string, unknown>) =>
+    cloneInsertFields(insertTable.columns, shownRowDocument(row, pendingModifications));
+
+  const openEdit = () => {
+    if (!writable || selected.length !== 1) return;
+    const key = pkText(selected[0]);
+    const doc = loaded?.page.documents.find((candidate) => documentSelectionKey(candidate) === key);
+    const id = doc && documentId(doc);
+    if (!doc || !id) return;
+    const shown = shownDocument(doc, pendingModifications);
+    setEditor({ mode: 'edit', text: formatShell(shown), shown });
+  };
+
+  const openInsertJson = async (form?: InsertFormPreview, cloneOf?: Record<string, unknown>) => {
+    if (!writable) return;
+    const start = await jsonEditorStart(
+      form ? { ...form, cloneOf: cloneOf ? shownRowDocument(cloneOf, pendingModifications) : null } : null,
+      documentValueParse,
+    );
+    if (start.warning) toast.error(start.warning);
+    setEditor({ mode: 'insert', text: start.text });
+  };
+
+  const saveEditor = async (text: string): Promise<string | null> => {
+    if (!editor) return null;
+    if (editor.mode === 'insert') {
+      const { error } = await insertDocument(text);
+      if (error) return error;
+      setEditor(null);
+      return null;
+    }
+    try {
+      const shown = editor.shown;
+      const edited = await documentValueParse(text);
+      // Run once here so a refused edit (a changed _id) is reported and nothing is staged.
+      stageDocumentReplace(pendingModifications, shown, edited);
+      onStagePending((pending) => stageDocumentReplace(pending, shown, edited));
+      toast.success('Edit staged in Pending Changes');
+      setEditor(null);
+      return null;
+    } catch (err) {
+      if (err instanceof DocEditError) return err.message;
+      return invokeErrorMessage(err, 'Could not save the document');
+    }
+  };
+
+  const copyDocument = (row: Record<string, unknown> | undefined) => {
+    if (!row) return;
+    writeClipboard(documentCopyText(rowDocument(row), pendingModifications))
+      .then(() => toast('Copied document'))
+      .catch(() => toast.error('Could not copy to clipboard'));
+  };
+  const rowMenuActions = (row: Record<string, unknown>): GridColumnAction[] => [
+    {
+      id: 'copy-document',
+      label: 'Copy Document',
+      hint: shortcutLabel('edit.copyDocument'),
+      onSelect: () => copyDocument(row),
+    },
+  ];
+  const copySelectedDocument = () => {
+    if (selected.length === 1) copyDocument(rowFor(selected[0]));
+  };
+
+  const scopeId = useId();
+  useMenuModalGate('collection-editor:' + scopeId, editor !== null);
+  const scopeRef = useRef<CommandScope | null>(null);
+  const openEditRef = useRef(openEdit);
+  openEditRef.current = openEdit;
+  const openInsertJsonRef = useRef(openInsertJson);
+  openInsertJsonRef.current = openInsertJson;
+  const copySelectedRef = useRef(copySelectedDocument);
+  copySelectedRef.current = copySelectedDocument;
+  const copyQueryRef = useRef(copyQuery);
+  copyQueryRef.current = copyQuery;
+  const toggleFieldRef = useRef(toggleField);
+  toggleFieldRef.current = toggleField;
+  const isFocusedPaneRef = useRef(isFocusedPane);
+  isFocusedPaneRef.current = isFocusedPane;
+  const readOnlyContext = { collectionReadOnly: !writable, collectionIndexesReadOnly: !indexesManageable };
+  const readOnlyContextRef = useRef(readOnlyContext);
+  readOnlyContextRef.current = readOnlyContext;
+
+  useEffect(() => {
+    const scope = registerScope('collection:' + scopeId, {
+      'edit.editDocument': () => openEditRef.current(),
+      'edit.insertDocumentJson': () => void openInsertJsonRef.current(),
+      'edit.copyDocument': () => copySelectedRef.current(),
+      'edit.copyQuery': () => void copyQueryRef.current(),
+      'view.toggleFieldExpansion': () => toggleFieldRef.current(),
+    });
+    // Only the focused pane's view is active, whatever order the panes mount in.
+    scope.setActive(isFocusedPaneRef.current);
+    scope.setContext(readOnlyContextRef.current);
+    if (isFocusedPaneRef.current) scope.claim();
+    scopeRef.current = scope;
+    return () => {
+      scopeRef.current = null;
+      scope.dispose();
+    };
+  }, [scopeId]);
+
+  useEffect(() => {
+    const scope = scopeRef.current;
+    if (!scope) return;
+    scope.setActive(isFocusedPane);
+    if (isFocusedPane) scope.claim();
+  }, [isFocusedPane]);
+
+  useEffect(() => {
+    scopeRef.current?.setContext({ collectionReadOnly: !writable, collectionIndexesReadOnly: !indexesManageable });
+  }, [writable, indexesManageable]);
+
+  const fieldExpandable = expansion !== null;
+  useEffect(() => {
+    scopeRef.current?.setContext({ fieldExpandable });
+  }, [fieldExpandable]);
+
+  const exportTarget = useMemo<DocumentExportTarget | null>(
+    () => (loaded ? documentExportTargetFor(connectionId, collection, loaded.request) : null),
+    [connectionId, collection, loaded],
+  );
+
+  const errorResult = loaded
+    ? pageErrorResult(loaded.page, { filter: loaded.request.filter, projection: '', sort: '' })
+    : null;
+  let body: ReactNode;
+  if (errorResult) {
+    body = (
+      <div className="p-4 overflow-auto">
+        <QueryErrorCard result={errorResult} />
+      </div>
+    );
+  } else if (viewMode === 'json') {
+    body = loaded ? (
+      <DocumentJsonView documents={loaded.page.documents} />
+    ) : (
+      <div className="flex-1 flex items-center justify-center gap-2 text-sm text-muted-foreground">
+        <Loader2 className="w-4 h-4 animate-spin" /> Loading documents…
+      </div>
+    );
+  }
+
+  return (
+    <div className="flex h-full min-h-0 min-w-0 bg-background overflow-hidden">
+      <div className="flex flex-col flex-1 min-w-0 min-h-0">
+        <TableDataGrid
+          key={advanced.enabled ? `advanced:${advanced.revision}` : 'grid'}
+          registerMenuScope
+          isFocusedPane={isFocusedPane}
+          table={table}
+          rows={built.rows}
+          dialect={dialect}
+          cellCodec={documentCellCodec}
+          isLoading={loading}
+          matchCount={total}
+          pendingModifications={pendingModifications}
+          tables={[]}
+          onLoadRows={loadRows}
+          onUpdateCell={stageCell}
+          onDeleteSelectedRows={stageDeletes}
+          onInsertRow={insertDocument}
+          insertTable={insertTable}
+          insertRequested={insertRequested}
+          onInsertRequestHandled={onInsertRequestHandled}
+          insertStatementFor={insertStatementFor}
+          paradigm="document"
+          insertStatementLabel="Document preview"
+          insertExtraFields={insertExtraFields}
+          insertInitialFields={insertFields}
+          cloneRowFields={cloneRowFields}
+          onInsertAsJson={(form, cloneOf) => void openInsertJson(form, cloneOf)}
+          onSelectionChange={setSelected}
+          columnActions={columnActions}
+          rowMenuActions={rowMenuActions}
+          onActiveColumnChange={setActiveColumn}
+          onLookup={noLookup}
+          onOpenTable={noOpenTable}
+          readOnly={!writable}
+          readOnlyReason={readOnlyBadge(collection) ?? undefined}
+          filterColumns={fields}
+          filterDraftRequest={filterDraftRequest}
+          filterErrorHint={OR_HINT}
+          initialFilters={barFilters}
+          onFind={advanced.enabled ? focusAdvanced : undefined}
+          exportMenu={<DataExportMenu documentTarget={exportTarget} exportTriggerRef={exportTriggerRef} />}
+          exportTriggerRef={exportTriggerRef}
+          body={body}
+          filterBar={
+            advanced.enabled ? (
+              <AdvancedFilterInput
+                value={advanced.draft}
+                onChange={(draft) => setAdvanced((prev) => ({ ...prev, draft }))}
+                onApply={applyAdvanced}
+                inputRef={advancedRef}
+                loading={loading}
+                fields={shellFields}
+              />
+            ) : undefined
+          }
+          toolbarTrailing={
+            <CollectionToolbar
+              viewMode={viewMode}
+              onViewModeChange={setViewMode}
+              fieldsOpen={fieldsOpen}
+              onToggleFields={() => setFieldsOpen((open) => !open)}
+              advanced={advanced.enabled}
+              onToggleAdvanced={() => void toggleAdvanced()}
+              onCopyQuery={() => void copyQuery()}
+              readOnlyLabel={readOnlyBadge(collection)}
+            />
+          }
+        />
+      </div>
+
+      <AnimatePresence>
+        {fieldsOpen && (
+          <FieldsPanel
+            key={collection.id}
+            connectionId={connectionId}
+            ns={ns}
+            onPickPath={pickPath}
+            onClose={() => setFieldsOpen(false)}
+          />
+        )}
+      </AnimatePresence>
+
+      <DocumentEditorDrawer
+        request={editor}
+        namespace={collection.id}
+        onSave={saveEditor}
+        onClose={() => setEditor(null)}
+      />
+    </div>
+  );
+}

@@ -6,7 +6,7 @@ import type {
 } from "../../types";
 import { Checkbox } from "../ui/Checkbox";
 import { Select } from "../ui/Select";
-import { isSetColumnDefault } from "../../lib/pendingChanges";
+import type { CellCodec } from "../../lib/cellCodec";
 import { GRID_ROW_HEIGHT } from "../../lib/gridWindow";
 import { enumEditOptions } from "../../lib/insertRow";
 
@@ -19,6 +19,8 @@ export interface EditingCell {
   rowPk: unknown;
   column: string;
   value: string;
+  /** Why the typed text was refused; the editor stays open until it changes. */
+  error?: string;
 }
 
 export interface CellMenuTarget {
@@ -43,6 +45,7 @@ export interface GridRowActions {
     column: string,
     oldValue: unknown,
     newValue: string,
+    trigger?: "enter" | "blur",
   ) => void;
   cancelEdit: () => void;
   openForeignKey: (
@@ -71,6 +74,7 @@ interface GridRowProps {
   /** The referenced-row sheet is open for this row's active cell. */
   isLinking: boolean;
   actions: GridRowActions;
+  codec: CellCodec;
 }
 
 function GridRowImpl({
@@ -88,6 +92,7 @@ function GridRowImpl({
   activeColumn,
   isLinking,
   actions,
+  codec,
 }: GridRowProps) {
   const rowPkVal = row[pkCol];
   const leftSpan = colStart;
@@ -129,10 +134,8 @@ function GridRowImpl({
         const isEditing = editing?.column === col.name;
         const isLocked = readOnly || Boolean(readOnlyColumns?.has(col.name));
 
-        const isJson =
-          typeof displayVal === "object" &&
-          displayVal !== null &&
-          !isSetColumnDefault(displayVal);
+        const isJson = codec.isJson(displayVal, col);
+        const display = codec.display(displayVal, col);
         const fk = col.foreignKey;
         const enumOptions = isEditing
           ? enumEditOptions(col, editing.value)
@@ -163,7 +166,7 @@ function GridRowImpl({
                 actions.startEdit(
                   rowPkVal,
                   col.name,
-                  isSetColumnDefault(displayVal) ? "" : String(displayVal ?? ""),
+                  codec.editText(displayVal, col),
                 );
               }
             }}
@@ -216,7 +219,7 @@ function GridRowImpl({
                   value={editing.value}
                   onChange={(e) => actions.changeEdit(e.target.value)}
                   onBlur={() =>
-                    actions.submitEdit(rowPkVal, col.name, rawVal, editing.value)
+                    actions.submitEdit(rowPkVal, col.name, rawVal, editing.value, "blur")
                   }
                   onKeyDown={(e) => {
                     if (e.key === "Enter") {
@@ -230,8 +233,22 @@ function GridRowImpl({
                       actions.cancelEdit();
                     }
                   }}
-                  className="absolute inset-0 box-border w-full h-full bg-background border-2 border-primary rounded-none px-3 py-2 text-xs text-foreground outline-none z-10"
+                  aria-invalid={editing.error ? true : undefined}
+                  title={editing.error}
+                  className={`absolute inset-0 box-border w-full h-full bg-background border-2 rounded-none px-3 py-2 text-xs text-foreground outline-none z-10 ${
+                    editing.error ? "border-rose-500" : "border-primary"
+                  }`}
                 />
+                {editing.error && (
+                  <span className="absolute inset-y-0 right-1 z-20 flex items-center max-w-[60%] pointer-events-none">
+                    <span
+                      role="alert"
+                      className="truncate px-1.5 py-0.5 rounded bg-rose-500/15 text-rose-300 text-[10px] font-sans"
+                    >
+                      {editing.error}
+                    </span>
+                  </span>
+                )}
               </>
             ) : isJson ? (
               <button
@@ -239,25 +256,30 @@ function GridRowImpl({
                 className="flex items-center gap-1 px-2 py-0.5 rounded bg-muted hover:bg-accent text-primary text-[11px] font-mono border border-border"
               >
                 <Code className="w-3 h-3 text-primary" />
-                <span>{JSON.stringify(displayVal).slice(0, 24)}...</span>
+                <span>{display.text}</span>
               </button>
-            ) : displayVal === null || displayVal === undefined ? (
-              <span className="text-muted-foreground italic">NULL</span>
-            ) : isSetColumnDefault(displayVal) ? (
-              <span className="text-muted-foreground italic">DEFAULT</span>
-            ) : typeof displayVal === "boolean" ? (
+            ) : display.kind === "missing" ? (
+              <span
+                className="inline-block w-full text-muted-foreground/50"
+                title="Not in this document"
+              >
+                {display.text}
+              </span>
+            ) : display.kind === "null" || display.kind === "default" ? (
+              <span className="text-muted-foreground italic">{display.text}</span>
+            ) : display.kind === "bool" ? (
               <span
                 className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${
-                  displayVal
+                  codec.boolValue(displayVal)
                     ? "bg-emerald-500/10 text-emerald-400 border border-emerald-500/30"
                     : "bg-rose-500/10 text-rose-400 border border-rose-500/30"
                 }`}
               >
-                {displayVal ? "TRUE" : "FALSE"}
+                {display.text}
               </span>
             ) : (
               <span className="inline-flex items-center gap-1.5">
-                <span>{String(displayVal)}</span>
+                <span>{display.text}</span>
                 {fk && (
                   <button
                     type="button"

@@ -1,4 +1,5 @@
 import type { ColumnDefinition, FilterClause } from '../types';
+import type { CellCodec } from './cellCodec';
 import { hasDefault, isDecimalType, isIntegerType, isNullable } from './insertRow';
 import { isSetColumnDefault } from './pendingChanges';
 
@@ -30,7 +31,7 @@ export function truncateLabel(text: string, max = 32): string {
   return `${text.slice(0, Math.max(1, max - 1))}…`;
 }
 
-function stringifyFilterValue(value: unknown): string {
+export function stringifyFilterValue(value: unknown): string {
   if (cellIsNull(value)) return '';
   if (typeof value === 'object') {
     try {
@@ -46,20 +47,21 @@ export function filterFromCell(
   column: string,
   op: CellFilterOp,
   value: unknown,
-  id?: string
+  id?: string,
+  codec: Pick<CellCodec, 'filterText' | 'isNull'> = { filterText: stringifyFilterValue, isNull: cellIsNull }
 ): FilterClause {
   const base: FilterClause = {
     id: id ?? `f_${Date.now()}`,
     column,
     operator: '=',
-    value: stringifyFilterValue(value),
+    value: codec.filterText(value),
     enabled: true,
   };
 
-  if (op === 'equals' && cellIsNull(value)) {
+  if (op === 'equals' && codec.isNull(value)) {
     return { ...base, operator: 'IS NULL', value: '' };
   }
-  if (op === 'notEquals' && cellIsNull(value)) {
+  if (op === 'notEquals' && codec.isNull(value)) {
     return { ...base, operator: 'IS NOT NULL', value: '' };
   }
 
@@ -77,6 +79,17 @@ export function filterFromCell(
   }
 }
 
+/** The quoted value shown beside the cell menu's filter entries. */
+export function cellFilterHint(
+  value: unknown,
+  codec: Pick<CellCodec, 'isNull' | 'clipboardText'>
+): string {
+  if (codec.isNull(value)) return 'NULL';
+  if (isSetColumnDefault(value)) return 'DEFAULT';
+  const text = typeof value === 'object' ? codec.clipboardText(value) : String(value);
+  return `"${truncateLabel(text)}"`;
+}
+
 export function isNumericColumn(column: ColumnDefinition): boolean {
   return isIntegerType(column.type) || isDecimalType(column.type);
 }
@@ -85,7 +98,7 @@ export function numericFilterOps(column: ColumnDefinition): Array<'gt' | 'lt'> {
   return isNumericColumn(column) ? ['gt', 'lt'] : [];
 }
 
-function canMutateCell(ctx: SetAsContext): boolean {
+export function canMutateCell(ctx: SetAsContext): boolean {
   return !ctx.isView && !ctx.isPendingDelete;
 }
 
