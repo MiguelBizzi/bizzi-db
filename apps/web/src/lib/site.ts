@@ -1,4 +1,5 @@
 import rootPackage from '../../../../package.json';
+import { meta } from '../locales/en/meta';
 
 export const PRODUCT_NAME = 'Bizzi DB';
 // Build-time fallback. The live release (see useLatestRelease) overrides it once GitHub answers.
@@ -10,10 +11,8 @@ export const LATEST_RELEASE_API =
   'https://api.github.com/repos/MiguelBizzi/bizzi-db/releases/latest';
 export const SUPPORT_URL = 'https://buymeacoffee.com/miguelbizzi';
 
-export const SITE_TITLE =
-  'Bizzi DB — Native PostgreSQL, MySQL & SQL Server client, built with Rust and Tauri';
-export const SITE_DESCRIPTION =
-  'A local-first desktop client for PostgreSQL, MySQL, and SQL Server. Connections, queries, and SSH run in Rust. The UI is Tauri 2 — a system WebView, not Electron.';
+export const SITE_TITLE: string = meta.title;
+export const SITE_DESCRIPTION: string = meta.description;
 
 export type DownloadPlatformId = 'macos' | 'windows' | 'linux';
 

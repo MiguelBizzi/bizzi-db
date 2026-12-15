@@ -1,22 +1,25 @@
 import { Download } from 'lucide-react';
 import { BrandMark } from '../BrandMark';
+import { LanguageSwitcher } from '../LanguageSwitcher';
 import { Wordmark } from '../Wordmark';
 import { RELEASES_URL } from '../../lib/site';
+import { useI18n } from '../../i18n';
 import { useLatestRelease } from '../../lib/useLatestRelease';
 
 const NAV = [
-  { href: '#showcase', label: 'Showcase' },
-  { href: '#databases', label: 'Databases' },
-  { href: '#pillars', label: 'Philosophy' },
-  { href: '#features', label: 'Features' },
-  { href: '#architecture', label: 'Architecture' },
-  { href: '#changelog', label: 'Changelog' },
-  { href: '#faq', label: 'FAQ' },
+  { href: '#showcase', label: 'nav.showcase' },
+  { href: '#databases', label: 'nav.databases' },
+  { href: '#pillars', label: 'nav.philosophy' },
+  { href: '#features', label: 'nav.features' },
+  { href: '#architecture', label: 'nav.architecture' },
+  { href: '#changelog', label: 'common.actions.changelog' },
+  { href: '#faq', label: 'nav.faq' },
   // { href: '#testimonials', label: 'Testimonials' },
-];
+] as const;
 
 export function Header() {
   const { version } = useLatestRelease();
+  const { t } = useI18n();
   return (
     <header className="sticky top-0 z-40 bg-background/80 backdrop-blur-md border-b border-border/70">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4 lg:grid lg:grid-cols-[1fr_auto_1fr]">
@@ -32,7 +35,7 @@ export function Header() {
 
         <nav
           className="hidden lg:flex items-center justify-center gap-7 text-xs font-medium text-muted-foreground"
-          aria-label="Page"
+          aria-label={t('nav.pageLabel')}
         >
           {NAV.map((item) => (
             <a
@@ -40,18 +43,21 @@ export function Header() {
               href={item.href}
               className="hover:text-foreground transition-colors"
             >
-              {item.label}
+              {t(item.label)}
             </a>
           ))}
         </nav>
 
-        <a
-          href={RELEASES_URL}
-          className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-primary hover:opacity-90 text-primary-foreground text-xs font-semibold shadow-md shadow-primary/20 shrink-0 lg:justify-self-end"
-        >
-          <Download className="w-3.5 h-3.5" />
-          Download
-        </a>
+        <div className="flex items-center gap-2 shrink-0 lg:justify-self-end">
+          <LanguageSwitcher variant="compact" />
+          <a
+            href={RELEASES_URL}
+            className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-primary hover:opacity-90 text-primary-foreground text-xs font-semibold shadow-md shadow-primary/20 shrink-0 lg:justify-self-end"
+          >
+            <Download className="w-3.5 h-3.5" />
+            {t('common.actions.download')}
+          </a>
+        </div>
       </div>
     </header>
   );

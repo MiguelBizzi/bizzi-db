@@ -1,0 +1,15 @@
+import type { Translation } from '@db/i18n';
+import type { nav as en } from '../en/nav';
+
+export const nav = {
+  pageLabel: 'Página',
+  showcase: 'Demonstração',
+  databases: 'Bancos de dados',
+  philosophy: 'Filosofia',
+  features: 'Recursos',
+  architecture: 'Arquitetura',
+  faq: 'FAQ',
+  releases: 'Versões',
+  github: 'GitHub',
+  coffee: 'Me pague um café',
+} satisfies Translation<typeof en>;
