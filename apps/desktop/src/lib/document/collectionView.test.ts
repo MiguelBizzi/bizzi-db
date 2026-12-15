@@ -1,6 +1,10 @@
 import { describe, expect, test } from 'bun:test';
 import type { CollectionSchema, DocValue, DocumentPage, FilterClause } from '@db/shared';
 import {
+  advancedDraftOnEnable,
+  disableAdvanced,
+  enableAdvanced,
+  filterBarShell,
   findRequestFor,
   collectionIndexesManageable,
   collectionWritable,
@@ -121,5 +125,36 @@ describe('findRequestFor', () => {
       expect(request.projection).toBe('');
       expect(request.sort).toBe('');
     }
+  });
+});
+
+describe('Advanced and the filter bar', () => {
+  const bar: FilterClause[] = [{ id: 'f1', column: 'age', operator: '>', value: '30', enabled: true }];
+  const toShell = async (filters: FilterClause[]) => `{\n  "${filters[0].column}": 1\n}`;
+
+  test('the filter bar as shell text; nothing when it has no conditions or they come to {}', async () => {
+    expect(await filterBarShell(bar, toShell)).toBe('{\n  "age": 1\n}');
+    expect(await filterBarShell([], toShell)).toBe('');
+    expect(await filterBarShell(bar, async () => ' {} ')).toBe('');
+  });
+
+  test('a draft the user wrote is kept; an empty one takes the filter bar conditions', async () => {
+    expect(await advancedDraftOnEnable('{ "x": 2 }', bar, toShell)).toBe('{ "x": 2 }');
+    expect(await advancedDraftOnEnable('  ', bar, toShell)).toBe('{\n  "age": 1\n}');
+  });
+
+  test('a conversion failure leaves the draft empty instead of failing the switch', async () => {
+    const failing = () => Promise.reject(new Error('bad'));
+    expect(await advancedDraftOnEnable('', bar, failing)).toBe('');
+  });
+
+  test('turning Advanced on applies its draft at once; turning it off keeps the draft', () => {
+    const off = { enabled: false, draft: '', applied: '', revision: 2 };
+    const on = enableAdvanced(off, '{ "a": 1 }');
+    expect(on).toEqual({ enabled: true, draft: '{ "a": 1 }', applied: '{ "a": 1 }', revision: 3 });
+    expect(enableAdvanced(on, '{}')).toBe(on);
+    const back = disableAdvanced(on);
+    expect(back).toEqual({ enabled: false, draft: '{ "a": 1 }', applied: '{ "a": 1 }', revision: 4 });
+    expect(disableAdvanced(back)).toBe(back);
   });
 });

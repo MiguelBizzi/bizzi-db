@@ -1,7 +1,13 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import { AnimatePresence } from 'motion/react';
 import { Loader2 } from 'lucide-react';
-import { documentsFind, documentsInsert, documentsSampleFields, documentValueParse } from '@db/core';
+import {
+  documentFilterText,
+  documentsFind,
+  documentsInsert,
+  documentsSampleFields,
+  documentValueParse,
+} from '@db/core';
 import type {
   CollectionSchema,
   DocValue,
@@ -14,14 +20,20 @@ import type {
 import type { ColumnDefinition, DatabaseDialect, TableSchema } from '../../types';
 import type { InsertExtraField, InsertFieldState } from '../../lib/insertRow';
 import {
+  advancedDraftOnEnable,
   collectionIndexesManageable,
   collectionWritable,
+  disableAdvanced,
+  enableAdvanced,
+  filterBarShell,
   documentSelectionKey,
   findRequestFor,
   insertFieldFilter,
   pageErrorResult,
   readOnlyBadge,
+  type AdvancedState,
 } from '../../lib/document/collectionView';
+import { findCommandText } from '../../lib/document/findCommand';
 import {
   applyFieldExpansion,
   collectionTable,
@@ -41,7 +53,7 @@ import {
   INSERT_VALUE_TYPES,
   insertDocumentText,
 } from '../../lib/document/documentInsert';
-import { documentId, formatEditable } from '../../lib/document/docTree';
+import { documentId, formatEditable, formatShell } from '../../lib/document/docTree';
 import {
   documentCopyText,
   shownDocument,
@@ -65,6 +77,8 @@ import { FieldsPanel } from './FieldsPanel';
 import type { ShellInputHandle } from './ShellInput';
 
 const SAMPLE_SIZE = 200;
+const OR_HINT = 'Use Advanced for $or.';
+const ADVANCED_OFF: AdvancedState = { enabled: false, draft: '', applied: '', revision: 0 };
 
 interface CollectionViewProps {
   connectionId: string;
@@ -121,7 +135,9 @@ export function CollectionView({
   const [sample, setSample] = useState<FieldSample | null>(null);
   const [viewMode, setViewMode] = useState<DocumentViewMode>('grid');
   const [fieldsOpen, setFieldsOpen] = useState(false);
-  const [advanced, setAdvanced] = useState({ enabled: false, draft: '', applied: '', revision: 0 });
+  const [advanced, setAdvanced] = useState(ADVANCED_OFF);
+  // The filter bar's applied conditions. The grid remounts when Advanced switches, so it starts from these.
+  const [barFilters, setBarFilters] = useState<FilterClause[]>([]);
   const [selected, setSelected] = useState<unknown[]>([]);
   const [editor, setEditor] = useState<EditorState | null>(null);
   // Fields shown as one column per nested field; staged edits are keyed by column name, so collapsing keeps them.
@@ -207,6 +223,7 @@ export function CollectionView({
         { connectionId, limit, skip, filters, filterTypes: filterTypes(current, sampled, fieldsSeen) },
         { enabled: adv.enabled, text: adv.applied },
       );
+      if (!adv.enabled) setBarFilters(filters);
       return runFind(request);
     },
     [collection, connectionId, runFind],
@@ -273,8 +290,36 @@ export function CollectionView({
   const applyAdvanced = () =>
     setAdvanced((prev) => ({ ...prev, applied: prev.draft, revision: prev.revision + 1 }));
 
-  const toggleAdvanced = () =>
-    setAdvanced((prev) => ({ ...prev, enabled: !prev.enabled, applied: prev.draft, revision: prev.revision + 1 }));
+  // Read through `latest` so a toggle or copy awaiting the backend uses the types of the current page.
+  const barShell = (filters: FilterClause[]) =>
+    filterBarShell(filters, async (clauses) => {
+      const { table: current, sample: sampled, seen: fieldsSeen } = latest.current;
+      const text = await documentFilterText(clauses, filterTypes(current, sampled, fieldsSeen));
+      return formatShell(await documentValueParse(text));
+    });
+
+  const toggleAdvanced = async () => {
+    if (advanced.enabled) {
+      setAdvanced(disableAdvanced);
+      return;
+    }
+    const draft = await advancedDraftOnEnable(advanced.draft, barFilters, barShell);
+    setAdvanced((prev) => enableAdvanced(prev, draft));
+  };
+
+  const copyQuery = async () => {
+    const { advanced: adv } = latest.current;
+    let filter: string;
+    try {
+      filter = adv.enabled ? adv.draft : await barShell(barFilters);
+    } catch (err) {
+      toast.error(invokeErrorMessage(err, 'Could not copy the query'));
+      return;
+    }
+    writeClipboard(findCommandText(collection.name, filter))
+      .then(() => toast('Copied query'))
+      .catch(() => toast.error('Could not copy to clipboard'));
+  };
 
   const focusAdvanced = useCallback(() => advancedRef.current?.focus(), []);
 
@@ -358,6 +403,8 @@ export function CollectionView({
   openEditRef.current = openEdit;
   const copySelectedRef = useRef(copySelectedDocument);
   copySelectedRef.current = copySelectedDocument;
+  const copyQueryRef = useRef(copyQuery);
+  copyQueryRef.current = copyQuery;
   const toggleFieldRef = useRef(toggleField);
   toggleFieldRef.current = toggleField;
   const isFocusedPaneRef = useRef(isFocusedPane);
@@ -370,6 +417,7 @@ export function CollectionView({
     const scope = registerScope('collection:' + scopeId, {
       'edit.editDocument': () => openEditRef.current(),
       'edit.copyDocument': () => copySelectedRef.current(),
+      'edit.copyQuery': () => void copyQueryRef.current(),
       'view.toggleFieldExpansion': () => toggleFieldRef.current(),
     });
     // Only the focused pane's view is active, whatever order the panes mount in.
@@ -461,13 +509,14 @@ export function CollectionView({
           readOnly={!writable}
           readOnlyReason={readOnlyBadge(collection) ?? undefined}
           filterColumns={fields}
-          filterBarHidden={advanced.enabled}
           filterDraftRequest={filterDraftRequest}
+          filterErrorHint={OR_HINT}
+          initialFilters={barFilters}
           onFind={advanced.enabled ? focusAdvanced : undefined}
           exportMenu={<DataExportMenu documentTarget={exportTarget} exportTriggerRef={exportTriggerRef} />}
           exportTriggerRef={exportTriggerRef}
           body={body}
-          toolbarLeading={
+          filterBar={
             advanced.enabled ? (
               <AdvancedFilterInput
                 value={advanced.draft}
@@ -486,7 +535,8 @@ export function CollectionView({
               fieldsOpen={fieldsOpen}
               onToggleFields={() => setFieldsOpen((open) => !open)}
               advanced={advanced.enabled}
-              onToggleAdvanced={toggleAdvanced}
+              onToggleAdvanced={() => void toggleAdvanced()}
+              onCopyQuery={() => void copyQuery()}
               readOnlyLabel={readOnlyBadge(collection)}
             />
           }

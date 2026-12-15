@@ -87,6 +87,7 @@ describe('buildMenuModel', () => {
       { kind: 'item', commandId: 'edit.insertRow' },
       { kind: 'item', commandId: 'edit.editDocument' },
       { kind: 'item', commandId: 'edit.copyDocument' },
+      { kind: 'item', commandId: 'edit.copyQuery' },
       { kind: 'item', commandId: 'edit.deleteRows' },
       { kind: 'item', commandId: 'edit.chooseReferencedRow' },
       { kind: 'separator' },

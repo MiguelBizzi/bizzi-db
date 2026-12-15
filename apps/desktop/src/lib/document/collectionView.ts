@@ -106,3 +106,46 @@ export function findRequestFor(
     filterTypes: advanced.enabled ? {} : query.filterTypes,
   };
 }
+
+export interface AdvancedState {
+  enabled: boolean;
+  /** The text in the Advanced input. */
+  draft: string;
+  /** The text the loaded page was found with. */
+  applied: string;
+  /** Bumped on every switch and Find, which remounts the grid on its first page. */
+  revision: number;
+}
+
+/** The filter bar's conditions as shell text; empty when none apply. */
+export async function filterBarShell(
+  filters: FilterClause[],
+  toShell: (filters: FilterClause[]) => Promise<string>,
+): Promise<string> {
+  if (filters.length === 0) return '';
+  const text = await toShell(filters);
+  return text.trim() === '{}' ? '' : text;
+}
+
+/**
+ * What the Advanced input starts with: the user's own draft, else the filter bar's conditions,
+ * so switching keeps the same documents. A conversion failure starts it empty.
+ */
+export async function advancedDraftOnEnable(
+  draft: string,
+  filters: FilterClause[],
+  toShell: (filters: FilterClause[]) => Promise<string>,
+): Promise<string> {
+  if (draft.trim()) return draft;
+  return filterBarShell(filters, toShell).catch(() => '');
+}
+
+export function enableAdvanced(prev: AdvancedState, draft: string): AdvancedState {
+  if (prev.enabled) return prev;
+  return { enabled: true, draft, applied: draft, revision: prev.revision + 1 };
+}
+
+export function disableAdvanced(prev: AdvancedState): AdvancedState {
+  if (!prev.enabled) return prev;
+  return { ...prev, enabled: false, applied: prev.draft, revision: prev.revision + 1 };
+}

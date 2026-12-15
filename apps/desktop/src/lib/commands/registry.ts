@@ -130,6 +130,12 @@ export const COMMANDS: readonly Command[] = [
     enabled: (ctx) => collectionActive(ctx) && ctx.selectedRowCount === 1,
   },
   {
+    id: 'edit.copyQuery',
+    label: 'Copy Query as mongosh',
+    accelerator: 'CmdOrCtrl+Alt+Y',
+    enabled: collectionActive,
+  },
+  {
     id: 'edit.deleteRows',
     label: 'Delete Selected Rows',
     dynamicLabel: (ctx) => (collectionActive(ctx) ? 'Delete Documents' : 'Delete Selected Rows'),

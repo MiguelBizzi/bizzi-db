@@ -274,6 +274,22 @@ describe('commitFilterExpression', () => {
       expect(result.message).toBe("Invalid expression: 'nope' is not a valid column");
     }
   });
+
+  test('ends the OR error with the hint, and no other error', () => {
+    const options = { orHint: 'Use Advanced for $or.' };
+    expect(commitFilterExpression("status = 'a' OR revenue > 1", [], columns, options)).toEqual({
+      kind: 'invalid',
+      message: 'OR is not supported; combine conditions with AND. Use Advanced for $or.',
+    });
+    expect(commitFilterExpression("status = 'a' OR revenue > 1", [], columns)).toEqual({
+      kind: 'invalid',
+      message: 'OR is not supported; combine conditions with AND',
+    });
+    expect(commitFilterExpression("NOT status = 'a'", [], columns, options)).toEqual({
+      kind: 'invalid',
+      message: 'NOT is not supported',
+    });
+  });
 });
 
 describe('appendParsedFilters', () => {

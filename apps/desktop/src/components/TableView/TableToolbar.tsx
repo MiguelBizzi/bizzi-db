@@ -55,8 +55,10 @@ interface TableToolbarProps {
   cellCodec?: CellCodec;
   /** Fields the filter bar names and suggests; `table.columns` when unset. */
   filterColumns?: ColumnDefinition[];
-  /** Hides the Filters button and panel, for a view that filters some other way. */
-  filterBarHidden?: boolean;
+  /** Replaces the Filters button and panel, for a view that filters some other way. */
+  filterBar?: React.ReactNode;
+  /** Ends the error for an OR in the filter expression. */
+  filterErrorHint?: string;
   /** Replaces the row Copy/Export menu. */
   exportMenu?: React.ReactNode;
   /** A newer `revision` appends `column = ` to the filter draft and focuses the input. */
@@ -98,13 +100,14 @@ export const TableToolbar: React.FC<TableToolbarProps> = ({
   exportTriggerRef,
   cellCodec = sqlCellCodec,
   filterColumns,
-  filterBarHidden = false,
+  filterBar,
+  filterErrorHint,
   exportMenu,
   filterDraftRequest,
   paradigm = 'relational',
 }) => {
   const isQuery = variant === 'query';
-  const showFilterBar = !isQuery && !filterBarHidden;
+  const showFilterBar = !isQuery && filterBar === undefined;
   const fields = filterColumns ?? table.columns;
   const insertBlocked = table.isView || readOnly;
   const insertTitle = readOnly
@@ -138,6 +141,7 @@ export const TableToolbar: React.FC<TableToolbarProps> = ({
   const submitExpression = (text: string): boolean => {
     const result = commitFilterExpression(text, filters, columnNames, {
       nextId: (index) => `f_expr_${Date.now()}_${index}`,
+      orHint: filterErrorHint,
     });
     if (result.kind === 'commit') {
       onSetFilters(result.filters);
@@ -284,6 +288,8 @@ export const TableToolbar: React.FC<TableToolbarProps> = ({
           )}
         </div>
       </div>
+
+      {!isQuery && filterBar}
 
       {showFilterBar && showFilters && (
         <div className="p-2.5 bg-background border border-border rounded-xl space-y-2 field-message">

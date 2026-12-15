@@ -54,6 +54,10 @@ export const UPCOMING: UpcomingEntry | null = {
       "text": "Expand a MongoDB object field into columns. Right-click its header or a cell and choose Expand Field, or select a cell in it and press ⌘⌥X (Ctrl+Alt+X), and `address` becomes `address.street`, `address.city` and so on, which sort, hide, filter and edit like any column. The same shortcut, or Collapse in the menu, puts the field back; edits you staged in its columns stay in Pending Changes."
     },
     {
+      "kind": "new",
+      "text": "MongoDB's Advanced filter now has its own full-width row and, when you turn it on with an empty filter, starts with the filter bar's conditions written as a query, so the same documents stay on screen. Turning Advanced off brings the filter bar's conditions back. Copy Query as mongosh (⌘⌥Y or Ctrl+Alt+Y, or the copy button beside Advanced) copies the current filter as a `db.collection.find(…)` command, and the filter bar's error for `OR` now points to Advanced for `$or`."
+    },
+    {
       "kind": "fixed",
       "text": "Editing a nested MongoDB value (an object or array) now shows it as a document with `ObjectId(\"…\")`, `NumberLong(\"…\")` and `ISODate(\"…\")`, and saving ordinary JSON stages it as an object instead of the text \"[object Object]\"."
     },

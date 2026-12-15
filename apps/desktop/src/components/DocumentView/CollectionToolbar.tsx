@@ -1,5 +1,6 @@
 import type { Ref } from 'react';
-import { Braces, Lock, Play, Table2, TableProperties, Terminal } from 'lucide-react';
+import { Braces, Copy, Lock, Play, Table2, TableProperties, Terminal } from 'lucide-react';
+import { shortcutLabel } from '../../lib/commands/shortcutLabel';
 import { ShellInput, type ShellInputHandle } from './ShellInput';
 import type { ShellField } from '../../lib/document/shellComplete';
 
@@ -24,6 +25,7 @@ interface CollectionToolbarProps {
   onToggleFields: () => void;
   advanced: boolean;
   onToggleAdvanced: () => void;
+  onCopyQuery: () => void;
   /** `readOnlyBadge` of the collection; `null` shows no badge. */
   readOnlyLabel: string | null;
 }
@@ -36,6 +38,7 @@ export function CollectionToolbar({
   onToggleFields,
   advanced,
   onToggleAdvanced,
+  onCopyQuery,
   readOnlyLabel,
 }: CollectionToolbarProps) {
   return (
@@ -55,6 +58,15 @@ export function CollectionToolbar({
       >
         <Terminal className="w-3.5 h-3.5" />
         <span>Advanced</span>
+      </button>
+      <button
+        type="button"
+        onClick={onCopyQuery}
+        title={`Copy Query as mongosh (${shortcutLabel('edit.copyQuery')})`}
+        aria-label="Copy Query as mongosh"
+        className="p-1.5 rounded-lg bg-background border border-border hover:bg-accent text-foreground transition-colors"
+      >
+        <Copy className="w-3.5 h-3.5" />
       </button>
       <button type="button" onClick={onToggleFields} aria-pressed={fieldsOpen} className={toggleClass(fieldsOpen)}>
         <TableProperties className="w-3.5 h-3.5" />
@@ -92,7 +104,7 @@ interface AdvancedFilterInputProps {
 
 export function AdvancedFilterInput({ value, onChange, onApply, inputRef, loading, fields }: AdvancedFilterInputProps) {
   return (
-    <div className="flex items-center gap-2 min-w-[18rem] flex-1">
+    <div className="flex items-center gap-2 w-full">
       <ShellInput
         ref={inputRef}
         value={value}

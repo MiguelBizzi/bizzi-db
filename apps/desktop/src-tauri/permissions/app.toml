@@ -44,6 +44,7 @@ commands.allow = [
   "documents_export",
   "document_statement_ranges",
   "document_value_parse",
+  "document_filter_text",
   "collection_create",
   "collection_set_validator",
   "collection_drop",

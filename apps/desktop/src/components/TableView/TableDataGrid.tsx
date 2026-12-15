@@ -191,8 +191,15 @@ interface TableDataGridProps {
   cellCodec?: CellCodec;
   /** Fields the filter bar names and suggests; `table.columns` when unset. */
   filterColumns?: ColumnDefinition[];
-  /** Hides the filter bar; Find then does nothing unless `onFind` is set. */
-  filterBarHidden?: boolean;
+  /**
+   * Shown in place of the filter bar, on its own row under the toolbar; Find then does nothing
+   * unless `onFind` is set.
+   */
+  filterBar?: React.ReactNode;
+  /** Ends the filter bar's error for an OR, e.g. to name another way to write one. */
+  filterErrorHint?: string;
+  /** The filter bar's conditions when the grid mounts. */
+  initialFilters?: FilterClause[];
   /** Replaces Find's default of opening and focusing the filter bar. */
   onFind?: () => void;
   /** A newer `revision` opens the filter bar with `column = ` added to its draft, caret at the end. */
@@ -287,7 +294,9 @@ export const TableDataGrid: React.FC<TableDataGridProps> = ({
   exportTriggerRef,
   cellCodec = sqlCellCodec,
   filterColumns,
-  filterBarHidden = false,
+  filterBar,
+  filterErrorHint,
+  initialFilters,
   onFind,
   filterDraftRequest,
   exportMenu,
@@ -310,7 +319,7 @@ export const TableDataGrid: React.FC<TableDataGridProps> = ({
   const [searchInput, setSearchInput] = useState("");
   const searchTerm = useDebouncedValue(searchInput);
   const [filters, setFilters] = useState<FilterClause[]>(
-    () => pagination?.filters ?? [],
+    () => initialFilters ?? pagination?.filters ?? [],
   );
   const [sort, setSort] = useState<SortClause | null>(null);
   const [selectedRowPks, setSelectedRowPks] = useState<any[]>([]);
@@ -376,7 +385,7 @@ export const TableDataGrid: React.FC<TableDataGridProps> = ({
   const [fkFloater, setFkFloater] = useState<ForeignKeyFloaterState | null>(
     null,
   );
-  const [showFilters, setShowFilters] = useState(false);
+  const [showFilters, setShowFilters] = useState(() => (initialFilters?.length ?? 0) > 0);
   const [hiddenColumns, setHiddenColumns] = useState<string[]>([]);
   const [contextMenu, setContextMenu] = useState<GridContextMenu | null>(null);
   const fkLookupGen = useRef(0);
@@ -623,7 +632,7 @@ export const TableDataGrid: React.FC<TableDataGridProps> = ({
         onFind();
         return;
       }
-      if (isQuery || filterBarHidden) return;
+      if (isQuery || filterBar !== undefined) return;
       if (showFilters) {
         filterInputRef.current?.focus();
         return;
@@ -1033,7 +1042,8 @@ export const TableDataGrid: React.FC<TableDataGridProps> = ({
         exportTriggerRef={exportRef}
         cellCodec={cellCodec}
         filterColumns={filterColumns}
-        filterBarHidden={filterBarHidden}
+        filterBar={filterBar}
+        filterErrorHint={filterErrorHint}
         filterDraftRequest={filterDraftRequest}
         paradigm={paradigm}
         exportMenu={exportMenu}

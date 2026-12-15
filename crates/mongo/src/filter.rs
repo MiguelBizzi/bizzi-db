@@ -5,6 +5,8 @@ use db_core::{FilterOperator, TableFilter};
 use mongodb::bson::oid::ObjectId;
 use mongodb::bson::{doc, Bson, DateTime as BsonDateTime, Decimal128, Document, Regex};
 
+use crate::values::{format_editable, to_doc_value};
+
 /// Translates grid filter clauses into one MongoDB filter. `types` maps a
 /// field path to the BSON type aliases the sampler saw for it, because the
 /// grid sends every value as text.
@@ -24,6 +26,15 @@ pub fn filter_document(
         1 => conditions.remove(0),
         _ => doc! { "$and": conditions },
     })
+}
+
+/// The filter `filter_document` builds, as text the shell parser reads back.
+pub fn filter_text(
+    filters: &[TableFilter],
+    types: &BTreeMap<String, Vec<String>>,
+) -> Result<String, String> {
+    let document = filter_document(filters, types)?;
+    Ok(format_editable(&to_doc_value(&Bson::Document(document))))
 }
 
 fn condition(filter: &TableFilter, aliases: &[String]) -> Result<Option<Document>, String> {
@@ -821,5 +832,27 @@ mod tests {
             &types(&[("address.city", &["string"])]),
         );
         assert_eq!(got, doc! { "address.city": "Paris" });
+    }
+
+    #[test]
+    fn filter_text_reads_back_as_the_same_filter() {
+        let t = types(&[
+            ("_id", &["objectId"]),
+            ("age", &["long"]),
+            ("joined", &["date"]),
+            ("name", &["string"]),
+        ]);
+        let filters = [
+            filter("_id", FilterOperator::Eq, "65a000000000000000000001"),
+            filter("age", FilterOperator::Gte, "30"),
+            filter("joined", FilterOperator::Lt, "2024-01-01"),
+            filter("name", FilterOperator::Like, "Ad%"),
+        ];
+        let text = filter_text(&filters, &t).unwrap();
+        assert_eq!(
+            crate::values::parse_editable(&text).unwrap(),
+            filter_document(&filters, &t).unwrap()
+        );
+        assert_eq!(filter_text(&[], &t).unwrap(), "{}");
     }
 }

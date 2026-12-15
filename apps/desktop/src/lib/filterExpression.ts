@@ -78,7 +78,8 @@ export interface ParsedFilterClause {
 export type FilterParseResult =
   | { status: 'ok'; clauses: ParsedFilterClause[] }
   | { status: 'incomplete' }
-  | { status: 'error'; message: string };
+  /** `unsupportedOr` marks the error for an OR, which a caller may follow with `orHint`. */
+  | { status: 'error'; message: string; unsupportedOr?: true };
 
 export type FilterCommitResult =
   | { kind: 'commit'; filters: FilterClause[] }
@@ -124,7 +125,7 @@ export function parseFilterExpression(text: string, columns: string[]): FilterPa
       continue;
     }
     if (word === 'OR') {
-      return { status: 'error', message: 'OR is not supported; combine conditions with AND' };
+      return { status: 'error', message: 'OR is not supported; combine conditions with AND', unsupportedOr: true };
     }
     return { status: 'error', message: `Unexpected token '${tokenAt(text, next)}'` };
   }
@@ -169,11 +170,15 @@ export function commitFilterExpression(
   text: string,
   existing: FilterClause[],
   columns: string[],
-  options?: { nextId?: (index: number) => string }
+  options?: { nextId?: (index: number) => string; orHint?: string }
 ): FilterCommitResult {
   const parsed = parseFilterExpression(text, columns);
   if (parsed.status === 'incomplete') return { kind: 'incomplete' };
-  if (parsed.status === 'error') return { kind: 'invalid', message: parsed.message };
+  if (parsed.status === 'error') {
+    const message =
+      parsed.unsupportedOr && options?.orHint ? `${parsed.message}. ${options.orHint}` : parsed.message;
+    return { kind: 'invalid', message };
+  }
   return {
     kind: 'commit',
     filters: appendParsedFilters(parsed.clauses, existing, options?.nextId),

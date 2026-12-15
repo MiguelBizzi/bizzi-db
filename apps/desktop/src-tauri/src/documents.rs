@@ -1,3 +1,4 @@
+use std::collections::BTreeMap;
 use std::sync::Arc;
 use std::time::Instant;
 
@@ -5,7 +6,7 @@ use db_core::{
     ActivityLogItem, CollectionValidator, ConnectionProfile, DocValue, DocumentAdapter,
     DocumentCommandResult, DocumentExportFormat, DocumentExportRequest, DocumentOp,
     DocumentOpResult, DocumentPage, DocumentSession, FieldSample, FindRequest, HistoryQueryType,
-    HistoryStatus, IndexDraft, Namespace, SqlRange,
+    HistoryStatus, IndexDraft, Namespace, SqlRange, TableFilter,
 };
 use tauri::State;
 use uuid::Uuid;
@@ -288,6 +289,14 @@ pub fn document_value_parse(text: String) -> Result<DocValue, String> {
 }
 
 #[tauri::command]
+pub fn document_filter_text(
+    filters: Vec<TableFilter>,
+    filter_types: BTreeMap<String, Vec<String>>,
+) -> Result<String, String> {
+    db_mongo::filter_text(&filters, &filter_types)
+}
+
+#[tauri::command]
 pub async fn documents_export(
     state: State<'_, AppState>,
     input: DocumentExportRequest,
@@ -418,8 +427,8 @@ pub async fn collection_index_drop(
 mod tests {
     use super::*;
     use db_core::{
-        profile_from_save_input, DatabaseDialect, Environment, SaveConnectionInput, SshAuthMethod,
-        SslMode,
+        profile_from_save_input, DatabaseDialect, Environment, FilterOperator, SaveConnectionInput,
+        SshAuthMethod, SslMode,
     };
 
     fn profile() -> ConnectionProfile {
@@ -589,6 +598,26 @@ mod tests {
             }
         );
         assert!(document_value_parse("{".into()).is_err());
+    }
+
+    #[test]
+    fn filter_text_renders_grid_clauses_as_a_query() {
+        let filters = vec![TableFilter {
+            column: "age".into(),
+            operator: FilterOperator::Gt,
+            value: "30".into(),
+        }];
+        let types = BTreeMap::from([("age".to_string(), vec!["int".to_string()])]);
+        assert_eq!(
+            document_filter_text(filters, types).unwrap(),
+            "{\n  \"age\": {\n    \"$gt\": 30\n  }\n}"
+        );
+        let missing_field = vec![TableFilter {
+            column: String::new(),
+            operator: FilterOperator::Eq,
+            value: "1".into(),
+        }];
+        assert!(document_filter_text(missing_field, BTreeMap::new()).is_err());
     }
 
     #[test]

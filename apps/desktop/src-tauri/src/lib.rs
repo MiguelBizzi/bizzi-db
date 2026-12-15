@@ -32,9 +32,9 @@ use db_storage::{
 };
 use documents::{
     collection_create, collection_drop, collection_index_create, collection_index_drop,
-    collection_set_validator, document_statement_ranges, document_value_parse, documents_apply,
-    documents_delete, documents_export, documents_find, documents_insert, documents_replace,
-    documents_run, documents_sample_fields,
+    collection_set_validator, document_filter_text, document_statement_ranges,
+    document_value_parse, documents_apply, documents_delete, documents_export, documents_find,
+    documents_insert, documents_replace, documents_run, documents_sample_fields,
 };
 use ssh_tunnel::SshTunnel;
 use tauri::{AppHandle, Manager, State};
@@ -1006,6 +1006,7 @@ pub fn run() {
             documents_export,
             document_statement_ranges,
             document_value_parse,
+            document_filter_text,
             collection_create,
             collection_set_validator,
             collection_drop,

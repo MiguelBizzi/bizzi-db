@@ -8,6 +8,7 @@ import type {
   DocumentOpResult,
   DocumentPage,
   FieldSample,
+  FilterClause,
   FindRequest,
   IndexDraft,
   Namespace,
@@ -54,6 +55,14 @@ export function documentsApply(connectionId: string, ns: Namespace, ops: Documen
 /** Rejects with the parse error message. */
 export function documentValueParse(text: string): Promise<DocValue> {
   return invoke('document_value_parse', { text });
+}
+
+/** Resolves to the filter-bar clauses as one editable MongoDB filter, `{}` when none apply. */
+export function documentFilterText(
+  filters: Pick<FilterClause, 'column' | 'operator' | 'value'>[],
+  filterTypes: Record<string, string[]>,
+): Promise<string> {
+  return invoke('document_filter_text', { filters, filterTypes });
 }
 
 /** Resolves to the number of deleted documents. */

@@ -140,6 +140,7 @@ describe('COMMANDS registry invariants', () => {
         'edit.insertRow',
         'edit.editDocument',
         'edit.copyDocument',
+        'edit.copyQuery',
         'edit.deleteRows',
         'edit.chooseReferencedRow',
         'file.closeTab',
@@ -797,6 +798,17 @@ describe('paradigm gating', () => {
     expect(on('edit.copyDocument', tab({ selectedRowCount: 2 }))).toBe(false);
     expect(on('edit.copyDocument', tab({ selectedRowCount: 0 }))).toBe(false);
     expect(on('edit.copyDocument', rel({ activeTabType: 'table_data', selectedRowCount: 1 }))).toBe(false);
+  });
+
+  test('edit.copyQuery needs a collection tab, whatever is selected', () => {
+    const cmd = commandById('edit.copyQuery');
+    expect(cmd.label).toBe('Copy Query as mongosh');
+    expect(cmd.accelerator).toBe('CmdOrCtrl+Alt+Y');
+    const tab = (over: Partial<CommandContext>) => doc({ activeTabType: 'collection_documents', ...over });
+    expect(on('edit.copyQuery', tab({}))).toBe(true);
+    expect(on('edit.copyQuery', tab({ selectedRowCount: 3, collectionReadOnly: true }))).toBe(true);
+    expect(on('edit.copyQuery', doc({ activeTabType: 'document_query' }))).toBe(false);
+    expect(on('edit.copyQuery', rel({ activeTabType: 'table_data' }))).toBe(false);
   });
 
   test('view.toggleFieldExpansion needs an expandable field in a collection tab', () => {

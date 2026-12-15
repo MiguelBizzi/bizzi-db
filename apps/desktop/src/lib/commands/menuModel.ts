@@ -89,6 +89,7 @@ export function buildMenuModel(): MenuNode[] {
         item('edit.insertRow'),
         item('edit.editDocument'),
         item('edit.copyDocument'),
+        item('edit.copyQuery'),
         item('edit.deleteRows'),
         item('edit.chooseReferencedRow'),
         separator(),
