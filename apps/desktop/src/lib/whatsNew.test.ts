@@ -268,8 +268,17 @@ describe('followScroll', () => {
 });
 
 describe('whatsNewDrawerModel', () => {
-  const model = (locale: 'en' | 'pt-BR' | 'es', entries: ChangelogEntry[] = [entry('0.1.24', { date: '2026-11-14' })], since: string | null = null) =>
-    whatsNewDrawerModel(entries, since, { locale, t: translatorFor(locale).t, systemFormat: createFormatters(locale, { englishUsesSystem: true }) });
+  const model = (
+    locale: 'en' | 'pt-BR' | 'es',
+    entries: ChangelogEntry[] = [entry('0.1.24', { date: '2026-11-14' })],
+    since: string | null = null,
+    englishUsesSystem = true
+  ) =>
+    whatsNewDrawerModel(entries, since, {
+      locale,
+      t: translatorFor(locale).t,
+      systemFormat: createFormatters(locale, { englishUsesSystem }),
+    });
 
   test('notes that release notes are in English under a non-English locale only', () => {
     expect(model('en').notice).toBeNull();
@@ -278,7 +287,7 @@ describe('whatsNewDrawerModel', () => {
   });
 
   test('formats release dates for the locale', () => {
-    expect(model('en').releases[0]?.dateLabel).toBe('Nov 14, 2026');
+    expect(model('en', undefined, null, false).releases[0]?.dateLabel).toBe('Nov 14, 2026');
     expect(model('pt-BR').releases[0]?.dateLabel).toBe('14 de nov. de 2026');
   });
 

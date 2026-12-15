@@ -30,20 +30,35 @@ function alternateLinks(origin: string): string {
     .join('');
 }
 
+// split/join, not String.replace: translated text may contain `$&`, `$'` or `$$`, which replace() would interpret.
+function replaceRequired(html: string, search: string, replacement: string, what: string): string {
+  if (!html.includes(search)) {
+    throw new Error(`localizedPages: could not find ${what} in index.html, so the localized pages would ship English text`);
+  }
+  return html.split(search).join(replacement);
+}
+
 // `html` is the English index.html; the English strings are located by value so the markup layout stays untouched.
+// A string that is not found throws instead of shipping English metadata on a localized page.
 export function localizedHtml(html: string, locale: Locale, meta: PageMeta, origin: string): string {
   let out = html;
   if (locale !== DEFAULT_LOCALE) {
-    out = out
-      .replace('<html lang="en"', `<html lang="${locale}"`)
-      .replace(
-        `"description": ${JSON.stringify(enMeta.description)}`,
-        `"description": ${JSON.stringify(meta.description)}`,
-      )
-      .replaceAll(escapeAttribute(enMeta.title), escapeAttribute(meta.title))
-      .replaceAll(escapeAttribute(enMeta.description), escapeAttribute(meta.description));
+    out = replaceRequired(out, '<html lang="en"', `<html lang="${locale}"`, 'the <html lang="en"> tag');
+    out = replaceRequired(
+      out,
+      `"description": ${JSON.stringify(enMeta.description)}`,
+      `"description": ${JSON.stringify(meta.description)}`,
+      'the JSON-LD description',
+    );
+    out = replaceRequired(out, escapeAttribute(enMeta.title), escapeAttribute(meta.title), 'the page title');
+    out = replaceRequired(
+      out,
+      escapeAttribute(enMeta.description),
+      escapeAttribute(meta.description),
+      'the meta description',
+    );
   }
-  return out.replace('  </head>', `${alternateLinks(origin)}  </head>`);
+  return replaceRequired(out, '  </head>', `${alternateLinks(origin)}  </head>`, 'the </head> insertion point');
 }
 
 // Vite emits one index.html; the other locales are rewritten copies of it served at /<locale>/.
@@ -54,10 +69,17 @@ export function localizedPages(origin: string): Plugin {
     apply: 'build',
     generateBundle(_options, bundle) {
       const index = bundle['index.html'];
-      if (!index || index.type !== 'asset' || typeof index.source !== 'string') return;
+      if (!index || index.type !== 'asset' || typeof index.source !== 'string') {
+        this.error('localizedPages: the build emitted no index.html asset to localize');
+      }
       const source = index.source;
       for (const locale of LOCALES) {
-        const html = localizedHtml(source, locale, PAGE_META[locale], origin);
+        let html: string;
+        try {
+          html = localizedHtml(source, locale, PAGE_META[locale], origin);
+        } catch (error) {
+          this.error(error instanceof Error ? error.message : String(error));
+        }
         if (locale === DEFAULT_LOCALE) {
           index.source = html;
         } else {

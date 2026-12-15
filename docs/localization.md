@@ -78,7 +78,7 @@ Findings from the native-speaker review that keep recurring. Forbidden forms are
 
 ### pt-BR
 
-- Unsupported features and syntax read "não é suportado/suportada", never "não é compatível". "Compatível" stays for engines, versions and platforms ("bancos compatíveis", "macOS 12 ou superior").
+- Anything the app does or does not support, engines included, reads "suportado/suportada" ("engine não suportado", "não é suportado"), never "não é compatível". "Compatível" is for version and format compatibility ("macOS 12 ou superior", "arquivo compatível").
 - Saving is "salvar/salvo", never "guardar/guardado". Storage in prose can also use "armazenar".
 - Database writes are "gravações", never "escritas".
 - A row is always "linha", never "registro". The activity log is "Log de atividade" everywhere; "registro de auditoria" is not used.
@@ -110,7 +110,7 @@ Findings from the native-speaker review that keep recurring. Forbidden forms are
 
 - Never translate a code identifier inside a placeholder or hint (`deleted_at`, `shop.user_role`, `{ field: value }`); translate only the surrounding prose. The forbidden-term check skips snake_case identifiers.
 - Use the single ellipsis `…` even where the English source has `...`.
-- A plural that can render 0 needs a `zero` form where the language reads badly without it (pt-BR field and item counts, "search in N tables", affected counts).
+- A plural that can render 0 needs a `zero` form where the language reads badly without it ("search in N tables", affected counts).
 - A number embedded in a message is a parameter filled by `format`, so each locale gets its own decimal separator (`metrics.throughputTrend`); never write "12,4%" in a catalog.
 
 ## Never translate

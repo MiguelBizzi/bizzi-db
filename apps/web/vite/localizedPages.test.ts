@@ -42,3 +42,25 @@ describe('localizedHtml', () => {
     expect(withoutLinks).toBe(source);
   });
 });
+
+describe('localizedHtml with unusual text', () => {
+  test('inserts translated text containing $ replacement patterns verbatim', () => {
+    const meta = { title: "Costs $& more $' than $$ $`", description: "Save $& and $' on $$ and $`" };
+    const html = localizedHtml(source, 'es', meta, ORIGIN);
+    expect(html).toContain("<title>Costs $&amp; more $' than $$ $`</title>");
+    expect(html).toContain('content="Save $&amp; and $\' on $$ and $`"');
+    const ld = html.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/)![1]!;
+    expect(JSON.parse(ld.replace('%APP_VERSION%', '1.0.0')).description).toBe(meta.description);
+  });
+
+  test('inserts an origin containing $ patterns verbatim', () => {
+    const html = localizedHtml(source, 'en', enMeta, "https://a$&b.test");
+    expect(hreflangs(html)[0]).toBe('en https://a$&b.test/');
+  });
+
+  test('throws when an expected anchor is missing', () => {
+    expect(() => localizedHtml(source.replace('<html lang="en"', '<html'), 'es', esMeta, ORIGIN)).toThrow('<html lang');
+    expect(() => localizedHtml(source.replaceAll(enMeta.description, 'x'), 'es', esMeta, ORIGIN)).toThrow('description');
+    expect(() => localizedHtml(source.replace('  </head>', '</head>'), 'en', enMeta, ORIGIN)).toThrow('</head>');
+  });
+});

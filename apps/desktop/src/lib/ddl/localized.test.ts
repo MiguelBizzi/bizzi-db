@@ -142,3 +142,84 @@ describe('generated SQL is identical in every language', () => {
     expect(outputs[0]).not.toContain('refused');
   });
 });
+
+describe('planned changes and drops produce identical SQL in every language', () => {
+  const original: IndexDefinition = {
+    name: 'orders_user_id_idx',
+    columns: ['user_id'],
+    isUnique: false,
+    type: 'btree',
+  };
+  const routineDef = {
+    id: 'shop.fn',
+    oid: '1',
+    schema: 'shop',
+    name: 'fn',
+    kind: 'function',
+    identityArguments: '',
+    parameters: [],
+    returnType: 'int',
+    returnsSet: false,
+    language: 'sql',
+    volatility: 'volatile',
+    isStrict: false,
+    securityDefiner: false,
+    parallel: 'unsafe',
+    leakproof: false,
+    cost: 100,
+    hasSqlBody: false,
+  } as RoutineDefinition;
+  const viewDef: TableSchema = { ...table(), id: 'shop.v', name: 'v', viewSql: 'SELECT 1' };
+
+  function outputsFor(dialect: (typeof DIALECTS)[number], run: (t: typeof en) => DdlResult): string[] {
+    const results = [en, pt, es].map(run);
+    for (const result of results) expect(result.ok ? 'plan' : result.reason).toBe('plan');
+    return results.map((result) => statements(result, dialect));
+  }
+
+  function expectIdentical(outputs: string[]) {
+    expect(outputs[1]).toBe(outputs[0]);
+    expect(outputs[2]).toBe(outputs[0]);
+    expect(outputs[0]).not.toBe('');
+  }
+
+  test.each(DIALECTS)('%s index changes and drops', (dialect) => {
+    const ddl = objectDdlFor(dialect)!;
+    const withIndex = { ...table(), indexes: [original] };
+    const context: IndexContext = { table: withIndex, tables: [withIndex] };
+    const base = ddl.indexDraftFrom(original);
+    const changes = [
+      { ...base, name: 'orders_by_user' },
+      { ...base, unique: true },
+      { ...base, unique: true, concurrently: true },
+      { ...base, name: 'orders_by_user', unique: true, concurrently: true },
+    ];
+    for (const draft of changes) {
+      expectIdentical(outputsFor(dialect, (t) => ddl.planIndexChange(original, draft, context, t)));
+    }
+    for (const concurrently of [false, true]) {
+      expectIdentical(outputsFor(dialect, (t) => ddl.dropIndex(original, withIndex, { concurrently }, t)));
+    }
+  });
+
+  test.each(DIALECTS)('%s routine changes and drops', (dialect) => {
+    const ddl = objectDdlFor(dialect)!;
+    const body = dialect === 'PostgreSQL' ? 'SELECT 1' : 'BEGIN RETURN 1; END';
+    const draft = { ...ddl.routineDraftFrom(routineDef, body), body: dialect === 'PostgreSQL' ? 'SELECT 2' : 'BEGIN RETURN 2; END' };
+    expectIdentical(outputsFor(dialect, (t) => ddl.planRoutineChange(routineDef, body, draft, t)));
+    expectIdentical(outputsFor(dialect, (t) => ddl.dropRoutine(routineDef, t)));
+  });
+
+  test.each(DIALECTS)('%s view changes and drops', (dialect) => {
+    const ddl = objectDdlFor(dialect)!;
+    const base = ddl.viewDraftFrom(viewDef);
+    for (const draft of [
+      { ...base, definition: 'SELECT 2' },
+      { ...base, name: 'v2' },
+      { ...base, definition: 'SELECT 2', recreate: true },
+    ]) {
+      expectIdentical(outputsFor(dialect, (t) => ddl.planViewChange(viewDef, draft, t)));
+    }
+    expectIdentical(outputsFor(dialect, (t) => ddl.dropView(viewDef, t)));
+  });
+});
