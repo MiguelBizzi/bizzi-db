@@ -28,7 +28,7 @@ export const menu = {
     minimize: 'Minimizar',
     zoom: 'Zoom',
     maximize: 'Maximizar',
-    fullscreen: 'Entrar em tela cheia',
+    fullscreen: 'Alternar tela cheia',
   },
   shortcuts: {
     close: 'Fechar atalhos de teclado',

@@ -428,7 +428,7 @@ const CommandPaletteBody: React.FC<CommandPaletteProps> = ({
           {filteredTables.length > 0 && (
             <div>
               <div className="px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-muted-foreground font-mono">
-                {t('palette.sections.tables', { count: filteredTables.length })}
+                {t('palette.sections.tables', { count: String(filteredTables.length) })}
               </div>
               <div className="space-y-1 mt-1">
                 {filteredTables.map((table) => {
@@ -469,7 +469,7 @@ const CommandPaletteBody: React.FC<CommandPaletteProps> = ({
           {filteredRoutines.length > 0 && (
             <div>
               <div className="px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-muted-foreground font-mono">
-                {t('palette.sections.functions', { count: filteredRoutines.length })}
+                {t('palette.sections.functions', { count: String(filteredRoutines.length) })}
               </div>
               <div className="space-y-1 mt-1">
                 {filteredRoutines.map((routine) => {
@@ -508,7 +508,7 @@ const CommandPaletteBody: React.FC<CommandPaletteProps> = ({
           {filteredQueries.length > 0 && (
             <div>
               <div className="px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-muted-foreground font-mono">
-                {t('palette.sections.queries', { count: filteredQueries.length })}
+                {t('palette.sections.queries', { count: String(filteredQueries.length) })}
               </div>
               <div className="space-y-1 mt-1">
                 {filteredQueries.map((saved) => {

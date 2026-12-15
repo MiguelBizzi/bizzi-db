@@ -8,6 +8,7 @@ import {
   type PredefinedMenuItemOptions,
   type SubmenuOptions,
 } from '@tauri-apps/api/menu';
+import type { Locale } from '@db/i18n';
 import type { T } from '../../i18n';
 import { formatAccelerator, toTauriAccelerator, type Platform } from './accelerator';
 import type { MenuNode, PredefinedKind } from './menuModel';
@@ -43,6 +44,7 @@ export interface MenuHandle {
   setAsAppMenu(): Promise<unknown>;
   setAsWindowMenu(): Promise<unknown>;
   popup(at?: unknown): Promise<void>;
+  close?(): Promise<void>;
 }
 
 export interface MenuApi {
@@ -68,6 +70,8 @@ export const tauriMenuApi: MenuApi = {
 
 export interface MenuHost {
   applyState(state: { enabled: Record<string, boolean>; labels: Record<string, string> }): Promise<void>;
+  /** Releases the native menu once a newer one has replaced it. */
+  close(): Promise<void>;
   /** Off macOS only: shows the menu as a popup under the title bar. */
   popup?(): Promise<void>;
 }
@@ -97,7 +101,7 @@ const PREDEFINED: Record<PredefinedKind, PredefinedMenuItemOptions['item'] | nul
 
 type PredefinedTextKey = Parameters<T>[0] & `menu.predefined.${string}`;
 
-// Every predefined item gets explicit text: the native default follows the OS language, not ours.
+// muda hardcodes English defaults, so every other language must pass its own text.
 function predefinedText(kind: PredefinedKind, platform: Platform): PredefinedTextKey | null {
   switch (kind) {
     case 'quit':
@@ -128,6 +132,7 @@ interface BuildContext {
   api: MenuApi;
   platform: Platform;
   t: T;
+  locale: Locale;
   onRun(commandId: string): void;
   items: Map<string, { handle: MenuItemHandle; accelerator: string | undefined }>;
   roles: Array<{ role: 'window' | 'help'; submenu: SubmenuHandle }>;
@@ -141,6 +146,12 @@ async function buildNode(node: MenuNode, ctx: BuildContext): Promise<unknown | n
       const item = PREDEFINED[node.item];
       const textKey = predefinedText(node.item, ctx.platform);
       if (item === null || textKey === null) return null;
+      // English keeps muda's own defaults (mnemonics, the fullscreen toggle wording); only Exit was ever overridden.
+      if (ctx.locale === 'en') {
+        return ctx.api.PredefinedMenuItem.new(
+          node.item === 'quit' && ctx.platform !== 'macos' ? { item, text: ctx.t(textKey) } : { item },
+        );
+      }
       return ctx.api.PredefinedMenuItem.new({ item, text: ctx.t(textKey) });
     }
     case 'item': {
@@ -183,6 +194,7 @@ export async function installMenu(opts: {
   model: MenuNode[];
   platform: Platform;
   t: T;
+  locale: Locale;
   onRun(commandId: string): void;
   api?: MenuApi;
   isTauri?: () => boolean;
@@ -194,6 +206,7 @@ export async function installMenu(opts: {
       api,
       platform: opts.platform,
       t: opts.t,
+      locale: opts.locale,
       onRun: opts.onRun,
       items: new Map(),
       roles: [],
@@ -229,6 +242,9 @@ export async function installMenu(opts: {
     const labels: Record<string, string> = {};
     return {
       ...(popup ? { popup } : {}),
+      async close() {
+        await menu.close?.();
+      },
       async applyState(state) {
         const failed: Array<{ id: string; error: unknown }> = [];
         // A key is cached only after its call succeeds, so failed keys are retried next time.

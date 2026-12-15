@@ -390,6 +390,7 @@ describe('installMenuKeyboard', () => {
 
 describe('createMenuInstaller', () => {
   function fakeApi() {
+    const closed: number[] = [];
     const built: Array<{ submenus: string[]; predefined: Array<string | undefined> }> = [];
     let submenus: string[] = [];
     let predefined: Array<string | undefined> = [];
@@ -399,7 +400,13 @@ describe('createMenuInstaller', () => {
           built.push({ submenus, predefined });
           submenus = [];
           predefined = [];
-          return { setAsAppMenu: async () => {}, setAsWindowMenu: async () => {}, popup: async () => {} };
+          const id = built.length;
+          return {
+            setAsAppMenu: async () => {},
+            setAsWindowMenu: async () => {},
+            popup: async () => {},
+            close: async () => void closed.push(id),
+          };
         },
       },
       Submenu: {
@@ -416,11 +423,11 @@ describe('createMenuInstaller', () => {
         },
       },
     };
-    return { api, built };
+    return { api, built, closed };
   }
 
   test('a new language builds a new menu in that language; the same language reuses the install', async () => {
-    const { api, built } = fakeApi();
+    const { api, built, closed } = fakeApi();
     const installer = createMenuInstaller({ platform: 'macos', onRun: () => {}, api, isTauri: () => true });
     const english = await installer.hostFor('en');
     expect(await installer.hostFor('en')).toBe(english);
@@ -431,5 +438,6 @@ describe('createMenuInstaller', () => {
     expect(built).toHaveLength(2);
     expect(built[1]?.submenus).toContain('Archivo');
     expect(built[1]?.predefined).toContain('Salir de Bizzi DB');
+    expect(closed).toEqual([1]);
   });
 });

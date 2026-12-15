@@ -92,15 +92,23 @@ export function createMenuInstaller(opts: {
     hostFor(locale) {
       if (current?.locale !== locale) {
         const { t } = translatorFor(locale);
+        const previous = current?.host;
+        const installed = installMenu({
+          model: adaptMenuModel(buildMenuModel(t), opts.platform, t),
+          platform: opts.platform,
+          t,
+          locale,
+          onRun: opts.onRun,
+          api: opts.api,
+          isTauri: opts.isTauri,
+        });
         current = {
           locale,
-          host: installMenu({
-            model: adaptMenuModel(buildMenuModel(t), opts.platform, t),
-            platform: opts.platform,
-            t,
-            onRun: opts.onRun,
-            api: opts.api,
-            isTauri: opts.isTauri,
+          host: installed.then(async (host) => {
+            if (host && previous) {
+              await previous.then((old) => old?.close()).catch((error) => console.error('Failed to close the previous menu', error));
+            }
+            return host;
           }),
         };
       }

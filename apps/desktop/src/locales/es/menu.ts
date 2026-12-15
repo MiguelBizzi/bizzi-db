@@ -28,7 +28,7 @@ export const menu = {
     minimize: 'Minimizar',
     zoom: 'Zoom',
     maximize: 'Maximizar',
-    fullscreen: 'Entrar en pantalla completa',
+    fullscreen: 'Alternar pantalla completa',
   },
   shortcuts: {
     close: 'Cerrar atajos de teclado',
