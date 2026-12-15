@@ -53,6 +53,7 @@ import {
   documentInsertTable,
   INSERT_VALUE_TYPES,
   insertDocumentText,
+  jsonInsertTemplate,
 } from '../../lib/document/documentInsert';
 import { documentId, formatEditable, formatShell, type ShellOptions } from '../../lib/document/docTree';
 import {
@@ -98,10 +99,13 @@ interface CollectionViewProps {
   dataRevision: number;
 }
 
-interface EditorState extends DocumentEditorRequest {
-  /** The document the editor opened on, staged edits included. */
-  shown: DocValue;
-}
+type EditorState =
+  | (DocumentEditorRequest & {
+      mode: 'edit';
+      /** The document the editor opened on, staged edits included. */
+      shown: DocValue;
+    })
+  | (DocumentEditorRequest & { mode: 'insert' });
 
 interface Loaded {
   page: DocumentPage;
@@ -368,11 +372,22 @@ export function CollectionView({
     const id = doc && documentId(doc);
     if (!doc || !id) return;
     const shown = shownDocument(doc, pendingModifications);
-    setEditor({ text: formatEditable(shown), shown });
+    setEditor({ mode: 'edit', text: formatEditable(shown), shown });
+  };
+
+  const openInsertJson = (cloneOf?: Record<string, unknown>) => {
+    if (!writable) return;
+    setEditor({ mode: 'insert', text: jsonInsertTemplate(cloneOf ? rowDocument(cloneOf) : null) });
   };
 
   const saveEditor = async (text: string): Promise<string | null> => {
     if (!editor) return null;
+    if (editor.mode === 'insert') {
+      const { error } = await insertDocument(text);
+      if (error) return error;
+      setEditor(null);
+      return null;
+    }
     try {
       const shown = editor.shown;
       const edited = await documentValueParse(text);
@@ -411,6 +426,8 @@ export function CollectionView({
   const scopeRef = useRef<CommandScope | null>(null);
   const openEditRef = useRef(openEdit);
   openEditRef.current = openEdit;
+  const openInsertJsonRef = useRef(openInsertJson);
+  openInsertJsonRef.current = openInsertJson;
   const copySelectedRef = useRef(copySelectedDocument);
   copySelectedRef.current = copySelectedDocument;
   const copyQueryRef = useRef(copyQuery);
@@ -426,6 +443,7 @@ export function CollectionView({
   useEffect(() => {
     const scope = registerScope('collection:' + scopeId, {
       'edit.editDocument': () => openEditRef.current(),
+      'edit.insertDocumentJson': () => openInsertJsonRef.current(),
       'edit.copyDocument': () => copySelectedRef.current(),
       'edit.copyQuery': () => void copyQueryRef.current(),
       'view.toggleFieldExpansion': () => toggleFieldRef.current(),
@@ -510,6 +528,7 @@ export function CollectionView({
           insertExtraFields={insertExtraFields}
           insertInitialFields={insertFields}
           cloneRowFields={cloneRowFields}
+          onInsertAsJson={openInsertJson}
           onSelectionChange={setSelected}
           columnActions={columnActions}
           rowMenuActions={rowMenuActions}

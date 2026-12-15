@@ -6,6 +6,7 @@ import {
   documentInsertFields,
   documentInsertTable,
   insertDocumentText,
+  jsonInsertTemplate,
   type ExtraField,
 } from './documentInsert';
 
@@ -144,5 +145,32 @@ describe('cloneInsertFields', () => {
     expect(insertDocumentText(columns, fields, [])).toBe(
       '{\n  "name": "Ada",\n  "age": {"$numberLong": "36"},\n  "active": null,\n  "address": {\n    "city": "Lisbon"\n  }\n}',
     );
+  });
+});
+
+describe('jsonInsertTemplate', () => {
+  test('a new document starts as an empty object with the caret line ready', () => {
+    expect(jsonInsertTemplate(null)).toBe('{\n  \n}');
+  });
+
+  test('a clone is the source in shell notation without _id', () => {
+    const doc: DocValue = {
+      t: 'object',
+      entries: [
+        ['_id', { t: 'objectId', v: '507f1f77bcf86cd799439011' }],
+        ['name', { t: 'string', v: 'Ada' }],
+        ['owner', { t: 'objectId', v: '64b7f1f77bcf86cd79943901' }],
+        ['seen', { t: 'date', v: '2024-01-31T12:00:00Z' }],
+        ['address', { t: 'object', entries: [['zip', { t: 'int64', v: '1000' }]] }],
+      ],
+    };
+    expect(jsonInsertTemplate(doc)).toBe(
+      '{\n  "name": "Ada",\n  "owner": ObjectId("64b7f1f77bcf86cd79943901"),\n  "seen": ISODate("2024-01-31T12:00:00Z"),\n  "address": {\n    "zip": NumberLong("1000")\n  }\n}',
+    );
+  });
+
+  test('a clone with nothing but _id starts like a new document', () => {
+    const doc: DocValue = { t: 'object', entries: [['_id', { t: 'int32', v: '1' }]] };
+    expect(jsonInsertTemplate(doc)).toBe('{\n  \n}');
   });
 });

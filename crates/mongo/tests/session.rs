@@ -707,6 +707,47 @@ async fn insert_then_delete_round_trip() {
     drop_scratch(&target.collection).await;
 }
 
+// The Insert Document as JSON editor sends the shell text the clone template writes.
+#[tokio::test]
+#[ignore = "requires local MongoDB (docker compose up -d --wait mongo)"]
+async fn insert_reads_shell_notation_and_reports_where_it_fails() {
+    let _scratch = SCRATCH.read().await;
+    let session = connect(&root("")).await;
+    let target = ns(SCRATCH_DB, "insert_shell");
+    drop_scratch(&target.collection).await;
+
+    session
+        .insert(
+            &target,
+            "{\n  \"owner\": ObjectId(\"64b7f1f77bcf86cd79943901\"),\n  \"seen\": ISODate(\"2024-01-31T12:00:00Z\"),\n  \"n\": NumberLong(\"7\")\n}",
+        )
+        .await
+        .expect("insert");
+    let found = session
+        .find(&find_request(
+            target.clone(),
+            "{ owner: ObjectId(\"64b7f1f77bcf86cd79943901\") }",
+        ))
+        .await
+        .expect("find");
+    assert_eq!(found.documents.len(), 1);
+    assert!(matches!(
+        entry(&found.documents[0], "seen"),
+        DocValue::Date { .. }
+    ));
+    assert_eq!(
+        entry(&found.documents[0], "n"),
+        &DocValue::Int64 { v: "7".into() }
+    );
+
+    let err = session
+        .insert(&target, "{\n  \"a\": 1,\n  \"b\": \n}")
+        .await
+        .expect_err("incomplete document");
+    assert!(err.to_string().contains("line 4, column 1"), "{err}");
+    drop_scratch(&target.collection).await;
+}
+
 #[tokio::test]
 #[ignore = "requires local MongoDB (docker compose up -d --wait mongo)"]
 async fn replace_keeps_untouched_field_types() {

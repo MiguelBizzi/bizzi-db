@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { OverlayPresence } from "../ui/OverlayPresence";
 import { Drawer, DrawerPanel } from "../ui/Drawer";
-import { Check, Clock, Key, Link, Plus, Trash2, X } from "lucide-react";
+import { Check, Clock, FileJson, Key, Link, Plus, Trash2, X } from "lucide-react";
 import { ErrorNotice } from "../ui/ErrorNotice";
 import type { ColumnDefinition, DatabaseDialect, TableSchema } from "../../types";
 import { Select } from "../ui/Select";
@@ -47,6 +47,8 @@ interface InsertRowDrawerProps {
   extraFields?: { types: TypeOption[] };
   initialFields?: Record<string, InsertFieldState>;
   paradigm?: Paradigm;
+  /** Offers "Write as JSON", which hands the insert to a text editor. */
+  onWriteAsJson?: () => void;
 }
 
 interface TypeOption {
@@ -72,6 +74,7 @@ const InsertRowDrawerBody: React.FC<InsertRowDrawerProps> = ({
   extraFields,
   initialFields: startFields,
   paradigm = "relational",
+  onWriteAsJson,
 }) => {
   const freshFields = () => startFields ?? initialFields(table.columns);
   const [fields, setFields] = useState<Record<string, InsertFieldState>>(freshFields);
@@ -232,14 +235,26 @@ const InsertRowDrawerBody: React.FC<InsertRowDrawerProps> = ({
               </div>
             </div>
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="p-1 rounded-lg hover:bg-accent text-muted-foreground hover:text-foreground"
-            aria-label={workspaceCopy(paradigm).closeLabel}
-          >
-            <X className="w-4 h-4" />
-          </button>
+          <div className="flex items-center gap-1 shrink-0">
+            {onWriteAsJson && (
+              <button
+                type="button"
+                onClick={onWriteAsJson}
+                className="flex items-center gap-1.5 px-2 py-1 rounded-lg border border-border bg-background hover:bg-accent text-[11px] font-medium text-foreground transition-colors"
+              >
+                <FileJson className="w-3.5 h-3.5 text-emerald-400" />
+                Write as JSON
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={onClose}
+              className="p-1 rounded-lg hover:bg-accent text-muted-foreground hover:text-foreground"
+              aria-label={workspaceCopy(paradigm).closeLabel}
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
         </header>
 
         {submitError && (

@@ -16,19 +16,32 @@ import { OverlayPresence } from '../ui/OverlayPresence';
 
 export interface DocumentEditorRequest {
   text: string;
+  /** `insert` writes a new document; omitted edits the loaded one. */
+  mode?: 'edit' | 'insert';
 }
+
+const MODE_COPY = {
+  edit: { title: 'Edit document', save: 'Stage changes' },
+  insert: { title: 'Insert document', save: 'Insert' },
+} as const;
 
 interface DocumentEditorDrawerProps {
   request: DocumentEditorRequest | null;
   namespace: string;
-  /** Resolves to the error to show, or `null` once the edit is staged. */
+  /** Resolves to the error to show, or `null` once the document is staged or inserted. */
   onSave: (text: string) => Promise<string | null>;
   onClose: () => void;
 }
 
 const SAVE_KEY = 'CmdOrCtrl+Enter';
 
+const placeCaretOnFirstField = (view: EditorView) => {
+  const { doc } = view.state;
+  if (doc.lines > 1) view.dispatch({ selection: { anchor: doc.line(2).to } });
+};
+
 function Body({ request, namespace, onSave, onClose }: DocumentEditorDrawerProps & { request: DocumentEditorRequest }) {
+  const copy = MODE_COPY[request.mode ?? 'edit'];
   const [text, setText] = useState(request.text);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -98,7 +111,7 @@ function Body({ request, namespace, onSave, onClose }: DocumentEditorDrawerProps
             <FileJson className="w-4 h-4 text-emerald-400 shrink-0" />
             <div className="min-w-0">
               <div id="document-editor-title" className="font-mono text-xs font-bold text-foreground">
-                Edit document
+                {copy.title}
               </div>
               <div className="text-[10px] text-muted-foreground font-mono truncate">{namespace}</div>
             </div>
@@ -133,6 +146,7 @@ function Body({ request, namespace, onSave, onClose }: DocumentEditorDrawerProps
               ...BASIC_SETUP_WITHOUT_KEYMAPS,
             }}
             extensions={extensions}
+            onCreateEditor={request.mode === 'insert' ? placeCaretOnFirstField : undefined}
             onChange={setText}
             className="h-full text-xs"
           />
@@ -158,7 +172,7 @@ function Body({ request, namespace, onSave, onClose }: DocumentEditorDrawerProps
               className="pressable flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold shadow-md transition-colors disabled:opacity-50 bg-emerald-600 hover:bg-emerald-500 text-white"
             >
               {busy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Check className="w-3.5 h-3.5" />}
-              <span>Stage changes</span>
+              <span>{copy.save}</span>
             </button>
           </div>
         </footer>
@@ -167,7 +181,7 @@ function Body({ request, namespace, onSave, onClose }: DocumentEditorDrawerProps
   );
 }
 
-/** Edits a whole document as text and stages it; a refused edit stays inline and the drawer stays open. */
+/** Edits or inserts a whole document as text; a refused save stays inline and the drawer stays open. */
 export function DocumentEditorDrawer(props: DocumentEditorDrawerProps) {
   return (
     <OverlayPresence isOpen={props.request !== null}>

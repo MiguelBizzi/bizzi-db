@@ -224,6 +224,8 @@ interface TableDataGridProps {
   paradigm?: Paradigm;
   /** The drawer's fields for a copy of `row`; when set, the row menu offers Clone Row…. */
   cloneRowFields?: (row: Record<string, unknown>) => Record<string, InsertFieldState>;
+  /** Offers "Write as JSON" in the insert drawer; `cloneOf` is the row Clone Row… opened it on. */
+  onInsertAsJson?: (cloneOf?: Record<string, unknown>) => void;
   /** The primary key values of the selected rows, after each change. */
   onSelectionChange?: (selectedRowPkValues: unknown[]) => void;
   /** Extra entries for a column's header and cell menus. */
@@ -309,6 +311,7 @@ export const TableDataGrid: React.FC<TableDataGridProps> = ({
   insertInitialFields,
   paradigm,
   cloneRowFields,
+  onInsertAsJson,
   onSelectionChange,
   columnActions,
   rowMenuActions,
@@ -381,6 +384,7 @@ export const TableDataGrid: React.FC<TableDataGridProps> = ({
   const [insertFields, setInsertFields] = useState<
     Record<string, InsertFieldState> | undefined
   >();
+  const [insertCloneOf, setInsertCloneOf] = useState<Record<string, unknown>>();
   const [pendingLoad, setPendingLoad] = useState(false);
   const [fkFloater, setFkFloater] = useState<ForeignKeyFloaterState | null>(
     null,
@@ -612,9 +616,10 @@ export const TableDataGrid: React.FC<TableDataGridProps> = ({
 
   // Menu bar commands, read through a ref: the scope below registers once per scope id.
   const insertBlocked = Boolean(table.isView) || readOnly;
-  const openInsert = (fields?: Record<string, InsertFieldState>) => {
+  const openInsert = (fields?: Record<string, InsertFieldState>, cloneOf?: Record<string, unknown>) => {
     if (insertBlocked) return;
     setInsertFields(fields);
+    setInsertCloneOf(cloneOf);
     setInsertOpen(true);
   };
   const menuActions = useRef({
@@ -877,7 +882,7 @@ export const TableDataGrid: React.FC<TableDataGridProps> = ({
               : undefined,
           onClone:
             cloneRowFields && contextMenu.row
-              ? () => openInsert(cloneRowFields(contextMenu.row ?? {}))
+              ? () => openInsert(cloneRowFields(contextMenu.row ?? {}), contextMenu.row)
               : undefined,
           cloneDisabled: insertBlocked,
           onSetValue: (newValue) => {
@@ -1030,7 +1035,7 @@ export const TableDataGrid: React.FC<TableDataGridProps> = ({
         readOnlyReason={readOnlyReason}
         leading={toolbarLeading}
         trailing={toolbarTrailing}
-        onInsertRow={openInsert}
+        onInsertRow={() => openInsert()}
         onDeleteSelectedRows={handleDeleteSelected}
         exportRows={exportRows}
         fetchAllRows={onFetchAllRows}
@@ -1362,6 +1367,14 @@ export const TableDataGrid: React.FC<TableDataGridProps> = ({
         extraFields={insertExtraFields}
         initialFields={insertFields ?? insertInitialFields}
         paradigm={paradigm}
+        onWriteAsJson={
+          onInsertAsJson
+            ? () => {
+                setInsertOpen(false);
+                onInsertAsJson(insertCloneOf);
+              }
+            : undefined
+        }
       />
 
       {fkSheet && (

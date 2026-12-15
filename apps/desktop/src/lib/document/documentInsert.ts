@@ -2,7 +2,7 @@ import type { ColumnDefinition, DocValue, TableSchema } from '@db/shared';
 import type { InsertExtraField, InsertFieldState } from '../insertRow';
 import { convertScalar, DocEditError, SCALAR_TYPES, scalarText, scalarTypeOf, type ScalarType } from './docEdit';
 import { scalarTypeForColumn } from './documentCellCodec';
-import { formatEditable } from './docTree';
+import { formatEditable, formatShell } from './docTree';
 
 /** `ejson`: the input is editable JSON text, sent as typed (objects, arrays, and any other BSON value). */
 export type InsertValueType = ScalarType | 'ejson';
@@ -112,4 +112,13 @@ export function insertDocumentText(
     lines.push(`${JSON.stringify(name)}: ${valueText(name, type, field.value)}`);
   }
   return lines.length === 0 ? '{}' : `{\n  ${lines.join(',\n  ')}\n}`;
+}
+
+const EMPTY_TEMPLATE = '{\n  \n}';
+
+/** The Insert-as-JSON editor's starting text: an empty object, or a copy of `document` with `_id` left to the server. */
+export function jsonInsertTemplate(document: DocValue | null): string {
+  if (document?.t !== 'object') return EMPTY_TEMPLATE;
+  const entries = document.entries.filter(([key]) => key !== '_id');
+  return entries.length === 0 ? EMPTY_TEMPLATE : formatShell({ t: 'object', entries });
 }

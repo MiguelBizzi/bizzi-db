@@ -118,6 +118,12 @@ export const COMMANDS: readonly Command[] = [
     typingConflict: true,
   },
   {
+    id: 'edit.insertDocumentJson',
+    label: 'Insert Document as JSON…',
+    accelerator: 'CmdOrCtrl+Alt+J',
+    enabled: writableCollectionActive,
+  },
+  {
     id: 'edit.editDocument',
     label: 'Edit Document…',
     accelerator: 'CmdOrCtrl+Alt+E',

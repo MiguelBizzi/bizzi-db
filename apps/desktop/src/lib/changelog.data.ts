@@ -58,6 +58,10 @@ export const UPCOMING: UpcomingEntry | null = {
       "text": "MongoDB's Advanced filter now has its own full-width row and, when you turn it on with an empty filter, starts with the filter bar's conditions written as a query, so the same documents stay on screen. Turning Advanced off brings the filter bar's conditions back. Copy Query as mongosh (⌘⌥Y or Ctrl+Alt+Y, or the copy button beside Advanced) copies the current filter as a `db.getCollection(\"…\").find(…)` command that pastes into mongosh, and the filter bar's error for `OR` now points to Advanced for `$or`."
     },
     {
+      "kind": "new",
+      "text": "Insert a MongoDB document by writing or pasting it as text. Insert Document as JSON… (⌘⌥J or Ctrl+Alt+J), or Write as JSON in the Add Document form, opens a document editor where shell syntax such as `ObjectId(\"…\")` and `ISODate(\"…\")` works; from Clone Row… it starts from that document without its `_id`. Insert adds the document right away, and a mistake in the text is shown with its line and column while the editor stays open."
+    },
+    {
       "kind": "fixed",
       "text": "Editing a nested MongoDB value (an object or array) now shows it as a document with `ObjectId(\"…\")`, `NumberLong(\"…\")` and `ISODate(\"…\")`, and saving ordinary JSON stages it as an object instead of the text \"[object Object]\"."
     },

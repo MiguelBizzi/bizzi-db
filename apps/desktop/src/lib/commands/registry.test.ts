@@ -138,6 +138,7 @@ describe('COMMANDS registry invariants', () => {
         'edit.toggleComment',
         'edit.find',
         'edit.insertRow',
+        'edit.insertDocumentJson',
         'edit.editDocument',
         'edit.copyDocument',
         'edit.copyQuery',
@@ -785,6 +786,20 @@ describe('paradigm gating', () => {
     expect(on('edit.editDocument', doc({ activeTabType: 'collection_documents', selectedRowCount: 2 }))).toBe(false);
     expect(on('edit.editDocument', doc({ activeTabType: 'collection_documents', selectedRowCount: 0 }))).toBe(false);
     expect(on('edit.editDocument', rel({ activeTabType: 'table_data', selectedRowCount: 1 }))).toBe(false);
+  });
+
+  test('edit.insertDocumentJson needs a writable collection tab', () => {
+    const cmd = commandById('edit.insertDocumentJson');
+    expect(cmd.label).toBe('Insert Document as JSON…');
+    expect(cmd.accelerator).toBe('CmdOrCtrl+Alt+J');
+    const tab = (over: Partial<CommandContext>) => doc({ activeTabType: 'collection_documents', ...over });
+    expect(on('edit.insertDocumentJson', tab({}))).toBe(true);
+    expect(on('edit.insertDocumentJson', tab({ selectedRowCount: 2 }))).toBe(true);
+    // Views and time-series collections report themselves read-only (`collectionWritable`).
+    expect(on('edit.insertDocumentJson', tab({ collectionReadOnly: true }))).toBe(false);
+    expect(on('edit.insertDocumentJson', tab({ modalOpen: true }))).toBe(false);
+    expect(on('edit.insertDocumentJson', doc({ activeTabType: 'document_query' }))).toBe(false);
+    expect(on('edit.insertDocumentJson', rel({ activeTabType: 'table_data' }))).toBe(false);
   });
 
   test('edit.copyDocument needs exactly one selected document in a collection tab, read-only or not', () => {
