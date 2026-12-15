@@ -42,6 +42,18 @@ const MIGRATED: string[] = [
   'lib/document/collectionAction.ts',
   'lib/document/indexDraft.ts',
   'lib/document/documentApply.ts',
+  'components/Navbar.tsx',
+  'components/Sidebar.tsx',
+  'components/TabsBar.tsx',
+  'components/ConnectionPicker.tsx',
+  'components/WorkspaceEmptyState.tsx',
+  'components/WorkspacePanes.tsx',
+  'components/UpdateBanner.tsx',
+  'components/ErrorBoundary.tsx',
+  'components/WindowControls.tsx',
+  'components/WindowsCaptionButtons.tsx',
+  'components/LinuxCaptionButtons.tsx',
+  'components/ui',
 ];
 
 const SOURCE_FILE = /\.tsx?$/;

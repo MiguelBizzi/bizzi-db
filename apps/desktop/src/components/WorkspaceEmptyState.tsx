@@ -1,6 +1,7 @@
 import { Code, Plus, Table as TableIcon } from "lucide-react";
 import type { Paradigm } from "@db/shared";
 import { shortcutLabel } from "../lib/commands/shortcutLabel";
+import { useI18n } from "../i18n";
 import { workspaceCopy } from "../lib/vocabulary";
 
 interface WorkspaceEmptyStateProps {
@@ -12,7 +13,8 @@ export function WorkspaceEmptyState({
   onOpenNewQuery,
   paradigm = "relational",
 }: WorkspaceEmptyStateProps) {
-  const copy = workspaceCopy(paradigm);
+  const { t, rich } = useI18n();
+  const copy = workspaceCopy(paradigm, t);
   return (
     <div className="h-full w-full flex items-center justify-center p-6 relative overflow-hidden">
       <div
@@ -24,7 +26,7 @@ export function WorkspaceEmptyState({
           <Code className="w-7 h-7" />
         </div>
         <h2 className="text-base font-semibold tracking-tight">
-          Nothing open yet
+          {t('shell.emptyState.title')}
         </h2>
         <p className="text-sm text-muted-foreground mt-1 max-w-sm">
           {copy.subtitle}
@@ -51,14 +53,20 @@ export function WorkspaceEmptyState({
           className="pressable mt-6 inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-primary text-primary-foreground text-sm font-semibold hover:opacity-90"
         >
           <Plus className="w-4 h-4" />
-          New query
+          {t('shell.newQuery')}
         </button>
         <p className="mt-3 text-[11px] font-mono text-muted-foreground">
-          or press{" "}
-          <kbd className="px-1.5 py-0.5 rounded-md bg-muted border border-border text-foreground">
-            {shortcutLabel('view.palette')}
-          </kbd>{" "}
-          for commands
+          {rich(
+            'shell.emptyState.hint',
+            {
+              kbd: (chunk) => (
+                <kbd className="px-1.5 py-0.5 rounded-md bg-muted border border-border text-foreground">
+                  {chunk}
+                </kbd>
+              ),
+            },
+            { shortcut: shortcutLabel('view.palette') },
+          )}
         </p>
       </div>
     </div>

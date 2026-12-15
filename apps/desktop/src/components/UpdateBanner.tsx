@@ -2,7 +2,8 @@ import React, { useState } from 'react';
 import { motion } from 'motion/react';
 import { slideUp } from '../lib/motion';
 import { CircleAlert, Download } from 'lucide-react';
-import type { AppUpdateStatus } from '../lib/appUpdate';
+import { updateBannerCopy, type AppUpdateStatus } from '../lib/appUpdate';
+import { useI18n } from '../i18n';
 
 interface UpdateBannerProps {
   status: AppUpdateStatus;
@@ -22,9 +23,11 @@ export const UpdateBanner: React.FC<UpdateBannerProps> = ({
   onRetry,
   onLater,
 }) => {
+  const { t } = useI18n();
   const [confirmingDiscard, setConfirmingDiscard] = useState(false);
 
   if (status.phase === 'error') {
+    const copy = updateBannerCopy(status, false, t);
     return (
       <motion.div
         variants={slideUp}
@@ -37,19 +40,13 @@ export const UpdateBanner: React.FC<UpdateBannerProps> = ({
         <div className="flex items-start gap-2">
           <CircleAlert className="w-3.5 h-3.5 mt-0.5 text-rose-400 shrink-0" />
           <div className="min-w-0">
-            <p className="font-bold">
-              {status.stage === 'install'
-                ? 'Update could not be installed'
-                : 'Update could not be downloaded'}
-            </p>
-            <p className="mt-0.5 text-muted-foreground break-words">
-              {status.message} Your current version keeps working.
-            </p>
+            <p className="font-bold">{copy.title}</p>
+            <p className="mt-0.5 text-muted-foreground break-words">{copy.detail}</p>
           </div>
         </div>
         <div className="mt-2.5 flex justify-end gap-2">
           <button type="button" className={BUTTON} onClick={onLater}>
-            Dismiss
+            {t('shell.updateBanner.dismiss')}
           </button>
           <button
             type="button"
@@ -58,7 +55,7 @@ export const UpdateBanner: React.FC<UpdateBannerProps> = ({
               void onRetry();
             }}
           >
-            Retry
+            {t('shell.updateBanner.retry')}
           </button>
         </div>
       </motion.div>
@@ -67,7 +64,10 @@ export const UpdateBanner: React.FC<UpdateBannerProps> = ({
 
   if (status.phase !== 'ready') return null;
 
-  const restartLabel = confirmingDiscard ? 'Restart anyway' : 'Restart now';
+  const copy = updateBannerCopy(status, confirmingDiscard, t);
+  const restartLabel = t(
+    confirmingDiscard ? 'shell.updateBanner.restartAnyway' : 'shell.updateBanner.restartNow',
+  );
 
   return (
     <motion.div
@@ -81,12 +81,8 @@ export const UpdateBanner: React.FC<UpdateBannerProps> = ({
       <div className="flex items-start gap-2">
         <Download className="w-3.5 h-3.5 mt-0.5 text-emerald-400 shrink-0" />
         <div className="min-w-0">
-          <p className="font-bold">Update {status.version} is ready to install</p>
-          <p className="mt-0.5 text-muted-foreground">
-            {confirmingDiscard
-              ? 'You have unapplied table changes. Restarting will discard them.'
-              : 'Restart Bizzi DB to finish updating.'}
-          </p>
+          <p className="font-bold">{copy.title}</p>
+          <p className="mt-0.5 text-muted-foreground">{copy.detail}</p>
         </div>
       </div>
       <div className="mt-2.5 flex justify-end gap-2">
@@ -98,7 +94,7 @@ export const UpdateBanner: React.FC<UpdateBannerProps> = ({
             onLater();
           }}
         >
-          Later
+          {t('shell.updateBanner.later')}
         </button>
         <button
           type="button"

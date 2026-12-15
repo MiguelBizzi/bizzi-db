@@ -2,6 +2,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 
 import { currentPlatform } from "../lib/commands/shortcutLabel";
+import { useI18n, type T } from "../i18n";
 
 const IS_APPLE_PLATFORM = currentPlatform() === "macos";
 const IS_TAURI =
@@ -11,28 +12,28 @@ type ControlAction = "close" | "minimize" | "fullscreen";
 
 const CONTROLS: {
   action: ControlAction;
-  label: string;
+  label: (t: T) => string;
   fill: string;
   border: string;
   glyph: ReactNode;
 }[] = [
   {
     action: "close",
-    label: "Close",
+    label: (t) => t("common.actions.close"),
     fill: "bg-[#ff5f57]",
     border: "border-[#e0443e]",
     glyph: <path d="M3.5 3.5l5 5M8.5 3.5l-5 5" />,
   },
   {
     action: "minimize",
-    label: "Minimize",
+    label: (t) => t("lib.windowChrome.minimize"),
     fill: "bg-[#febc2e]",
     border: "border-[#dea123]",
     glyph: <path d="M3 6h6" />,
   },
   {
     action: "fullscreen",
-    label: "Enter Full Screen",
+    label: (t) => t("shell.windowControls.fullscreen"),
     fill: "bg-[#28c840]",
     border: "border-[#1aab29]",
     glyph: (
@@ -55,6 +56,7 @@ async function runControl(action: ControlAction, altKey: boolean) {
  * `macos.rs`, so these are the only ones on screen. Flat fills and no gloss.
  */
 export function WindowControls() {
+  const { t } = useI18n();
   const [focused, setFocused] = useState(true);
 
   useEffect(() => {
@@ -77,8 +79,8 @@ export function WindowControls() {
         <button
           key={action}
           type="button"
-          aria-label={label}
-          title={label}
+          aria-label={label(t)}
+          title={label(t)}
           onClick={(event) => {
             void runControl(action, event.altKey).catch((error) => {
               console.error(`Window control "${action}" failed`, error);

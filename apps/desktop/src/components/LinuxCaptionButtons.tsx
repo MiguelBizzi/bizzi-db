@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
+import { useI18n } from "../i18n";
 import { captionButtons } from "../lib/windowChrome";
 import { CAPTION_GLYPHS, runCaptionAction } from "./captionGlyphs";
 
@@ -7,6 +8,7 @@ const IS_TAURI =
   typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
 
 export function LinuxCaptionButtons() {
+  const { t } = useI18n();
   const [maximized, setMaximized] = useState(false);
 
   useEffect(() => {
@@ -27,7 +29,7 @@ export function LinuxCaptionButtons() {
 
   return (
     <div data-no-drag className="flex items-center gap-2 mr-2">
-      {captionButtons(maximized, "linux").map(({ action, label }) => (
+      {captionButtons(maximized, "linux", t).map(({ action, label }) => (
         <button
           key={action}
           type="button"

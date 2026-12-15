@@ -29,6 +29,7 @@ import { WindowsCaptionButtons } from "./WindowsCaptionButtons";
 import { LinuxCaptionButtons } from "./LinuxCaptionButtons";
 import { navbarEndGroupClass, navbarPadding } from "../lib/windowChrome";
 import { currentPlatform, shortcutLabel } from "../lib/commands/shortcutLabel";
+import { useI18n } from "../i18n";
 
 const PALETTE_SHORTCUT = shortcutLabel("view.palette");
 const PLATFORM = currentPlatform();
@@ -71,6 +72,7 @@ function SwitcherFolderRow({
   connectingId?: string | null;
   onSelect: (id: string) => void;
 }) {
+  const { t } = useI18n();
   const { open, onMouseEnter, onMouseLeave } = useHoverMenu();
 
   return (
@@ -97,7 +99,7 @@ function SwitcherFolderRow({
           <div className="min-w-44 bg-popover border border-border rounded-xl shadow-2xl p-1.5">
             {profiles.length === 0 ? (
               <div className="px-2.5 py-1.5 text-xs text-muted-foreground">
-                No connections
+                {t('shell.navbar.noConnections')}
               </div>
             ) : (
               profiles.map((profile) => (
@@ -148,6 +150,7 @@ export const Navbar: React.FC<NavbarProps> = ({
   onBackToConnections,
   switcherRequest = 0,
 }) => {
+  const { t } = useI18n();
   const isPicker = variant === "picker";
   const switcher = useHoverMenu();
   const switcherRef = useRef<HTMLDivElement>(null);
@@ -201,8 +204,11 @@ export const Navbar: React.FC<NavbarProps> = ({
               onClick={onOpenPendingChanges}
               title={
                 pendingCount > 0
-                  ? `${pendingCount} pending change${pendingCount === 1 ? "" : "s"}`
-                  : "Pending changes"
+                  ? t("shell.navbar.pending", {
+                      count: pendingCount,
+                      amount: String(pendingCount),
+                    })
+                  : t("shell.navbar.pendingNone")
               }
               className={`relative p-2 rounded-lg border transition-colors ${
                 pendingCount > 0
@@ -225,7 +231,7 @@ export const Navbar: React.FC<NavbarProps> = ({
           {onOpenMetrics && (
             <button
               onClick={onOpenMetrics}
-              title="Database Metrics & Health"
+              title={t("shell.navbar.metrics")}
               className="p-2 rounded-lg bg-muted hover:bg-accent border border-border text-foreground transition-colors"
             >
               <Activity className="w-4 h-4 text-emerald-400" />
@@ -234,7 +240,7 @@ export const Navbar: React.FC<NavbarProps> = ({
 
           <button
             onClick={onOpenActivityLog}
-            title="Activity Audit Log"
+            title={t("shell.navbar.activityLog")}
             className="p-2 rounded-lg bg-muted hover:bg-accent border border-border text-foreground transition-colors"
           >
             <Logs className="w-4 h-4 text-secondary" />
@@ -244,8 +250,8 @@ export const Navbar: React.FC<NavbarProps> = ({
       <button
         type="button"
         onClick={onOpenWhatsNew}
-        title="What's New"
-        aria-label="What's New"
+        title={t("common.actions.whatsNew")}
+        aria-label={t("common.actions.whatsNew")}
         className="p-2 rounded-lg bg-muted hover:bg-accent border border-border text-foreground transition-colors"
       >
         <Sparkles className="w-4 h-4 text-muted-foreground" />
@@ -253,7 +259,7 @@ export const Navbar: React.FC<NavbarProps> = ({
       <button
         type="button"
         onClick={onOpenSettings}
-        title="Settings"
+        title={t("common.actions.settings")}
         className="p-2 rounded-lg bg-muted hover:bg-accent border border-border text-foreground transition-colors"
       >
         <Settings className="w-4 h-4 text-muted-foreground" />
@@ -282,12 +288,12 @@ export const Navbar: React.FC<NavbarProps> = ({
         <button
           type="button"
           onClick={isPicker ? undefined : onBackToConnections}
-          title={isPicker ? undefined : "All connections"}
+          title={isPicker ? undefined : t("shell.navbar.allConnections")}
           className="flex items-center gap-2 font-semibold text-sm tracking-tight text-foreground pr-3 border-r border-border"
         >
           <BrandMark size="sm" />
           <span>
-            Bizzi <span className="text-primary">DB</span>
+            Bizzi <span className="text-primary">DB</span>{/* i18n-ignore: product name */}
           </span>
         </button>
 
@@ -314,8 +320,8 @@ export const Navbar: React.FC<NavbarProps> = ({
                 )}
                 <span className="max-w-[160px] truncate font-mono">
                   {connectingId
-                    ? `Connecting to ${connectingProfile?.name ?? "…"}`
-                    : currentDatabase?.name || "No connection"}
+                    ? t("shell.navbar.connectingTo", { name: connectingProfile?.name ?? "…" })
+                    : currentDatabase?.name || t("shell.navbar.noConnection")}
                 </span>
                 <ChevronDown className="w-3 h-3 text-muted-foreground ml-1" />
               </button>
@@ -325,11 +331,11 @@ export const Navbar: React.FC<NavbarProps> = ({
                 <Popover origin="top" className="absolute top-full left-0 z-50 pt-1 w-64">
                   <div className="bg-popover border border-border rounded-xl shadow-2xl p-1.5">
                     <div className="px-2 py-1 text-[10px] uppercase font-bold text-muted-foreground tracking-wider">
-                      Connections
+                      {t("shell.navbar.connections")}
                     </div>
                     {profiles.length === 0 && (
                       <div className="px-2.5 py-2 text-xs text-muted-foreground">
-                        No saved connections
+                        {t("shell.navbar.noSavedConnections")}
                       </div>
                     )}
                     {connectionSwitcherEntries(
@@ -378,7 +384,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                       className="w-full flex items-center gap-2 px-2.5 py-1.5 text-xs text-primary hover:bg-accent rounded-lg transition-colors font-medium"
                     >
                       <Plus className="w-3.5 h-3.5" />
-                      <span>Connect New Database...</span>
+                      <span>{t("shell.navbar.connectNew")}</span>
                     </button>
                   </div>
                 </Popover>
@@ -403,12 +409,12 @@ export const Navbar: React.FC<NavbarProps> = ({
         <button
           type="button"
           onClick={onOpenCommandPalette}
-          title={`Open command palette (${PALETTE_SHORTCUT})`}
+          title={t("shell.navbar.openPalette", { shortcut: PALETTE_SHORTCUT })}
           className="pressable hidden md:flex items-center justify-between w-80 px-3 py-1.5 rounded-lg bg-background hover:bg-muted border border-border text-muted-foreground hover:text-foreground transition-all text-xs cursor-pointer group shadow-inner"
         >
           <div className="flex items-center gap-2">
             <Search className="w-3.5 h-3.5 text-muted-foreground group-hover:text-primary transition-colors" />
-            <span>Search tables, queries, actions...</span>
+            <span>{t("shell.navbar.searchPlaceholder")}</span>
           </div>
           <kbd className="px-1.5 py-0.5 text-[10px] font-mono bg-muted border border-border rounded text-muted-foreground">
             {PALETTE_SHORTCUT}

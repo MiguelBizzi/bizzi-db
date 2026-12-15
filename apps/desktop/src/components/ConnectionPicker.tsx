@@ -14,6 +14,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import type { ConnectionFolder, ConnectionProfile } from '../types';
+import { useI18n } from '../i18n';
 import { EngineLogo } from './icons/EngineLogo';
 import { ContextMenu, type ContextMenuItem } from './ui/ContextMenu';
 import {
@@ -118,6 +119,7 @@ export const ConnectionPicker: React.FC<ConnectionPickerProps> = ({
   onDeleteFolder,
   onMoveConnection,
 }) => {
+  const { t } = useI18n();
   const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null);
   const [folderDelete, setFolderDelete] = useState<FolderDeleteState | null>(null);
   const [query, setQuery] = useState('');
@@ -156,7 +158,7 @@ export const ConnectionPicker: React.FC<ConnectionPickerProps> = ({
   };
 
   const handleCreateFolder = async () => {
-    const created = await onCreateFolder('New folder');
+    const created = await onCreateFolder(t('shell.picker.newFolder'));
     setRenamingId(created.id);
     setRenameValue(created.name);
   };
@@ -258,11 +260,11 @@ export const ConnectionPicker: React.FC<ConnectionPickerProps> = ({
   const menuItems = (profile: ConnectionProfile): ContextMenuItem[] => [
     {
       id: 'move',
-      label: 'Move to',
+      label: t('shell.picker.moveTo'),
       submenu: [
         {
           id: 'root',
-          label: 'Ungrouped',
+          label: t('shell.picker.ungrouped'),
           disabled: !profile.folderId,
           onSelect: () => onMoveConnection(profile.id, null),
         },
@@ -348,7 +350,7 @@ export const ConnectionPicker: React.FC<ConnectionPickerProps> = ({
               {isConnecting && (
                 <span className="hidden sm:inline-flex items-center gap-1.5 text-[11px] font-mono text-muted-foreground shrink-0">
                   <Plug className="w-3 h-3" />
-                  Connecting…
+                  {t('shell.picker.connecting')}
                 </span>
               )}
             </button>
@@ -365,14 +367,14 @@ export const ConnectionPicker: React.FC<ConnectionPickerProps> = ({
                     }}
                     className="px-2 py-1 rounded-lg text-[11px] font-semibold bg-destructive/15 text-destructive hover:bg-destructive/25"
                   >
-                    Delete
+                    {t('common.actions.delete')}
                   </button>
                   <button
                     type="button"
                     onClick={() => setPendingDeleteId(null)}
                     className="px-2 py-1 rounded-lg text-[11px] font-semibold text-muted-foreground hover:bg-accent"
                   >
-                    Cancel
+                    {t('common.actions.cancel')}
                   </button>
                 </div>
               ) : (
@@ -380,7 +382,7 @@ export const ConnectionPicker: React.FC<ConnectionPickerProps> = ({
                   <button
                     type="button"
                     disabled={busy}
-                    title="Edit connection"
+                    title={t('shell.picker.editConnection')}
                     onClick={() => onEdit(profile)}
                     className="p-2 rounded-lg text-muted-foreground hover:text-foreground hover:bg-accent"
                   >
@@ -389,7 +391,7 @@ export const ConnectionPicker: React.FC<ConnectionPickerProps> = ({
                   <button
                     type="button"
                     disabled={busy}
-                    title="Delete connection"
+                    title={t('shell.picker.deleteConnection')}
                     onClick={() => setPendingDeleteId(profile.id)}
                     className="p-2 rounded-lg text-muted-foreground hover:text-destructive hover:bg-destructive/10"
                   >
@@ -410,9 +412,9 @@ export const ConnectionPicker: React.FC<ConnectionPickerProps> = ({
       <div className="max-w-2xl mx-auto px-6 py-12">
         <div className="flex items-end justify-between gap-4 mb-8">
           <div>
-            <h1 className="text-xl font-semibold tracking-tight">Connections</h1>
+            <h1 className="text-xl font-semibold tracking-tight">{t('shell.picker.title')}</h1>
             <p className="text-sm text-muted-foreground mt-1">
-              Choose a database to open, or add a new connection.
+              {t('shell.picker.subtitle')}
             </p>
           </div>
           <div className="flex items-center gap-1.5">
@@ -422,8 +424,8 @@ export const ConnectionPicker: React.FC<ConnectionPickerProps> = ({
                 void handleCreateFolder();
               }}
               disabled={busy}
-              title="New folder"
-              aria-label="New folder"
+              title={t('shell.picker.newFolder')}
+              aria-label={t('shell.picker.newFolder')}
               className="pressable inline-flex items-center justify-center size-8 rounded-lg border border-border bg-card text-foreground hover:bg-accent disabled:opacity-50"
             >
               <FolderPlus className="w-4 h-4" />
@@ -432,8 +434,8 @@ export const ConnectionPicker: React.FC<ConnectionPickerProps> = ({
               type="button"
               onClick={() => onNewConnection()}
               disabled={busy}
-              title="New connection"
-              aria-label="New connection"
+              title={t('shell.picker.newConnection')}
+              aria-label={t('shell.picker.newConnection')}
               className="pressable inline-flex items-center justify-center size-8 rounded-lg bg-primary text-primary-foreground hover:opacity-90 disabled:opacity-50"
             >
               <Plus className="w-4 h-4" />
@@ -450,16 +452,16 @@ export const ConnectionPicker: React.FC<ConnectionPickerProps> = ({
 
         {!ready ? (
           <div className="rounded-2xl border border-border bg-card px-8 py-16 text-center text-sm text-muted-foreground">
-            Loading connections…
+            {t('shell.picker.loading')}
           </div>
         ) : !hasItems ? (
           <div className="rounded-2xl border border-dashed border-border bg-card px-8 py-16 flex flex-col items-center text-center">
             <div className="p-3 rounded-2xl bg-primary/15 text-primary border border-primary/30 mb-4">
               <Database className="w-7 h-7" />
             </div>
-            <h2 className="text-base font-semibold">No connections yet</h2>
+            <h2 className="text-base font-semibold">{t('shell.picker.emptyTitle')}</h2>
             <p className="text-sm text-muted-foreground mt-1 max-w-sm">
-              Save a database connection to browse your data and run queries.
+              {t('shell.picker.emptyBody')}
             </p>
             <button
               type="button"
@@ -467,7 +469,7 @@ export const ConnectionPicker: React.FC<ConnectionPickerProps> = ({
               className="pressable mt-6 inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-primary text-primary-foreground text-sm font-semibold"
             >
               <Plus className="w-4 h-4" />
-              Add connection
+              {t('shell.picker.add')}
             </button>
           </div>
         ) : (
@@ -478,13 +480,13 @@ export const ConnectionPicker: React.FC<ConnectionPickerProps> = ({
                 type="search"
                 value={query}
                 onChange={(event) => setQuery(event.target.value)}
-                placeholder="Search connections and folders"
+                placeholder={t('shell.picker.search')}
                 className="flex-1 min-w-0 bg-transparent outline-none text-foreground placeholder:text-muted-foreground"
               />
             </label>
 
             {searching && tree.ungrouped.length === 0 && tree.folders.length === 0 ? (
-              <p className="text-sm text-muted-foreground px-1">No matching connections.</p>
+              <p className="text-sm text-muted-foreground px-1">{t('shell.picker.noMatch')}</p>
             ) : (
               <div className="space-y-4">
                 {(folders.length > 0 || tree.ungrouped.length > 0) && (
@@ -499,7 +501,7 @@ export const ConnectionPicker: React.FC<ConnectionPickerProps> = ({
                     {folders.length > 0 && (
                       <div className="flex items-center justify-between px-1 pb-2">
                         <h2 className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
-                          Ungrouped
+                          {t('shell.picker.ungrouped')}
                           <span className="ml-1.5 font-mono">({tree.ungrouped.length})</span>
                         </h2>
                       </div>
@@ -516,7 +518,7 @@ export const ConnectionPicker: React.FC<ConnectionPickerProps> = ({
                         </ul>
                       ) : (
                         <p className="text-xs text-muted-foreground px-1 pb-1">
-                          Drag connections here to ungroup them.
+                          {t('shell.picker.dragHere')}
                         </p>
                       )
                     ) : null}
@@ -526,7 +528,7 @@ export const ConnectionPicker: React.FC<ConnectionPickerProps> = ({
                 {tree.folders.map((group) => {
                   const expanded = searching || !collapsed[group.folder.id];
                   const deleting = folderDelete?.id === group.folder.id ? folderDelete : null;
-                  const copy = folderDeleteCopy(group.profiles.length);
+                  const copy = folderDeleteCopy(group.profiles.length, t);
                   return (
                     <section
                       key={group.folder.id}
@@ -618,7 +620,7 @@ export const ConnectionPicker: React.FC<ConnectionPickerProps> = ({
                                   onClick={() => setFolderDelete(null)}
                                   className="px-2 py-1 rounded-lg text-[11px] font-semibold text-muted-foreground hover:bg-accent"
                                 >
-                                  Cancel
+                                  {t('common.actions.cancel')}
                                 </button>
                               </>
                             ) : (
@@ -635,14 +637,14 @@ export const ConnectionPicker: React.FC<ConnectionPickerProps> = ({
                                   }}
                                   className="px-2 py-1 rounded-lg text-[11px] font-semibold bg-destructive/15 text-destructive hover:bg-destructive/25"
                                 >
-                                  Delete
+                                  {t('common.actions.delete')}
                                 </button>
                                 <button
                                   type="button"
                                   onClick={() => setFolderDelete(null)}
                                   className="px-2 py-1 rounded-lg text-[11px] font-semibold text-muted-foreground hover:bg-accent"
                                 >
-                                  Cancel
+                                  {t('common.actions.cancel')}
                                 </button>
                               </>
                             )}
@@ -652,7 +654,7 @@ export const ConnectionPicker: React.FC<ConnectionPickerProps> = ({
                             <button
                               type="button"
                               disabled={busy}
-                              title="Add connection to folder"
+                              title={t('shell.picker.addToFolder')}
                               onClick={() => onNewConnection(group.folder.id)}
                               className="p-2 rounded-lg text-muted-foreground hover:text-foreground hover:bg-accent"
                             >
@@ -661,7 +663,7 @@ export const ConnectionPicker: React.FC<ConnectionPickerProps> = ({
                             <button
                               type="button"
                               disabled={busy}
-                              title="Rename folder"
+                              title={t('shell.picker.renameFolder')}
                               onClick={() => startRename(group.folder)}
                               className="p-2 rounded-lg text-muted-foreground hover:text-foreground hover:bg-accent"
                             >
@@ -670,7 +672,7 @@ export const ConnectionPicker: React.FC<ConnectionPickerProps> = ({
                             <button
                               type="button"
                               disabled={busy}
-                              title="Delete folder"
+                              title={t('shell.picker.deleteFolder')}
                               onClick={() =>
                                 requestDeleteFolder(group.folder.id, group.profiles.length)
                               }
@@ -704,7 +706,7 @@ export const ConnectionPicker: React.FC<ConnectionPickerProps> = ({
                             <ConnectionDropSkeleton />
                           ) : (
                             <li className="px-3 py-2 text-xs text-muted-foreground">
-                              Drop connections here
+                              {t('shell.picker.dropHere')}
                             </li>
                           )}
                         </ul>

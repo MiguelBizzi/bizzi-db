@@ -1,4 +1,5 @@
 import React, { useRef } from 'react';
+import { useI18n } from '../../i18n';
 import {
   clampSidebarWidth,
   MAX_SIDEBAR_WIDTH,
@@ -21,6 +22,7 @@ export function SidebarResizeHandle({
   onReset,
   onDragChange,
 }: SidebarResizeHandleProps) {
+  const { t } = useI18n();
   const drag = useRef<{ startX: number; startWidth: number } | null>(null);
 
   const onPointerDown = (event: React.PointerEvent<HTMLDivElement>) => {
@@ -60,12 +62,12 @@ export function SidebarResizeHandle({
     <div
       role="separator"
       aria-orientation="vertical"
-      aria-label="Resize sidebar"
+      aria-label={t('ui.sidebarResize.label')}
       aria-valuenow={width}
       aria-valuemin={MIN_SIDEBAR_WIDTH}
       aria-valuemax={MAX_SIDEBAR_WIDTH}
       tabIndex={0}
-      title="Drag to resize, double-click to reset"
+      title={t('ui.sidebarResize.hint')}
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
       onPointerUp={endDrag}

@@ -24,6 +24,7 @@ import {
   Clock,
 } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
+import { useI18n } from '../i18n';
 import { useMotionPreference } from '../lib/motionPreference';
 import { WorkspaceTab } from '../types';
 import { ContextMenu, type ContextMenuItem } from './ui/ContextMenu';
@@ -86,6 +87,7 @@ export const TabsBar: React.FC<TabsBarProps> = ({
   onReorderTabs,
   objectKindOf,
 }) => {
+  const { t } = useI18n();
   const listRef = useRef<HTMLDivElement>(null);
   const renameRef = useRef<HTMLInputElement>(null);
   const dragRef = useRef<DragSession | null>(null);
@@ -244,7 +246,7 @@ export const TabsBar: React.FC<TabsBarProps> = ({
     return [
       {
         id: 'rename',
-        label: 'Rename',
+        label: t('shell.tabs.rename'),
         icon: <Pencil className={ICON} />,
         onSelect: () => {
           const tab = tabs.find((item) => item.id === tabId);
@@ -253,28 +255,28 @@ export const TabsBar: React.FC<TabsBarProps> = ({
       },
       {
         id: 'close-this',
-        label: 'Close this tab',
+        label: t('shell.tabs.closeThis'),
         icon: <X className={ICON} />,
         disabled: !canClosePaneTabs(tabIds, tabId, tabs, 'this'),
         onSelect: () => onCloseTab(tabId),
       },
       {
         id: 'close-others',
-        label: 'Close other tabs',
+        label: t('shell.tabs.closeOthers'),
         icon: <CopyX className={ICON} />,
         disabled: !canClosePaneTabs(tabIds, tabId, tabs, 'others'),
         onSelect: () => onCloseTabs(tabId, 'others'),
       },
       {
         id: 'close-left',
-        label: 'Close left tabs',
+        label: t('shell.tabs.closeLeft'),
         icon: <ArrowLeftToLine className={ICON} />,
         disabled: !canClosePaneTabs(tabIds, tabId, tabs, 'left'),
         onSelect: () => onCloseTabs(tabId, 'left'),
       },
       {
         id: 'close-right',
-        label: 'Close right tabs',
+        label: t('shell.tabs.closeRight'),
         icon: <ArrowRightToLine className={ICON} />,
         disabled: !canClosePaneTabs(tabIds, tabId, tabs, 'right'),
         onSelect: () => onCloseTabs(tabId, 'right'),
@@ -282,25 +284,25 @@ export const TabsBar: React.FC<TabsBarProps> = ({
       { id: 'sep-split', label: '', separator: true },
       {
         id: 'split-right',
-        label: 'Split right',
+        label: t('shell.tabs.splitRight'),
         icon: <PanelRight className={ICON} />,
         onSelect: () => onSplitPane(tabId, 'row', 'after'),
       },
       {
         id: 'split-left',
-        label: 'Split left',
+        label: t('shell.tabs.splitLeft'),
         icon: <PanelLeft className={ICON} />,
         onSelect: () => onSplitPane(tabId, 'row', 'before'),
       },
       {
         id: 'split-down',
-        label: 'Split down',
+        label: t('shell.tabs.splitDown'),
         icon: <PanelBottom className={ICON} />,
         onSelect: () => onSplitPane(tabId, 'column', 'after'),
       },
       {
         id: 'split-up',
-        label: 'Split up',
+        label: t('shell.tabs.splitUp'),
         icon: <PanelTop className={ICON} />,
         onSelect: () => onSplitPane(tabId, 'column', 'before'),
       },
@@ -432,7 +434,7 @@ export const TabsBar: React.FC<TabsBarProps> = ({
 
                 {tab.hasUncommittedChanges && (
                   <span
-                    title="Uncommitted grid modifications"
+                    title={t('shell.tabs.uncommitted')}
                     className="w-2 h-2 rounded-full bg-amber-400 shrink-0 animate-pulse"
                   />
                 )}
@@ -485,7 +487,7 @@ export const TabsBar: React.FC<TabsBarProps> = ({
       <button
         type="button"
         onClick={onOpenNewQueryTab}
-        title="New query"
+        title={t('shell.newQuery')}
         className="ml-1 p-1.5 rounded-lg bg-muted hover:bg-accent border border-border text-muted-foreground hover:text-foreground transition-colors flex items-center justify-center shrink-0"
       >
         <Plus className="w-3.5 h-3.5" />

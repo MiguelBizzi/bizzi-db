@@ -13,6 +13,9 @@ describe('desktop catalogs', () => {
           'common.terms.view',
           'menu.predefined.zoom',
           'errors.query.categories.generic',
+          'shell.sidebar.schema',
+          'shell.sidebar.viewBadge',
+          'shell.sidebar.procedureKind',
         ],
       })
     ).toEqual([]);

@@ -1,4 +1,5 @@
 import React, { useRef } from 'react';
+import { useI18n } from '../../i18n';
 import { clampSplitSizes, type SplitDirection } from '../../lib/workspaceLayout';
 
 const DEFAULT_MIN_PX = 80;
@@ -14,6 +15,7 @@ export function SplitHandle({
   onResize,
   minPx = DEFAULT_MIN_PX,
 }: SplitHandleProps) {
+  const { t } = useI18n();
   const dragging = useRef(false);
   const isRow = direction === 'row';
 
@@ -54,7 +56,7 @@ export function SplitHandle({
     <div
       role="separator"
       aria-orientation={isRow ? 'vertical' : 'horizontal'}
-      aria-label={isRow ? 'Resize panes' : 'Resize editor and results'}
+      aria-label={t(isRow ? 'ui.splitHandle.panes' : 'ui.splitHandle.editorAndResults')}
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
       onPointerUp={endDrag}

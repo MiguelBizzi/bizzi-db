@@ -1,4 +1,5 @@
 import { EllipsisVertical } from 'lucide-react';
+import { useI18n } from '../../i18n';
 
 export function RowMenuButton({
   label,
@@ -11,13 +12,14 @@ export function RowMenuButton({
   onOpen: (x: number, y: number) => void;
   onClose: () => void;
 }) {
+  const { t } = useI18n();
   return (
     <button
       type="button"
       aria-label={label}
       aria-haspopup="menu"
       aria-expanded={open}
-      title="More actions"
+      title={t('ui.moreActions')}
       // The menu closes on any outside mousedown; keep this one from closing
       // it first so a second click toggles it shut instead of reopening it.
       onMouseDown={(event) => event.stopPropagation()}

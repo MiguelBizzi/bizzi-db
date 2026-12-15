@@ -155,6 +155,29 @@ export function shouldShowUpdateBanner(
   );
 }
 
+export function updateBannerCopy(
+  status: Extract<AppUpdateStatus, { phase: 'ready' | 'error' }>,
+  confirmingDiscard: boolean,
+  t: T = tEn,
+): { title: string; detail: string } {
+  if (status.phase === 'error') {
+    return {
+      title: t(
+        status.stage === 'install'
+          ? 'shell.updateBanner.installFailedTitle'
+          : 'shell.updateBanner.downloadFailedTitle',
+      ),
+      detail: t('shell.updateBanner.errorDetail', { message: status.message }),
+    };
+  }
+  return {
+    title: t('shell.updateBanner.readyTitle', { version: status.version }),
+    detail: t(
+      confirmingDiscard ? 'shell.updateBanner.discardWarning' : 'shell.updateBanner.restartPrompt',
+    ),
+  };
+}
+
 /** A manual check must always answer, even when nothing changed. */
 export function manualCheckFeedback(
   status: AppUpdateStatus,

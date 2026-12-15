@@ -8,6 +8,7 @@ import {
   manualCheckBlocked,
   canRestartToUpdate,
   manualCheckFeedback,
+  updateBannerCopy,
   downloadPercent,
   canStartUpdateCheck,
   supersedesDownloaded,
@@ -257,6 +258,35 @@ describe('update banner', () => {
         null,
       ),
     ).toBe(false);
+  });
+});
+
+describe('update banner copy', () => {
+  const ready: AppUpdateStatus = { phase: 'ready', version: '0.2.0', notes: '' };
+
+  test('reads from the catalog for a downloaded update', () => {
+    const { t } = translatorFor('pt-BR');
+    expect(updateBannerCopy(ready, false, t)).toEqual({
+      title: 'A atualização 0.2.0 está pronta para instalar',
+      detail: 'Reinicie o Bizzi DB para concluir a atualização.',
+    });
+    expect(updateBannerCopy(ready, true, t).detail).toBe(
+      'Há alterações de tabela não aplicadas. Reiniciar vai descartá-las.',
+    );
+  });
+
+  test('keeps the English wording', () => {
+    expect(updateBannerCopy(ready, false)).toEqual({
+      title: 'Update 0.2.0 is ready to install',
+      detail: 'Restart Bizzi DB to finish updating.',
+    });
+    expect(updateBannerCopy({ phase: 'error', stage: 'install', message: 'disk full' }, false)).toEqual({
+      title: 'Update could not be installed',
+      detail: 'disk full Your current version keeps working.',
+    });
+    expect(
+      updateBannerCopy({ phase: 'error', stage: 'download', message: 'offline' }, false).title,
+    ).toBe('Update could not be downloaded');
   });
 });
 

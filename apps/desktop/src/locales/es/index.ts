@@ -6,5 +6,7 @@ import { lib } from './lib';
 import { menu } from './menu';
 import { palette } from './palette';
 import { settings } from './settings';
+import { shell } from './shell';
+import { ui } from './ui';
 
-export const esApp = { commands, errors, lib, menu, palette, settings } satisfies Translation<typeof enApp>;
+export const esApp = { commands, errors, lib, menu, palette, settings, shell, ui } satisfies Translation<typeof enApp>;
