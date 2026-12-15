@@ -65,7 +65,7 @@ function valueWidth(
   charWidth: number,
   codec: Pick<CellCodec, "display" | "isJson" | "previewsJsonInline">,
 ): number {
-  // Checked before `display` so a JSON cell is never stringified just to be measured.
+  // Without inline previews a JSON cell is never stringified just to be measured.
   if (codec.isJson(value, column)) {
     if (codec.previewsJsonInline) {
       return cellTextUnits(codec.display(value, column).text) * charWidth * (11 / 12) + JSON_BUTTON_CHROME;

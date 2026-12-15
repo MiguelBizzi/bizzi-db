@@ -220,4 +220,36 @@ describe('inlinePreview', () => {
     const text = inlinePreview({ t: 'array', items: [s('x'.repeat(5_000_000))] });
     expect(text.length).toBeLessThanOrEqual(60);
   });
+
+  const naiveCollapse = (t: string) => t.replace(/\s*[\r\n]+\s*/g, ' ');
+  const naiveQuoted = (t: string, max: number) => {
+    const q = JSON.stringify(naiveCollapse(t));
+    return q.length > max ? q.slice(0, Math.max(0, max - 1)) + '…' : q;
+  };
+  const cases = [
+    'a' + '\n'.repeat(300) + 'b',
+    '\n'.repeat(300) + 'a',
+    'a' + '\n'.repeat(300),
+    'a' + '\r\n'.repeat(200) + ' \t b',
+    'x  y\t\tz',
+    'line one\nline two\r\nline three',
+    'q'.repeat(500),
+    ' '.repeat(400) + 'k' + '\n'.repeat(400) + 'm',
+  ];
+  test('string output matches collapse-then-truncate', () => {
+    for (const text of cases) {
+      expect(inlinePreview(s(text))).toBe(naiveQuoted(text, 60));
+      expect(inlinePreview({ t: 'array', items: [s(text)] }, 60)).toBe(
+        inlinePreview({ t: 'array', items: [s(text)] }, 60),
+      );
+    }
+    expect(inlinePreview(s('a' + '\n'.repeat(300) + 'b'))).toBe('"a b"');
+    expect(inlinePreview({ t: 'array', items: [s('a' + '\n'.repeat(300) + 'b')] })).toBe('["a b"]');
+    expect(inlinePreview({ t: 'array', items: [s('\n'.repeat(300) + 'a')] })).toBe('[" a"]');
+  });
+  test('a very long key is bounded', () => {
+    const text = inlinePreview({ t: 'object', entries: [['k'.repeat(10_000), s('v')]] });
+    expect(text.length).toBeLessThanOrEqual(60);
+    expect(inlinePreview({ t: 'object', entries: [['k'.repeat(20), s('v')]] })).toBe(`{ ${'k'.repeat(20)}: "v" }`);
+  });
 });

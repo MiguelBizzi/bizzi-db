@@ -75,6 +75,14 @@ describe('documentCellCodec', () => {
     expect(codec.display(str('a\r\nb'), col('s', 'mixed')).text).toBe('"a b"');
   });
 
+  test('newline runs collapse the same across any length', () => {
+    const naive = (t: string) => t.replace(/\s*[\r\n]+\s*/g, ' ');
+    for (const text of ['a' + '\n'.repeat(300) + 'b', '\n'.repeat(400) + 'a', 'a' + '\r\n'.repeat(300)]) {
+      expect(codec.display(str(text), col('s', 'string')).text).toBe(naive(text));
+      expect(codec.display(str(text), col('s', 'mixed')).text).toBe(JSON.stringify(naive(text)));
+    }
+  });
+
   test('scalars display as previewText and booleans as bool', () => {
     expect(codec.display(str('Ada'), col('s'))).toEqual({ kind: 'text', text: 'Ada' });
     expect(codec.display({ t: 'objectId', v: 'a'.repeat(24) }, col('_id'))).toEqual({

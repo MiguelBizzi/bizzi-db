@@ -163,13 +163,33 @@ function truncate(text: string, max: number): string {
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
-const collapseLines = (text: string) => text.replace(/\s*[\r\n]+\s*/g, ' ');
-
-/** Characters kept before collapsing and quoting: far more than any preview shows. */
-const CUT_MARGIN = 4;
+/**
+ * `text` with every whitespace run that holds a line break turned into one
+ * space, read only as far as `limit + 1` output characters. The result equals
+ * the whole collapsed string up to that point.
+ */
+export function collapsedPrefix(text: string, limit: number): string {
+  let out = '';
+  let i = 0;
+  while (i < text.length && out.length <= limit) {
+    if (!/\s/.test(text[i])) {
+      out += text[i++];
+      continue;
+    }
+    let j = i;
+    let lineBreak = false;
+    while (j < text.length && /\s/.test(text[j])) {
+      if (text[j] === '\n' || text[j] === '\r') lineBreak = true;
+      j++;
+    }
+    out += lineBreak ? ' ' : text.slice(i, Math.min(j, i + limit + 1));
+    i = j;
+  }
+  return out;
+}
 
 function inlineString(text: string, max: number): string {
-  return previewText({ t: 'string', v: collapseLines(text.slice(0, max * CUT_MARGIN)) }, max);
+  return previewText({ t: 'string', v: collapsedPrefix(text, max) }, max);
 }
 
 function inlineItem(v: DocValue): string {
@@ -192,7 +212,7 @@ function inlineList(open: string, close: string, count: number, part: (i: number
 export function inlinePreview(v: DocValue, max = 60): string {
   if (v.t === 'object') {
     if (v.entries.length === 0) return '{}';
-    return inlineList('{', '}', v.entries.length, (i) => `${v.entries[i][0]}: ${inlineItem(v.entries[i][1])}`, ' ', max);
+    return inlineList('{', '}', v.entries.length, (i) => `${truncate(v.entries[i][0], max)}: ${inlineItem(v.entries[i][1])}`, ' ', max);
   }
   if (v.t === 'array') {
     if (v.items.length === 0) return '[]';

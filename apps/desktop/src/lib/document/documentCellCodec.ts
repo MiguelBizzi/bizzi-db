@@ -2,7 +2,7 @@ import { documentValueParse } from '@db/core';
 import type { ColumnDefinition, DocValue } from '@db/shared';
 import { CellParseError, type CellCodec } from '../cellCodec';
 import { convertScalar, DocEditError, scalarText, scalarTypeOf, type ScalarType } from './docEdit';
-import { formatEditable, formatShell, inlinePreview, previewText, typeLabel } from './docTree';
+import { formatEditable, collapsedPrefix, formatShell, inlinePreview, previewText, typeLabel } from './docTree';
 
 /**
  * A field the document does not have. Distinct from BSON null: `{ a: null }`
@@ -64,7 +64,7 @@ function plainText(cell: DocumentCell): string {
 
 function unquotedString(text: string): string {
   if (text === '') return '""';
-  const flat = text.slice(0, 320).replace(/\s*[\r\n]+\s*/g, ' ');
+  const flat = collapsedPrefix(text, 80);
   return flat.length > 80 ? flat.slice(0, 79) + '…' : flat;
 }
 
