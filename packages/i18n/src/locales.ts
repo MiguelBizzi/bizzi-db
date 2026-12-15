@@ -10,7 +10,7 @@ export const LOCALE_LABELS: Record<Locale, string> = {
   es: 'Español',
 };
 
-// en-US keeps today's number and date output; es-419 is neutral Latin American Spanish.
+// `format` uses these tags. English UI chrome goes through `systemFormat`, which uses the system locale as the old toLocaleString() calls did. es-419 is neutral Latin American Spanish.
 export const INTL_LOCALE: Record<Locale, string> = {
   en: 'en-US',
   'pt-BR': 'pt-BR',
