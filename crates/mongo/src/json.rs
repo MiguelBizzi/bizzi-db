@@ -437,7 +437,7 @@ impl<'a> Reader<'a> {
             if self.src[self.pos..].starts_with("Infinity") {
                 self.pos += "Infinity".len();
                 if self.ident().is_some() {
-                    return Err(self.error_at("expected a digit", start + 1));
+                    return Err(self.error_at("expected -Infinity or a number", start));
                 }
                 return Ok(Json::Number {
                     text: "-Infinity".into(),
@@ -519,6 +519,13 @@ mod tests {
         let err = parse(text).unwrap_err();
         assert_eq!(err.message, "expected ':'");
         assert_eq!(line_column(text, err.at), (2, 7));
+    }
+
+    #[test]
+    fn minus_infinity_followed_by_letters_names_the_word() {
+        let err = parse("-Infinityx").unwrap_err();
+        assert_eq!(err.message, "expected -Infinity or a number");
+        assert_eq!(err.at, 0);
     }
 
     #[test]
