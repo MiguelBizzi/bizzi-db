@@ -219,3 +219,23 @@ describe('document export', () => {
     });
   });
 });
+
+describe('exports never take the UI locale', () => {
+  const data = {
+    columns: ['amount', 'created_at'],
+    rows: [{ amount: 1234.5, created_at: '2026-11-14 10:00:00' }],
+    schema: 'public',
+    tableName: 'orders',
+  };
+
+  test('formatExport has no locale input and writes numbers and timestamps as stored', () => {
+    expect(formatExport.length).toBeLessThanOrEqual(3);
+    expect(formatExport(data, 'csv')).toBe('amount,created_at\n1234.5,2026-11-14 10:00:00');
+    expect(JSON.parse(formatExport(data, 'json'))).toEqual([
+      { amount: 1234.5, created_at: '2026-11-14 10:00:00' },
+    ]);
+    expect(formatExport(data, 'markdown')).toBe(
+      ['| amount | created_at |', '| --- | --- |', '| 1234.5 | 2026-11-14 10:00:00 |'].join('\n')
+    );
+  });
+});

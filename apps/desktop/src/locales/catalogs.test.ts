@@ -6,7 +6,7 @@ describe('desktop catalogs', () => {
   test('are complete, consistent and free of forbidden terms', () => {
     // Developers in Brazil say "schema" and "view" as they are; see docs/localization.md. macOS names its
     // window menu item "Zoom" in every language. "Error" is also the Spanish word. "Host / Endpoint" and "Replica set" are
-    // the terms drivers and docs use.
+    // the terms drivers and docs use. "Visual" and "FK" read the same in all three languages.
     expect(
       catalogIssues(desktopCatalogs, {
         allowIdentical: [
@@ -19,6 +19,9 @@ describe('desktop catalogs', () => {
           'shell.sidebar.procedureKind',
           'connection.host',
           'connection.params.replicaSet',
+          'pending.modeVisual',
+          'pending.objects.procedure',
+          'table.fkFloater.badge',
         ],
       })
     ).toEqual([]);

@@ -60,6 +60,8 @@ const MIGRATED: string[] = [
   'components/DataExport',
   'lib/connectionSecurity.ts',
   'lib/whatsNew.ts',
+  'components/TableView',
+  'components/PendingChanges',
 ];
 
 const SOURCE_FILE = /\.tsx?$/;

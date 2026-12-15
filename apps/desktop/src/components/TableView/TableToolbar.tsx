@@ -18,6 +18,7 @@ import type { Paradigm } from '@db/shared';
 import { workspaceCopy } from '../../lib/vocabulary';
 import { shortcutLabel } from '../../lib/commands/shortcutLabel';
 import { sqlCellCodec, type CellCodec } from '../../lib/cellCodec';
+import { useI18n } from '../../i18n';
 
 const REFRESH_SHORTCUT = shortcutLabel('conn.refreshTable');
 
@@ -106,16 +107,17 @@ export const TableToolbar: React.FC<TableToolbarProps> = ({
   filterDraftRequest,
   paradigm = 'relational',
 }) => {
+  const { t, rich } = useI18n();
   const isQuery = variant === 'query';
   const showFilterBar = !isQuery && filterBar === undefined;
   const fields = filterColumns ?? table.columns;
   const insertBlocked = table.isView || readOnly;
   const insertTitle = readOnly
-    ? (readOnlyReason ?? 'This result is read-only')
+    ? (readOnlyReason ?? t('table.toolbar.readOnlyResult'))
     : table.isView
-      ? 'Cannot insert into a view'
-      : workspaceCopy(paradigm).insertHint;
-  const loadingHint = 'Unavailable while table data is loading';
+      ? t('table.toolbar.insertIntoView')
+      : workspaceCopy(paradigm, t).insertHint;
+  const loadingHint = t('table.toolbar.loadingHint');
   const [draft, setDraft] = useState('');
   const [expressionError, setExpressionError] = useState<string | null>(null);
   const columnNames = fields.map((column) => column.name);
@@ -142,7 +144,7 @@ export const TableToolbar: React.FC<TableToolbarProps> = ({
     const result = commitFilterExpression(text, filters, columnNames, {
       nextId: (index) => `f_expr_${Date.now()}_${index}`,
       orHint: filterErrorHint,
-    });
+    }, t);
     if (result.kind === 'commit') {
       onSetFilters(result.filters);
       setDraft('');
@@ -184,11 +186,11 @@ export const TableToolbar: React.FC<TableToolbarProps> = ({
     { value: '<', label: '<' },
     { value: '>=', label: '>=' },
     { value: '<=', label: '<=' },
-    { value: 'LIKE', label: 'LIKE' },
+    { value: 'LIKE', label: 'LIKE' }, // i18n-ignore: SQL operator
     { value: 'ILIKE', label: dialectModule(dialect)?.capabilities.ilike === false ? 'LIKE' : 'ILIKE' },
-    { value: 'IN', label: 'IN' },
-    { value: 'IS NULL', label: 'IS NULL' },
-    { value: 'IS NOT NULL', label: 'IS NOT NULL' },
+    { value: 'IN', label: 'IN' }, // i18n-ignore: SQL operator
+    { value: 'IS NULL', label: 'IS NULL' }, // i18n-ignore: SQL operator
+    { value: 'IS NOT NULL', label: 'IS NOT NULL' }, // i18n-ignore: SQL operator
   ];
 
   return (
@@ -202,7 +204,7 @@ export const TableToolbar: React.FC<TableToolbarProps> = ({
             <Search className="w-3.5 h-3.5 absolute left-2.5 top-2 text-muted-foreground" />
             <input
               type="text"
-              placeholder={workspaceCopy(paradigm).searchPlaceholder}
+              placeholder={workspaceCopy(paradigm, t).searchPlaceholder}
               value={searchTerm}
               onChange={(e) => onSearchChange(e.target.value)}
               className="pl-8 pr-3 py-1 bg-background border border-border rounded-lg text-xs font-mono text-foreground placeholder-muted-foreground focus:outline-none focus:border-primary w-48 sm:w-60"
@@ -221,7 +223,7 @@ export const TableToolbar: React.FC<TableToolbarProps> = ({
             }`}
           >
             <Filter className="w-3.5 h-3.5" />
-            <span>Filters ({filters.length})</span>
+            <span>{t('table.toolbar.filtersCount', { count: String(filters.length) })}</span>
           </button>
           )}
 
@@ -239,7 +241,7 @@ export const TableToolbar: React.FC<TableToolbarProps> = ({
             className="pressable flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-emerald-600/20 hover:bg-emerald-600/30 text-emerald-300 border border-emerald-500/30 text-xs font-medium transition-colors disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-emerald-600/20"
           >
             <Plus className="w-3.5 h-3.5" />
-            <span>{workspaceCopy(paradigm).insert}</span>
+            <span>{workspaceCopy(paradigm, t).insert}</span>
           </button>
 
           {selectedRowsCount > 0 && (
@@ -248,7 +250,7 @@ export const TableToolbar: React.FC<TableToolbarProps> = ({
               className="pressable flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-rose-600/20 hover:bg-rose-600/30 text-rose-300 border border-rose-500/30 text-xs font-medium transition-colors"
             >
               <Trash2 className="w-3.5 h-3.5" />
-              <span>Delete ({selectedRowsCount})</span>
+              <span>{t('table.toolbar.deleteCount', { count: String(selectedRowsCount) })}</span>
             </button>
           )}
         </div>
@@ -263,10 +265,10 @@ export const TableToolbar: React.FC<TableToolbarProps> = ({
               isLoading
                 ? loadingHint
                 : isQuery
-                  ? 'Re-run query'
-                  : `${workspaceCopy(paradigm).refresh} (${REFRESH_SHORTCUT})`
+                  ? t('table.toolbar.rerunQuery')
+                  : `${workspaceCopy(paradigm, t).refresh} (${REFRESH_SHORTCUT})`
             }
-            aria-label={isQuery ? 'Re-run query' : workspaceCopy(paradigm).refresh}
+            aria-label={isQuery ? t('table.toolbar.rerunQuery') : workspaceCopy(paradigm, t).refresh}
             className="p-1.5 rounded-lg bg-background border border-border hover:bg-accent text-foreground transition-colors disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-background"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${isLoading ? 'animate-spin' : ''}`} />
@@ -307,7 +309,7 @@ export const TableToolbar: React.FC<TableToolbarProps> = ({
                 dialect={dialect}
                 valueHints={valueHints}
                 error={expressionError}
-                placeholder={`Type a condition, e.g. ${columnNames[0] ?? 'id'} = value, then press Enter`}
+                placeholder={t('table.toolbar.conditionPlaceholder', { column: columnNames[0] ?? 'id' })}
                 autoFocus={focusInputOnShow}
               />
             </div>
@@ -317,16 +319,17 @@ export const TableToolbar: React.FC<TableToolbarProps> = ({
               className="pressable shrink-0 flex items-center gap-1 h-[30px] px-2.5 rounded-lg border border-border bg-card text-xs font-medium text-muted-foreground hover:bg-accent hover:text-foreground transition-colors"
             >
               <Plus className="w-3 h-3" />
-              <span>Add condition</span>
+              <span>{t('table.toolbar.addCondition')}</span>
             </button>
           </div>
 
           {filters.length === 0 && (
             <p className="text-[11px] text-muted-foreground">
-              Quotes are optional. Combine conditions with AND, e.g.{' '}
-              <span className="font-mono">
-                {columnNames[0] ?? 'id'} = value AND {columnNames[1] ?? 'name'} LIKE %text%
-              </span>
+              {rich(
+                'table.toolbar.conditionHint',
+                { code: (chunk) => <span className="font-mono">{chunk}</span> },
+                { first: columnNames[0] ?? 'id', second: columnNames[1] ?? 'name' }
+              )}
             </p>
           )}
 
@@ -346,7 +349,7 @@ export const TableToolbar: React.FC<TableToolbarProps> = ({
                         value={f.column}
                         options={fields.map((c) => ({ value: c.name, label: c.name }))}
                         onChange={(value) => onUpdateFilter(f.id, 'column', value)}
-                        aria-label="Filter column"
+                        aria-label={t('table.toolbar.filterColumn')}
                       />
                       <Select
                         size="sm"
@@ -354,7 +357,7 @@ export const TableToolbar: React.FC<TableToolbarProps> = ({
                         value={f.operator}
                         options={operatorOptions}
                         onChange={(value) => onUpdateFilter(f.id, 'operator', value)}
-                        aria-label="Filter operator"
+                        aria-label={t('table.toolbar.filterOperator')}
                       />
                       {filterNeedsValue(f.operator) && (
                         <input
@@ -364,8 +367,8 @@ export const TableToolbar: React.FC<TableToolbarProps> = ({
                           onKeyDown={(e) => {
                             if (e.key === 'Enter') setEditingId(null);
                           }}
-                          placeholder="Value"
-                          aria-label="Filter value"
+                          placeholder={t('table.toolbar.valuePlaceholder')}
+                          aria-label={t('table.toolbar.filterValue')}
                           className="bg-background border border-border rounded-lg h-7 px-2 text-foreground placeholder-muted-foreground focus:outline-none focus:border-primary w-44"
                         />
                       )}
@@ -374,7 +377,7 @@ export const TableToolbar: React.FC<TableToolbarProps> = ({
                       type="button"
                       onClick={() => setEditingId(null)}
                       className="ml-auto p-1 text-muted-foreground hover:text-foreground transition-colors"
-                      aria-label="Done editing filter"
+                      aria-label={t('table.toolbar.doneEditing')}
                     >
                       <Check className="w-3.5 h-3.5" />
                     </button>
@@ -382,7 +385,7 @@ export const TableToolbar: React.FC<TableToolbarProps> = ({
                       type="button"
                       onClick={() => removeCondition(f.id)}
                       className="p-1 text-muted-foreground hover:text-destructive transition-colors"
-                      aria-label="Remove filter"
+                      aria-label={t('table.toolbar.removeFilter')}
                     >
                       <Trash2 className="w-3.5 h-3.5" />
                     </button>
@@ -395,12 +398,12 @@ export const TableToolbar: React.FC<TableToolbarProps> = ({
                     <Checkbox
                       checked={f.enabled}
                       onCheckedChange={(checked) => onUpdateFilter(f.id, 'enabled', checked)}
-                      aria-label={f.enabled ? 'Disable filter' : 'Enable filter'}
+                      aria-label={t(f.enabled ? 'table.toolbar.disableFilter' : 'table.toolbar.enableFilter')}
                     />
                     <button
                       type="button"
                       onClick={() => setEditingId(f.id)}
-                      title={isFilterIncomplete(f) ? 'Incomplete: needs a value to apply' : 'Edit condition'}
+                      title={isFilterIncomplete(f) ? t('table.toolbar.incomplete') : t('table.toolbar.editCondition')}
                       className={`${filterRuleFieldsClass(f.enabled)} hover:opacity-100 text-left`}
                     >
                       <span className="text-foreground truncate">{f.column}</span>
@@ -409,7 +412,7 @@ export const TableToolbar: React.FC<TableToolbarProps> = ({
                         <span
                           className={`truncate ${f.value ? 'text-primary' : 'text-muted-foreground italic'}`}
                         >
-                          {f.value || 'value'}
+                          {f.value || t('table.toolbar.valueEmpty')}
                         </span>
                       )}
                     </button>
@@ -417,7 +420,7 @@ export const TableToolbar: React.FC<TableToolbarProps> = ({
                       type="button"
                       onClick={() => removeCondition(f.id)}
                       className="p-1 text-muted-foreground hover:text-destructive transition-colors"
-                      aria-label="Remove filter"
+                      aria-label={t('table.toolbar.removeFilter')}
                     >
                       <X className="w-3 h-3" />
                     </button>

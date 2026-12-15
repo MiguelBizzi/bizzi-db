@@ -84,6 +84,8 @@ import {
   type InsertFormPreview,
 } from "../../lib/insertRow";
 import { toast } from "../../lib/toast";
+import { useI18n, type T } from "../../i18n";
+import { rowCountLabel } from "../../lib/format";
 import { FORMAT_ICONS } from "../DataExport/DataExportMenu";
 import { useDebouncedValue } from "../../lib/useDebouncedValue";
 import { Select, SelectOption } from "../ui/Select";
@@ -123,13 +125,7 @@ const SKELETON_BAR_WIDTHS = [
   "w-[70%]",
 ];
 
-const PAGE_SIZE_OPTIONS: SelectOption[] = [
-  { value: "50", label: "50" },
-  { value: "100", label: "100" },
-  { value: "250", label: "250" },
-  { value: "500", label: "500" },
-  { value: "1000", label: "1,000" },
-];
+const PAGE_SIZES = [50, 100, 250, 500, 1000];
 
 const DEFAULT_PAGE_SIZE = 50;
 
@@ -324,6 +320,11 @@ export const TableDataGrid: React.FC<TableDataGridProps> = ({
   rowMenuActions,
   onActiveColumnChange,
 }) => {
+  const { t, format, systemFormat } = useI18n();
+  const pageSizeOptions = useMemo<SelectOption[]>(
+    () => PAGE_SIZES.map((size) => ({ value: String(size), label: format.number(size) })),
+    [format],
+  );
   const isQuery = variant === "query";
   const paged = !isQuery || pagination !== undefined;
   const [searchInput, setSearchInput] = useState("");
@@ -867,6 +868,7 @@ export const TableDataGrid: React.FC<TableDataGridProps> = ({
   const contextMenuItems: ContextMenuItem[] = contextMenu
     ? contextMenu.kind === "header"
       ? [...headerMenuItems({
+          t,
           onSort: (direction) =>
             setSort({ column: contextMenu.column.name, direction }),
           onHide: () =>
@@ -877,6 +879,7 @@ export const TableDataGrid: React.FC<TableDataGridProps> = ({
             ),
         }), ...extraColumnItems]
       : [...cellMenuItems({
+          t,
           table,
           column: contextMenu.column,
           displayValue: contextMenu.displayValue,
@@ -948,7 +951,7 @@ export const TableDataGrid: React.FC<TableDataGridProps> = ({
           ? {
               ...prev,
               loading: false,
-              error: `Table ${fk.targetTable} not found in the current schema.`,
+              error: t("table.grid.fkTableMissing", { table: fk.targetTable }),
             }
           : null,
       );
@@ -980,7 +983,7 @@ export const TableDataGrid: React.FC<TableDataGridProps> = ({
               error:
                 e instanceof Error
                   ? e.message
-                  : "Failed to load referenced row",
+                  : t("table.grid.fkLoadFailed"),
             }
           : null,
       );
@@ -1114,7 +1117,7 @@ export const TableDataGrid: React.FC<TableDataGridProps> = ({
                   <Checkbox
                     checked={allSelected}
                     onCheckedChange={handleToggleSelectAll}
-                    aria-label="Select all rows"
+                    aria-label={t("table.grid.selectAllRows")}
                   />
                 </th>
               )}
@@ -1239,7 +1242,7 @@ export const TableDataGrid: React.FC<TableDataGridProps> = ({
                       >
                         <span className="inline-flex items-center gap-0.5 text-[9px] font-bold uppercase tracking-wider text-emerald-400">
                           <Plus className="w-3 h-3" />
-                          New
+                          {t("table.grid.newRow")}
                         </span>
                       </td>
                     )}
@@ -1282,8 +1285,8 @@ export const TableDataGrid: React.FC<TableDataGridProps> = ({
                         className="py-12 text-center text-muted-foreground font-sans"
                       >
                         {isQuery
-                          ? "Query returned 0 rows."
-                          : "No records found matching filters or search queries."}
+                          ? t("table.grid.queryEmpty")
+                          : t("table.grid.noMatches")}
                       </td>
                     </tr>
                   )}
@@ -1295,33 +1298,41 @@ export const TableDataGrid: React.FC<TableDataGridProps> = ({
 
       {!paged && (
         <div className="px-3 py-1.5 bg-card border-t border-border text-xs font-mono text-muted-foreground shrink-0">
-          {rows.length.toLocaleString()} row{rows.length === 1 ? "" : "s"}
-          {selectedRowPks.length > 0 && ` (${selectedRowPks.length} selected)`}
+          {rowCountLabel(rows.length, t, systemFormat)}
+          {selectedRowPks.length > 0 &&
+            ` (${t("lib.stats.footer.selected", {
+              count: selectedRowPks.length,
+              selected: String(selectedRowPks.length),
+            })})`}
         </div>
       )}
 
       {paged && (
       <div className="px-3 py-1.5 bg-card border-t border-border text-xs font-mono text-muted-foreground flex items-center justify-between gap-3 shrink-0">
         <div className="min-w-0 truncate">
-          {tableFooterRange({
-            rowCount: totalRows,
-            rangeStart,
-            rangeEnd,
-            selectedCount: selectedRowPks.length,
-          })}
+          {tableFooterRange(
+            {
+              rowCount: totalRows,
+              rangeStart,
+              rangeEnd,
+              selectedCount: selectedRowPks.length,
+            },
+            t,
+            systemFormat,
+          )}
         </div>
 
         <div className="flex items-center gap-3 shrink-0">
           <div className="flex items-center gap-1.5">
-            <span className="text-[11px] hidden sm:inline">Rows</span>
+            <span className="text-[11px] hidden sm:inline">{t("table.grid.rows")}</span>
             <Select
               size="sm"
               placement="top"
               className="w-[4.75rem]"
               value={String(pageSize)}
-              options={PAGE_SIZE_OPTIONS}
+              options={pageSizeOptions}
               onChange={(value) => handlePageSizeChange(Number(value))}
-              aria-label="Rows per page"
+              aria-label={t("table.grid.rowsPerPage")}
               disabled={loading}
             />
           </div>
@@ -1331,8 +1342,8 @@ export const TableDataGrid: React.FC<TableDataGridProps> = ({
               type="button"
               onClick={() => goToPage(1)}
               disabled={safePage <= 1 || loading}
-              title="First page"
-              aria-label="First page"
+              title={t("table.grid.firstPage")}
+              aria-label={t("table.grid.firstPage")}
               className="p-1 rounded-md hover:bg-accent text-foreground disabled:opacity-30 disabled:pointer-events-none"
             >
               <ChevronsLeft className="w-3.5 h-3.5" />
@@ -1341,8 +1352,8 @@ export const TableDataGrid: React.FC<TableDataGridProps> = ({
               type="button"
               onClick={() => goToPage(Math.max(1, safePage - 1))}
               disabled={safePage <= 1 || loading}
-              title="Previous page"
-              aria-label="Previous page"
+              title={t("table.grid.previousPage")}
+              aria-label={t("table.grid.previousPage")}
               className="p-1 rounded-md hover:bg-accent text-foreground disabled:opacity-30 disabled:pointer-events-none"
             >
               <ChevronLeft className="w-3.5 h-3.5" />
@@ -1354,8 +1365,8 @@ export const TableDataGrid: React.FC<TableDataGridProps> = ({
               type="button"
               onClick={() => goToPage(Math.min(pageCount, safePage + 1))}
               disabled={safePage >= pageCount || loading}
-              title="Next page"
-              aria-label="Next page"
+              title={t("table.grid.nextPage")}
+              aria-label={t("table.grid.nextPage")}
               className="p-1 rounded-md hover:bg-accent text-foreground disabled:opacity-30 disabled:pointer-events-none"
             >
               <ChevronRight className="w-3.5 h-3.5" />
@@ -1364,8 +1375,8 @@ export const TableDataGrid: React.FC<TableDataGridProps> = ({
               type="button"
               onClick={() => goToPage(pageCount)}
               disabled={safePage >= pageCount || loading}
-              title="Last page"
-              aria-label="Last page"
+              title={t("table.grid.lastPage")}
+              aria-label={t("table.grid.lastPage")}
               className="p-1 rounded-md hover:bg-accent text-foreground disabled:opacity-30 disabled:pointer-events-none"
             >
               <ChevronsRight className="w-3.5 h-3.5" />
@@ -1539,29 +1550,31 @@ function overlayPendingRow(
 }
 
 function headerMenuItems(actions: {
+  t: T;
   onSort: (direction: "ASC" | "DESC") => void;
   onHide: () => void;
 }): ContextMenuItem[] {
   return [
     {
       id: "sort-asc",
-      label: "Sort Ascending",
+      label: actions.t("table.grid.menu.sortAscending"),
       onSelect: () => actions.onSort("ASC"),
     },
     {
       id: "sort-desc",
-      label: "Sort Descending",
+      label: actions.t("table.grid.menu.sortDescending"),
       onSelect: () => actions.onSort("DESC"),
     },
     {
       id: "hide",
-      label: "Hide Column",
+      label: actions.t("table.grid.menu.hideColumn"),
       onSelect: actions.onHide,
     },
   ];
 }
 
 function cellMenuItems(opts: {
+  t: T;
   table: TableSchema;
   column: ColumnDefinition;
   displayValue: unknown;
@@ -1603,21 +1616,21 @@ function cellMenuItems(opts: {
   const filterItems: ContextMenuItem[] = [
     {
       id: "eq",
-      label: "Equals",
+      label: opts.t("table.grid.menu.equals"),
       hint: quoted,
       onSelect: () =>
         opts.onFilter(opts.column.name, "equals", opts.displayValue),
     },
     {
       id: "neq",
-      label: "Not equals",
+      label: opts.t("table.grid.menu.notEquals"),
       hint: quoted,
       onSelect: () =>
         opts.onFilter(opts.column.name, "notEquals", opts.displayValue),
     },
     {
       id: "contains",
-      label: "Contains",
+      label: opts.t("table.grid.menu.contains"),
       hint: quoted,
       disabled: opts.codec.isNull(opts.displayValue),
       onSelect: () =>
@@ -1628,14 +1641,14 @@ function cellMenuItems(opts: {
     filterItems.push(
       {
         id: "gt",
-        label: "Greater than",
+        label: opts.t("table.grid.menu.greaterThan"),
         hint: quoted,
         onSelect: () =>
           opts.onFilter(opts.column.name, "gt", opts.displayValue),
       },
       {
         id: "lt",
-        label: "Less than",
+        label: opts.t("table.grid.menu.lessThan"),
         hint: quoted,
         onSelect: () =>
           opts.onFilter(opts.column.name, "lt", opts.displayValue),
@@ -1646,19 +1659,19 @@ function cellMenuItems(opts: {
   return [
     {
       id: "copy-cell",
-      label: "Copy this cell value",
+      label: opts.t("table.grid.menu.copyCell"),
       onSelect: () => {
         void navigator.clipboard
           .writeText(opts.codec.clipboardText(opts.displayValue))
-          .then(() => toast("Copied cell value"))
-          .catch(() => toast.error("Could not copy to clipboard"));
+          .then(() => toast(opts.t("table.grid.copiedCell")))
+          .catch(() => toast.error(opts.t("ui.copy.failed")));
       },
     },
     ...(opts.onChooseReferenced
       ? [
           {
             id: "choose-referenced",
-            label: "Choose referenced row…",
+            label: opts.t("table.grid.menu.chooseReferenced"),
             hint: shortcutLabel("edit.chooseReferencedRow"),
             onSelect: opts.onChooseReferenced,
           },
@@ -1668,19 +1681,19 @@ function cellMenuItems(opts: {
       ? [
           {
             id: "filter",
-            label: "Filter by this column",
+            label: opts.t("table.grid.menu.filterByColumn"),
             submenu: filterItems,
           },
         ]
       : []),
     {
       id: "set-as",
-      label: "Set as",
+      label: opts.t("table.grid.menu.setAs"),
       disabled: ctx.isView || ctx.isPendingDelete,
       submenu: [
         {
           id: "empty",
-          label: "Empty",
+          label: opts.t("table.grid.menu.setEmpty"),
           disabled:
             !canSetEmpty(ctx) ||
             opts.codec.allowsEmpty?.(opts.displayValue, opts.column) === false,
@@ -1694,7 +1707,7 @@ function cellMenuItems(opts: {
         },
         {
           id: "default",
-          label: "Default",
+          label: opts.t("table.grid.menu.setDefault"),
           disabled: !canSetDefault(opts.column, ctx),
           onSelect: () => opts.onSetValue(SET_COLUMN_DEFAULT),
         },
@@ -1710,7 +1723,7 @@ function cellMenuItems(opts: {
       ? [
           {
             id: "clone-row",
-            label: "Clone Row…",
+            label: opts.t("table.grid.menu.cloneRow"),
             disabled: opts.cloneDisabled,
             onSelect: opts.onClone,
           },
@@ -1718,7 +1731,7 @@ function cellMenuItems(opts: {
       : []),
     {
       id: "copy-row",
-      label: "Copy row as",
+      label: opts.t("table.grid.menu.copyRowAs"),
       submenu: DATA_EXPORT_FORMATS.map((format) => {
         const { icon: Icon, className } = FORMAT_ICONS[format.id];
         return {
@@ -1727,8 +1740,8 @@ function cellMenuItems(opts: {
           icon: <Icon className={`w-3.5 h-3.5 shrink-0 ${className}`} />,
           onSelect: () => {
             void copyExport(exportInput, format.id, opts.dialect)
-              .then(() => toast(`Copied as ${format.label}`))
-              .catch(() => toast.error("Could not copy to clipboard"));
+              .then(() => toast(opts.t("table.grid.copiedAs", { format: format.label })))
+              .catch(() => toast.error(opts.t("ui.copy.failed")));
           },
         };
       }),

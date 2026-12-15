@@ -20,6 +20,7 @@ import {
   sqlForDelete,
   sqlForInsert,
   sqlForUpdateRow,
+  pendingSummary,
   stageTableAction,
   type TablePendingBundle,
   tableActionCopy,
@@ -435,5 +436,23 @@ describe('tableActionCopy localized', () => {
     expect(tableActionCopy('truncate', { container: 'Collection', records: 'Documents' }, translatorFor('es').t).detail).toBe(
       'Quita documents. La estructura de collection se conserva.'
     );
+  });
+});
+
+describe('pendingSummary', () => {
+  test('English wording', () => {
+    expect(pendingSummary(0, translatorFor('en').t)).toBe('Nothing staged');
+    expect(pendingSummary(1, translatorFor('en').t)).toBe('1 change waiting for review');
+    expect(pendingSummary(3, translatorFor('en').t)).toBe('3 changes waiting for review');
+  });
+
+  test('Spanish says cambios pendientes', () => {
+    const es = translatorFor('es').t;
+    expect(pendingSummary(3, es)).toContain('cambios pendientes');
+    expect(pendingSummary(1, es)).toContain('cambio pendiente');
+  });
+
+  test('English counts stay ungrouped, as the old template printed them', () => {
+    expect(pendingSummary(1234, translatorFor('en').t)).toBe('1234 changes waiting for review');
   });
 });

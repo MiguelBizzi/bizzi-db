@@ -23,6 +23,10 @@ export function knownSizeMb(sizeMb: number, isView = false): number | null {
   return sizeMb;
 }
 
+export function rowCountLabel(count: number, t: T, format: Formatters): string {
+  return t('lib.stats.rows', { count, amount: format.number(count) });
+}
+
 export function tableStatParts(
   table: {
     rowCount: number;
@@ -36,7 +40,7 @@ export function tableStatParts(
   const parts: string[] = [];
   const rows = knownRowCount(table.rowCount);
   if (rows !== null) {
-    parts.push(t('lib.stats.rows', { count: rows, amount: systemFormat.number(rows) }));
+    parts.push(rowCountLabel(rows, t, systemFormat));
   }
   const size = knownSizeMb(table.sizeMb, Boolean(table.isView));
   if (size !== null) parts.push(formatSizeMb(size, format));

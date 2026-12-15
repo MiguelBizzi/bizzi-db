@@ -6,8 +6,10 @@ import { errors } from './errors';
 import { lib } from './lib';
 import { menu } from './menu';
 import { palette } from './palette';
+import { pending } from './pending';
 import { settings } from './settings';
 import { shell } from './shell';
+import { table } from './table';
 import { ui } from './ui';
 import { whatsNew } from './whatsNew';
 
@@ -20,8 +22,10 @@ export const enApp = {
   lib,
   menu,
   palette,
+  pending,
   settings,
   shell,
+  table,
   ui,
   whatsNew,
 } as const;

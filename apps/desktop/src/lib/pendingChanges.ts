@@ -72,6 +72,11 @@ export function tableActionCopy(
   };
 }
 
+export function pendingSummary(total: number, t: T = tEn): string {
+  if (total === 0) return t('pending.summary.none');
+  return t('pending.summary.waiting', { count: total, amount: String(total) });
+}
+
 export function changeKey(ref: PendingChangeRef): string {
   if (ref.kind === 'insert') return `insert:${ref.tableId}:${ref.tempId}`;
   if (ref.kind === 'truncate' || ref.kind === 'drop') return `${ref.kind}:${ref.tableId}`;

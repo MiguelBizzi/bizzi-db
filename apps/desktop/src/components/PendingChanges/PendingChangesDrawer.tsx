@@ -21,6 +21,7 @@ import {
   AlertTriangle,
 } from 'lucide-react';
 import type { DatabaseDialect, PendingModifications, TableSchema } from '../../types';
+import { useI18n, type T } from '../../i18n';
 import { dialectModule, engineMeta } from '@db/database';
 import {
   PendingChangeRef,
@@ -30,6 +31,7 @@ import {
   countPendingChanges,
   flattenPending,
   formatCellValue,
+  pendingSummary,
   primaryKeyColumn,
   rowStatementsForAll,
   sqlForChange,
@@ -92,6 +94,7 @@ const PendingChangesDrawerBody: React.FC<PendingChangesDrawerProps> = ({
   scriptPreview,
   formatValue = formatCellValue,
 }) => {
+  const { t } = useI18n();
   const [mode, setMode] = useState<ReviewMode>('visual');
   const [copied, setCopied] = useState(false);
   // The body mounts afresh on every opening (OverlayPresence), so this reads the request once.
@@ -161,16 +164,14 @@ const PendingChangesDrawerBody: React.FC<PendingChangesDrawerProps> = ({
             <ListChecks className="w-4 h-4 text-amber-400 shrink-0" />
             <div className="min-w-0">
               <div className="font-mono text-xs font-bold text-foreground">
-                Pending Changes
+                {t('common.terms.pendingChanges')}
               </div>
               <div className="text-[10px] text-muted-foreground font-mono">
-                {total === 0
-                  ? 'Nothing staged'
-                  : `${total} change${total === 1 ? '' : 's'} waiting for review`}
+                {pendingSummary(total, t)}
               </div>
               {!transactionalDdl && schemaChanges.length > 0 && (
                 <p className="text-[10px] text-amber-400 mt-1">
-                  Schema changes commit immediately on this server and cannot be rolled back. Row edits stay in one transaction.
+                  {t('pending.schemaCommitNotice')}
                 </p>
               )}
             </div>
@@ -182,20 +183,20 @@ const PendingChangesDrawerBody: React.FC<PendingChangesDrawerProps> = ({
                 active={mode === 'visual'}
                 onClick={() => setMode('visual')}
                 icon={<Columns3 className="w-3 h-3" />}
-                label="Visual"
+                label={t('pending.modeVisual')}
               />
               <ModeButton
                 active={mode === 'query'}
                 onClick={() => setMode('query')}
                 icon={<Code className="w-3 h-3" />}
-                label="Query"
+                label={t('pending.modeQuery')}
               />
             </div>
             <button
               type="button"
               onClick={onClose}
               className="p-1 rounded-lg hover:bg-accent text-muted-foreground hover:text-foreground"
-              aria-label="Close pending changes"
+              aria-label={t('pending.close')}
             >
               <X className="w-4 h-4" />
             </button>
@@ -220,10 +221,9 @@ const PendingChangesDrawerBody: React.FC<PendingChangesDrawerProps> = ({
           {total === 0 && (
             <div className="h-full min-h-64 flex flex-col items-center justify-center text-center px-8 gap-2">
               <ListChecks className="w-8 h-8 text-muted-foreground/50" />
-              <p className="text-sm text-foreground font-medium">No pending changes</p>
+              <p className="text-sm text-foreground font-medium">{t('pending.emptyTitle')}</p>
               <p className="text-xs text-muted-foreground leading-relaxed">
-                Edit a cell, delete rows, or change a table, index, view or function.
-                Staged work appears here until you approve or discard it.
+                {t('pending.emptyBody')}
               </p>
             </div>
           )}
@@ -231,8 +231,8 @@ const PendingChangesDrawerBody: React.FC<PendingChangesDrawerProps> = ({
           {mode === 'query' && total > 0 && (
             <div className="p-3 rounded-xl bg-background border border-amber-500/20 space-y-1.5">
               <div className="flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-amber-400">
-                <span>Full script</span>
-                <CopyButton text={allSql} label="Copy script" className="-my-1 -mr-1" />
+                <span>{t('pending.fullScript')}</span>
+                <CopyButton text={allSql} label={t('pending.copyScript')} className="-my-1 -mr-1" />
               </div>
               <pre className="select-text text-[11px] font-mono text-foreground/90 whitespace-pre-wrap break-all leading-relaxed">
                 {allSql}
@@ -244,7 +244,7 @@ const PendingChangesDrawerBody: React.FC<PendingChangesDrawerProps> = ({
             <section className="space-y-2">
               <div className="flex items-center gap-1.5 px-1 text-[10px] uppercase tracking-wider font-bold text-muted-foreground font-mono">
                 <Layers className="w-3 h-3" />
-                <span>Schema changes · {schemaChanges.length}</span>
+                <span>{t('pending.schemaChanges', { count: String(schemaChanges.length) })}</span>
               </div>
               {schemaChanges.map((change) => {
                 const key = `schema:${change.key}`;
@@ -254,7 +254,7 @@ const PendingChangesDrawerBody: React.FC<PendingChangesDrawerProps> = ({
                   <ChangeCard
                     key={key}
                     kind={kind}
-                    badge={change.action === 'add' ? 'add' : change.action}
+                    badge={t(`pending.badge.${change.action}`)}
                     title={change.title}
                     sql={dialect ? schemaChangeScript(change, dialect) : ''}
                     mode={mode}
@@ -283,7 +283,7 @@ const PendingChangesDrawerBody: React.FC<PendingChangesDrawerProps> = ({
               {bundle.inserts.length > 0 && (
                 <KindGroup
                   kind="insert"
-                  label={`Inserts · ${bundle.inserts.length}`}
+                  label={t('pending.groups.inserts', { count: String(bundle.inserts.length) })}
                 >
                   {bundle.inserts.map((insert) => {
                     const ref: PendingChangeRef = {
@@ -295,7 +295,7 @@ const PendingChangesDrawerBody: React.FC<PendingChangesDrawerProps> = ({
                       <ChangeCard
                         key={changeKey(ref)}
                         kind="insert"
-                        title="New row"
+                        title={t('pending.newRow')}
                         sql={preview(bundle, ref)}
                         mode={mode}
                         busy={busy}
@@ -316,7 +316,7 @@ const PendingChangesDrawerBody: React.FC<PendingChangesDrawerProps> = ({
               {bundle.updateRows.length > 0 && (
                 <KindGroup
                   kind="update"
-                  label={`Updates · ${bundle.updateRows.length}`}
+                  label={t('pending.groups.updates', { count: String(bundle.updateRows.length) })}
                 >
                   {bundle.updateRows.map((row) => {
                     const ref: PendingChangeRef = {
@@ -350,7 +350,7 @@ const PendingChangesDrawerBody: React.FC<PendingChangesDrawerProps> = ({
               {bundle.deletes.length > 0 && (
                 <KindGroup
                   kind="delete"
-                  label={`Deletes · ${bundle.deletes.length}`}
+                  label={t('pending.groups.deletes', { count: String(bundle.deletes.length) })}
                 >
                   {bundle.deletes.map((row) => {
                     const ref: PendingChangeRef = {
@@ -421,11 +421,11 @@ const PendingChangesDrawerBody: React.FC<PendingChangesDrawerProps> = ({
                 ) : (
                   <Copy className="w-3.5 h-3.5" />
                 )}
-                <span>{copied ? 'Copied' : 'Copy SQL'}</span>
+                <span>{copied ? t('ui.copy.copied') : t('pending.copySql')}</span>
               </button>
             ) : (
               <span className="text-[10px] text-muted-foreground font-mono">
-                Confirm once more to apply
+                {t('pending.confirmOnce')}
               </span>
             )}
 
@@ -442,7 +442,7 @@ const PendingChangesDrawerBody: React.FC<PendingChangesDrawerProps> = ({
                 }`}
               >
                 <RotateCcw className="w-3.5 h-3.5" />
-                <span>{armed === 'cancel-all' ? 'Confirm discard' : 'Cancel all'}</span>
+                <span>{armed === 'cancel-all' ? t('pending.confirmDiscard') : t('pending.cancelAll')}</span>
               </button>
               <button
                 type="button"
@@ -458,10 +458,10 @@ const PendingChangesDrawerBody: React.FC<PendingChangesDrawerProps> = ({
                 <Check className="w-3.5 h-3.5" />
                 <span>
                   {applyingAll
-                    ? 'Applying…'
+                    ? t('pending.applying')
                     : armed === 'approve-all'
-                      ? `Confirm ${total}`
-                      : `Approve all (${total})`}
+                      ? t('pending.confirmCount', { count: String(total) })
+                      : t('pending.approveAll', { count: String(total) })}
                 </span>
               </button>
             </div>
@@ -532,7 +532,8 @@ function TableActionCard({
 }) {
   const ref: PendingChangeRef = { kind: action, tableId };
   const key = changeKey(ref);
-  const copy = tableActionCopy(action, nouns);
+  const { t } = useI18n();
+  const copy = tableActionCopy(action, nouns, t);
   return (
     <KindGroup kind={action} label={copy.group}>
       <ChangeCard
@@ -612,6 +613,7 @@ function ChangeCard({
   onCancel: () => void;
   children: React.ReactNode;
 }) {
+  const { t } = useI18n();
   const destructive = kind === 'delete' || kind === 'truncate' || kind === 'drop';
   const ring =
     kind === 'insert'
@@ -632,7 +634,7 @@ function ChangeCard({
         <div className="min-w-0 space-y-1.5">
           <div className="flex items-center gap-1.5">
             <span className={`px-1.5 py-0.5 rounded text-[9px] font-bold uppercase tracking-wider ${badge}`}>
-              {badgeLabel ?? kind}
+              {badgeLabel ?? t(`pending.badge.${kind}`)}
             </span>
             <span className="text-[11px] font-mono text-foreground truncate">{title}</span>
           </div>
@@ -645,12 +647,12 @@ function ChangeCard({
           )}
         </div>
         <div className="flex items-center gap-1 shrink-0">
-          {sql && <CopyButton text={sql} label="Copy SQL" className="p-1.5" />}
+          {sql && <CopyButton text={sql} label={t('pending.copySql')} className="p-1.5" />}
           <button
             type="button"
             disabled={busy}
             onClick={onCancel}
-            title="Discard this change"
+            title={t('pending.discardTitle')}
             className="p-1.5 rounded-lg hover:bg-accent text-muted-foreground hover:text-rose-300 transition-colors disabled:opacity-50"
           >
             <X className="w-3.5 h-3.5" />
@@ -659,14 +661,14 @@ function ChangeCard({
             type="button"
             disabled={busy}
             onClick={onArmApprove}
-            title={armed ? 'Click again to apply' : 'Approve this change'}
+            title={armed ? t('pending.clickAgain') : t('pending.approveTitle')}
             className={`px-2 py-1 rounded-lg text-[10px] font-bold transition-colors disabled:opacity-50 ${
               armed
                 ? 'bg-amber-400 text-amber-950'
                 : 'bg-amber-500/20 text-amber-300 hover:bg-amber-500/30 border border-amber-500/30'
             }`}
           >
-            {applying ? '…' : armed ? 'Confirm' : 'Approve'}
+            {applying ? '…' : armed ? t('pending.confirm') : t('pending.approve')}
           </button>
         </div>
       </div>
@@ -681,9 +683,10 @@ function InsertVisual({
   data: Record<string, unknown>;
   formatValue: (value: unknown) => string;
 }) {
+  const { t } = useI18n();
   const entries = Object.entries(data);
   if (entries.length === 0) {
-    return <p className="text-[11px] text-muted-foreground italic">Empty row</p>;
+    return <p className="text-[11px] text-muted-foreground italic">{t('pending.emptyRow')}</p>;
   }
   return (
     <div className="space-y-0.5">
@@ -747,21 +750,24 @@ function DeleteVisual({
   );
 }
 
-const OBJECT_LABEL: Record<StagedSchemaChange['objectKind'], string> = {
-  column: 'Column',
-  index: 'Index',
-  table: 'Table',
-  view: 'View',
-  function: 'Function',
-  procedure: 'Procedure',
-};
+const OBJECT_LABEL_KEYS = {
+  column: 'common.terms.column',
+  index: 'common.terms.index',
+  table: 'common.terms.table',
+  view: 'common.terms.view',
+  function: 'pending.objects.function',
+  procedure: 'pending.objects.procedure',
+} as const satisfies Record<StagedSchemaChange['objectKind'], Parameters<T>[0]>;
 
 function SchemaChangeVisual({ change }: { change: StagedSchemaChange }) {
+  const { t } = useI18n();
   return (
     <div className="space-y-1">
       <div className="flex items-baseline gap-2 font-mono text-[11px]">
         <span className="text-muted-foreground w-24 truncate shrink-0">
-          {change.document?.kind === 'setValidator' ? 'Validation' : OBJECT_LABEL[change.objectKind]}
+          {change.document?.kind === 'setValidator'
+            ? t('pending.objects.validation')
+            : t(OBJECT_LABEL_KEYS[change.objectKind])}
         </span>
         <span className="text-foreground break-all">
           {change.parent ? `${change.parent} · ` : `${change.schema}.`}
@@ -770,7 +776,7 @@ function SchemaChangeVisual({ change }: { change: StagedSchemaChange }) {
       </div>
       {!change.transactional && (
         <p className="text-[10px] text-muted-foreground font-mono">
-          Runs outside a transaction, after the other changes.
+          {t('pending.runsOutside')}
         </p>
       )}
       {change.warnings.map((warning) => (

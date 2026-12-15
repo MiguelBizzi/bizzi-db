@@ -1,7 +1,14 @@
 import { describe, expect, test } from 'bun:test';
 import { createFormatters } from '@db/i18n';
-import { translatorFor } from '../i18n';
-import { formatSizeMb, knownRowCount, knownSizeMb, tableStatParts } from './format';
+import { tEn, translatorFor } from '../i18n';
+import {
+  formatSizeMb,
+  knownRowCount,
+  knownSizeMb,
+  rowCountLabel,
+  SYSTEM_FORMAT,
+  tableStatParts,
+} from './format';
 
 describe('formatSizeMb', () => {
   test('always shows two decimal places', () => {
@@ -57,5 +64,25 @@ describe('localized stats', () => {
       `${es.number(1234)} filas`,
       `${es.number(1, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} MB`,
     ]);
+  });
+});
+
+describe('rowCountLabel', () => {
+  const pt = { t: translatorFor('pt-BR').t, format: createFormatters('pt-BR') };
+
+  test('English groups with the system locale, as toLocaleString() did', () => {
+    expect(rowCountLabel(1234, tEn, SYSTEM_FORMAT)).toBe(`${(1234).toLocaleString()} rows`);
+    expect(rowCountLabel(1, tEn, SYSTEM_FORMAT)).toBe('1 row');
+  });
+
+  test('Portuguese reads zero as a phrase, not "0 linha"', () => {
+    expect(rowCountLabel(0, pt.t, pt.format)).toBe('Nenhuma linha');
+    expect(rowCountLabel(1, pt.t, pt.format)).toBe('1 linha');
+    expect(rowCountLabel(2, pt.t, pt.format)).toBe('2 linhas');
+  });
+
+  test('Spanish reads zero as "0 filas"', () => {
+    const es = createFormatters('es');
+    expect(rowCountLabel(0, translatorFor('es').t, es)).toBe('0 filas');
   });
 });

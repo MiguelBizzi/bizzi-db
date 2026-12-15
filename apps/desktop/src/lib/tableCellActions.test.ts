@@ -173,3 +173,17 @@ describe('tableFooterRange localized', () => {
     );
   });
 });
+
+describe('tableFooterRange for 1–100 of 1234', () => {
+  const counts = { rowCount: 1234, rangeStart: 1, rangeEnd: 100, selectedCount: 0 };
+
+  test('English is today\'s wording with system grouping', () => {
+    expect(tableFooterRange(counts)).toBe(`Showing 1–100 of ${(1234).toLocaleString()}`);
+  });
+
+  test('Portuguese groups with dots', () => {
+    expect(tableFooterRange(counts, translatorFor('pt-BR').t, createFormatters('pt-BR'))).toBe(
+      'Mostrando 1–100 de 1.234'
+    );
+  });
+});
