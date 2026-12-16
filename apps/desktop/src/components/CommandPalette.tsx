@@ -21,6 +21,7 @@ import {
 import { DatabaseSchema, RoutineDefinition, TableSchema, SavedQuery } from '../types';
 import { knownRowCount } from '../lib/format';
 import { shortcutLabel } from '../lib/commands/shortcutLabel';
+import { useI18n } from '../i18n';
 
 const MOD_K = shortcutLabel('view.palette');
 
@@ -67,6 +68,7 @@ const CommandPaletteBody: React.FC<CommandPaletteProps> = ({
   onNewView,
   onToggleSidebar,
 }) => {
+  const { t, systemFormat } = useI18n();
   const [query, setQuery] = useState('');
   const [selectedIndex, setSelectedIndex] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -83,7 +85,7 @@ const CommandPaletteBody: React.FC<CommandPaletteProps> = ({
       [
         {
           id: 'action-new-query',
-          label: 'Open New SQL Query Tab',
+          label: t('palette.actions.newQuery'),
           icon: Code,
           iconClass: 'text-primary',
           shortcut: shortcutLabel('file.newQuery'),
@@ -96,7 +98,7 @@ const CommandPaletteBody: React.FC<CommandPaletteProps> = ({
           ? [
               {
                 id: 'action-new-view',
-                label: 'Create New View',
+                label: t('palette.actions.newView'),
                 icon: Eye,
                 iconClass: 'text-amber-400',
                 shortcut: shortcutLabel('file.newView'),
@@ -111,7 +113,7 @@ const CommandPaletteBody: React.FC<CommandPaletteProps> = ({
           ? [
               {
                 id: 'action-new-function',
-                label: 'Create New Function',
+                label: t('palette.actions.newFunction'),
                 icon: SquareFunction,
                 iconClass: 'text-sky-400',
                 shortcut: shortcutLabel('file.newFunction'),
@@ -126,7 +128,7 @@ const CommandPaletteBody: React.FC<CommandPaletteProps> = ({
           ? [
               {
                 id: 'action-toggle-sidebar',
-                label: 'Toggle Sidebar',
+                label: t('palette.actions.toggleSidebar'),
                 icon: PanelLeft,
                 iconClass: 'text-primary',
                 shortcut: shortcutLabel('view.toggleSidebar'),
@@ -141,7 +143,7 @@ const CommandPaletteBody: React.FC<CommandPaletteProps> = ({
           ? [
               {
                 id: 'action-erd',
-                label: 'Open Interactive Visual Schema ERD',
+                label: t('palette.actions.erd'),
                 icon: Network,
                 iconClass: 'text-primary',
                 run: () => {
@@ -155,7 +157,7 @@ const CommandPaletteBody: React.FC<CommandPaletteProps> = ({
           ? [
               {
                 id: 'action-metrics',
-                label: 'Database Health & Slow Query Analytics',
+                label: t('palette.actions.metrics'),
                 icon: Activity,
                 iconClass: 'text-emerald-400',
                 run: () => {
@@ -169,7 +171,7 @@ const CommandPaletteBody: React.FC<CommandPaletteProps> = ({
           ? [
               {
                 id: 'action-pending',
-                label: 'Review Pending Changes',
+                label: t('palette.actions.pending'),
                 icon: ListChecks,
                 iconClass: 'text-amber-400',
                 run: () => {
@@ -181,7 +183,7 @@ const CommandPaletteBody: React.FC<CommandPaletteProps> = ({
           : []),
         {
           id: 'action-activity',
-          label: 'Open Real-Time Activity Audit Stream',
+          label: t('palette.actions.activity'),
           icon: Logs,
           iconClass: 'text-secondary',
           run: () => {
@@ -191,6 +193,7 @@ const CommandPaletteBody: React.FC<CommandPaletteProps> = ({
         },
       ].filter((action) => matches(action.label)),
     [
+      t,
       normalizedQuery,
       onClose,
       onOpenActivityLog,
@@ -351,7 +354,7 @@ const CommandPaletteBody: React.FC<CommandPaletteProps> = ({
         className="w-full max-w-2xl bg-popover border border-border rounded-2xl shadow-2xl overflow-hidden flex flex-col text-popover-foreground"
         role="dialog"
         aria-modal="true"
-        aria-label="Command palette"
+        aria-label={t('palette.dialog')}
       >
         <div className="flex items-center px-4 py-3 border-b border-border bg-background/60">
           <Search className="w-5 h-5 text-primary mr-3" />
@@ -359,7 +362,7 @@ const CommandPaletteBody: React.FC<CommandPaletteProps> = ({
             ref={inputRef}
             type="text"
             autoFocus
-            placeholder={`Search tables, SQL queries, or jump to actions… (${MOD_K})`}
+            placeholder={t('palette.placeholder', { shortcut: MOD_K })}
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             className="w-full bg-transparent text-foreground placeholder-muted-foreground text-sm focus:outline-none font-mono"
@@ -367,13 +370,13 @@ const CommandPaletteBody: React.FC<CommandPaletteProps> = ({
             aria-controls="command-palette-results"
           />
           <kbd className="hidden sm:inline px-1.5 py-0.5 mr-2 text-[10px] font-mono bg-muted border border-border rounded text-muted-foreground">
-            Esc
+            Esc{/* i18n-ignore: key name */}
           </kbd>
           <button
             type="button"
             onClick={onClose}
             className="p-1 rounded-lg hover:bg-accent text-muted-foreground hover:text-foreground"
-            aria-label="Close command palette"
+            aria-label={t('palette.close')}
           >
             <X className="w-4 h-4" />
           </button>
@@ -387,7 +390,7 @@ const CommandPaletteBody: React.FC<CommandPaletteProps> = ({
           {quickActions.length > 0 && (
             <div>
               <div className="px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-muted-foreground font-mono">
-                Quick Workspace Commands
+                {t('palette.sections.quick')}
               </div>
               <div className="space-y-1 mt-1">
                 {quickActions.map((action) => {
@@ -425,7 +428,7 @@ const CommandPaletteBody: React.FC<CommandPaletteProps> = ({
           {filteredTables.length > 0 && (
             <div>
               <div className="px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-muted-foreground font-mono">
-                Tables & Views ({filteredTables.length})
+                {t('palette.sections.tables', { count: String(filteredTables.length) })}
               </div>
               <div className="space-y-1 mt-1">
                 {filteredTables.map((table) => {
@@ -450,7 +453,7 @@ const CommandPaletteBody: React.FC<CommandPaletteProps> = ({
                       </div>
                       <div className="flex items-center gap-2 text-[10px] text-muted-foreground font-mono">
                         {knownRowCount(table.rowCount) !== null && (
-                          <span>{table.rowCount.toLocaleString()} rows</span>
+                          <span>{t('palette.rows', { count: table.rowCount, amount: systemFormat.number(table.rowCount) })}</span>
                         )}
                         <span className="px-1.5 py-0.5 rounded bg-muted text-muted-foreground">
                           {table.schema}
@@ -466,7 +469,7 @@ const CommandPaletteBody: React.FC<CommandPaletteProps> = ({
           {filteredRoutines.length > 0 && (
             <div>
               <div className="px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-muted-foreground font-mono">
-                Functions ({filteredRoutines.length})
+                {t('palette.sections.functions', { count: String(filteredRoutines.length) })}
               </div>
               <div className="space-y-1 mt-1">
                 {filteredRoutines.map((routine) => {
@@ -505,7 +508,7 @@ const CommandPaletteBody: React.FC<CommandPaletteProps> = ({
           {filteredQueries.length > 0 && (
             <div>
               <div className="px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-muted-foreground font-mono">
-                Saved Queries ({filteredQueries.length})
+                {t('palette.sections.queries', { count: String(filteredQueries.length) })}
               </div>
               <div className="space-y-1 mt-1">
                 {filteredQueries.map((saved) => {
@@ -540,14 +543,14 @@ const CommandPaletteBody: React.FC<CommandPaletteProps> = ({
 
           {items.length === 0 && (
             <div className="px-3 py-8 text-center text-muted-foreground">
-              No matching tables, functions, queries, or commands.
+              {t('palette.empty')}
             </div>
           )}
         </div>
 
         <div className="px-4 py-2 border-t border-border bg-background text-[10px] text-muted-foreground flex items-center justify-between font-mono">
-          <span>↑↓ navigate • Enter select • Esc close • {MOD_K} toggle</span>
-          <span>Active DB: {currentDatabase?.name || 'none'}</span>
+          <span>{t('palette.hints', { shortcut: MOD_K })}</span>
+          <span>{t('palette.activeDb', { name: currentDatabase?.name || t('palette.noDb') })}</span>
         </div>
       </ModalPanel>
     </Modal>

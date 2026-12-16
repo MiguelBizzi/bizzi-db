@@ -1,11 +1,15 @@
 import { describe, expect, test } from 'bun:test';
 import type { ColumnDefinition, DocValue, TableSchema } from '@db/shared';
+import { translatorFor } from '../../i18n';
 import { initialFields } from '../insertRow';
+import { DocEditError } from './docEdit';
 import {
   cloneInsertFields,
   documentInsertFields,
   documentInsertTable,
+  INSERT_VALUE_TYPES,
   insertDocumentText,
+  insertValueTypes,
   jsonEditorStart,
   jsonInsertTemplate,
   type ExtraField,
@@ -254,5 +258,45 @@ describe('jsonEditorStart', () => {
     expect(start.warning).toBe(
       "The form's values could not be carried over: expected a value at line 1, column 8. Starting from an empty document.",
     );
+  });
+});
+
+describe('insert copy localized', () => {
+  const es = translatorFor('es').t;
+  const table = { id: 't', name: 't', schema: 's', columns: [{ name: '_id', type: 'objectId' }, { name: 'a', type: 'string' }] } as unknown as TableSchema;
+
+  test('the default shown for a field left out reads in the reader locale; _id stays shell text', () => {
+    const [id, field] = documentInsertTable(table, es).columns;
+    expect(id.defaultValue).toBe('new ObjectId');
+    expect(field.defaultValue).toBe('campo omitido');
+    expect(documentInsertTable(table).columns[1].defaultValue).toBe('field left out');
+  });
+
+  test('field errors name the field first in every locale', () => {
+    const column = { name: 'age', type: 'int' } as ColumnDefinition;
+    const attempt = () => {
+      try {
+        insertDocumentText([column], { age: { mode: 'value', input: 'x', valueType: 'int32' } }, []);
+      } catch (error) {
+        return error as DocEditError;
+      }
+    };
+    expect(attempt()?.message).toBe('age: Int32 must be a whole number.');
+    expect(attempt()?.text(es)).toBe('age: Int32 debe ser un número entero.');
+  });
+
+  test('the JSON editor warning is written in the reader locale', async () => {
+    const form = {
+      initial: { text: 'a', error: undefined },
+      current: { text: 'b', error: 'bad value' },
+      cloneOf: null,
+    };
+    const start = await jsonEditorStart(form as never, async () => ({ t: 'object', entries: [] }), es);
+    expect(start.warning).toBe('No se pudieron trasladar los valores del formulario: bad value. Se empieza con un documento vacío.');
+  });
+
+  test('the object type option is named per locale', () => {
+    expect(insertValueTypes(es).at(-1)).toEqual({ value: 'ejson', label: 'Objeto / Array' });
+    expect(INSERT_VALUE_TYPES.at(-1)?.label).toBe('Object / Array');
   });
 });

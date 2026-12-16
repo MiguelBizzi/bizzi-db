@@ -1,3 +1,5 @@
+import type { T } from '../../i18n';
+
 export type PredefinedKind =
   | 'undo'
   | 'redo'
@@ -27,7 +29,7 @@ const predefined = (kind: PredefinedKind): MenuNode => ({ kind: 'predefined', it
 const separator = (): MenuNode => ({ kind: 'separator' });
 
 /** The neutral (macOS-shaped) menu model. Use `adaptMenuModel` for other platforms. */
-export function buildMenuModel(): MenuNode[] {
+export function buildMenuModel(t: T): MenuNode[] {
   return [
     {
       kind: 'submenu',
@@ -51,7 +53,7 @@ export function buildMenuModel(): MenuNode[] {
     {
       kind: 'submenu',
       id: 'file',
-      label: 'File',
+      label: t('menu.file'),
       items: [
         item('file.newQuery'),
         item('file.newConnection'),
@@ -74,7 +76,7 @@ export function buildMenuModel(): MenuNode[] {
     {
       kind: 'submenu',
       id: 'edit',
-      label: 'Edit',
+      label: t('menu.edit'),
       items: [
         predefined('undo'),
         predefined('redo'),
@@ -101,7 +103,7 @@ export function buildMenuModel(): MenuNode[] {
     {
       kind: 'submenu',
       id: 'query',
-      label: 'Query',
+      label: t('menu.query'),
       items: [
         item('query.run'),
         item('query.runAll'),
@@ -114,7 +116,7 @@ export function buildMenuModel(): MenuNode[] {
     {
       kind: 'submenu',
       id: 'connection',
-      label: 'Connection',
+      label: t('menu.connection'),
       items: [
         item('conn.switch'),
         item('conn.back'),
@@ -130,7 +132,7 @@ export function buildMenuModel(): MenuNode[] {
     {
       kind: 'submenu',
       id: 'view',
-      label: 'View',
+      label: t('menu.view'),
       items: [
         item('view.palette'),
         item('view.toggleSidebar'),
@@ -144,7 +146,7 @@ export function buildMenuModel(): MenuNode[] {
         {
           kind: 'submenu',
           id: 'view.goToTab',
-          label: 'Go to Tab',
+          label: t('menu.goToTab'),
           items: [1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => item(`view.tab.${n}`)),
         },
         separator(),
@@ -159,14 +161,14 @@ export function buildMenuModel(): MenuNode[] {
     {
       kind: 'submenu',
       id: 'window',
-      label: 'Window',
+      label: t('menu.window'),
       role: 'window',
       items: [predefined('minimize'), predefined('maximize'), separator(), predefined('bringAllToFront')],
     },
     {
       kind: 'submenu',
       id: 'help',
-      label: 'Help',
+      label: t('menu.help'),
       role: 'help',
       items: [
         item('help.docs'),

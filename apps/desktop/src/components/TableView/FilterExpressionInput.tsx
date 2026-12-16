@@ -9,6 +9,7 @@ import {
   type Ref,
 } from 'react';
 import { AnimatePresence } from 'motion/react';
+import { useI18n } from '../../i18n';
 import { Popover } from '../ui/Popover';
 import { createPortal } from 'react-dom';
 import type { ColumnDefinition, DatabaseDialect } from '../../types';
@@ -44,9 +45,10 @@ export function FilterExpressionInput({
   dialect,
   valueHints,
   error,
-  placeholder = 'Write a condition, then press Enter',
+  placeholder,
   autoFocus = false,
 }: FilterExpressionInputProps) {
+  const { t } = useI18n();
   const inputRef = useRef<HTMLInputElement>(null);
   useImperativeHandle(ref, () => ({ focus: () => inputRef.current?.focus() }), []);
   useEffect(() => {
@@ -157,8 +159,8 @@ export function FilterExpressionInput({
         type="text"
         value={value}
         spellCheck={false}
-        placeholder={placeholder}
-        aria-label="Filter expression"
+        placeholder={placeholder ?? t('table.filterInput.placeholder')}
+        aria-label={t('table.filterInput.ariaLabel')}
         role="combobox"
         aria-autocomplete="list"
         aria-controls={listId}
@@ -225,7 +227,7 @@ export function FilterExpressionInput({
                     >
                       <span className="truncate">{item.label}</span>
                       <span className="text-[10px] uppercase tracking-wide text-muted-foreground">
-                        {item.type}
+                        {t(`table.filterInput.types.${item.type}`)}
                       </span>
                     </button>
                   </li>

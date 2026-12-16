@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import type { CollectionKind, CollectionSchema } from '@db/shared';
+import { tEn } from '../i18n';
 import { shortcutLabel } from '../lib/commands/shortcutLabel';
 import { collectionMenuItems, type CollectionMenuHandlers } from './tableManagementMenu';
 
@@ -22,14 +23,14 @@ const handlers = (calls: string[]): CollectionMenuHandlers => ({
 });
 
 const disabledIds = (kind: CollectionKind, opts?: { disabled?: boolean }) =>
-  collectionMenuItems(collection(kind), handlers([]), opts)
+  collectionMenuItems(tEn, collection(kind), handlers([]), opts)
     .filter((item) => !item.separator && item.disabled)
     .map((item) => item.id);
 
 describe('collectionMenuItems', () => {
   test('a collection offers every entry with its shortcut', () => {
     const calls: string[] = [];
-    const items = collectionMenuItems(collection('collection'), handlers(calls));
+    const items = collectionMenuItems(tEn, collection('collection'), handlers(calls));
     expect(items.map((item) => item.id)).toEqual(['open', 'edit', 'insertDocument', 'newIndex', 'sep-drop', 'empty', 'drop']);
     expect(disabledIds('collection')).toEqual([]);
     expect(items.find((item) => item.id === 'insertDocument')?.hint).toBe(shortcutLabel('edit.insertRow'));
@@ -40,7 +41,7 @@ describe('collectionMenuItems', () => {
 
   test('edit collection item opens structure', () => {
     const calls: string[] = [];
-    const edit = collectionMenuItems(collection('view'), handlers(calls)).find((item) => item.id === 'edit');
+    const edit = collectionMenuItems(tEn, collection('view'), handlers(calls)).find((item) => item.id === 'edit');
     expect(edit?.label).toBe('Edit Collection');
     expect(edit?.disabled).toBeFalsy();
     edit?.onSelect?.();
@@ -48,7 +49,7 @@ describe('collectionMenuItems', () => {
   });
 
   test('Empty and Drop stage their change; the labels say a form follows', () => {
-    const items = collectionMenuItems(collection('collection'), handlers([]));
+    const items = collectionMenuItems(tEn, collection('collection'), handlers([]));
     expect(items.find((item) => item.id === 'empty')?.label).toBe('Empty Collection…');
     expect(items.find((item) => item.id === 'drop')?.label).toBe('Drop Collection…');
   });

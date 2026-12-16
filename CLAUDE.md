@@ -23,6 +23,7 @@ The marketing site is `apps/web`. It does not talk to databases.
 - `packages/database` — per-engine quoting, column types, and capability flags. False hides the control.
 - `packages/core` — `invoke` wrappers for connections, schema, query, workspace, settings, export.
 - `packages/storage` — `invoke` wrappers for saved queries.
+- `packages/i18n` — `@db/i18n`: locales, detection, translator, formatters, React provider, shared `common` catalog, glossary, catalog checks. Each app keeps its own catalogs in `src/locales/<locale>/`; every user-visible string goes through them in all three locales.
 - `crates/core` — `Adapter`, `Session`, `SqlDialect`, validation, query errors, statement splitting.
 - `crates/postgres`, `crates/mysql`, `crates/mssql` — sessions. Catalog SQL, filters, value decoding, driver errors mapped to `QueryError`.
 - `crates/storage` — `workspace.sqlite` and secrets (keychain or `secrets.json`).
@@ -30,6 +31,7 @@ The marketing site is `apps/web`. It does not talk to databases.
 - `crates/mongo` — `MongoAdapter` and its `DocumentSession`: introspection, find, edit, indexes, export, shell-syntax parser. BSON never leaves this crate; documents cross IPC as a typed ordered tree.
 - `docker/` — Postgres 16 on 127.0.0.1:5433 (`postgres`/`postgres`), MySQL 8.4 on 127.0.0.1:3307 (`root`/`mysql`), SQL Server 2022 on 127.0.0.1:1434 (`sa` / `Mssql_dev_1`, database `shop`), and MongoDB 8.0 on 127.0.0.1:27018 (`root`/`mongo`, databases `shop` and `analytics`; `reader` and `limited` are least-privilege users). The SQL Server image is x86-64 only.
 - `docs/adding-a-database.md` — the only path for a new engine.
+- `docs/adding-a-language.md` — the only path for a new locale. `docs/localization.md` is the translation style guide.
 
 ## State
 

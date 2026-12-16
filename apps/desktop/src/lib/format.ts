@@ -1,9 +1,15 @@
-export function formatSizeMb(sizeMb: number): string {
+import { createFormatters, type Formatters } from '@db/i18n';
+import { tEn, type T } from '../i18n';
+
+/** Counts printed the way `toLocaleString()` did: English follows the system locale. */
+export const SYSTEM_FORMAT: Formatters = createFormatters('en', { englishUsesSystem: true });
+
+const SIZE_DIGITS = { minimumFractionDigits: 2, maximumFractionDigits: 2 };
+
+export function formatSizeMb(sizeMb: number, format?: Formatters): string {
   const value = Number.isFinite(sizeMb) ? sizeMb : 0;
-  return `${value.toLocaleString('en-US', {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  })} MB`;
+  const text = format ? format.number(value, SIZE_DIGITS) : value.toLocaleString('en-US', SIZE_DIGITS);
+  return `${text} MB`;
 }
 
 export function knownRowCount(rowCount: number): number | null {
@@ -17,17 +23,26 @@ export function knownSizeMb(sizeMb: number, isView = false): number | null {
   return sizeMb;
 }
 
-export function tableStatParts(table: {
-  rowCount: number;
-  sizeMb: number;
-  isView?: boolean;
-}): string[] {
+export function rowCountLabel(count: number, t: T, format: Formatters): string {
+  return t('lib.stats.rows', { count, amount: format.number(count) });
+}
+
+export function tableStatParts(
+  table: {
+    rowCount: number;
+    sizeMb: number;
+    isView?: boolean;
+  },
+  t: T = tEn,
+  format?: Formatters,
+  systemFormat: Formatters = SYSTEM_FORMAT
+): string[] {
   const parts: string[] = [];
   const rows = knownRowCount(table.rowCount);
   if (rows !== null) {
-    parts.push(`${rows.toLocaleString()} ${rows === 1 ? 'row' : 'rows'}`);
+    parts.push(rowCountLabel(rows, t, systemFormat));
   }
   const size = knownSizeMb(table.sizeMb, Boolean(table.isView));
-  if (size !== null) parts.push(formatSizeMb(size));
+  if (size !== null) parts.push(formatSizeMb(size, format));
   return parts;
 }

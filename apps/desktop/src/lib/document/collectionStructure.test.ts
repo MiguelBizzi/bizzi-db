@@ -1,9 +1,12 @@
 import { describe, expect, test } from 'bun:test';
 import type { CollectionSchema, CollectionValidator } from '@db/shared';
+import { createFormatters } from '@db/i18n';
+import { translatorFor } from '../../i18n';
 import { type StagedSchemaChange } from '../schemaQueue';
 import {
   applyDocumentSchemaChanges,
   collectionIndexChangeKey,
+  collectionStats,
   createIndexPreview,
   documentSchemaOpPreview,
   indexDroppable,
@@ -241,5 +244,69 @@ describe('withoutCollectionSchemaOps', () => {
     ];
     const kept = withoutCollectionSchemaOps(queue, 'c1', [{ database: 'shop', collection: 'users' }]);
     expect(kept).toEqual([queue[2], queue[3], queue[4]]);
+  });
+});
+
+describe('collection structure copy localized', () => {
+  const pt = translatorFor('pt-BR').t;
+  const es = translatorFor('es').t;
+
+  test('staged titles', () => {
+    expect(stagedIndexDrop(users, 'email_1', pt).title).toBe('Excluir índice email_1');
+    expect(stagedValidatorChange(users, simple, es).title).toBe('Editar reglas de validación en users');
+    expect(stagedValidatorChange(users, null, pt).title).toBe('Remover regras de validação de users');
+  });
+
+  test('shell previews stay identical in every locale', () => {
+    expect(stagedIndexDrop(users, 'email_1', pt).sql).toBe('db.users.dropIndex("email_1")');
+    expect(stagedIndexDrop(users, 'email_1', es).sql).toBe('db.users.dropIndex("email_1")');
+  });
+
+  test('the validator parse error', () => {
+    expect(parseValidatorEdit(simple, '', es)).toEqual({
+      error: 'Ingresa el validador como un documento, como { "bsonType": "object" }.',
+    });
+  });
+
+  test('an apply failure keeps the change title and the server text', async () => {
+    const drop = stagedIndexDrop(users, 'a_1', pt);
+    const { failure } = await applyDocumentSchemaChanges(
+      [drop],
+      async () => {
+        throw new Error('');
+      },
+      pt,
+    );
+    expect(failure).toBe('Excluir índice a_1: Não foi possível aplicar a alteração');
+  });
+});
+
+describe('collectionStats', () => {
+  const stats = (t: ReturnType<typeof translatorFor>['t'], patch: Partial<CollectionSchema> = {}) =>
+    collectionStats({ ...users, documentCount: 1234, sizeMb: 1.54, ...patch }, t, createFormatters(t === pt ? 'pt-BR' : 'en'));
+  const pt = translatorFor('pt-BR').t;
+  const en = translatorFor('en').t;
+
+  test('document counts use the locale grouping', () => {
+    expect(stats(en)).toEqual(['shop database', '1,234 documents', '1.5 MB']);
+    expect(stats(pt)).toEqual(['banco de dados shop', '1.234 documentos', '1.5 MB']);
+  });
+
+  test('a single document reads in the singular where the language has one', () => {
+    expect(stats(pt, { documentCount: 1 })[1]).toBe('1 documento');
+    expect(stats(en, { documentCount: 1 })[1]).toBe('1 documents');
+  });
+
+  test('unknown count and size are left out, and a view says it is read-only', () => {
+    expect(stats(en, { documentCount: null, sizeMb: null })).toEqual(['shop database']);
+    expect(stats(pt, { kind: 'view', documentCount: null, sizeMb: null })).toEqual(['View somente leitura']);
+  });
+});
+
+describe('collectionStats of zero documents', () => {
+  test('pt-BR says Nenhum documento, es keeps 0 documentos', () => {
+    const empty = { ...users, documentCount: 0, sizeMb: null };
+    expect(collectionStats(empty, translatorFor('pt-BR').t)[1]).toBe('Nenhum documento');
+    expect(collectionStats(empty, translatorFor('es').t)[1]).toBe('0 documentos');
   });
 });

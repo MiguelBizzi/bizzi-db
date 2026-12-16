@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import type { DocValue } from '@db/shared';
-import { DocEditError, convertScalar, scalarText, scalarTypeOf } from './docEdit';
+import { translatorFor } from '../../i18n';
+import { DocEditError, SCALAR_TYPES, convertScalar, scalarText, scalarTypeOf } from './docEdit';
 
 const str = (v: string): DocValue => ({ t: 'string', v });
 const int32 = (v: string): DocValue => ({ t: 'int32', v });
@@ -86,5 +87,47 @@ describe('convertScalar', () => {
     }
     expect(scalarTypeOf({ t: 'binary', subtype: 0, base64: '' })).toBeUndefined();
     expect(scalarTypeOf(obj())).toBeUndefined();
+  });
+});
+
+describe('DocEditError localized', () => {
+  test('keeps the English message and renders the reader locale', () => {
+    let caught: unknown;
+    try {
+      convertScalar('abc', 'int32');
+    } catch (error) {
+      caught = error;
+    }
+    expect(caught).toBeInstanceOf(DocEditError);
+    const error = caught as DocEditError;
+    expect(error.message).toBe('Int32 must be a whole number.');
+    expect(error.text(translatorFor('pt-BR').t)).toBe('Int32 deve ser um número inteiro.');
+    expect(error.text(translatorFor('es').t)).toBe('Int32 debe ser un número entero.');
+  });
+
+  test('the range message carries its bounds as text, not grouped numbers', () => {
+    const error = (() => {
+      try {
+        convertScalar('2147483648', 'int32');
+      } catch (e) {
+        return e as DocEditError;
+      }
+    })();
+    expect(error?.message).toBe('Int32 must be between -2147483648 and 2147483647.');
+    expect(error?.text(translatorFor('es').t)).toBe('Int32 debe estar entre -2147483648 y 2147483647.');
+  });
+
+  test('type names stay BSON names', () => {
+    expect(SCALAR_TYPES.map(({ label }) => label)).toEqual([
+      'String',
+      'Int32',
+      'Int64',
+      'Double',
+      'Decimal128',
+      'Boolean',
+      'Null',
+      'ObjectId',
+      'Date',
+    ]);
   });
 });

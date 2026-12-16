@@ -96,6 +96,7 @@ import {
 } from "@db/storage";
 import { Database, Loader2 } from "lucide-react";
 import { invokeErrorMessage } from "./lib/invokeError";
+import { MessageError } from "./lib/messageError";
 import { SidebarResizeHandle } from "./components/ui/SidebarResizeHandle";
 import {
   DEFAULT_SIDEBAR_WIDTH,
@@ -230,6 +231,7 @@ import { toast } from "./lib/toast";
 import { activeFilters } from "./lib/tableFilters";
 import { deriveCommandContext } from "./lib/commands/appContext";
 import { useAppMenu } from "./lib/commands/useAppMenu";
+import { useI18n } from "./i18n";
 import { buildMenuModel } from "./lib/commands/menuModel";
 import { adaptMenuModel } from "./lib/commands/platformAdapter";
 import { currentPlatform } from "./lib/commands/shortcutLabel";
@@ -289,6 +291,10 @@ function safeLocalStorage(): Storage | undefined {
 }
 
 export default function App() {
+  const { t, rich } = useI18n();
+  // For callbacks whose identity must not change with the language (timers, effects).
+  const tRef = useRef(t);
+  tRef.current = t;
   const [profiles, setProfiles] = useState<ConnectionProfile[]>([]);
   const [folders, setFolders] = useState<ConnectionFolder[]>([]);
   const [databases, setDatabases] = useState<DatabaseSchema[]>([]);
@@ -373,8 +379,8 @@ export default function App() {
   }, []);
   const shortcutGroups = useMemo(() => {
     const platform = currentPlatform();
-    return cheatSheetRows(adaptMenuModel(buildMenuModel(), platform), platform);
-  }, []);
+    return cheatSheetRows(adaptMenuModel(buildMenuModel(t), platform, t), platform, t);
+  }, [t]);
   const {
     preference: motionPreference,
     reduced: reducedMotion,
@@ -516,7 +522,7 @@ export default function App() {
         }));
       } catch (err) {
         if (tableLoadSeq.current[table.id] !== seq) return;
-        toast(err instanceof Error ? err.message : String(err), "error");
+        toast(invokeErrorMessage(err, undefined, t), "error");
       } finally {
         const remaining = (tableLoadInflight.current[table.id] ?? 1) - 1;
         tableLoadInflight.current[table.id] = remaining;
@@ -525,7 +531,7 @@ export default function App() {
         }
       }
     },
-    [currentDatabase],
+    [currentDatabase, t],
   );
 
   const refreshTableRows = useCallback(
@@ -565,7 +571,7 @@ export default function App() {
       });
       fingerprintByConnection.current[connectionId] = result.fingerprint;
       if (!result.schema) {
-        throw new Error("Schema refresh returned no schema");
+        throw new MessageError("app.errors.schemaEmpty");
       }
       applySyncedSchema(result.schema);
       return result.schema;
@@ -626,7 +632,11 @@ export default function App() {
         setFocusedPaneId(ROOT_PANE_ID);
       } catch (e: unknown) {
         setLoadError(
-          e instanceof Error ? e.message : "Failed to load workspace",
+          invokeErrorMessage(
+            e,
+            tRef.current("app.errors.workspaceLoadFailed"),
+            tRef.current,
+          ),
         );
       } finally {
         if (!cancelled) {
@@ -649,7 +659,7 @@ export default function App() {
       return true;
     } catch (error: unknown) {
       console.error("Update download failed", error);
-      setUpdateStatus(statusAfterDownloadFailure(error));
+      setUpdateStatus(statusAfterDownloadFailure(error, tRef.current));
       return false;
     }
   }, []);
@@ -687,20 +697,20 @@ export default function App() {
       } catch (error: unknown) {
         console.error("Update check failed", error);
         if (quiet) return null;
-        const next = statusAfterCheckError(error);
+        const next = statusAfterCheckError(error, tRef.current);
         setUpdateStatus(next);
         return next;
       }
     }, [downloadAppUpdate, getUpdateChannel]);
 
   const checkForAppUpdateManually = useCallback(async () => {
-    const blocked = manualCheckBlocked(await getUpdateChannel());
+    const blocked = manualCheckBlocked(await getUpdateChannel(), tRef.current);
     if (blocked) {
       toast(blocked.message, blocked.kind);
       return;
     }
     const result = await checkForAppUpdate();
-    const feedback = result ? manualCheckFeedback(result, appVersion) : null;
+    const feedback = result ? manualCheckFeedback(result, appVersion, tRef.current) : null;
     if (feedback) toast(feedback.message, feedback.kind);
   }, [appVersion, checkForAppUpdate, getUpdateChannel]);
 
@@ -725,7 +735,7 @@ export default function App() {
       await relaunch();
     } catch (error: unknown) {
       console.error("Update install failed", error);
-      setUpdateStatus(statusAfterInstallFailure(error));
+      setUpdateStatus(statusAfterInstallFailure(error, tRef.current));
     }
   }, [downloadAppUpdate, getUpdateChannel]);
 
@@ -997,7 +1007,7 @@ export default function App() {
       () => ({
         id: "tab_schema_" + collection.id + "_" + Date.now(),
         type: "schema_designer",
-        title: `${collection.name} (Structure)`,
+        title: t("app.tab.structure", { name: collection.name }),
         tableId: collection.id,
         tableName: collection.name,
         databaseId: currentDatabase?.id,
@@ -1015,7 +1025,7 @@ export default function App() {
     name: string,
     validator: CollectionValidator | null,
   ): Promise<{ error?: string }> => {
-    if (!currentDatabase) return { error: "No connection is open." };
+    if (!currentDatabase) return { error: t("app.errors.noConnection") };
     try {
       await collectionCreate(
         currentDatabase.id,
@@ -1023,9 +1033,15 @@ export default function App() {
         validator,
       );
     } catch (error) {
-      return { error: invokeErrorMessage(error, "Could not create the collection") };
+      return {
+        error: invokeErrorMessage(
+          error,
+          t("app.errors.createCollectionFailed"),
+          t,
+        ),
+      };
     }
-    toast.success(`Created ${database}.${name}`);
+    toast.success(t("app.toast.collectionCreated", { name: `${database}.${name}` }));
     try {
       const schema = await loadSchema(currentDatabase.id);
       const created = schema.collections?.find(
@@ -1033,7 +1049,9 @@ export default function App() {
       );
       if (created) handleOpenCollection(created);
     } catch (error) {
-      toast.error(invokeErrorMessage(error, "Could not refresh the schema"));
+      toast.error(
+        invokeErrorMessage(error, t("app.errors.refreshSchemaFailed"), t),
+      );
     }
     return {};
   };
@@ -1055,7 +1073,7 @@ export default function App() {
       () => ({
         id: "tab_schema_" + table.id + "_" + Date.now(),
         type: "schema_designer",
-        title: `${table.name} (Schema)`,
+        title: t("app.tab.schema", { name: table.name }),
         tableId: table.id,
         databaseId: currentDatabase?.id,
       }),
@@ -1090,7 +1108,7 @@ export default function App() {
       () => ({
         id: "tab_routine_" + routine.oid + "_" + Date.now(),
         type: "function_designer",
-        title: routineTabTitle(routine),
+        title: routineTabTitle(routine, t),
         routineId: routine.id,
         databaseId: currentDatabase?.id,
       }),
@@ -1100,7 +1118,9 @@ export default function App() {
   };
 
   const viewTabTitle = (view: { name: string; isMaterialized?: boolean }) =>
-    `${view.name} (${view.isMaterialized ? "Materialized View" : "View"})`;
+    t(view.isMaterialized ? "app.tab.materializedView" : "app.tab.view", {
+      name: view.name,
+    });
 
   const handleEditView = (view: TableSchema) => {
     revealTabInPane(
@@ -1122,7 +1142,7 @@ export default function App() {
     openTabInPane(activePaneId, {
       id: "tab_view_new_" + Date.now(),
       type: "view_designer",
-      title: "New View",
+      title: t("app.tab.newView"),
       databaseId: currentDatabase.id,
     });
   };
@@ -1135,14 +1155,14 @@ export default function App() {
     openTabInPane(activePaneId, {
       id: "tab_routine_new_" + Date.now(),
       type: "function_designer",
-      title: "New Function",
+      title: t("app.tab.newFunction"),
       databaseId: currentDatabase.id,
     });
   };
 
   const loadRoutineSource = useCallback(
     (routine: RoutineDefinition) => {
-      if (!currentDatabase) return Promise.reject(new Error("Not connected"));
+      if (!currentDatabase) return Promise.reject(new MessageError("errors.rust.notConnected"));
       return schemaRoutineSource({
         connectionId: currentDatabase.id,
         schema: routine.schema,
@@ -1157,8 +1177,8 @@ export default function App() {
       .writeText(
         `${routine.schema}.${routine.name}(${routine.identityArguments})`,
       )
-      .then(() => toast.success("Signature copied"))
-      .catch(() => toast.error("Could not copy to clipboard"));
+      .then(() => toast.success(t("app.toast.signatureCopied")))
+      .catch(() => toast.error(t("ui.copy.failed")));
   };
 
   const handleOpenRoutineSql = (routine: RoutineDefinition) => {
@@ -1167,11 +1187,13 @@ export default function App() {
         handleOpenNewQueryTab(
           source.definition,
           activePaneId,
-          `Query · ${routine.name}`,
+          t("app.tab.query", { name: routine.name }),
         ),
       )
       .catch((err: unknown) =>
-        toast.error(invokeErrorMessage(err, "Could not load the definition")),
+        toast.error(
+          invokeErrorMessage(err, t("app.errors.loadDefinitionFailed"), t),
+        ),
       );
   };
 
@@ -1190,7 +1212,7 @@ export default function App() {
     openTabInPane(paneId, {
       id: (type === "document_query" ? "tab_doc_" : "tab_sql_") + Date.now(),
       type,
-      title: title?.trim() || nextUntitledQueryTitle(existingTitles),
+      title: title?.trim() || nextUntitledQueryTitle(existingTitles, t),
       databaseId: currentDatabase.id,
       sqlContent:
         initialSql ||
@@ -1205,7 +1227,7 @@ export default function App() {
     handleOpenNewQueryTab(
       defaultQuerySql(table, currentDatabase.dialect),
       activePaneId,
-      `Query · ${table.name}`,
+      t("app.tab.query", { name: table.name }),
     );
   };
 
@@ -1214,7 +1236,7 @@ export default function App() {
     const ddl = dialect ? objectDdlFor(dialect) : undefined;
     const viewSql =
       table.isView && ddl
-        ? ddl.createView(ddl.viewDraftFrom(table))
+        ? ddl.createView(ddl.viewDraftFrom(table), t)
         : undefined;
     void navigator.clipboard
       .writeText(
@@ -1226,10 +1248,14 @@ export default function App() {
       )
       .then(() =>
         toast.success(
-          table.isView ? "View definition copied" : "Table schema copied",
+          t(
+            table.isView
+              ? "app.toast.viewDefinitionCopied"
+              : "app.toast.tableSchemaCopied",
+          ),
         ),
       )
-      .catch(() => toast.error("Could not copy to clipboard"));
+      .catch(() => toast.error(t("ui.copy.failed")));
   };
 
   const handleConfirmTableAction = () => {
@@ -1237,7 +1263,7 @@ export default function App() {
     const { table, action } = tableActionConfirm;
     if (table.isView) {
       const dialect = currentDatabase?.dialect;
-      const result = dialect && objectDdlFor(dialect)?.dropView(table);
+      const result = dialect && objectDdlFor(dialect)?.dropView(table, t);
       if (action === "drop" && result?.ok && dialect) {
         stageSchema(
           stagedFromPlan(result, {
@@ -1246,7 +1272,14 @@ export default function App() {
             action: "drop",
             schema: table.schema,
             name: table.name,
-            title: `Delete ${table.isMaterialized ? "materialized view" : "view"} ${table.name}`,
+            title: t("app.staged.deleteView", {
+              noun: t(
+                table.isMaterialized
+                  ? "viewDesigner.noun.materialized"
+                  : "viewDesigner.noun.view",
+              ),
+              name: table.name,
+            }),
             effects: { closeTableId: table.id },
           }, dialect),
         );
@@ -1430,7 +1463,7 @@ export default function App() {
       return true;
     });
     if (!popped) {
-      toast.error("No closed tab to reopen");
+      toast.error(t("app.missing.closedTab"));
       return;
     }
     const { entry, rest } = popped;
@@ -1566,7 +1599,10 @@ export default function App() {
 
   const runLookup = async (sql: string) => {
     if (!currentDatabase)
-      return { rows: [] as Record<string, unknown>[], error: "Not connected" };
+      return {
+        rows: [] as Record<string, unknown>[],
+        error: t("errors.rust.notConnected"),
+      };
     const res = await queryExecute({
       connectionId: currentDatabase.id,
       sql,
@@ -1583,7 +1619,7 @@ export default function App() {
     table: TableSchema,
     sql: string,
   ): Promise<{ error?: string }> => {
-    if (!currentDatabase) return { error: "Not connected" };
+    if (!currentDatabase) return { error: t("errors.rust.notConnected") };
     try {
       const res = await queryExecute({ connectionId: currentDatabase.id, sql });
       const error = firstExecutionError(res.results);
@@ -1593,7 +1629,13 @@ export default function App() {
       await refreshHistory();
       return {};
     } catch (e: unknown) {
-      return { error: e instanceof Error ? e.message : "Failed to insert row" };
+      return {
+        error: invokeErrorMessage(
+          e,
+          t("lib.workspace.relational.insertFailed"),
+          t,
+        ),
+      };
     }
   };
 
@@ -1651,7 +1693,7 @@ export default function App() {
       }
       return { ...prev, [ref.tableId]: nextMods };
     });
-    setPendingStatus("Change discarded");
+    setPendingStatus(t("app.pending.discarded"));
     setPendingError(null);
   };
 
@@ -1663,7 +1705,12 @@ export default function App() {
       prev.filter((change) => change.connectionId !== currentDatabase?.id),
     );
     setPendingStatus(
-      total === 0 ? null : `Discarded ${total} change${total === 1 ? "" : "s"}`,
+      total === 0
+        ? null
+        : t("app.pending.discardedMany", {
+            count: total,
+            changes: String(total),
+          }),
     );
     setPendingError(null);
   };
@@ -1697,9 +1744,9 @@ export default function App() {
         await refreshHistory();
       },
       reloadSchema: () => loadSchema(connectionId),
-    });
+    }, t);
     if (result.failure) setPendingError(result.failure);
-    const status = documentApplyStatus(result.applied, only);
+    const status = documentApplyStatus(result.applied, only, t);
     if (status) setPendingStatus(status);
     return result;
   };
@@ -1711,7 +1758,7 @@ export default function App() {
 
   const handleApproveChange = async (ref: PendingChangeRef) => {
     if (!currentDatabase) {
-      setPendingError("Reconnect to a database to apply changes.");
+      setPendingError(t("app.errors.reconnect"));
       return;
     }
     const bundles = flattenPending(
@@ -1727,7 +1774,9 @@ export default function App() {
       try {
         await applyDocumentChanges([bundle], ref);
       } catch (e: unknown) {
-        setPendingError(invokeErrorMessage(e, "Failed to apply change"));
+        setPendingError(
+          invokeErrorMessage(e, t("app.errors.applyChangeFailed"), t),
+        );
       } finally {
         setApplyingChangeKey(null);
       }
@@ -1761,10 +1810,10 @@ export default function App() {
       }
       bumpDataRevisions([ref.tableId]);
       await refreshHistory();
-      setPendingStatus("Change applied");
+      setPendingStatus(t("lib.document.applied.single"));
     } catch (e: unknown) {
       setPendingError(
-        e instanceof Error ? e.message : "Failed to apply change",
+        invokeErrorMessage(e, t("app.errors.applyChangeFailed"), t),
       );
     } finally {
       setApplyingChangeKey(null);
@@ -1773,7 +1822,7 @@ export default function App() {
 
   const handleApproveAllChanges = async () => {
     if (!currentDatabase) {
-      setPendingError("Reconnect to a database to apply changes.");
+      setPendingError(t("app.errors.reconnect"));
       return;
     }
     const bundles = flattenPending(
@@ -1800,6 +1849,7 @@ export default function App() {
         const { applied, failure } = await applyDocumentSchemaChanges(
           remaining,
           runDocumentSchemaOp(connectionId),
+          t,
         );
         await refreshHistory();
         if (applied.length > 0) {
@@ -1808,11 +1858,18 @@ export default function App() {
           );
           await loadSchema(connectionId);
           const count = rows.applied + applied.length;
-          setPendingStatus(`Applied ${count} change${count === 1 ? "" : "s"}`);
+          setPendingStatus(
+            t("lib.document.applied.many", {
+              count,
+              changes: String(count),
+            }),
+          );
         }
         if (failure) setPendingError(failure);
       } catch (e: unknown) {
-        setPendingError(invokeErrorMessage(e, "Failed to apply changes"));
+        setPendingError(
+          invokeErrorMessage(e, t("app.errors.applyChangesFailed"), t),
+        );
       } finally {
         setApplyingAllChanges(false);
       }
@@ -1890,10 +1947,15 @@ export default function App() {
         (rowsApplied ? countPendingChanges(pendingByTable) : 0) +
         applied.length;
       if (count > 0)
-        setPendingStatus(`Applied ${count} change${count === 1 ? "" : "s"}`);
+        setPendingStatus(
+          t("lib.document.applied.many", {
+            count,
+            changes: String(count),
+          }),
+        );
     } catch (e: unknown) {
       setPendingError(
-        e instanceof Error ? e.message : "Failed to apply changes",
+        invokeErrorMessage(e, t("app.errors.applyChangesFailed"), t),
       );
     } finally {
       setApplyingAllChanges(false);
@@ -1920,7 +1982,9 @@ export default function App() {
     setPendingError(null);
     setPendingStatus(null);
     toast.success(
-      `${replacing ? "Updated staged change" : "Staged"}: ${change.title}. Review it in Pending Changes.`,
+      t(replacing ? "app.toast.stagedUpdated" : "app.toast.staged", {
+        title: change.title,
+      }),
     );
   };
 
@@ -1961,7 +2025,7 @@ export default function App() {
             return {
               ...tab,
               routineId: routine.id,
-              title: routineTabTitle(routine),
+              title: routineTabTitle(routine, t),
             };
           const tableId = tab.tableId ? tableMoves.get(tab.tableId) : undefined;
           if (tableId) return { ...tab, tableId };
@@ -1990,6 +2054,7 @@ export default function App() {
         const { failure } = await applyDocumentSchemaChanges(
           [change],
           runDocumentSchemaOp(currentDatabase.id),
+          t,
         );
         await refreshHistory();
         if (failure) {
@@ -1998,7 +2063,7 @@ export default function App() {
         }
         setSchemaQueue((prev) => prev.filter((entry) => entry !== change));
         await loadSchema(currentDatabase.id);
-        setPendingStatus("Change applied");
+        setPendingStatus(t("lib.document.applied.single"));
         return;
       }
       const res = await queryExecute({
@@ -2014,10 +2079,10 @@ export default function App() {
       const schema = await loadSchema(currentDatabase.id);
       applySchemaEffects([change], schema);
       await refreshHistory();
-      setPendingStatus("Change applied");
+      setPendingStatus(t("lib.document.applied.single"));
     } catch (e: unknown) {
       setPendingError(
-        e instanceof Error ? e.message : "Failed to apply change",
+        invokeErrorMessage(e, t("app.errors.applyChangeFailed"), t),
       );
     } finally {
       setApplyingChangeKey(null);
@@ -2031,7 +2096,7 @@ export default function App() {
           !(entry.key === key && entry.connectionId === currentDatabase?.id),
       ),
     );
-    setPendingStatus("Change discarded");
+    setPendingStatus(t("app.pending.discarded"));
     setPendingError(null);
   };
 
@@ -2042,7 +2107,7 @@ export default function App() {
       () => ({
         id: "tab_erd_" + Date.now(),
         type: "erd_schema",
-        title: "Schema ERD",
+        title: t("app.tab.erd"),
         databaseId: currentDatabase?.id,
       }),
     );
@@ -2056,7 +2121,7 @@ export default function App() {
       () => ({
         id: "tab_metrics_" + Date.now(),
         type: "metrics",
-        title: "Health Metrics",
+        title: t("app.tab.metrics"),
         databaseId: currentDatabase?.id,
       }),
     );
@@ -2107,7 +2172,11 @@ export default function App() {
         setFocusedPaneId(ROOT_PANE_ID);
         await refreshHistory();
       } catch (e: unknown) {
-        const message = invokeErrorMessage(e, "Failed to connect");
+        const message = invokeErrorMessage(
+          e,
+          tRef.current("app.errors.connectFailed"),
+          tRef.current,
+        );
         setConnectError(message);
         if (currentDbId) toast.error(message);
       } finally {
@@ -2212,7 +2281,7 @@ export default function App() {
       setAppSettings(saved);
     } catch (err) {
       toast.error(
-        invokeErrorMessage(err, "Could not change the keychain setting"),
+        invokeErrorMessage(err, t("app.errors.keychainChangeFailed"), t),
       );
       setIsKeychainAvailable(await keychainAvailable().catch(() => false));
     }
@@ -2222,7 +2291,7 @@ export default function App() {
     const saved = await connectionsSave(input);
     setProfiles(await connectionsList());
     if (!shouldConnectAfterSave(input)) {
-      toast.success("Connection updated");
+      toast.success(t("app.toast.connectionUpdated"));
       return;
     }
     await handleOpenConnection(saved.id);
@@ -2270,7 +2339,7 @@ export default function App() {
     sql: string,
     target: { schema: string; name: string },
   ): Promise<{ error?: string }> => {
-    if (!currentDatabase) return { error: "Not connected" };
+    if (!currentDatabase) return { error: t("errors.rust.notConnected") };
     const res = await queryExecute({ connectionId: currentDatabase.id, sql });
     const error = firstExecutionError(res.results);
     if (error) return { error };
@@ -2296,7 +2365,7 @@ export default function App() {
     sql: string,
     target?: RoutineTarget,
   ): Promise<{ error?: string }> => {
-    if (!currentDatabase) return { error: "Not connected" };
+    if (!currentDatabase) return { error: t("errors.rust.notConnected") };
     const res = await queryExecute({ connectionId: currentDatabase.id, sql });
     const error = firstExecutionError(res.results);
     if (error) return { error };
@@ -2309,7 +2378,11 @@ export default function App() {
       setTabs((prev) =>
         prev.map((tab) =>
           tab.id === tabId
-            ? { ...tab, routineId: routine.id, title: routineTabTitle(routine) }
+            ? {
+                ...tab,
+                routineId: routine.id,
+                title: routineTabTitle(routine, t),
+              }
             : tab,
         ),
       );
@@ -2322,7 +2395,7 @@ export default function App() {
       return (
         <div className="h-full flex flex-col items-center justify-center text-muted-foreground gap-3">
           <Database className="w-8 h-8 text-primary opacity-50" />
-          <p className="text-sm">Loading database schema…</p>
+          <p className="text-sm">{t("app.loading")}</p>
         </div>
       );
     }
@@ -2333,7 +2406,7 @@ export default function App() {
         if (!collection || !documentEngine(currentDatabase.dialect)) {
           return (
             <div className="flex-1 flex items-center justify-center text-muted-foreground text-sm">
-              Collection not found in the current schema.
+              {t("app.missing.collection")}
             </div>
           );
         }
@@ -2358,7 +2431,7 @@ export default function App() {
         if (!table) {
           return (
             <div className="flex-1 flex items-center justify-center text-muted-foreground text-sm">
-              Table not found in the current schema.
+              {t("app.missing.table")}
             </div>
           );
         }
@@ -2599,7 +2672,9 @@ export default function App() {
                 return {};
               }}
               onCreated={({ schema, name }) =>
-                toast.success(`Table ${schema}.${name} created`)
+                toast.success(
+                  t("app.toast.tableCreated", { name: `${schema}.${name}` }),
+                )
               }
             />
           );
@@ -2607,7 +2682,7 @@ export default function App() {
         if (!table) {
           return (
             <div className="flex-1 flex items-center justify-center text-muted-foreground text-sm">
-              Select a table to inspect its schema.
+              {t("app.missing.selectTable")}
             </div>
           );
         }
@@ -2645,7 +2720,7 @@ export default function App() {
         if (tab.routineId && !routine) {
           return (
             <div className="flex-1 flex items-center justify-center text-muted-foreground text-sm">
-              This routine no longer exists in the current schema.
+              {t("app.missing.routine")}
             </div>
           );
         }
@@ -2693,7 +2768,7 @@ export default function App() {
         if (tab.tableId && !view) {
           return (
             <div className="flex-1 flex items-center justify-center text-muted-foreground text-sm">
-              This view no longer exists in the current schema.
+              {t("app.missing.view")}
             </div>
           );
         }
@@ -2794,7 +2869,7 @@ export default function App() {
     openTabInPane(activePaneId, {
       id: "tab_schema_new_" + Date.now(),
       type: "schema_designer",
-      title: documentConnection ? "New Collection" : "New Table Schema",
+      title: t(documentConnection ? "app.tab.newCollection" : "app.tab.newTable"),
       databaseId: currentDatabase.id,
     });
   };
@@ -2804,13 +2879,14 @@ export default function App() {
     const error = await refreshConnectionSchemas(
       loadSchema,
       currentDatabase.id,
+      t,
     );
     if (error) toast.error(error);
   };
 
   const openExternalLink = (id: ExternalLinkId) => {
     openUrl(EXTERNAL_LINKS[id]).catch((err: unknown) =>
-      toast.error(invokeErrorMessage(err, "Could not open the link")),
+      toast.error(invokeErrorMessage(err, t("app.errors.openLinkFailed"), t)),
     );
   };
 
@@ -2834,7 +2910,7 @@ export default function App() {
             activeTab?.type === "schema_designer")
         ) {
           if (!collectionIndexesManageable(collection)) {
-            toast.error("A view has no indexes of its own. Open a collection to add one.");
+            toast.error(t("app.errors.viewHasNoIndexes"));
             return;
           }
           handleNewCollectionIndex(collection);
@@ -2845,7 +2921,7 @@ export default function App() {
           : undefined;
         if (!table) return;
         if (table.isView) {
-          toast.error("Indexes are added to tables. Open a table to add one.");
+          toast.error(t("app.errors.indexesOnTables"));
           return;
         }
         handleNewIndex(table);
@@ -3088,10 +3164,21 @@ export default function App() {
                 <div className="flex items-center gap-2.5 rounded-xl border border-border bg-card px-4 py-2.5 text-sm shadow-lg">
                   <Loader2 className="w-4 h-4 animate-spin text-primary" />
                   <span>
-                    Connecting to{" "}
-                    <span className="font-mono font-semibold">
-                      {profiles.find((p) => p.id === connectingId)?.name ?? "…"}
-                    </span>
+                    {rich(
+                      "app.connectingTo",
+                      {
+                        name: (chunk) => (
+                          <span className="font-mono font-semibold">
+                            {chunk}
+                          </span>
+                        ),
+                      },
+                      {
+                        name:
+                          profiles.find((p) => p.id === connectingId)?.name ??
+                          "…",
+                      },
+                    )}
                   </span>
                 </div>
               </div>
@@ -3193,7 +3280,7 @@ export default function App() {
                   )
               : undefined
           }
-          formatValue={documentConnection ? documentValueLabel : undefined}
+          formatValue={documentConnection ? (value: unknown) => documentValueLabel(value, t) : undefined}
           applyingKey={applyingChangeKey}
           applyingAll={applyingAllChanges}
           statusMessage={pendingStatus}
@@ -3224,7 +3311,7 @@ export default function App() {
           onTest={async (input) => connectionsTest(input)}
           onSave={handleSaveConnection}
           onEnableKeychain={() => handleToggleKeychain(true)}
-          onPickPrivateKey={sshPickPrivateKey}
+          onPickPrivateKey={() => sshPickPrivateKey(t('lib.dialogs.sshKeyTitle'))}
         />
         <SettingsModal
           isOpen={isSettingsOpen}

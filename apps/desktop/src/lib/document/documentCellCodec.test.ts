@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import type { ColumnDefinition, DocValue } from '@db/shared';
+import { translatorFor } from '../../i18n';
 import { CellParseError } from '../cellCodec';
 import { filterFromCell } from '../tableCellActions';
 import {
@@ -202,5 +203,42 @@ describe('nested value editor', () => {
 
   test('a plain object is never turned into "[object Object]"', () => {
     expect(() => cellDocValue({ city: 'Porto' })).toThrow(CellParseError);
+  });
+});
+
+describe('documentCellCodec messages localized', () => {
+  test('a refused cell reads in the reader locale', () => {
+    const pt = translatorFor('pt-BR').t;
+    const attempt = (run: () => unknown) => {
+      try {
+        run();
+      } catch (error) {
+        return error as CellParseError;
+      }
+    };
+    const refused = attempt(() => codec.parse('abc', col('n'), { t: 'int32', v: '1' }));
+    expect(refused).toBeInstanceOf(CellParseError);
+    expect(refused?.message).toBe('Int32 must be a whole number.');
+    expect(refused?.text(pt)).toBe('Int32 deve ser um número inteiro.');
+    const regexRefused = attempt(() => codec.parse('x', col('r'), { t: 'regex', pattern: 'a', options: '' }));
+    expect(regexRefused?.text(translatorFor('es').t)).toBe(
+      'Los valores Regex no se pueden editar en la cuadrícula. Usa Editar documento….',
+    );
+    expect(attempt(() => cellDocValue({ city: 'Porto' }))?.text(pt)).toBe(
+      'A grade não consegue ler este valor.',
+    );
+  });
+
+  test('the Remove field action label', () => {
+    const [action] = codec.extraSetActions?.(col('a'), translatorFor('es').t) ?? [];
+    expect(action?.label).toBe('Quitar campo');
+  });
+});
+
+describe('insertText localized', () => {
+  test('container summaries of a staged insert read in the reader locale', () => {
+    const value: DocValue = { t: 'object', entries: [['a', { t: 'int32', v: '1' }]] };
+    expect(codec.insertText(value)).toBe('{ 1 field }');
+    expect(codec.insertText(value, translatorFor('pt-BR').t)).toBe('{ 1 campo }');
   });
 });

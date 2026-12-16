@@ -9,6 +9,7 @@ import { Select } from "../ui/Select";
 import type { CellCodec } from "../../lib/cellCodec";
 import { GRID_ROW_HEIGHT } from "../../lib/gridWindow";
 import { enumEditOptions } from "../../lib/insertRow";
+import { useI18n } from "../../i18n";
 
 export const ROW_STYLE: React.CSSProperties = { height: GRID_ROW_HEIGHT };
 export const SPACER_CELL = "p-0 border-0";
@@ -94,6 +95,7 @@ function GridRowImpl({
   actions,
   codec,
 }: GridRowProps) {
+  const { t } = useI18n();
   const rowPkVal = row[pkCol];
   const leftSpan = colStart;
   const rightSpan = columns.length - colEnd;
@@ -119,7 +121,7 @@ function GridRowImpl({
           <Checkbox
             checked={isSelected}
             onCheckedChange={() => actions.toggleSelect(rowPkVal)}
-            aria-label="Select row"
+            aria-label={t('table.grid.selectRow')}
           />
         </td>
       )}
@@ -204,7 +206,7 @@ function GridRowImpl({
                     if (!open) actions.cancelEdit();
                   }}
                   searchable={enumOptions.length > 8}
-                  placeholder="Select a value…"
+                  placeholder={t('table.grid.selectValue')}
                   aria-label={col.name}
                 />
               </>
@@ -261,7 +263,7 @@ function GridRowImpl({
             ) : display.kind === "missing" ? (
               <span
                 className="inline-block w-full text-muted-foreground/50"
-                title="Not in this document"
+                title={t('table.grid.notInDocument')}
               >
                 {display.text}
               </span>
@@ -283,8 +285,11 @@ function GridRowImpl({
                 {fk && (
                   <button
                     type="button"
-                    title={`View ${fk.targetTable}.${fk.targetColumn}`}
-                    aria-label={`Look up ${fk.targetTable} row`}
+                    title={t('table.grid.viewReference', {
+                      table: fk.targetTable,
+                      column: fk.targetColumn,
+                    })}
+                    aria-label={t('table.grid.lookUpRow', { table: fk.targetTable })}
                     onClick={(event) =>
                       actions.openForeignKey(event, fk, displayVal)
                     }
@@ -299,7 +304,7 @@ function GridRowImpl({
 
             {isPending && (
               <span
-                title={`Original: ${pendingUpd.oldValue}`}
+                title={t('table.grid.original', { value: String(pendingUpd.oldValue) })}
                 className="absolute top-1 right-1 w-1.5 h-1.5 rounded-full bg-amber-400"
               />
             )}

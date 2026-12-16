@@ -1,3 +1,4 @@
+import { tEn, type T } from '../i18n';
 import type {
   QueryErrorCategory,
   QueryErrorInfo,
@@ -6,21 +7,11 @@ import type {
 } from '../types';
 import { queryErrorText } from './sqlQuery';
 
-const CATEGORY_LABELS: Record<QueryErrorCategory, string> = {
-  syntax: 'Syntax error',
-  reference: 'Reference error',
-  constraint: 'Constraint violation',
-  permission: 'Permission denied',
-  connection: 'Connection error',
-  timeout: 'Timeout',
-  other: 'Error',
-};
-
 const EXCERPT_WIDTH = 120;
 const ELLIPSIS = '…';
 
-export function categoryLabel(category: QueryErrorCategory): string {
-  return CATEGORY_LABELS[category];
+export function categoryLabel(category: QueryErrorCategory, t: T = tEn): string {
+  return t(`errors.query.categories.${category === 'other' ? 'generic' : category}`);
 }
 
 export interface ErrorExcerpt {
@@ -54,24 +45,24 @@ export function errorExcerpt(
 }
 
 /** Labelled details worth showing under the message, in display order. */
-export function errorFacts(info: QueryErrorInfo): { label: string; value: string }[] {
+export function errorFacts(info: QueryErrorInfo, t: T = tEn): { label: string; value: string }[] {
   const rows: [string, string | undefined][] = [
-    ['Detail', info.detail],
-    ['Constraint', info.constraint],
-    ['Table', info.table],
-    ['Column', info.column],
-    ['Schema', info.schema],
+    [t('errors.query.facts.detail'), info.detail],
+    [t('errors.query.facts.constraint'), info.constraint],
+    [t('common.terms.table'), info.table],
+    [t('common.terms.column'), info.column],
+    [t('common.terms.schema'), info.schema],
   ];
   return rows.flatMap(([label, value]) => (value ? [{ label, value }] : []));
 }
 
 /** Plain text of what `QueryErrorCard` shows, for the clipboard. */
-export function queryErrorCopyText(result: QueryExecutionResult): string {
+export function queryErrorCopyText(result: QueryExecutionResult, t: T = tEn): string {
   const info = result.errorInfo;
-  if (!info) return queryErrorText(result.error);
+  if (!info) return queryErrorText(result.error, t);
 
   const lines = [
-    categoryLabel(info.category) +
+    categoryLabel(info.category, t) +
       (info.code || info.vendorCode != null
         ? ` (${[info.code, info.vendorCode].filter((part) => part != null && part !== '').join(' · ')})`
         : ''),
@@ -82,13 +73,16 @@ export function queryErrorCopyText(result: QueryExecutionResult): string {
     const gutter = String(excerpt.lineNumber).length + 3;
     lines.push(
       info.position.column != null
-        ? `Line ${info.position.line}, column ${info.position.column}`
-        : `Line ${info.position.line}`,
+        ? t('errors.query.lineColumn', {
+            line: String(info.position.line),
+            column: String(info.position.column),
+          })
+        : t('errors.query.line', { line: String(info.position.line) }),
       `${excerpt.lineNumber} │ ${excerpt.text}`,
       `${' '.repeat(gutter + excerpt.caretColumn - 1)}^`
     );
   }
-  for (const fact of errorFacts(info)) lines.push(`${fact.label}: ${fact.value}`);
-  if (info.hint) lines.push(`Hint: ${info.hint}`);
+  for (const fact of errorFacts(info, t)) lines.push(`${fact.label}: ${fact.value}`);
+  if (info.hint) lines.push(`${t('errors.query.facts.hint')}: ${info.hint}`);
   return lines.join('\n');
 }

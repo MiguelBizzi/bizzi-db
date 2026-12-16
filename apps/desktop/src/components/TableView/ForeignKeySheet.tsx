@@ -4,6 +4,7 @@ import { Check, Filter, Key, Link, LoaderCircle, Search, X } from 'lucide-react'
 import { Drawer, DrawerPanel } from '../ui/Drawer';
 import { FilterExpressionInput } from './FilterExpressionInput';
 import type { DatabaseDialect, FilterClause, TableSchema } from '../../types';
+import { useI18n } from '../../i18n';
 import { registerScope } from '../../lib/commands/commandBus';
 import { commitFilterExpression, serializeFilterExpression } from '../../lib/filterExpression';
 import { rowKeyValue } from '../../lib/foreignKeyLookup';
@@ -57,6 +58,7 @@ function ForeignKeySheetBody({
   onSetNull,
   onClose,
 }: ForeignKeySheetProps) {
+  const { t, rich } = useI18n();
   const [query, setQuery] = useState(initialQuery);
   const [filters, setFilters] = useState<FilterClause[]>([]);
   const [filterDraft, setFilterDraft] = useState('');
@@ -139,7 +141,7 @@ function ForeignKeySheetBody({
       }
     } catch (caught: unknown) {
       if (requestId !== requestRef.current) return;
-      setError(caught instanceof Error ? caught.message : 'Lookup failed');
+      setError(caught instanceof Error ? caught.message : t('table.fkSheet.lookupFailed'));
       if (!append) setRows([]);
       setHasMore(false);
     } finally {
@@ -200,6 +202,7 @@ function ForeignKeySheetBody({
       filters,
       referencedTable.columns.map((column) => column.name),
       { nextId: (index) => `fk_${Date.now()}_${index}` },
+      t,
     );
     if (result.kind === 'commit') {
       setFilters(result.filters);
@@ -220,7 +223,7 @@ function ForeignKeySheetBody({
       <DrawerPanel
         role="dialog"
         aria-modal="true"
-        aria-label={`Choose a row from ${qualifiedName}`}
+        aria-label={t('table.fkSheet.ariaLabel', { table: qualifiedName })}
         style={{ zIndex: 60 }}
         className="fixed inset-y-0 right-0 w-full max-w-2xl flex flex-col bg-popover border-l border-border shadow-2xl font-sans text-popover-foreground overflow-hidden"
       >
@@ -230,19 +233,23 @@ function ForeignKeySheetBody({
           </div>
           <div className="min-w-0 flex-1">
             <h2 className="text-sm font-semibold text-foreground truncate">
-              Choose a row from <span className="font-mono">{qualifiedName}</span>
+              {rich(
+                'table.fkSheet.heading',
+                { code: (chunk) => <span className="font-mono">{chunk}</span> },
+                { table: qualifiedName }
+              )}
             </h2>
             <p className="text-[11px] text-muted-foreground font-mono truncate">
               {sourceLabel} → {referencedTable.name}.{targetColumn}
               {currentValue !== null && currentValue !== '' && (
-                <> · current: {currentValue}</>
+                <> · {t('table.fkSheet.current', { value: currentValue })}</>
               )}
             </p>
           </div>
           <button
             type="button"
             onClick={onClose}
-            aria-label="Close"
+            aria-label={t('common.actions.close')}
             className="p-1 rounded-md hover:bg-accent text-muted-foreground"
           >
             <X className="w-4 h-4" />
@@ -263,7 +270,7 @@ function ForeignKeySheetBody({
                 value={query}
                 onChange={(event) => setQuery(event.target.value)}
                 onKeyDown={onSearchKeyDown}
-                placeholder={`Search ${searchHint}…`}
+                placeholder={t('table.fkSheet.searchPlaceholder', { columns: searchHint })}
                 className="w-full h-9 pl-8 pr-8 bg-background border border-border rounded-xl text-xs text-foreground placeholder-muted-foreground focus:outline-none focus:border-primary"
               />
               {loading && (
@@ -281,7 +288,7 @@ function ForeignKeySheetBody({
               }`}
             >
               <Filter className="w-3.5 h-3.5" />
-              Filter
+              {t('table.fkSheet.filter')}
               {activeFilters.length > 0 && (
                 <span className="px-1.5 rounded-full bg-primary/20 text-[10px]">
                   {activeFilters.length}
@@ -302,7 +309,7 @@ function ForeignKeySheetBody({
               dialect={dialect}
               valueHints={{}}
               error={filterError}
-              placeholder="e.g. status = 'active' AND country = 'BR', then Enter"
+              placeholder={t('table.fkSheet.filterPlaceholder')}
               autoFocus
             />
           )}
@@ -317,7 +324,7 @@ function ForeignKeySheetBody({
                   {serializeFilterExpression([filter], dialect)}
                   <button
                     type="button"
-                    aria-label="Remove filter"
+                    aria-label={t('table.fkSheet.removeFilter')}
                     onClick={() => setFilters((prev) => prev.filter((f) => f.id !== filter.id))}
                     className="p-0.5 rounded hover:bg-accent text-muted-foreground"
                   >
@@ -333,7 +340,7 @@ function ForeignKeySheetBody({
           ref={listRef}
           id="fk-sheet-results"
           role="listbox"
-          aria-label={`Rows of ${qualifiedName}`}
+          aria-label={t('table.fkSheet.resultsLabel', { table: qualifiedName })}
           onScroll={(event) => {
             const el = event.currentTarget;
             if (el.scrollHeight - el.scrollTop - el.clientHeight < LOAD_MORE_THRESHOLD_PX) {
@@ -380,7 +387,7 @@ function ForeignKeySheetBody({
                     }`}
                   >
                     <td className="pl-3 text-primary">
-                      {selected && <Check className="w-3.5 h-3.5" aria-label="Current value" />}
+                      {selected && <Check className="w-3.5 h-3.5" aria-label={t('table.fkSheet.currentValue')} />}
                     </td>
                     {columns.map((column) => {
                       const value = row[column];
@@ -413,8 +420,8 @@ function ForeignKeySheetBody({
           {!error && !loading && rows.length === 0 && (
             <div className="px-4 py-10 text-center text-xs text-muted-foreground">
               {query.trim() || activeFilters.length
-                ? 'No rows match your search.'
-                : `${qualifiedName} has no rows.`}
+                ? t('table.fkSheet.noMatches')
+                : t('table.fkSheet.noRows', { table: qualifiedName })}
             </div>
           )}
           {hasMore && (
@@ -424,19 +431,21 @@ function ForeignKeySheetBody({
               disabled={loading}
               className="w-full py-2 text-[11px] font-medium text-primary hover:bg-accent disabled:opacity-50"
             >
-              {loading ? 'Loading…' : 'Load more'}
+              {loading ? t('table.fkSheet.loading') : t('table.fkSheet.loadMore')}
             </button>
           )}
         </div>
 
         <footer className="flex items-center justify-between gap-3 px-4 py-2.5 border-t border-border bg-background/60 text-[10px] text-muted-foreground">
           <span className="flex items-center gap-3 font-mono">
-            <span>↑↓ move</span>
-            <span>↵ choose</span>
-            <span>esc close</span>
+            <span>{t('table.fkSheet.moveHint')}</span>
+            <span>{t('table.fkSheet.chooseHint')}</span>
+            <span>{t('table.fkSheet.closeHint')}</span>
             <span className="hidden sm:inline">
-              {rows.length} row{rows.length === 1 ? '' : 's'}
-              {hasMore ? ' loaded, more available' : ''}
+              {t(hasMore ? 'table.fkSheet.rowsLoadedMore' : 'table.fkSheet.rowsLoaded', {
+                count: rows.length,
+                amount: String(rows.length),
+              })}
             </span>
           </span>
           {nullable && (
@@ -445,7 +454,7 @@ function ForeignKeySheetBody({
               onClick={onSetNull}
               className="px-2.5 py-1 rounded-lg border border-border bg-background hover:bg-accent text-foreground text-xs font-medium"
             >
-              Set NULL
+              {t('table.fkSheet.setNull')}
             </button>
           )}
         </footer>

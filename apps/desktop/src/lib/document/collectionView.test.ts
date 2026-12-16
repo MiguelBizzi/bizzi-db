@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import type { CollectionSchema, DocValue, DocumentPage, FilterClause } from '@db/shared';
+import { translatorFor } from '../../i18n';
 import { formatShell } from './docTree';
 import { findCommandText } from './findCommand';
 import {
@@ -196,5 +197,12 @@ describe('copyQueryFilter', () => {
     const unparsed = () => Promise.reject(new Error('bad'));
     expect(await copyQueryFilter(advanced, bar, barToPaste, unparsed)).toBe('{ url: /x/ }');
     expect(await copyQueryFilter({ enabled: true, draft: '  ' }, bar, barToPaste, unparsed)).toBe('');
+  });
+});
+
+describe('readOnlyBadge localized', () => {
+  test('names what is read-only in the reader locale', () => {
+    expect(readOnlyBadge({ kind: 'view' }, translatorFor('pt-BR').t)).toBe('View somente leitura');
+    expect(readOnlyBadge({ kind: 'timeseries' }, translatorFor('es').t)).toBe('Serie temporal de solo lectura');
   });
 });

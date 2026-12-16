@@ -1,0 +1,29 @@
+import type { Translation } from '@db/i18n';
+import type { palette as en } from '../en/palette';
+
+export const palette = {
+  dialog: 'Paleta de comandos',
+  close: 'Cerrar paleta de comandos',
+  placeholder: 'Busca tablas y consultas SQL o salta directo a una acción… ({shortcut})',
+  sections: {
+    quick: 'Comandos rápidos del espacio de trabajo',
+    tables: 'Tablas y vistas ({count})',
+    functions: 'Funciones ({count})',
+    queries: 'Consultas guardadas ({count})',
+  },
+  actions: {
+    newQuery: 'Abrir nueva pestaña de consulta SQL',
+    newView: 'Crear nueva vista',
+    newFunction: 'Crear nueva función',
+    toggleSidebar: 'Mostrar u ocultar barra lateral',
+    erd: 'Abrir diagrama visual interactivo del esquema (ERD)',
+    metrics: 'Estado de la base de datos y análisis de consultas lentas',
+    pending: 'Revisar cambios pendientes',
+    activity: 'Abrir el registro de actividad en tiempo real',
+  },
+  rows: { one: '{amount} fila', other: '{amount} filas' },
+  empty: 'No se encontraron tablas, funciones, consultas ni comandos.',
+  hints: '↑↓ navegar • Enter seleccionar • Esc cerrar • {shortcut} alternar',
+  activeDb: 'Base activa: {name}',
+  noDb: 'ninguna',
+} satisfies Translation<typeof en>;

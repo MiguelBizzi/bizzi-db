@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test';
+import { tEn, translatorFor } from '../../i18n';
 import { buildMenuModel, type MenuNode } from './menuModel';
 import { adaptMenuModel } from './platformAdapter';
 import { COMMANDS } from './registry';
@@ -35,12 +36,12 @@ const HELP_ITEMS: MenuNode[] = [
 
 describe('buildMenuModel', () => {
   test('top-level submenu ids on macOS', () => {
-    const ids = buildMenuModel().map((n) => (n.kind === 'submenu' ? n.id : n.kind));
+    const ids = buildMenuModel(tEn).map((n) => (n.kind === 'submenu' ? n.id : n.kind));
     expect(ids).toEqual(['app', 'file', 'edit', 'query', 'connection', 'view', 'window', 'help']);
   });
 
   test('submenu labels and window and help roles', () => {
-    const model = buildMenuModel();
+    const model = buildMenuModel(tEn);
     expect(model.map((n) => (n.kind === 'submenu' ? n.label : ''))).toEqual([
       'Bizzi DB',
       'File',
@@ -55,8 +56,33 @@ describe('buildMenuModel', () => {
     expect(submenu(model, 'help').role).toBe('help');
   });
 
+  test('submenu labels follow the language', () => {
+    const labels = (locale: 'pt-BR' | 'es') =>
+      buildMenuModel(translatorFor(locale).t).map((n) => (n.kind === 'submenu' ? n.label : ''));
+    expect(labels('pt-BR')).toEqual([
+      'Bizzi DB',
+      'Arquivo',
+      'Editar',
+      'Consulta',
+      'Conexão',
+      'Visualizar',
+      'Janela',
+      'Ajuda',
+    ]);
+    expect(labels('es')).toEqual([
+      'Bizzi DB',
+      'Archivo',
+      'Edición',
+      'Consulta',
+      'Conexión',
+      'Visualización',
+      'Ventana',
+      'Ayuda',
+    ]);
+  });
+
   test('every command appears in the model exactly once and every item is registered', () => {
-    const ids = itemIds(buildMenuModel());
+    const ids = itemIds(buildMenuModel(tEn));
     const known = new Set(COMMANDS.map((c) => c.id));
     for (const id of ids) expect(known.has(id)).toBe(true);
     // macOS keeps the predefined full screen item; Windows and Linux get the command from the adapter.
@@ -69,11 +95,11 @@ describe('buildMenuModel', () => {
   });
 
   test('edit submenu begins with predefined undo', () => {
-    expect(submenu(buildMenuModel(), 'edit').items[0]).toEqual({ kind: 'predefined', item: 'undo' });
+    expect(submenu(buildMenuModel(tEn), 'edit').items[0]).toEqual({ kind: 'predefined', item: 'undo' });
   });
 
   test('edit submenu holds the standard items, the grid commands, then toggle comment and format SQL', () => {
-    expect(submenu(buildMenuModel(), 'edit').items).toEqual([
+    expect(submenu(buildMenuModel(tEn), 'edit').items).toEqual([
       { kind: 'predefined', item: 'undo' },
       { kind: 'predefined', item: 'redo' },
       { kind: 'separator' },
@@ -98,7 +124,7 @@ describe('buildMenuModel', () => {
   });
 
   test('query submenu holds run, run all, a separator, then commit, discard and review pending changes', () => {
-    expect(submenu(buildMenuModel(), 'query').items).toEqual([
+    expect(submenu(buildMenuModel(tEn), 'query').items).toEqual([
       { kind: 'item', commandId: 'query.run' },
       { kind: 'item', commandId: 'query.runAll' },
       { kind: 'separator' },
@@ -109,7 +135,7 @@ describe('buildMenuModel', () => {
   });
 
   test('file submenu holds the new items, save and export, the close/reopen tab group, then close window', () => {
-    expect(submenu(buildMenuModel(), 'file').items).toEqual([
+    expect(submenu(buildMenuModel(tEn), 'file').items).toEqual([
       { kind: 'item', commandId: 'file.newQuery' },
       { kind: 'item', commandId: 'file.newConnection' },
       { kind: 'item', commandId: 'file.newTable' },
@@ -130,7 +156,7 @@ describe('buildMenuModel', () => {
   });
 
   test('connection submenu holds switch, back, edit, reconnect, disconnect, then the refresh commands', () => {
-    expect(submenu(buildMenuModel(), 'connection').items).toEqual([
+    expect(submenu(buildMenuModel(tEn), 'connection').items).toEqual([
       { kind: 'item', commandId: 'conn.switch' },
       { kind: 'item', commandId: 'conn.back' },
       { kind: 'item', commandId: 'conn.edit' },
@@ -150,7 +176,7 @@ describe('buildMenuModel', () => {
       label: 'Go to Tab',
       items: [1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => ({ kind: 'item', commandId: `view.tab.${n}` })),
     };
-    expect(submenu(buildMenuModel(), 'view').items).toEqual([
+    expect(submenu(buildMenuModel(tEn), 'view').items).toEqual([
       { kind: 'item', commandId: 'view.palette' },
       { kind: 'item', commandId: 'view.toggleSidebar' },
       { kind: 'separator' },
@@ -172,7 +198,7 @@ describe('buildMenuModel', () => {
   });
 
   test('the Go to Tab submenu has nine items, reached by the recursive walker', () => {
-    const view = submenu(buildMenuModel(), 'view');
+    const view = submenu(buildMenuModel(tEn), 'view');
     const goToTab = view.items.find((n) => n.kind === 'submenu' && n.id === 'view.goToTab');
     if (!goToTab || goToTab.kind !== 'submenu') throw new Error('no Go to Tab submenu');
     expect(goToTab.items).toHaveLength(9);
@@ -180,7 +206,7 @@ describe('buildMenuModel', () => {
   });
 
   test('app submenu shape', () => {
-    expect(submenu(buildMenuModel(), 'app').items).toEqual([
+    expect(submenu(buildMenuModel(tEn), 'app').items).toEqual([
       { kind: 'predefined', item: 'about' },
       { kind: 'item', commandId: 'app.checkUpdates' },
       { kind: 'separator' },
@@ -197,18 +223,18 @@ describe('buildMenuModel', () => {
   });
 
   test('help submenu holds the links, a separator, then Keyboard Shortcuts', () => {
-    expect(submenu(buildMenuModel(), 'help').items).toEqual(HELP_ITEMS);
+    expect(submenu(buildMenuModel(tEn), 'help').items).toEqual(HELP_ITEMS);
   });
 });
 
 describe('adaptMenuModel', () => {
   test('macos returns an equal model', () => {
-    const model = buildMenuModel();
-    expect(adaptMenuModel(model, 'macos')).toEqual(model);
+    const model = buildMenuModel(tEn);
+    expect(adaptMenuModel(model, 'macos', tEn)).toEqual(model);
   });
 
   test('macos keeps the predefined full screen item', () => {
-    expect(submenu(adaptMenuModel(buildMenuModel(), 'macos'), 'view').items).toContainEqual({
+    expect(submenu(adaptMenuModel(buildMenuModel(tEn), 'macos', tEn), 'view').items).toContainEqual({
       kind: 'predefined',
       item: 'fullscreen',
     });
@@ -217,13 +243,13 @@ describe('adaptMenuModel', () => {
   for (const platform of ['windows', 'linux'] as const) {
     describe(platform, () => {
       test('replaces the predefined full screen item with the registry command', () => {
-        const items = submenu(adaptMenuModel(buildMenuModel(), platform), 'view').items;
+        const items = submenu(adaptMenuModel(buildMenuModel(tEn), platform, tEn), 'view').items;
         expect(items).toContainEqual({ kind: 'item', commandId: 'view.toggleFullscreen' });
         expect(items).not.toContainEqual({ kind: 'predefined', item: 'fullscreen' });
       });
 
       test('removes the app submenu', () => {
-        const out = adaptMenuModel(buildMenuModel(), platform);
+        const out = adaptMenuModel(buildMenuModel(tEn), platform, tEn);
         expect(out.some((n) => n.kind === 'submenu' && n.id === 'app')).toBe(false);
         expect(out.map((n) => (n.kind === 'submenu' ? n.id : n.kind))).toEqual([
           'file',
@@ -237,12 +263,12 @@ describe('adaptMenuModel', () => {
       });
 
       test('edit ends with Settings after a separator', () => {
-        const items = submenu(adaptMenuModel(buildMenuModel(), platform), 'edit').items;
+        const items = submenu(adaptMenuModel(buildMenuModel(tEn), platform, tEn), 'edit').items;
         expect(items.slice(-2)).toEqual([{ kind: 'separator' }, { kind: 'item', commandId: 'app.settings' }]);
       });
 
       test('file ends with the quit entry after a separator', () => {
-        const items = submenu(adaptMenuModel(buildMenuModel(), platform), 'file').items;
+        const items = submenu(adaptMenuModel(buildMenuModel(tEn), platform, tEn), 'file').items;
         const quit: MenuNode =
           platform === 'linux' ? { kind: 'item', commandId: 'app.quit' } : { kind: 'predefined', item: 'quit' };
         expect(items.slice(-2)).toEqual([{ kind: 'separator' }, quit]);
@@ -250,7 +276,7 @@ describe('adaptMenuModel', () => {
       });
 
       test('help submenu holds about and check for updates, a separator, then the help items', () => {
-        const out = adaptMenuModel(buildMenuModel(), platform);
+        const out = adaptMenuModel(buildMenuModel(tEn), platform, tEn);
         expect(out.filter((n) => n.kind === 'submenu' && n.id === 'help').length).toBe(1);
         const help = submenu(out, 'help');
         expect(help.label).toBe('Help');
@@ -264,8 +290,8 @@ describe('adaptMenuModel', () => {
       });
 
       test('creates a help submenu with about and check for updates when the model has none', () => {
-        const model = buildMenuModel().filter((n) => !(n.kind === 'submenu' && n.id === 'help'));
-        expect(submenu(adaptMenuModel(model, platform), 'help').items).toEqual([
+        const model = buildMenuModel(tEn).filter((n) => !(n.kind === 'submenu' && n.id === 'help'));
+        expect(submenu(adaptMenuModel(model, platform, tEn), 'help').items).toEqual([
           { kind: 'predefined', item: 'about' },
           { kind: 'item', commandId: 'app.checkUpdates' },
         ]);
@@ -274,14 +300,14 @@ describe('adaptMenuModel', () => {
       test('drops services, hide, hideOthers and showAll', () => {
         const dropped = new Set(['services', 'hide', 'hideOthers', 'showAll']);
         let found = false;
-        walk(adaptMenuModel(buildMenuModel(), platform), (n) => {
+        walk(adaptMenuModel(buildMenuModel(tEn), platform, tEn), (n) => {
           if (n.kind === 'predefined' && dropped.has(n.item)) found = true;
         });
         expect(found).toBe(false);
       });
 
       test('keeps every command exactly once', () => {
-        const ids = itemIds(adaptMenuModel(buildMenuModel(), platform));
+        const ids = itemIds(adaptMenuModel(buildMenuModel(tEn), platform, tEn));
         for (const cmd of COMMANDS) {
           const expected = cmd.id === 'app.quit' && platform !== 'linux' ? 0 : 1;
           expect(ids.filter((id) => id === cmd.id).length).toBe(expected);
@@ -289,21 +315,21 @@ describe('adaptMenuModel', () => {
       });
 
       test('keeps the nested Go to Tab submenu inside View', () => {
-        const view = submenu(adaptMenuModel(buildMenuModel(), platform), 'view');
-        const neutral = submenu(buildMenuModel(), 'view');
+        const view = submenu(adaptMenuModel(buildMenuModel(tEn), platform, tEn), 'view');
+        const neutral = submenu(buildMenuModel(tEn), 'view');
         expect(view.items.slice(0, -1)).toEqual(neutral.items.slice(0, -1));
       });
 
       test('does not mutate its input', () => {
-        const model = buildMenuModel();
+        const model = buildMenuModel(tEn);
         const snapshot = structuredClone(model);
-        adaptMenuModel(model, platform);
+        adaptMenuModel(model, platform, tEn);
         expect(model).toEqual(snapshot);
       });
 
       test('merges into an existing help submenu instead of creating a second', () => {
         const model: MenuNode[] = [
-          ...buildMenuModel().filter((n) => !(n.kind === 'submenu' && n.id === 'help')),
+          ...buildMenuModel(tEn).filter((n) => !(n.kind === 'submenu' && n.id === 'help')),
           {
             kind: 'submenu',
             id: 'help',
@@ -313,7 +339,7 @@ describe('adaptMenuModel', () => {
           },
         ];
         const snapshot = structuredClone(model);
-        const out = adaptMenuModel(model, platform);
+        const out = adaptMenuModel(model, platform, tEn);
         expect(model).toEqual(snapshot);
         expect(out.filter((n) => n.kind === 'submenu' && n.id === 'help').length).toBe(1);
         expect(submenu(out, 'help').items).toEqual([

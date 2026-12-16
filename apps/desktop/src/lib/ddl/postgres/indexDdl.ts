@@ -6,6 +6,7 @@ import {
   versionAtLeast,
   type StorageParamSpec,
 } from '@db/database';
+import { tEn, type T } from '../../../i18n';
 import type { IndexDefinition, TableSchema } from '../../../types';
 import { qualifyTable as qualifyQuoted } from '../../schemaChange';
 import { emptyKeyDraft, type DdlPlan, type DdlResult, type IndexContext, type IndexDraft, type IndexKeyDraft } from '../types';
@@ -13,8 +14,6 @@ import { emptyKeyDraft, type DdlPlan, type DdlResult, type IndexContext, type In
 const { quoteIdent } = DIALECTS.PostgreSQL;
 const qualifyTable = (schema: string, name: string) => qualifyQuoted(schema, name, quoteIdent);
 const caps = DIALECTS.PostgreSQL.objects.indexes;
-
-const CONSTRAINT_LABEL = { primary: 'primary key', unique: 'unique', exclusion: 'exclusion' } as const;
 
 export function emptyIndexDraft(_table: TableSchema): IndexDraft {
   return {
@@ -99,9 +98,10 @@ export function suggestIndexName(draft: IndexDraft, ctx: IndexContext): string {
 function checkStorageParam(
   param: { name: string; value: string },
   spec: StorageParamSpec | undefined,
-  methodLabel: string
+  methodLabel: string,
+  t: T
 ): string | null {
-  if (!spec) return `${methodLabel} indexes have no storage parameter "${param.name}".`;
+  if (!spec) return t('schema.ddl.index.noStorageParam', { method: methodLabel, name: param.name });
   const value = param.value.trim();
   if (spec.kind === 'integer') {
     const n = Number(value);
@@ -109,65 +109,82 @@ function checkStorageParam(
       /^\d+$/.test(value) &&
       (spec.min === undefined || n >= spec.min) &&
       (spec.max === undefined || n <= spec.max);
-    return inRange ? null : `${spec.name} must be a whole number from ${spec.min} to ${spec.max}.`;
+    return inRange
+      ? null
+      : t('schema.ddl.index.integerParam', {
+          name: spec.name,
+          min: String(spec.min),
+          max: String(spec.max),
+        });
   }
   if (spec.kind === 'boolean') {
-    return /^(on|off|true|false)$/i.test(value) ? null : `${spec.name} must be on or off.`;
+    return /^(on|off|true|false)$/i.test(value)
+      ? null
+      : t('schema.ddl.index.booleanParam', { name: spec.name });
   }
   return spec.values?.includes(value.toLowerCase())
     ? null
-    : `${spec.name} must be one of ${spec.values?.join(', ')}.`;
+    : t('schema.ddl.index.enumParam', { name: spec.name, values: spec.values?.join(', ') ?? '' });
 }
 
 export function validateIndex(
   draft: IndexDraft,
   ctx: IndexContext,
-  original?: IndexDefinition
+  original?: IndexDefinition,
+  t: T = tEn
 ): string[] {
   const errors: string[] = [];
   const version = ctx.serverVersionNum;
   const name = draft.name.trim();
   const tableLabel = `${ctx.table.schema}.${ctx.table.name}`;
-  if (!name) errors.push('Index name is required.');
+  if (!name) errors.push(t('schema.ddl.index.nameRequired'));
   else if (byteLength(name) > caps.maxNameBytes) {
-    errors.push(`Index name is longer than ${caps.maxNameBytes} bytes.`);
+    errors.push(t('schema.ddl.index.nameTooLong', { max: String(caps.maxNameBytes) }));
   } else if (name !== original?.name && namesInSchema(ctx).has(name)) {
-    errors.push(`An index or table named "${name}" already exists in ${ctx.table.schema}.`);
+    errors.push(t('schema.ddl.index.nameTaken', { name, schema: ctx.table.schema }));
   }
 
   const keys = draft.keys;
-  if (keys.length === 0) errors.push('Add at least one column or expression.');
+  if (keys.length === 0) errors.push(t('schema.ddl.index.addKey'));
   const columnNames = new Set(ctx.table.columns.map((column) => column.name));
   for (const key of keys) {
     if (!key.value.trim()) {
-      errors.push(key.kind === 'column' ? 'Choose a column for every key.' : 'Expression keys cannot be empty.');
+      errors.push(
+        key.kind === 'column'
+          ? t('schema.ddl.index.chooseColumn')
+          : t('schema.ddl.index.expressionEmpty')
+      );
     } else if (key.kind === 'column' && !columnNames.has(key.value)) {
-      errors.push(`Column "${key.value}" does not exist on ${tableLabel}.`);
+      errors.push(t('schema.ddl.index.columnMissing', { column: key.value, table: tableLabel }));
     }
   }
   for (const column of draft.include) {
-    if (!columnNames.has(column)) errors.push(`Column "${column}" does not exist on ${tableLabel}.`);
+    if (!columnNames.has(column)) {
+      errors.push(t('schema.ddl.index.columnMissing', { column, table: tableLabel }));
+    }
   }
 
   const method = indexMethod(caps, draft.method);
   if (!method) {
-    errors.push(`Unknown index method "${draft.method}".`);
+    errors.push(t('schema.ddl.index.unknownMethod', { method: draft.method }));
     return errors;
   }
-  if (draft.unique && !method.unique) errors.push(`${method.label} indexes cannot be unique.`);
+  if (draft.unique && !method.unique) {
+    errors.push(t('schema.ddl.index.notUnique', { method: method.label }));
+  }
   if (!method.ordering && keys.some((key) => key.descending || key.nulls !== 'default')) {
-    errors.push(`${method.label} indexes have no key ordering (ASC/DESC, NULLS).`);
+    errors.push(t('schema.ddl.index.noOrdering', { method: method.label }));
   }
   if (!method.multiColumn && keys.length > 1) {
-    errors.push(`${method.label} indexes cover a single key.`);
+    errors.push(t('schema.ddl.index.singleKey', { method: method.label }));
   }
   if (draft.include.length > 0 && !methodSupportsInclude(method, version)) {
-    errors.push(`${method.label} indexes do not support INCLUDE columns on this server.`);
+    errors.push(t('schema.ddl.index.noInclude', { method: method.label }));
   }
   if (draft.nullsNotDistinct) {
-    if (!draft.unique) errors.push('NULLS NOT DISTINCT only applies to unique indexes.');
+    if (!draft.unique) errors.push(t('schema.ddl.index.nndUnique'));
     else if (!versionAtLeast(version, caps.nullsNotDistinctMinVersion)) {
-      errors.push('NULLS NOT DISTINCT needs PostgreSQL 15 or later.');
+      errors.push(t('schema.ddl.index.nndVersion'));
     }
   }
   const specs = storageParamsFor(method, version);
@@ -175,7 +192,8 @@ export function validateIndex(
     const error = checkStorageParam(
       param,
       specs.find((spec) => spec.name === param.name),
-      method.label
+      method.label,
+      t
     );
     if (error && !errors.includes(error)) errors.push(error);
   }
@@ -217,20 +235,22 @@ function refuse(reason: string): DdlResult {
   return { ok: false, reason };
 }
 
-function constraintRefusal(index: IndexDefinition): DdlResult | null {
+function constraintRefusal(index: IndexDefinition, t: T): DdlResult | null {
   if (!index.constraint) return null;
   return refuse(
-    `This index enforces the ${CONSTRAINT_LABEL[index.constraint.kind]} constraint "${index.constraint.name}". ` +
-      'Change it with ALTER TABLE … DROP/ADD CONSTRAINT instead.'
+    t('schema.ddl.index.constraintManaged', {
+      kind: t(`schema.ddl.index.constraintKind.${index.constraint.kind}`),
+      name: index.constraint.name,
+    })
   );
 }
 
-export function createIndex(draft: IndexDraft, ctx: IndexContext): DdlResult {
-  const errors = validateIndex(draft, ctx);
+export function createIndex(draft: IndexDraft, ctx: IndexContext, t: T = tEn): DdlResult {
+  const errors = validateIndex(draft, ctx, undefined, t);
   if (errors.length > 0) return refuse(errors[0]);
   const warnings = draft.concurrently
-    ? ['CONCURRENTLY builds without blocking writes but takes longer, and runs outside a transaction. If it fails it leaves an INVALID index to drop.']
-    : ['Building the index blocks writes to the table until it finishes. Use CONCURRENTLY on busy tables.'];
+    ? [t('schema.ddl.index.buildConcurrently')]
+    : [t('schema.ddl.index.buildBlocks')];
   return {
     ok: true,
     mode: 'create',
@@ -275,11 +295,12 @@ function isStructuralChange(before: IndexDraft, after: IndexDraft): boolean {
 export function planIndexChange(
   original: IndexDefinition,
   draft: IndexDraft,
-  ctx: IndexContext
+  ctx: IndexContext,
+  t: T = tEn
 ): DdlResult {
-  const refusal = constraintRefusal(original);
+  const refusal = constraintRefusal(original, t);
   if (refusal) return refusal;
-  const errors = validateIndex(draft, ctx, original);
+  const errors = validateIndex(draft, ctx, original, t);
   if (errors.length > 0) return refuse(errors[0]);
 
   const before = indexDraftFrom(original);
@@ -296,10 +317,7 @@ export function planIndexChange(
           createStatement({ ...draft, ifNotExists: false }, ctx.table, newName, false),
         ],
         transactional: true,
-        warnings: [
-          'PostgreSQL cannot alter an index this way, so it is dropped and rebuilt in one transaction. ' +
-            'The rebuild blocks writes to the table until it finishes; use CONCURRENTLY on busy tables.',
-        ],
+        warnings: [t('schema.ddl.index.rebuildInTransaction')],
       };
     }
     const renamed = newName !== original.name;
@@ -321,9 +339,12 @@ export function planIndexChange(
       statements,
       transactional: false,
       warnings: [
-        `The replacement "${buildName}" is built concurrently, then the old index is dropped${renamed ? '' : ' and the replacement renamed'}. ` +
-          'These steps run separately: if one fails, check for a leftover (possibly INVALID) ' +
-          `"${buildName}" index and drop it.`,
+        t(
+          renamed
+            ? 'schema.ddl.index.rebuildConcurrentlyRenamed'
+            : 'schema.ddl.index.rebuildConcurrentlySwapped',
+          { name: buildName }
+        ),
       ],
     };
   }
@@ -348,10 +369,10 @@ export function planIndexChange(
   }
   const warnings: string[] = [];
   if (statements.some((sql) => sql.includes('SET TABLESPACE'))) {
-    warnings.push('Moving the index rewrites it and locks the table while it is copied.');
+    warnings.push(t('schema.ddl.index.moveRewrites'));
   }
   if (set.length > 0 || reset.length > 0) {
-    warnings.push('Storage parameters apply to new pages; REINDEX to apply them to existing ones.');
+    warnings.push(t('schema.ddl.index.paramsApplyToNew'));
   }
   const plan: DdlPlan = {
     ok: true,
@@ -366,9 +387,10 @@ export function planIndexChange(
 export function dropIndex(
   index: IndexDefinition,
   table: TableSchema,
-  opts: { concurrently: boolean }
+  opts: { concurrently: boolean },
+  t: T = tEn
 ): DdlResult {
-  const refusal = constraintRefusal(index);
+  const refusal = constraintRefusal(index, t);
   if (refusal) return refusal;
   const concurrently = opts.concurrently ? 'CONCURRENTLY ' : '';
   return {

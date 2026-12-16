@@ -1,4 +1,5 @@
 import { DIALECTS } from '@db/database';
+import { tEn, type T } from '../../../i18n';
 import type { IndexDefinition, TableSchema } from '../../../types';
 import { qualifyTable as qualifyQuoted } from '../../schemaChange';
 import {
@@ -58,18 +59,25 @@ export function suggestIndexName(draft: IndexDraft, ctx: IndexContext): string {
   return base;
 }
 
-export function validateIndex(draft: IndexDraft, _ctx: IndexContext, _original?: IndexDefinition): string[] {
+export function validateIndex(
+  draft: IndexDraft,
+  _ctx: IndexContext,
+  _original?: IndexDefinition,
+  t: T = tEn
+): string[] {
   const errors: string[] = [];
   const name = draft.name.trim();
-  if (!name) errors.push('Name is required.');
+  if (!name) errors.push(t('schema.ddl.nameRequired'));
   else if (new TextEncoder().encode(name).length > caps.maxNameBytes) {
-    errors.push(`Name is longer than ${caps.maxNameBytes} bytes.`);
+    errors.push(t('schema.ddl.nameTooLong', { max: String(caps.maxNameBytes) }));
   }
-  if (draft.keys.length === 0) errors.push('Add at least one key.');
-  if (draft.keys.some((key) => !key.value.trim())) errors.push('Every key needs a column or expression.');
+  if (draft.keys.length === 0) errors.push(t('lib.document.indexDraft.addKey'));
+  if (draft.keys.some((key) => !key.value.trim())) {
+    errors.push(t('schema.ddl.index.keyNeedsColumnOrExpression'));
+  }
   const method = draft.method.toLowerCase();
   if ((method === 'fulltext' || method === 'spatial') && draft.unique) {
-    errors.push(`${method.toUpperCase()} indexes cannot be unique.`);
+    errors.push(t('schema.ddl.index.notUnique', { method: method.toUpperCase() }));
   }
   return errors;
 }
@@ -114,8 +122,8 @@ function refuse(reason: string): DdlResult {
   return { ok: false, reason };
 }
 
-export function createIndex(draft: IndexDraft, ctx: IndexContext): DdlResult {
-  const errors = validateIndex(draft, ctx);
+export function createIndex(draft: IndexDraft, ctx: IndexContext, t: T = tEn): DdlResult {
+  const errors = validateIndex(draft, ctx, undefined, t);
   if (errors.length > 0) return refuse(errors[0]);
   return {
     ok: true,
@@ -123,7 +131,7 @@ export function createIndex(draft: IndexDraft, ctx: IndexContext): DdlResult {
     statements: [createStatement(draft, ctx.table, draft.name.trim())],
     transactional: !draft.concurrently,
     warnings: draft.concurrently
-      ? ['ALGORITHM=INPLACE, LOCK=NONE asks MySQL not to copy the table. It can still refuse and copy it.']
+      ? [t('schema.ddl.index.mysqlInplace')]
       : [],
   };
 }
@@ -138,8 +146,13 @@ function structural(before: IndexDraft, after: IndexDraft): boolean {
   );
 }
 
-export function planIndexChange(original: IndexDefinition, draft: IndexDraft, ctx: IndexContext): DdlResult {
-  const errors = validateIndex(draft, ctx, original);
+export function planIndexChange(
+  original: IndexDefinition,
+  draft: IndexDraft,
+  ctx: IndexContext,
+  t: T = tEn
+): DdlResult {
+  const errors = validateIndex(draft, ctx, original, t);
   if (errors.length > 0) return refuse(errors[0]);
   const before = indexDraftFrom(original);
   const table = qualify(ctx.table.schema, ctx.table.name);
@@ -150,7 +163,7 @@ export function planIndexChange(original: IndexDefinition, draft: IndexDraft, ct
       mode: 'recreate',
       statements: [`ALTER TABLE ${table} DROP PRIMARY KEY, ADD PRIMARY KEY (${draft.keys.map(keySql).join(', ')});`],
       transactional: false,
-      warnings: ['MySQL commits this DDL immediately. It cannot be rolled back.'],
+      warnings: [t('schema.ddl.mysqlCommits')],
     };
   }
   if (!structural(before, draft)) {
@@ -171,7 +184,7 @@ export function planIndexChange(original: IndexDefinition, draft: IndexDraft, ct
       mode: 'alter',
       statements,
       transactional: false,
-      warnings: ['MySQL commits this DDL immediately. It cannot be rolled back.'],
+      warnings: [t('schema.ddl.mysqlCommits')],
     };
   }
   return {
@@ -179,11 +192,16 @@ export function planIndexChange(original: IndexDefinition, draft: IndexDraft, ct
     mode: 'recreate',
     statements: [`ALTER TABLE ${table} DROP INDEX ${quoteIdent(original.name)}, ADD ${indexBody(draft, newName)};`],
     transactional: false,
-    warnings: ['The index is dropped and added in one ALTER TABLE. MySQL still commits DDL immediately.'],
+    warnings: [t('schema.ddl.index.mysqlDropAdd')],
   };
 }
 
-export function dropIndex(index: IndexDefinition, table: TableSchema, opts: { concurrently: boolean }): DdlResult {
+export function dropIndex(
+  index: IndexDefinition,
+  table: TableSchema,
+  opts: { concurrently: boolean },
+  t: T = tEn
+): DdlResult {
   const qualified = qualify(table.schema, table.name);
   const online = opts.concurrently && !index.isPrimary ? ' ALGORITHM=INPLACE, LOCK=NONE' : '';
   const sql = index.isPrimary
@@ -194,6 +212,6 @@ export function dropIndex(index: IndexDefinition, table: TableSchema, opts: { co
     mode: 'drop',
     statements: [sql],
     transactional: false,
-    warnings: ['MySQL commits this DDL immediately. It cannot be rolled back.'],
+    warnings: [t('schema.ddl.mysqlCommits')],
   };
 }

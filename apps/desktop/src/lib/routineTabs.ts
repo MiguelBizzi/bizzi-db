@@ -1,7 +1,8 @@
+import { tEn, type T } from '../i18n';
 import type { RoutineDefinition } from '../types';
 
-export function routineTabTitle(routine: Pick<RoutineDefinition, 'name' | 'kind'>): string {
-  return `${routine.name} (${routine.kind === 'procedure' ? 'Procedure' : 'Function'})`;
+export function routineTabTitle(routine: Pick<RoutineDefinition, 'name' | 'kind'>, t: T = tEn): string {
+  return t(routine.kind === 'procedure' ? 'app.tab.procedure' : 'app.tab.function', { name: routine.name });
 }
 
 export interface RoutineTarget {

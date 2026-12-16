@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import type { CollectionSchema, DatabaseSchema } from '../../types';
 import { collectionCountLabel, collectionDatabases, filterCollections } from './explorer';
+import { createFormatters } from '@db/i18n';
 
 const c = (database: string, name: string, patch: Partial<CollectionSchema> = {}): CollectionSchema => ({
   id: `${database}.${name}`,
@@ -66,5 +67,12 @@ describe('collectionCountLabel', () => {
   test('formats known counts', () => {
     expect(collectionCountLabel(c('a', 'b', { documentCount: 0 }))).toBe('0');
     expect(collectionCountLabel(c('a', 'b', { documentCount: 1234 }))).toBe('1,234');
+  });
+});
+
+describe('collectionCountLabel localized', () => {
+  test('counts use the locale grouping', () => {
+    expect(collectionCountLabel({ documentCount: 12345 } as CollectionSchema, createFormatters('pt-BR'))).toBe('12.345');
+    expect(collectionCountLabel({ documentCount: 12345 } as CollectionSchema)).toBe('12,345');
   });
 });

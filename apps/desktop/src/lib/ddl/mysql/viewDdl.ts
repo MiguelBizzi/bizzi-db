@@ -1,4 +1,5 @@
 import { DIALECTS } from '@db/database';
+import { tEn, type T } from '../../../i18n';
 import type { TableSchema } from '../../../types';
 import { qualifyTable as qualifyQuoted } from '../../schemaChange';
 import type { DdlResult, ViewDraft } from '../types';
@@ -40,12 +41,12 @@ export function viewDraftFrom(view: TableSchema): ViewDraft {
   };
 }
 
-export function validateView(draft: ViewDraft): string[] {
+export function validateView(draft: ViewDraft, t: T = tEn): string[] {
   const errors: string[] = [];
-  if (!draft.name.trim()) errors.push('Name is required.');
-  if (!draft.schema.trim()) errors.push('Schema is required.');
-  if (!clean(draft.definition)) errors.push('Definition is required.');
-  if (draft.materialized) errors.push('MySQL has no materialized views.');
+  if (!draft.name.trim()) errors.push(t('schema.ddl.nameRequired'));
+  if (!draft.schema.trim()) errors.push(t('schema.ddl.schemaRequired'));
+  if (!clean(draft.definition)) errors.push(t('schema.ddl.definitionRequired'));
+  if (draft.materialized) errors.push(t('schema.ddl.view.noMaterialized'));
   return errors;
 }
 
@@ -55,15 +56,15 @@ function createStatement(draft: ViewDraft, schema = draft.schema, name = draft.n
   return `CREATE OR REPLACE${security} VIEW ${qualify(schema.trim(), name.trim())} AS\n${clean(draft.definition)}${option};`;
 }
 
-export function createView(draft: ViewDraft): DdlResult {
-  const errors = validateView(draft);
+export function createView(draft: ViewDraft, t: T = tEn): DdlResult {
+  const errors = validateView(draft, t);
   if (errors.length > 0) return { ok: false, reason: errors[0] };
-  const warnings = draft.comment.trim() ? ['MySQL views have no comment. The comment is not saved.'] : [];
+  const warnings = draft.comment.trim() ? [t('schema.ddl.view.noComment')] : [];
   return { ok: true, mode: 'create', statements: [createStatement(draft)], transactional: false, warnings };
 }
 
-export function planViewChange(view: TableSchema, draft: ViewDraft): DdlResult {
-  const errors = validateView(draft);
+export function planViewChange(view: TableSchema, draft: ViewDraft, t: T = tEn): DdlResult {
+  const errors = validateView(draft, t);
   if (errors.length > 0) return { ok: false, reason: errors[0] };
   const renamed = draft.name.trim() !== view.name || draft.schema.trim() !== view.schema;
   if (!renamed && createStatement(draft) === createStatement(viewDraftFrom(view))) {
@@ -77,7 +78,7 @@ export function planViewChange(view: TableSchema, draft: ViewDraft): DdlResult {
         `RENAME TABLE ${qualify(view.schema, view.name)} TO ${qualify(draft.schema.trim(), draft.name.trim())};`,
       ],
       transactional: false,
-      warnings: ['MySQL commits this DDL immediately. It cannot be rolled back.'],
+      warnings: [t('schema.ddl.mysqlCommits')],
     };
   }
   const statements = [createStatement(draft, view.schema, view.name)];
@@ -91,16 +92,16 @@ export function planViewChange(view: TableSchema, draft: ViewDraft): DdlResult {
     mode: 'replace',
     statements,
     transactional: false,
-    warnings: ['CREATE OR REPLACE VIEW commits immediately.'],
+    warnings: [t('schema.ddl.view.replaceCommits')],
   };
 }
 
-export function dropView(view: TableSchema): DdlResult {
+export function dropView(view: TableSchema, t: T = tEn): DdlResult {
   return {
     ok: true,
     mode: 'drop',
     statements: [`DROP VIEW ${qualify(view.schema, view.name)};`],
     transactional: false,
-    warnings: ['MySQL commits this DDL immediately. It cannot be rolled back.'],
+    warnings: [t('schema.ddl.mysqlCommits')],
   };
 }

@@ -1,4 +1,7 @@
 import type { FieldSample } from '@db/shared';
+import type { MessageKey } from '@db/i18n';
+import type { DesktopMessages } from '../../locales';
+import { tEn, type T } from '../../i18n';
 
 export type ShellCompletionType = 'collection' | 'method' | 'operator' | 'field' | 'keyword';
 
@@ -82,55 +85,57 @@ const SNIPPETS: { text: string; caret: number }[] = [
   { text: 'countDocuments({})', caret: 'countDocuments({'.length },
 ];
 
-const QUERY_OPERATORS: Record<string, string> = {
-  $eq: 'equal to',
-  $ne: 'not equal to',
-  $gt: 'greater than',
-  $gte: 'greater than or equal',
-  $lt: 'less than',
-  $lte: 'less than or equal',
-  $in: 'in array',
-  $nin: 'not in array',
-  $exists: 'field exists',
-  $type: 'BSON type is',
-  $regex: 'matches pattern',
-  $and: 'all match',
-  $or: 'any matches',
-  $nor: 'none match',
-  $not: 'does not match',
-  $elemMatch: 'an element matches',
-  $size: 'array length is',
-  $all: 'contains all',
+type Described = MessageKey<DesktopMessages>;
+
+const QUERY_OPERATORS: Record<string, Described> = {
+  $eq: 'document.complete.query.eq',
+  $ne: 'document.complete.query.ne',
+  $gt: 'document.complete.query.gt',
+  $gte: 'document.complete.query.gte',
+  $lt: 'document.complete.query.lt',
+  $lte: 'document.complete.query.lte',
+  $in: 'document.complete.query.in',
+  $nin: 'document.complete.query.nin',
+  $exists: 'document.complete.query.exists',
+  $type: 'document.complete.query.type',
+  $regex: 'document.complete.query.regex',
+  $and: 'document.complete.query.and',
+  $or: 'document.complete.query.or',
+  $nor: 'document.complete.query.nor',
+  $not: 'document.complete.query.not',
+  $elemMatch: 'document.complete.query.elemMatch',
+  $size: 'document.complete.query.size',
+  $all: 'document.complete.query.all',
 };
-const UPDATE_OPERATORS: Record<string, string> = {
-  $set: 'set fields',
-  $unset: 'remove fields',
-  $inc: 'add to a number',
-  $push: 'append to an array',
-  $pull: 'remove from an array',
-  $addToSet: 'append if missing',
-  $rename: 'rename fields',
+const UPDATE_OPERATORS: Record<string, Described> = {
+  $set: 'document.complete.update.set',
+  $unset: 'document.complete.update.unset',
+  $inc: 'document.complete.update.inc',
+  $push: 'document.complete.update.push',
+  $pull: 'document.complete.update.pull',
+  $addToSet: 'document.complete.update.addToSet',
+  $rename: 'document.complete.update.rename',
 };
-const ACCUMULATORS: Record<string, string> = {
-  $sum: 'sum',
-  $avg: 'average',
-  $min: 'minimum',
-  $max: 'maximum',
-  $first: 'first value',
-  $last: 'last value',
+const ACCUMULATORS: Record<string, Described> = {
+  $sum: 'document.complete.accumulator.sum',
+  $avg: 'document.complete.accumulator.avg',
+  $min: 'document.complete.accumulator.min',
+  $max: 'document.complete.accumulator.max',
+  $first: 'document.complete.accumulator.first',
+  $last: 'document.complete.accumulator.last',
 };
-const STAGES: Record<string, string> = {
-  $match: 'filter documents',
-  $project: 'shape fields',
-  $group: 'group by a key',
-  $sort: 'order documents',
-  $limit: 'keep the first n',
-  $skip: 'skip the first n',
-  $unwind: 'one document per array element',
-  $lookup: 'join another collection',
-  $addFields: 'add computed fields',
-  $count: 'count documents',
-  $facet: 'run sub-pipelines',
+const STAGES: Record<string, Described> = {
+  $match: 'document.complete.stage.match',
+  $project: 'document.complete.stage.project',
+  $group: 'document.complete.stage.group',
+  $sort: 'document.complete.stage.sort',
+  $limit: 'document.complete.stage.limit',
+  $skip: 'document.complete.stage.skip',
+  $unwind: 'document.complete.stage.unwind',
+  $lookup: 'document.complete.stage.lookup',
+  $addFields: 'document.complete.stage.addFields',
+  $count: 'document.complete.stage.count',
+  $facet: 'document.complete.stage.facet',
 };
 
 const BOOST = { field: 10, collection: 5, method: 4, operator: 3, snippet: 2, keyword: 0 };
@@ -228,6 +233,10 @@ function entries(table: Record<string, string>, type: ShellCompletionType, boost
   return Object.entries(table).map(([label, detail]) => ({ label, type, detail, boost }));
 }
 
+function described(table: Record<string, Described>, type: ShellCompletionType, boost: number, t: T): ShellCompletion[] {
+  return Object.entries(table).map(([label, key]) => ({ label, type, detail: t(key), boost }));
+}
+
 function plain(labels: string[], type: ShellCompletionType, detail?: string): ShellCompletion[] {
   return labels.map((label) => ({ label, type, detail, boost: BOOST[type] }));
 }
@@ -243,14 +252,14 @@ function result(caret: number, word: string, candidates: ShellCompletion[]) {
   return ranked.length === 0 ? null : { from: caret - word.length, options: ranked.map(({ option }) => option) };
 }
 
-function methodCompletions(caret: number, word: string) {
+function methodCompletions(caret: number, word: string, t: T) {
   const snippets = SNIPPETS.map(
     ({ text, caret: at }): ShellCompletion => ({
       label: text,
       type: 'keyword',
       apply: text,
       caret: at,
-      detail: 'snippet',
+      detail: t('document.complete.snippet'),
       boost: BOOST.snippet,
     }),
   );
@@ -269,7 +278,7 @@ function fieldOptions(fields: ShellField[]): ShellCompletion[] {
 
 type KeyMode = 'shell' | 'filter';
 
-function keyCompletions(before: string, caret: number, scanned: Scan, fields: ShellField[], mode: KeyMode) {
+function keyCompletions(before: string, caret: number, scanned: Scan, fields: ShellField[], mode: KeyMode, t: T) {
   const word = /[$\w.]*$/.exec(before)![0];
   const prior = before.slice(0, before.length - word.length).trimEnd();
   if (!prior.endsWith('{') && !prior.endsWith(',')) return null;
@@ -283,7 +292,7 @@ function keyCompletions(before: string, caret: number, scanned: Scan, fields: Sh
     stack[n - 3].ch === '(' &&
     before.slice(0, stack[n - 3].at).trimEnd().endsWith('.aggregate');
   if (stage && (word === '' || word.startsWith('$'))) {
-    return result(caret, word, entries(STAGES, 'operator', BOOST.operator));
+    return result(caret, word, described(STAGES, 'operator', BOOST.operator, t));
   }
 
   if (word.startsWith('$')) {
@@ -293,15 +302,15 @@ function keyCompletions(before: string, caret: number, scanned: Scan, fields: Sh
       ...(mode === 'shell' ? UPDATE_OPERATORS : {}),
       ...(pipeline ? ACCUMULATORS : {}),
     };
-    return result(caret, word, entries(operators, 'operator', BOOST.operator));
+    return result(caret, word, described(operators, 'operator', BOOST.operator, t));
   }
   return result(caret, word, fieldOptions(fields));
 }
 
-function collectionCompletions(prefix: string, caret: number, ctx: ShellCompletionContext) {
+function collectionCompletions(prefix: string, caret: number, ctx: ShellCompletionContext, t: T) {
   const names = ctx.collections.filter((name) => COLLECTION_NAME.test(name));
   return result(caret, prefix, [
-    ...plain(names, 'collection', 'collection'),
+    ...plain(names, 'collection', t('document.complete.collection')),
     ...entries(DB_HELPERS, 'method', BOOST.method),
   ]);
 }
@@ -310,6 +319,7 @@ export function shellCompletions(
   text: string,
   caret: number,
   ctx: ShellCompletionContext,
+  t: T = tEn,
 ): { from: number; options: ShellCompletion[] } | null {
   const before = text.slice(0, caret);
   const scanned = scan(before);
@@ -317,7 +327,7 @@ export function shellCompletions(
 
   const { stack } = scanned;
   if (stack.length > 0) {
-    return stack[stack.length - 1].ch === '{' ? keyCompletions(before, caret, scanned, ctx.fields, 'shell') : null;
+    return stack[stack.length - 1].ch === '{' ? keyCompletions(before, caret, scanned, ctx.fields, 'shell', t) : null;
   }
 
   const stmt = before.slice(scanned.stmtStart).trimStart();
@@ -328,18 +338,18 @@ export function shellCompletions(
   }
 
   const bracket = BRACKET_METHOD.exec(stmt);
-  if (bracket) return methodCompletions(caret, bracket[5]);
+  if (bracket) return methodCompletions(caret, bracket[5], t);
 
   const dbDot = /^db\.([\w$.]*)$/.exec(stmt);
   if (dbDot) {
     const path = dbDot[1];
     const dot = path.lastIndexOf('.');
-    if (dot < 0) return collectionCompletions(path, caret, ctx);
+    if (dot < 0) return collectionCompletions(path, caret, ctx, t);
     const collection = path.slice(0, dot);
     const method = path.slice(dot + 1);
-    const methods = () => methodCompletions(caret, method);
+    const methods = () => methodCompletions(caret, method, t);
     if (ctx.collections.includes(collection)) return methods();
-    if (ctx.collections.some((name) => name.startsWith(path))) return collectionCompletions(path, caret, ctx);
+    if (ctx.collections.some((name) => name.startsWith(path))) return collectionCompletions(path, caret, ctx, t);
     return collection.includes('.') ? null : methods();
   }
 
@@ -356,12 +366,13 @@ export function filterCompletions(
   text: string,
   caret: number,
   fields: ShellField[],
+  t: T = tEn,
 ): { from: number; options: ShellCompletion[] } | null {
   const before = text.slice(0, caret);
   const scanned = scan(before);
   if (scanned.inString || scanned.inComment) return null;
   const top = scanned.stack[scanned.stack.length - 1];
-  return top?.ch === '{' ? keyCompletions(before, caret, scanned, fields, 'filter') : null;
+  return top?.ch === '{' ? keyCompletions(before, caret, scanned, fields, 'filter', t) : null;
 }
 
 const METHOD_ALTERNATION = Object.keys(METHODS).join('|');

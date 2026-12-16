@@ -1,6 +1,7 @@
 import React from 'react';
 import { AlertTriangle, RotateCcw } from 'lucide-react';
 import { crashDetails, crashMessage, reportCrash } from '../lib/crashReport';
+import { tEn, useI18n, type T } from '../i18n';
 import { CopyButton } from './ui/CopyButton';
 
 interface ErrorBoundaryProps {
@@ -50,13 +51,23 @@ export class ErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoun
   }
 }
 
+// The app-level fallback also renders when the provider itself failed, so it cannot require one.
+function useCrashT(): T {
+  try {
+    return useI18n().t;
+  } catch {
+    return tEn;
+  }
+}
+
 export function PaneCrashFallback({ message, details, reset }: CrashFallbackProps) {
+  const t = useCrashT();
   return (
     <div className="h-full flex items-center justify-center p-6">
       <div className="max-w-lg w-full rounded-xl border border-red-500/30 bg-red-500/5 p-4 text-sm select-text">
         <div className="flex items-center gap-2 font-medium text-red-400">
           <AlertTriangle className="w-4 h-4 shrink-0" />
-          This view failed to render
+          {t('shell.crash.paneTitle')}
         </div>
         <p className="mt-2 text-xs text-muted-foreground break-all">{message}</p>
         <div className="mt-3 flex items-center gap-2">
@@ -66,9 +77,9 @@ export function PaneCrashFallback({ message, details, reset }: CrashFallbackProp
             className="pressable flex items-center gap-1.5 h-7 px-2.5 rounded-lg border border-border bg-card text-xs font-medium hover:bg-accent"
           >
             <RotateCcw className="w-3.5 h-3.5" />
-            Try again
+            {t('shell.crash.tryAgain')}
           </button>
-          <CopyButton text={details} label="Copy details" />
+          <CopyButton text={details} label={t('shell.crash.copyDetails')} />
         </div>
       </div>
     </div>
@@ -76,15 +87,16 @@ export function PaneCrashFallback({ message, details, reset }: CrashFallbackProp
 }
 
 export function AppCrashFallback({ message, details }: CrashFallbackProps) {
+  const t = useCrashT();
   return (
     <div className="h-screen w-screen flex items-center justify-center bg-background text-foreground p-8">
       <div className="max-w-xl w-full rounded-xl border border-border bg-card p-6 select-text">
         <div className="flex items-center gap-2 text-base font-semibold">
           <AlertTriangle className="w-5 h-5 text-red-400 shrink-0" />
-          Bizzi DB hit an unexpected error
+          {t('shell.crash.appTitle')}
         </div>
         <p className="mt-2 text-sm text-muted-foreground">
-          Your saved connections and queries are not affected. Reloading returns to the connection list.
+          {t('shell.crash.appBody')}
         </p>
         <pre className="mt-4 max-h-48 overflow-auto rounded-lg bg-muted p-3 text-xs whitespace-pre-wrap break-all">
           {message}
@@ -96,9 +108,9 @@ export function AppCrashFallback({ message, details }: CrashFallbackProps) {
             className="pressable flex items-center gap-1.5 h-8 px-3 rounded-lg bg-primary text-primary-foreground text-sm font-medium"
           >
             <RotateCcw className="w-4 h-4" />
-            Reload
+            {t('shell.crash.reload')}
           </button>
-          <CopyButton text={details} label="Copy details" />
+          <CopyButton text={details} label={t('shell.crash.copyDetails')} />
         </div>
       </div>
     </div>

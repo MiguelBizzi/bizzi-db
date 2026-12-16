@@ -1,6 +1,8 @@
 import { documentValueParse } from '@db/core';
 import type { ColumnDefinition, DocValue } from '@db/shared';
+import { tEn, type T } from '../../i18n';
 import { CellParseError, type CellCodec } from '../cellCodec';
+import { MessageError } from '../messageError';
 import { convertScalar, DocEditError, scalarText, scalarTypeOf, type ScalarType } from './docEdit';
 import { formatEditable, collapsedPrefix, formatShell, inlinePreview, previewText, typeLabel } from './docTree';
 
@@ -27,7 +29,7 @@ export function cellDocValue(value: unknown): DocumentCell {
   if (value === null || value === undefined) return { t: 'null' };
   if (typeof value === 'string') return { t: 'string', v: value };
   if (typeof value === 'object' && typeof (value as { t?: unknown }).t === 'string') return value as DocValue;
-  if (typeof value === 'object') throw new CellParseError("This value isn't a MongoDB value the grid can read.");
+  if (typeof value === 'object') throw new CellParseError(new MessageError('document.cell.unreadable'));
   return { t: 'string', v: String(value) };
 }
 
@@ -101,12 +103,12 @@ export const documentCellCodec: CellCodec = {
     if (!type) {
       // Binary, regex, timestamp and the like open with empty text too.
       if (text === '') return cell;
-      throw new CellParseError(`${typeLabel(cell as DocValue)} values can't be edited in the grid. Use Edit Document….`);
+      throw new CellParseError(new MessageError('document.cell.notEditable', { type: typeLabel(cell as DocValue) }));
     }
     try {
       return convertScalar(text, type);
     } catch (error) {
-      if (error instanceof DocEditError) throw new CellParseError(error.message);
+      if (error instanceof DocEditError) throw new CellParseError(error);
       throw error;
     }
   },
@@ -135,12 +137,12 @@ export const documentCellCodec: CellCodec = {
   },
   filterText: (value) => plainText(cellDocValue(value)),
   clipboardText: (value) => plainText(cellDocValue(value)),
-  insertText(value) {
+  insertText(value, t: T = tEn) {
     const cell = cellDocValue(value);
-    return isAbsent(cell) ? '' : previewText(cell);
+    return isAbsent(cell) ? '' : previewText(cell, undefined, t);
   },
-  extraSetActions(column) {
-    return column.name === '_id' ? [] : [{ id: 'remove-field', label: 'Remove field', value: REMOVE_FIELD }];
+  extraSetActions(column, t: T = tEn) {
+    return column.name === '_id' ? [] : [{ id: 'remove-field', label: t('document.cell.removeField'), value: REMOVE_FIELD }];
   },
   // Empty stages '', which would turn a number, date or object field into a string.
   allowsEmpty(value, column) {

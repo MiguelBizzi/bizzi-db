@@ -1,11 +1,13 @@
 import { useEffect, useRef } from 'react';
+import type { Locale } from '@db/i18n';
+import { translatorFor, useI18n, type T } from '../../i18n';
 import { invokeErrorMessage } from '../invokeError';
 import { toast } from '../toast';
 import { getLocalContext, registerScope, runCommand, subscribeBus, type CommandHandler } from './commandBus';
 import { createAltTapTracker } from './altTap';
 import { isTextInputTarget, type CommandContext } from './context';
 import { decideKeydown, isNavigationMouseButton } from './keyboard';
-import { installMenu, type MenuHost } from './menuHost';
+import { installMenu, type MenuApi, type MenuHost } from './menuHost';
 import { buildMenuModel } from './menuModel';
 import type { Platform } from './accelerator';
 import { adaptMenuModel } from './platformAdapter';
@@ -44,6 +46,7 @@ export function mergeMenuContext(
 /** React-free core of `useAppMenu`. Only reads the bus; never writes to it. */
 export function createMenuSync(opts: {
   getContext: () => CommandContext;
+  getT: () => T;
   onError: (error: unknown) => void;
 }): MenuSync {
   let host: MenuHost | null = null;
@@ -52,7 +55,7 @@ export function createMenuSync(opts: {
   let chain: Promise<void> = Promise.resolve();
 
   const sync = () => {
-    const state = menuState(opts.getContext());
+    const state = menuState(opts.getContext(), opts.getT());
     latest = state;
     const target = host;
     if (!target) return;
@@ -70,6 +73,47 @@ export function createMenuSync(opts: {
       return runCommand(commandId, opts.onError);
     },
     idle: () => chain,
+  };
+}
+
+/**
+ * Builds the native menu for a language and builds a new one when the language changes (the
+ * new menu replaces the old as the app menu). Asking again for the same language reuses the
+ * install, which keeps StrictMode's effect re-run from installing twice.
+ */
+export function createMenuInstaller(opts: {
+  platform: Platform;
+  onRun(commandId: string): void;
+  api?: MenuApi;
+  isTauri?: () => boolean;
+}): { hostFor(locale: Locale): Promise<MenuHost | null> } {
+  let current: { locale: Locale; host: Promise<MenuHost | null> } | null = null;
+  return {
+    hostFor(locale) {
+      if (current?.locale !== locale) {
+        const { t } = translatorFor(locale);
+        const previous = current?.host;
+        const installed = installMenu({
+          model: adaptMenuModel(buildMenuModel(t), opts.platform, t),
+          platform: opts.platform,
+          t,
+          locale,
+          onRun: opts.onRun,
+          api: opts.api,
+          isTauri: opts.isTauri,
+        });
+        current = {
+          locale,
+          host: installed.then(async (host) => {
+            if (host && previous) {
+              await previous.then((old) => old?.close()).catch((error) => console.error('Failed to close the previous menu', error));
+            }
+            return host;
+          }),
+        };
+      }
+      return current.host;
+    },
   };
 }
 
@@ -148,7 +192,7 @@ export function installMenuKeyboard(opts: {
 }
 
 /**
- * Installs the native menu once, registers `handlers` as the 'app' command scope, and keeps
+ * Installs the native menu (again when the language changes), registers `handlers` as the 'app' command scope, and keeps
  * item enablement in sync with `context`, local scope context and text-input focus.
  * `handlers` may be a fresh object every render; the set of command ids is fixed at mount.
  */
@@ -157,10 +201,14 @@ export function useAppMenu(args: { context: CommandContext; handlers: Record<str
   handlersRef.current = args.handlers;
   const contextRef = useRef(args.context);
   contextRef.current = args.context;
-  const installRef = useRef<Promise<MenuHost | null> | null>(null);
+  const { locale, t } = useI18n();
+  const tRef = useRef(t);
+  tRef.current = t;
+  const installerRef = useRef<ReturnType<typeof createMenuInstaller> | null>(null);
   const menuRef = useRef<MenuSync | null>(null);
   if (!menuRef.current) {
     menuRef.current = createMenuSync({
+      getT: () => tRef.current,
       getContext: () =>
         mergeMenuContext(
           contextRef.current,
@@ -168,7 +216,7 @@ export function useAppMenu(args: { context: CommandContext; handlers: Record<str
           // Read live rather than from focus events, which miss an input removed while focused.
           isTextInputTarget(document.activeElement),
         ),
-      onError: (error) => toast.error(invokeErrorMessage(error, 'Command failed')),
+      onError: (error) => toast.error(invokeErrorMessage(error, tRef.current('menu.commandFailed'))),
     });
   }
   const menu = menuRef.current;
@@ -197,21 +245,14 @@ export function useAppMenu(args: { context: CommandContext; handlers: Record<str
 
   useEffect(() => {
     menu.sync();
-  }, [args.context, menu]);
+  }, [args.context, menu, locale]);
 
   useEffect(() => {
     let active = true;
     const platform = currentPlatform();
-    // Refs survive StrictMode's effect re-run, so the second run reuses the first install.
-    if (!installRef.current) {
-      installRef.current = installMenu({
-        model: adaptMenuModel(buildMenuModel(), platform),
-        platform,
-        onRun: menu.run,
-      });
-    }
+    installerRef.current ??= createMenuInstaller({ platform, onRun: menu.run });
     const keys = platform === 'macos' ? null : installMenuKeyboard({ platform, target: window, run: menu.run });
-    void installRef.current.then((host) => {
+    void installerRef.current.hostFor(locale).then((host) => {
       if (!active || !host) return;
       menu.setHost(host);
       menu.sync();
@@ -222,5 +263,5 @@ export function useAppMenu(args: { context: CommandContext; handlers: Record<str
       keys?.dispose();
       menu.setHost(null);
     };
-  }, [menu]);
+  }, [menu, locale]);
 }

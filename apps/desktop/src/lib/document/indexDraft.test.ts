@@ -2,6 +2,7 @@ import { describe, expect, it } from 'bun:test';
 import type { IndexDraft } from '@db/shared';
 import type { DocumentCapabilities } from '@db/database';
 import { indexDraftSummary, validateIndexDraft } from './indexDraft';
+import { translatorFor } from '../../i18n';
 
 const ALL: DocumentCapabilities = {
   views: true,
@@ -175,5 +176,13 @@ describe('indexDraftSummary', () => {
 
   it('treats a blank partial filter as none', () => {
     expect(indexDraftSummary(draft({ partialFilter: '  ' }))).toBe('{ email: 1 }');
+  });
+});
+
+describe('validateIndexDraft localized', () => {
+  it('reads in Portuguese', () => {
+    expect(
+      validateIndexDraft({ keys: [] } as unknown as IndexDraft, {} as DocumentCapabilities, translatorFor('pt-BR').t)
+    ).toEqual(['Adicione pelo menos uma chave.']);
   });
 });

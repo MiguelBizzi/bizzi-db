@@ -24,6 +24,7 @@
         "@codemirror/view": "^6.43.15",
         "@db/core": "workspace:*",
         "@db/database": "workspace:*",
+        "@db/i18n": "workspace:*",
         "@db/shared": "workspace:*",
         "@db/storage": "workspace:*",
         "@lezer/highlight": "^1.2.5",
@@ -57,6 +58,7 @@
       "name": "web",
       "version": "0.1.0",
       "dependencies": {
+        "@db/i18n": "workspace:*",
         "@tailwindcss/vite": "^4.3.3",
         "@vitejs/plugin-react": "^5.2.0",
         "lucide-react": "^0.546.0",
@@ -85,6 +87,19 @@
       "version": "0.0.1",
       "dependencies": {
         "@db/shared": "workspace:*",
+      },
+    },
+    "packages/i18n": {
+      "name": "@db/i18n",
+      "version": "0.0.1",
+      "devDependencies": {
+        "@types/react": "^19.3.0",
+        "@types/react-dom": "^19.3.0",
+        "react": "^19.3.1",
+        "react-dom": "^19.3.1",
+      },
+      "peerDependencies": {
+        "react": "^19",
       },
     },
     "packages/shared": {
@@ -181,6 +196,8 @@
     "@db/core": ["@db/core@workspace:packages/core"],
 
     "@db/database": ["@db/database@workspace:packages/database"],
+
+    "@db/i18n": ["@db/i18n@workspace:packages/i18n"],
 
     "@db/shared": ["@db/shared@workspace:packages/shared"],
 

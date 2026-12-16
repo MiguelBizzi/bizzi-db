@@ -1,3 +1,5 @@
+import type { T } from '../i18n';
+
 export type TableActionId =
   | 'open'
   | 'openSql'
@@ -16,33 +18,35 @@ export interface TableActionDescriptor {
 }
 
 export function tableActionDescriptors(opts: {
+  t: T;
   isView?: boolean;
   hideEdit?: boolean;
 }): TableActionDescriptor[] {
   const isView = Boolean(opts.isView);
-  const noun = isView ? 'View' : 'Table';
   const items: TableActionDescriptor[] = [
-    { id: 'open', label: 'Open' },
-    { id: 'openSql', label: 'Open in SQL Editor' },
+    { id: 'open', label: opts.t('menu.context.open') },
+    { id: 'openSql', label: opts.t('menu.context.table.openSql') },
   ];
   if (!opts.hideEdit) {
     items.push(
-      { id: 'edit', label: `Edit ${noun}` },
-      { id: 'newIndex', label: 'New Index…', disabled: isView }
+      { id: 'edit', label: opts.t(isView ? 'menu.context.table.editView' : 'menu.context.table.editTable') },
+      { id: 'newIndex', label: opts.t('menu.context.table.newIndex'), disabled: isView }
     );
   }
   items.push(
-    { id: 'copySchema', label: isView ? 'Copy View Definition' : 'Copy Table Schema' },
+    { id: 'copySchema', label: opts.t(
+        isView ? 'menu.context.table.copyViewDefinition' : 'menu.context.table.copyTableSchema'
+      ) },
     { id: 'separator', separator: true },
     {
       id: 'empty',
-      label: 'Empty Table',
+      label: opts.t('menu.context.table.emptyTable'),
       danger: true,
       disabled: isView,
     },
     {
       id: 'delete',
-      label: `Delete ${noun}`,
+      label: opts.t(isView ? 'menu.context.table.deleteView' : 'menu.context.table.deleteTable'),
       danger: true,
       disabled: false,
     }

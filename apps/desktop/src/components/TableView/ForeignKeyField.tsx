@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { ChevronRight, Link, X } from 'lucide-react';
 import type { DatabaseDialect, TableSchema } from '../../types';
 import { registerScope, type CommandScope } from '../../lib/commands/commandBus';
+import { useI18n } from '../../i18n';
 import { shortcutLabel } from '../../lib/commands/shortcutLabel';
 import { ForeignKeySheet, type FkLookupFn } from './ForeignKeySheet';
 
@@ -34,6 +35,7 @@ export function ForeignKeyField({
   onSetNull,
   onLookup,
 }: ForeignKeyFieldProps) {
+  const { t } = useI18n();
   const [open, setOpen] = useState(false);
   const [initialQuery, setInitialQuery] = useState('');
   const scopeRef = useRef<CommandScope | null>(null);
@@ -85,7 +87,7 @@ export function ForeignKeyField({
           onFocus={onFocus}
           onBlur={onBlur}
           onKeyDown={onKeyDown}
-          title={`Choose from ${referencedTable.name} (${CHOOSE_SHORTCUT})`}
+          title={t('table.fkField.chooseTitle', { table: referencedTable.name, shortcut: CHOOSE_SHORTCUT })}
           className="group w-full h-9 pl-8 pr-14 flex items-center bg-background border border-border rounded-xl text-xs font-mono text-left focus:outline-none focus:border-primary hover:border-primary/50 disabled:opacity-50 disabled:cursor-not-allowed"
         >
           <Link className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-primary pointer-events-none" />
@@ -93,7 +95,7 @@ export function ForeignKeyField({
             <span className="truncate text-foreground">{value}</span>
           ) : (
             <span className="truncate text-muted-foreground font-sans">
-              Choose from {referencedTable.name}…
+              {t('table.fkField.choosePlaceholder', { table: referencedTable.name })}
             </span>
           )}
           <ChevronRight className="w-3.5 h-3.5 absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground pointer-events-none" />
@@ -101,7 +103,7 @@ export function ForeignKeyField({
         {value && !disabled && (
           <button
             type="button"
-            aria-label="Clear value"
+            aria-label={t('table.fkField.clear')}
             onClick={() => onChange('')}
             className="absolute right-8 top-1/2 -translate-y-1/2 p-0.5 rounded hover:bg-accent text-muted-foreground"
           >

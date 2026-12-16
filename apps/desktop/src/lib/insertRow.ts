@@ -1,3 +1,4 @@
+import { tEn, type T } from '../i18n';
 import type { ColumnDefinition, DatabaseDialect, TableSchema } from '../types';
 import { ident, moduleFor, qualify, stringLiteral } from './dialectQuote';
 
@@ -116,31 +117,31 @@ export function initialFields(columns: ColumnDefinition[]): Record<string, Inser
   return Object.fromEntries(columns.map((column) => [column.name, initialFieldState(column)]));
 }
 
-export function fieldError(column: ColumnDefinition, field: InsertFieldState): string | null {
+export function fieldError(column: ColumnDefinition, field: InsertFieldState, t: T = tEn): string | null {
   if (field.mode === 'default' || field.mode === 'null' || field.mode === 'now') return null;
   const trimmed = field.input.trim();
   if (trimmed === '') {
-    return isRequired(column) ? 'This field is required' : null;
+    return isRequired(column) ? t('lib.insertRow.required') : null;
   }
   const enums = enumValuesFor(column);
   if (enums.length > 0 && !enums.includes(field.input)) {
-    return 'Select a valid value';
+    return t('lib.insertRow.invalidValue');
   }
   const type = typeName(column);
   if (isBooleanType(type) && field.input !== 'true' && field.input !== 'false') {
-    return 'Invalid data type';
+    return t('lib.insertRow.invalidType');
   }
   if (isIntegerType(type) && !/^-?\d+$/.test(trimmed)) {
-    return 'Invalid data type';
+    return t('lib.insertRow.invalidType');
   }
   if (isDecimalType(type) && !Number.isFinite(Number(trimmed))) {
-    return 'Invalid data type';
+    return t('lib.insertRow.invalidType');
   }
   if (isJsonType(type)) {
     try {
       JSON.parse(field.input);
     } catch {
-      return 'Invalid data type';
+      return t('lib.insertRow.invalidType');
     }
   }
   return null;
@@ -148,12 +149,13 @@ export function fieldError(column: ColumnDefinition, field: InsertFieldState): s
 
 export function validateFields(
   columns: ColumnDefinition[],
-  fields: Record<string, InsertFieldState>
+  fields: Record<string, InsertFieldState>,
+  t: T = tEn
 ): Record<string, string> {
   const errors: Record<string, string> = {};
   for (const column of columns) {
     const field = fields[column.name] ?? initialFieldState(column);
-    const error = fieldError(column, field);
+    const error = fieldError(column, field, t);
     if (error) errors[column.name] = error;
   }
   return errors;

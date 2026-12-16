@@ -2,6 +2,7 @@ import React from "react";
 import { OverlayPresence } from "../ui/OverlayPresence";
 import { Drawer, DrawerPanel } from "../ui/Drawer";
 import { ActivityLogItem } from "../../types";
+import { useI18n } from "../../i18n";
 import { Logs, CheckCircle, AlertTriangle, User, X } from "lucide-react";
 
 interface ActivityLogDrawerProps {
@@ -15,6 +16,8 @@ const ActivityLogDrawerBody: React.FC<ActivityLogDrawerProps> = ({
   isOpen,
   onClose,
 }) => {
+  const { t, systemFormat } = useI18n();
+
   if (!isOpen) return null;
 
   return (
@@ -23,7 +26,7 @@ const ActivityLogDrawerBody: React.FC<ActivityLogDrawerProps> = ({
       <div className="p-4 border-b border-border bg-background/60 flex items-center justify-between">
         <div className="flex items-center gap-2 font-mono font-bold text-xs text-foreground">
           <Logs className="w-4 h-4 text-secondary" />
-          <span>Database Activity Audit Stream ({logs.length})</span>
+          <span>{t("activity.title", { amount: String(logs.length) })}</span>
         </div>
         <button
           onClick={onClose}
@@ -53,7 +56,7 @@ const ActivityLogDrawerBody: React.FC<ActivityLogDrawerProps> = ({
               </div>
 
               <span className="text-[10px] text-muted-foreground">
-                {new Date(log.timestamp).toLocaleTimeString()}
+                {systemFormat.time(new Date(log.timestamp), { timeStyle: "medium" })}
               </span>
             </div>
 
@@ -62,8 +65,8 @@ const ActivityLogDrawerBody: React.FC<ActivityLogDrawerProps> = ({
             </div>
 
             <div className="flex items-center justify-between text-[10px] text-muted-foreground pt-0.5">
-              <span>Duration: {log.executionTimeMs}ms</span>
-              <span>Rows affected: {log.rowsAffected}</span>
+              <span>{t("activity.duration", { ms: String(log.executionTimeMs) })}</span>
+              <span>{t("activity.rowsAffected", { rows: String(log.rowsAffected) })}</span>
               <span className="flex items-center gap-1 text-muted-foreground">
                 <User className="w-3 h-3" />
                 {log.user}
@@ -74,7 +77,7 @@ const ActivityLogDrawerBody: React.FC<ActivityLogDrawerProps> = ({
 
         {logs.length === 0 && (
           <div className="p-8 text-center text-muted-foreground">
-            No query activities logged yet.
+            {t("activity.empty")}
           </div>
         )}
       </div>

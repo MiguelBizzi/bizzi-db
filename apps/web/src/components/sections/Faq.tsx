@@ -1,8 +1,10 @@
 import { useState } from 'react';
 import { ChevronDown } from 'lucide-react';
-import { FAQ } from '../../lib/content';
+import { useI18n } from '../../i18n';
+import { faq } from '../../lib/content';
 
 export function Faq() {
+  const { t } = useI18n();
   const [openFaqIndex, setOpenFaqIndex] = useState<number | null>(0);
 
   return (
@@ -10,15 +12,15 @@ export function Faq() {
       <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 space-y-10">
         <div className="text-center space-y-3">
           <span className="text-xs uppercase tracking-widest font-mono text-primary font-bold">
-            FAQ
+            {t('nav.faq')}
           </span>
           <h2 className="text-3xl sm:text-4xl font-extrabold text-foreground tracking-tight">
-            Frequently asked questions
+            {t('faq.title')}
           </h2>
         </div>
 
         <div className="space-y-3">
-          {FAQ.map((item, idx) => (
+          {faq(t).map((item, idx) => (
             <div
               key={item.q}
               className="rounded-xl border border-border bg-card overflow-hidden"

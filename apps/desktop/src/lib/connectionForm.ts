@@ -1,4 +1,5 @@
 import { engineMeta, type EngineModule } from '@db/database';
+import { tEn, type T } from '../i18n';
 import type {
   ConnectionProfile,
   DatabaseDialect,
@@ -124,39 +125,42 @@ export function connectionFormFromProfile(
 
 export function connectionFormErrors(
   values: ConnectionFormValues,
-  options: ConnectionFormErrorOptions
+  options: ConnectionFormErrorOptions,
+  t: T = tEn
 ): Partial<Record<ConnectionFormField, string>> {
   const next: Partial<Record<ConnectionFormField, string>> = {};
-  if (!values.name.trim()) next.name = 'Required';
-  if (!values.host.trim()) next.host = 'Required';
+  if (!values.name.trim()) next.name = t('connection.errors.nameRequired');
+  if (!values.host.trim()) next.host = t('connection.errors.hostRequired');
   const portVisible = visibleConnectionFields(engineMeta(values.dialect), values).includes('port');
   if (portVisible && (!Number.isFinite(values.port) || values.port < 1 || values.port > 65535)) {
-    next.port = 'Enter a port from 1 to 65535';
+    next.port = t('lib.connection.portRange');
   }
   const databaseOptional = engineMeta(values.dialect)?.databaseOptional === true;
-  if (!databaseOptional && !values.databaseName.trim()) next.databaseName = 'Required';
+  if (!databaseOptional && !values.databaseName.trim()) next.databaseName = t('connection.errors.databaseNameRequired');
   const credentials = credentialsRequired(values.dialect);
-  if (credentials && !values.username.trim()) next.username = 'Required';
+  if (credentials && !values.username.trim()) next.username = t('connection.errors.usernameRequired');
   if (passwordRequiredFor(values.dialect, values.username) && options.passwordRequired && !values.password) {
-    next.password = 'Required';
+    next.password = t('connection.errors.passwordRequired');
   }
   if (!Number.isFinite(values.poolSize) || values.poolSize < 1 || values.poolSize > 32) {
-    next.poolSize = 'Enter a pool size from 1 to 32';
+    next.poolSize = t('lib.connection.poolSizeRange');
   }
   if (values.sshEnabled) {
-    if (!values.sshHost.trim()) next.sshHost = 'Required';
+    if (!values.sshHost.trim()) next.sshHost = t('connection.errors.sshHostRequired');
     if (!Number.isFinite(values.sshPort) || values.sshPort < 1 || values.sshPort > 65535) {
-      next.sshPort = 'Enter a port from 1 to 65535';
+      next.sshPort = t('lib.connection.portRange');
     }
-    if (!values.sshUser.trim()) next.sshUser = 'Required';
+    if (!values.sshUser.trim()) next.sshUser = t('connection.errors.sshUserRequired');
     if (values.sshAuth === 'password') {
       if (!options.keychainEnabled) {
-        next.sshPassword = `Enable the ${secretStoreName(options.platform ?? currentPlatform())} to use SSH password authentication`;
+        next.sshPassword = t('lib.connection.sshNeedsKeychain', {
+          store: secretStoreName(options.platform ?? currentPlatform(), t),
+        });
       } else if (options.passwordRequired && !values.sshPassword) {
-        next.sshPassword = 'Required';
+        next.sshPassword = t('connection.errors.sshPasswordRequired');
       }
     } else if (!values.sshKeyPath.trim()) {
-      next.sshKeyPath = 'Required';
+      next.sshKeyPath = t('connection.errors.sshKeyPathRequired');
     }
   }
   return next;
@@ -267,18 +271,18 @@ export function paramsForInput(
   return out;
 }
 
-export function connectionModalCopy(isEdit: boolean) {
+export function connectionModalCopy(isEdit: boolean, t: T = tEn) {
   return isEdit
     ? {
-        title: 'Update Database Connection Profile',
-        submit: 'Save Changes',
-        submitting: 'Saving...',
-        passwordHint: 'Leave blank to keep the current password',
+        title: t('lib.connection.modal.editTitle'),
+        submit: t('lib.connection.modal.editSubmit'),
+        submitting: t('lib.connection.modal.editSubmitting'),
+        passwordHint: t('lib.connection.modal.passwordHint'),
       }
     : {
-        title: 'New Database Connection Profile',
-        submit: 'Connect Database',
-        submitting: 'Connecting...',
+        title: t('lib.connection.modal.newTitle'),
+        submit: t('lib.connection.modal.newSubmit'),
+        submitting: t('lib.connection.modal.newSubmitting'),
         passwordHint: undefined as string | undefined,
       };
 }

@@ -1,0 +1,51 @@
+import type { Translation } from '../translator';
+import type { commonEn } from './en';
+
+export const commonPtBR = {
+  engines: {
+    postgresql: 'PostgreSQL',
+    mysql: 'MySQL',
+    sqlserver: 'SQL Server',
+    mongodb: 'MongoDB',
+  },
+  terms: {
+    table: 'Tabela',
+    tables: 'Tabelas',
+    row: 'Linha',
+    rows: 'Linhas',
+    column: 'Coluna',
+    query: 'Consulta',
+    schema: 'Schema',
+    view: 'View',
+    index: 'Índice',
+    connection: 'Conexão',
+    pendingChanges: 'Alterações pendentes',
+    sqlEditor: 'Editor SQL',
+    schemaDesigner: 'Designer de schema',
+    sshTunnels: 'Túneis SSH',
+    sslMode: 'Modo SSL',
+    osKeychain: 'Chaves do sistema',
+    collection: 'Coleção',
+    document: 'Documento',
+  },
+  actions: {
+    download: 'Baixar',
+    cancel: 'Cancelar',
+    save: 'Salvar',
+    apply: 'Aplicar',
+    discard: 'Descartar',
+    close: 'Fechar',
+    copy: 'Copiar',
+    refresh: 'Atualizar',
+    delete: 'Excluir',
+    settings: 'Configurações',
+    keyboardShortcuts: 'Atalhos de teclado',
+    whatsNew: 'Novidades',
+    changelog: 'Novidades',
+    learnMore: 'Saiba mais',
+  },
+  language: {
+    label: 'Idioma',
+    releaseNotesInEnglish: 'As notas de versão são publicadas em inglês.',
+  },
+} satisfies Translation<typeof commonEn>;

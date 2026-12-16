@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'bun:test';
 import { validateCollectionName, validateDatabaseName } from './collectionName';
+import { translatorFor } from '../../i18n';
 
 describe('validateCollectionName', () => {
   it('accepts ordinary names', () => {
@@ -42,5 +43,12 @@ describe('validateDatabaseName', () => {
     expect(validateDatabaseName('a'.repeat(64))).toBeNull();
     expect(validateDatabaseName('a'.repeat(65))).toBe('A database name is at most 64 bytes.');
     expect(validateDatabaseName('é'.repeat(33))).toBe('A database name is at most 64 bytes.');
+  });
+});
+
+describe('collection name validation localized', () => {
+  it('reads in Portuguese', () => {
+    expect(validateCollectionName('', translatorFor('pt-BR').t)).toBe('Informe o nome da coleção.');
+    expect(validateDatabaseName('a b', translatorFor('es').t)).toContain('El nombre de una base de datos');
   });
 });

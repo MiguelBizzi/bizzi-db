@@ -1,4 +1,5 @@
 import type { CollectionValidator } from '@db/shared';
+import { tEn, type T } from '../../i18n';
 
 export interface ValidatorField {
   name: string;
@@ -7,18 +8,23 @@ export interface ValidatorField {
   required: boolean;
 }
 
-export const MONGO_FIELD_TYPES: { value: string; label: string }[] = [
-  { value: 'string', label: 'String' },
-  { value: 'int', label: 'Int32' },
-  { value: 'long', label: 'Int64' },
-  { value: 'double', label: 'Double' },
-  { value: 'decimal', label: 'Decimal128' },
-  { value: 'bool', label: 'Boolean' },
-  { value: 'date', label: 'Date' },
-  { value: 'objectId', label: 'ObjectId' },
-  { value: 'object', label: 'Object' },
-  { value: 'array', label: 'Array' },
-];
+// BSON type names are shown as MongoDB spells them in every language.
+const FIELD_TYPE_NAMES: Record<string, string> = {
+  string: 'String',
+  int: 'Int32',
+  long: 'Int64',
+  double: 'Double',
+  decimal: 'Decimal128',
+  bool: 'Boolean',
+  date: 'Date',
+  objectId: 'ObjectId',
+  object: 'Object',
+  array: 'Array',
+};
+
+export const MONGO_FIELD_TYPES: { value: string; label: string }[] = Object.entries(FIELD_TYPE_NAMES).map(
+  ([value, label]) => ({ value, label }),
+);
 
 const FIELD_TYPES = new Set(MONGO_FIELD_TYPES.map((t) => t.value));
 
@@ -83,14 +89,14 @@ export function fieldsFromValidator(
 }
 
 /** One message per row, or `null`; blank rows are skipped when the validator is built. */
-export function fieldErrors(fields: ValidatorField[]): (string | null)[] {
+export function fieldErrors(fields: ValidatorField[], t: T = tEn): (string | null)[] {
   const seen = new Set<string>();
   return fields.map((field) => {
     const name = field.name.trim();
     if (name === '') return null;
-    if (name.startsWith('$')) return 'A field name cannot start with "$".';
-    if (name.includes('.')) return 'A field name cannot contain ".".';
-    if (seen.has(name)) return 'This field is listed twice.';
+    if (name.startsWith('$')) return t('document.validator.dollar');
+    if (name.includes('.')) return t('document.validator.dot');
+    if (seen.has(name)) return t('document.validator.duplicate');
     seen.add(name);
     return null;
   });

@@ -26,6 +26,7 @@ import {
   indexInsights,
 } from "../../lib/indexInsights";
 import { useMenuModalGate } from "../../lib/commands/useMenuModalGate";
+import { useI18n } from "../../i18n";
 import { SqlCodeViewer } from "../SqlEditor/SqlCodeViewer";
 import {
   columnAddKey,
@@ -41,10 +42,18 @@ import { DropIndexModal } from "./DropIndexModal";
 
 const BADGE = "px-1.5 py-0.5 rounded border text-[10px] whitespace-nowrap";
 const PENDING_BADGE = `${BADGE} bg-amber-500/10 text-amber-400 border-amber-500/30`;
+const SQL_TOKEN = {
+  primaryKey: "PK",
+  foreignKey: "FK",
+  notNull: "NOT NULL",
+  unique: "UNIQUE",
+  uniqueConstraint: "UNIQUE CONSTRAINT",
+  exclude: "EXCLUDE",
+} as const;
 const CONSTRAINT_BADGE = {
-  primary: { label: "PK", className: "bg-amber-500/10 text-amber-400 border-amber-500/30" },
-  unique: { label: "UNIQUE CONSTRAINT", className: "bg-purple-500/10 text-purple-400 border-purple-500/30" },
-  exclusion: { label: "EXCLUDE", className: "bg-purple-500/10 text-purple-400 border-purple-500/30" },
+  primary: { token: SQL_TOKEN.primaryKey, className: "bg-amber-500/10 text-amber-400 border-amber-500/30" },
+  unique: { token: SQL_TOKEN.uniqueConstraint, className: "bg-purple-500/10 text-purple-400 border-purple-500/30" },
+  exclusion: { token: SQL_TOKEN.exclude, className: "bg-purple-500/10 text-purple-400 border-purple-500/30" },
 } as const;
 
 function keyLabel(index: IndexDefinition): string {
@@ -84,6 +93,7 @@ export const TableSchemaDesigner: React.FC<TableSchemaDesignerProps> = ({
   onStage,
   stagedKeys,
 }) => {
+  const { t, format, systemFormat } = useI18n();
   const [activeTab, setActiveTab] = useState<"columns" | "indexes" | "ddl">(
     "columns",
   );
@@ -102,6 +112,7 @@ export const TableSchemaDesigner: React.FC<TableSchemaDesignerProps> = ({
   const columns = table.columns;
   const indexes = table.indexes;
   const objectDdl = objectDdlFor(dialect);
+  const tableName = `${table.schema}.${table.name}`;
   // Indexes can be managed on tables and materialized views, but the schema
   // doesn't tell the two kinds of view apart, so views stay read-only here.
   const indexesReadOnly = Boolean(table.isView) || disabled || !objectDdl;
@@ -109,8 +120,8 @@ export const TableSchemaDesigner: React.FC<TableSchemaDesignerProps> = ({
     () =>
       indexInsights(table, {
         invalidIndexes: dialectModule(dialect)?.capabilities.invalidIndexes !== false,
-      }),
-    [table, dialect],
+      }, t, format),
+    [table, dialect, t, format],
   );
 
   useEffect(() => {
@@ -143,12 +154,14 @@ export const TableSchemaDesigner: React.FC<TableSchemaDesignerProps> = ({
           <Edit3 className="w-5 h-5 text-amber-400 shrink-0" />
           <div className="min-w-0">
             <div className="text-sm font-bold text-foreground truncate">
-              Schema — {table.schema}.{table.name}
+              {t("schema.designer.title", { name: tableName })}
             </div>
             <div className="text-xs text-muted-foreground">
               {[
-                table.isView ? "View · read-only" : `${table.schema} schema`,
-                ...tableStatParts(table),
+                table.isView
+                  ? t("schema.designer.viewReadOnly")
+                  : t("schema.designer.schemaOf", { schema: table.schema }),
+                ...tableStatParts(table, t, format, systemFormat),
               ].join(" • ")}
             </div>
           </div>
@@ -161,7 +174,7 @@ export const TableSchemaDesigner: React.FC<TableSchemaDesignerProps> = ({
             className="pressable flex items-center gap-1.5 px-4 py-2 rounded-lg bg-primary hover:opacity-90 text-primary-foreground font-bold text-xs shadow-md transition-colors disabled:opacity-50 shrink-0"
           >
             <Plus className="w-4 h-4" />
-            <span>New index</span>
+            <span>{t("schema.designer.newIndex")}</span>
           </button>
         ) : (
           <button
@@ -171,7 +184,7 @@ export const TableSchemaDesigner: React.FC<TableSchemaDesignerProps> = ({
             className="pressable flex items-center gap-1.5 px-4 py-2 rounded-lg bg-primary hover:opacity-90 text-primary-foreground font-bold text-xs shadow-md transition-colors disabled:opacity-50 shrink-0"
           >
             <Plus className="w-4 h-4" />
-            <span>Add column</span>
+            <span>{t("schema.addColumn")}</span>
           </button>
         )}
       </div>
@@ -182,21 +195,21 @@ export const TableSchemaDesigner: React.FC<TableSchemaDesignerProps> = ({
           onClick={() => setActiveTab("columns")}
           className={tabClass("columns")}
         >
-          Columns ({columns.length})
+          {t("schema.designer.tabs.columns", { count: String(columns.length) })}
         </button>
         <button
           type="button"
           onClick={() => setActiveTab("indexes")}
           className={tabClass("indexes")}
         >
-          Indexes ({indexes.length})
+          {t("schema.designer.tabs.indexes", { count: String(indexes.length) })}
         </button>
         <button
           type="button"
           onClick={() => setActiveTab("ddl")}
           className={tabClass("ddl")}
         >
-          DDL Preview
+          {t("schema.designer.tabs.ddl")}
         </button>
       </div>
 
@@ -207,11 +220,11 @@ export const TableSchemaDesigner: React.FC<TableSchemaDesignerProps> = ({
               <table className="w-full text-left border-collapse">
                 <thead className="bg-background border-b border-border">
                   <tr>
-                    <th className="p-3">Column Name</th>
-                    <th className="p-3">Data Type</th>
-                    <th className="p-3">Attributes</th>
-                    <th className="p-3">Default Value</th>
-                    <th className="p-3 text-right">Actions</th>
+                    <th className="p-3">{t("schema.designer.columnHead.name")}</th>
+                    <th className="p-3">{t("schema.designer.columnHead.type")}</th>
+                    <th className="p-3">{t("schema.designer.columnHead.attributes")}</th>
+                    <th className="p-3">{t("schema.designer.columnHead.default")}</th>
+                    <th className="p-3 text-right">{t("schema.designer.columnHead.actions")}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-border">
@@ -227,8 +240,8 @@ export const TableSchemaDesigner: React.FC<TableSchemaDesignerProps> = ({
                           )}
                           <span>{column.name}</span>
                           {stagedKeys?.has(columnChangeKey(table, column.name)) && (
-                            <span className={PENDING_BADGE} title="A change to this column is waiting in Pending Changes">
-                              PENDING
+                            <span className={PENDING_BADGE} title={t("schema.designer.pendingColumn")}>
+                              {t("schema.designer.pendingBadge")}
                             </span>
                           )}
                         </span>
@@ -237,22 +250,22 @@ export const TableSchemaDesigner: React.FC<TableSchemaDesignerProps> = ({
                       <td className="p-3 space-x-1">
                         {column.isPrimary && (
                           <span className="px-1.5 py-0.5 rounded bg-amber-500/10 text-amber-400 border border-amber-500/30 text-[10px]">
-                            PK
+                            {SQL_TOKEN.primaryKey}
                           </span>
                         )}
                         {column.isNullable === false && (
                           <span className="px-1.5 py-0.5 rounded bg-rose-500/10 text-rose-400 border border-rose-500/30 text-[10px]">
-                            NOT NULL
+                            {SQL_TOKEN.notNull}
                           </span>
                         )}
                         {column.isUnique && (
                           <span className="px-1.5 py-0.5 rounded bg-purple-500/10 text-purple-400 border border-purple-500/30 text-[10px]">
-                            UNIQUE
+                            {SQL_TOKEN.unique}
                           </span>
                         )}
                         {column.foreignKey && (
                           <span className="px-1.5 py-0.5 rounded bg-sky-500/10 text-sky-400 border border-sky-500/30 text-[10px]">
-                            FK
+                            {SQL_TOKEN.foreignKey}
                           </span>
                         )}
                       </td>
@@ -266,7 +279,7 @@ export const TableSchemaDesigner: React.FC<TableSchemaDesignerProps> = ({
                             disabled={readOnly}
                             onClick={() => setEditColumn(column)}
                             className="p-1 hover:bg-muted text-muted-foreground hover:text-foreground rounded transition-colors disabled:opacity-40"
-                            aria-label={`Edit ${column.name}`}
+                            aria-label={t("schema.designer.editItem", { name: column.name })}
                           >
                             <Pencil className="w-3.5 h-3.5" />
                           </button>
@@ -276,7 +289,7 @@ export const TableSchemaDesigner: React.FC<TableSchemaDesignerProps> = ({
                               disabled={readOnly}
                               onClick={() => setDeleteColumn(column)}
                               className="p-1 hover:bg-muted text-muted-foreground hover:text-destructive rounded transition-colors disabled:opacity-40"
-                              aria-label={`Delete ${column.name}`}
+                              aria-label={t("schema.designer.deleteItem", { name: column.name })}
                             >
                               <Trash2 className="w-3.5 h-3.5" />
                             </button>
@@ -296,9 +309,9 @@ export const TableSchemaDesigner: React.FC<TableSchemaDesignerProps> = ({
             {indexes.length === 0 ? (
               <div className="border border-dashed border-border rounded-xl p-8 text-center text-muted-foreground space-y-2">
                 <ListTree className="w-6 h-6 mx-auto opacity-60" />
-                <div>No indexes on this table.</div>
+                <div>{t("schema.designer.noIndexes")}</div>
                 <div className="text-[11px]">
-                  Index the columns your queries filter, join or sort on.
+                  {t("schema.designer.noIndexesHint")}
                 </div>
               </div>
             ) : (
@@ -306,13 +319,13 @@ export const TableSchemaDesigner: React.FC<TableSchemaDesignerProps> = ({
                 <table className="w-full text-left border-collapse">
                   <thead className="bg-background border-b border-border">
                     <tr>
-                      <th className="p-3 w-6" aria-label="Expand" />
-                      <th className="p-3">Index Name</th>
-                      <th className="p-3">Keys</th>
-                      <th className="p-3">Method</th>
-                      <th className="p-3 text-right">Size</th>
-                      <th className="p-3 text-right">Scans</th>
-                      <th className="p-3 text-right">Actions</th>
+                      <th className="p-3 w-6" aria-label={t("schema.designer.indexHead.expand")} />
+                      <th className="p-3">{t("schema.designer.indexHead.name")}</th>
+                      <th className="p-3">{t("schema.designer.indexHead.keys")}</th>
+                      <th className="p-3">{t("schema.designer.indexHead.method")}</th>
+                      <th className="p-3 text-right">{t("schema.designer.indexHead.size")}</th>
+                      <th className="p-3 text-right">{t("schema.designer.indexHead.scans")}</th>
+                      <th className="p-3 text-right">{t("schema.designer.columnHead.actions")}</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-border">
@@ -321,7 +334,7 @@ export const TableSchemaDesigner: React.FC<TableSchemaDesignerProps> = ({
                       const notes = insights.get(index.name) ?? [];
                       const managed = index.constraint;
                       const lockedReason = managed
-                        ? `Managed by constraint ${managed.name}`
+                        ? t("schema.designer.managedBy", { name: managed.name })
                         : undefined;
                       return (
                         <React.Fragment key={index.name}>
@@ -338,23 +351,23 @@ export const TableSchemaDesigner: React.FC<TableSchemaDesignerProps> = ({
                               <div className="flex items-center gap-1.5 flex-wrap">
                                 <span className="font-bold text-foreground">{index.name}</span>
                                 {stagedKeys?.has(indexChangeKey(table, index.name)) && (
-                                  <span className={PENDING_BADGE} title="A change to this index is waiting in Pending Changes">
-                                    PENDING
+                                  <span className={PENDING_BADGE} title={t("schema.designer.pendingIndex")}>
+                                    {t("schema.designer.pendingBadge")}
                                   </span>
                                 )}
                                 {managed && (
                                   <span className={`${BADGE} ${CONSTRAINT_BADGE[managed.kind].className}`}>
-                                    {CONSTRAINT_BADGE[managed.kind].label}
+                                    {CONSTRAINT_BADGE[managed.kind].token}
                                   </span>
                                 )}
                                 {index.isUnique && !managed && (
                                   <span className={`${BADGE} bg-emerald-500/10 text-emerald-400 border-emerald-500/30`}>
-                                    UNIQUE
+                                    {SQL_TOKEN.unique}
                                   </span>
                                 )}
                                 {index.predicate && (
                                   <span className={`${BADGE} bg-sky-500/10 text-sky-400 border-sky-500/30`}>
-                                    PARTIAL
+                                    {t("schema.designer.partial")}
                                   </span>
                                 )}
                                 {notes.map((note) => (
@@ -377,23 +390,23 @@ export const TableSchemaDesigner: React.FC<TableSchemaDesignerProps> = ({
                               {index.includeColumns && index.includeColumns.length > 0 && (
                                 <span className="text-muted-foreground">
                                   {" "}
-                                  INCLUDE ({index.includeColumns.join(", ")})
+                                  {`INCLUDE (${index.includeColumns.join(", ")})`}
                                 </span>
                               )}
                             </td>
                             <td className="p-3 text-muted-foreground">{index.type}</td>
                             <td className="p-3 text-right text-muted-foreground tabular-nums">
-                              {index.sizeBytes != null ? formatIndexSize(index.sizeBytes) : "—"}
+                              {index.sizeBytes != null ? formatIndexSize(index.sizeBytes, format) : "—"}
                             </td>
                             <td className="p-3 text-right text-muted-foreground tabular-nums">
-                              {index.scans != null ? index.scans.toLocaleString() : "—"}
+                              {index.scans != null ? systemFormat.number(index.scans) : "—"}
                             </td>
                             <td className="p-3 text-right" onClick={(event) => event.stopPropagation()}>
                               <div className="inline-flex items-center gap-1">
                                 {managed ? (
                                   <span
                                     className="p-1 text-muted-foreground"
-                                    title={`${lockedReason}. Change it with ALTER TABLE.`}
+                                    title={t("schema.designer.managedTitle", { name: managed.name })}
                                     aria-label={lockedReason}
                                   >
                                     <Lock className="w-3.5 h-3.5" />
@@ -405,7 +418,7 @@ export const TableSchemaDesigner: React.FC<TableSchemaDesignerProps> = ({
                                       disabled={indexesReadOnly}
                                       onClick={() => setIndexEditor({ index })}
                                       className="p-1 hover:bg-muted text-muted-foreground hover:text-foreground rounded transition-colors disabled:opacity-40"
-                                      aria-label={`Edit ${index.name}`}
+                                      aria-label={t("schema.designer.editItem", { name: index.name })}
                                     >
                                       <Pencil className="w-3.5 h-3.5" />
                                     </button>
@@ -414,7 +427,7 @@ export const TableSchemaDesigner: React.FC<TableSchemaDesignerProps> = ({
                                       disabled={indexesReadOnly}
                                       onClick={() => setDropIndex(index)}
                                       className="p-1 hover:bg-muted text-muted-foreground hover:text-destructive rounded transition-colors disabled:opacity-40"
-                                      aria-label={`Delete ${index.name}`}
+                                      aria-label={t("schema.designer.deleteItem", { name: index.name })}
                                     >
                                       <Trash2 className="w-3.5 h-3.5" />
                                     </button>
@@ -428,8 +441,8 @@ export const TableSchemaDesigner: React.FC<TableSchemaDesignerProps> = ({
                               <td />
                               <td colSpan={6} className="p-3 pt-1 space-y-2">
                                 <p className="text-muted-foreground font-sans text-xs">
-                                  {describeIndex(index)}
-                                  {managed && ` Managed by constraint ${managed.name}; change it with ALTER TABLE.`}
+                                  {describeIndex(index, t)}
+                                  {managed && ` ${t("schema.designer.managedNote", { name: managed.name })}`}
                                 </p>
                                 {notes.map((note) => (
                                   <p
@@ -447,7 +460,7 @@ export const TableSchemaDesigner: React.FC<TableSchemaDesignerProps> = ({
                                       value={`${index.definition};`}
                                       dialect={dialect}
                                       lineNumbers={false}
-                                      aria-label={`${index.name} definition`}
+                                      aria-label={t("schema.designer.definitionLabel", { name: index.name })}
                                     />
                                   </div>
                                 )}
@@ -463,8 +476,7 @@ export const TableSchemaDesigner: React.FC<TableSchemaDesignerProps> = ({
             )}
             {indexes.some((index) => index.scans != null) && (
               <p className="mt-2 text-[10px] text-muted-foreground font-sans">
-                Scans count index lookups since {dialectModule(dialect)?.label ?? dialect} statistics
-                were last reset, on this server only.
+                {t("schema.designer.scansNote", { engine: dialectModule(dialect)?.label ?? dialect })}
               </p>
             )}
           </div>
@@ -495,7 +507,7 @@ export const TableSchemaDesigner: React.FC<TableSchemaDesignerProps> = ({
             schema: table.schema,
             name: columnName,
             parent: `${table.schema}.${table.name}`,
-            title: `Add column ${columnName} to ${table.name}`,
+            title: t("schema.staged.addColumn", { name: columnName, table: table.name }),
             sql,
             transactional: dialectModule(dialect)?.capabilities.transactionalDdl !== false,
             warnings: [],
@@ -521,7 +533,7 @@ export const TableSchemaDesigner: React.FC<TableSchemaDesignerProps> = ({
             schema: table.schema,
             name: editColumn.name,
             parent: `${table.schema}.${table.name}`,
-            title: `Edit column ${editColumn.name} on ${table.name}`,
+            title: t("schema.staged.editColumn", { name: editColumn.name, table: table.name }),
             sql,
             transactional: dialectModule(dialect)?.capabilities.transactionalDdl !== false,
             warnings: [],
@@ -566,7 +578,7 @@ export const TableSchemaDesigner: React.FC<TableSchemaDesignerProps> = ({
             schema: table.schema,
             name: deleteColumn.name,
             parent: `${table.schema}.${table.name}`,
-            title: `Delete column ${deleteColumn.name} from ${table.name}`,
+            title: t("schema.staged.deleteColumn", { name: deleteColumn.name, table: table.name }),
             sql,
             transactional: dialectModule(dialect)?.capabilities.transactionalDdl !== false,
             warnings: [],

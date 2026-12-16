@@ -16,6 +16,7 @@ import {
   draftFromColumn,
   emptyColumnDraft,
   emptyNewTableColumn,
+  foreignKeyActions,
   formatColumnType,
   typeChangeRisk,
   uniqueIndexName,
@@ -23,6 +24,7 @@ import {
   validateNewTable,
   type ColumnDraft,
 } from './schemaChange';
+import { translatorFor } from '../i18n';
 
 const types = columnTypesFor('PostgreSQL')!;
 
@@ -375,5 +377,23 @@ describe('create table', () => {
     expect(result.table).toBeDefined();
     expect(result.columns[1].name).toBeDefined();
     expect(validateNewTable({ schema: 'shop', name: '' }, [], types, []).form).toBeDefined();
+  });
+});
+
+describe('schema designer copy localized', () => {
+  test('foreign key wording follows the glossary', () => {
+    expect(translatorFor('pt-BR').t('schema.columnFields.foreignKey')).toBe('Chave estrangeira');
+    expect(translatorFor('es').t('schema.columnFields.foreignKey')).toBe('Clave foránea');
+    expect(foreignKeyActions(translatorFor('pt-BR').t)[0]!.label).toBe('Padrão');
+  });
+});
+
+describe('schema validation localized', () => {
+  test('column errors follow the locale', () => {
+    const pt = translatorFor('pt-BR').t;
+    expect(validateColumnDraft(emptyColumnDraft(), { columns: [] } as unknown as TableSchema, [], undefined, pt)).toMatchObject({
+      name: 'Informe o nome da coluna',
+      type: 'Selecione um tipo de dado',
+    });
   });
 });

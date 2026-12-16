@@ -6,6 +6,7 @@ import { OverlayPresence } from "../ui/OverlayPresence";
 import { Modal, ModalPanel } from "../ui/Modal";
 import { Checkbox } from "../ui/Checkbox";
 import { canConfirmDelete } from "../../lib/schemaChange";
+import { useI18n } from "../../i18n";
 import { objectDdlFor } from "../../lib/ddl/registry";
 import { planScript } from "../../lib/ddl/types";
 import { indexChangeKey, stagedFromPlan, type StagedSchemaChange } from "../../lib/schemaQueue";
@@ -29,6 +30,7 @@ const DropIndexModalBody: React.FC<DropIndexModalProps> = ({
   onClose,
   onStage,
 }) => {
+  const { t, rich } = useI18n();
   const [typed, setTyped] = useState("");
   const [concurrently, setConcurrently] = useState(false);
 
@@ -51,7 +53,7 @@ const DropIndexModalBody: React.FC<DropIndexModalProps> = ({
   if (!isOpen || !index || !ddl) return null;
 
   const supportsConcurrent = Boolean(dialectMeta(dialect)?.objects.indexes.concurrent);
-  const result = ddl.dropIndex(index, table, { concurrently });
+  const result = ddl.dropIndex(index, table, { concurrently }, t);
   const sql = result.ok ? planScript(result, dialect) : "";
   const matched = canConfirmDelete(typed, index.name);
 
@@ -66,7 +68,7 @@ const DropIndexModalBody: React.FC<DropIndexModalProps> = ({
         schema: table.schema,
         name: index.name,
         parent: `${table.schema}.${table.name}`,
-        title: `Delete index ${index.name}`,
+        title: t("schema.staged.deleteIndex", { name: index.name }),
       }, dialect),
     );
     onClose();
@@ -84,14 +86,14 @@ const DropIndexModalBody: React.FC<DropIndexModalProps> = ({
           <div className="flex items-center gap-2 min-w-0">
             <Trash2 className="w-4 h-4 text-rose-500 shrink-0" aria-hidden="true" />
             <span id="drop-index-title" className="font-mono text-xs font-bold text-foreground truncate">
-              Delete index
+              {t("schema.dropIndex.title")}
             </span>
           </div>
           <button
             type="button"
             onClick={onClose}
             className="p-1 rounded-lg hover:bg-accent text-muted-foreground hover:text-foreground"
-            aria-label="Close delete index"
+            aria-label={t("schema.dropIndex.close")}
           >
             <X className="w-4 h-4" />
           </button>
@@ -108,8 +110,11 @@ const DropIndexModalBody: React.FC<DropIndexModalProps> = ({
               <div className="p-2.5 rounded-lg bg-rose-500/10 border border-rose-500/30 text-rose-200 text-[11px] font-mono flex items-start gap-2">
                 <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
                 <span>
-                  Queries that rely on <span className="font-bold">{index.name}</span> may become
-                  much slower. Data is not affected, and the index can be rebuilt later.
+                  {rich(
+                    "schema.dropIndex.warning",
+                    { b: (chunk) => <span className="font-bold">{chunk}</span> },
+                    { name: index.name },
+                  )}
                 </span>
               </div>
 
@@ -118,8 +123,11 @@ const DropIndexModalBody: React.FC<DropIndexModalProps> = ({
                   htmlFor="drop-index-confirm"
                   className="block text-[10px] font-bold tracking-wide text-muted-foreground mb-1"
                 >
-                  Type <span className="font-mono text-foreground normal-case">{index.name}</span> to
-                  confirm
+                  {rich(
+                    "schema.typeToConfirm",
+                    { code: (chunk) => <span className="font-mono text-foreground normal-case">{chunk}</span> },
+                    { name: index.name },
+                  )}
                 </label>
                 <input
                   id="drop-index-confirm"
@@ -141,13 +149,13 @@ const DropIndexModalBody: React.FC<DropIndexModalProps> = ({
                     <Checkbox
                       checked={concurrently}
                       onCheckedChange={setConcurrently}
-                      aria-label="Drop concurrently"
+                      aria-label={t("schema.dropIndex.concurrentlyAria")}
                     />
                   </span>
                   <span>
-                    <span className="font-mono">CONCURRENTLY</span>
+                    <span className="font-mono">{"CONCURRENTLY"}</span>
                     <span className="block text-[10px] text-muted-foreground">
-                      Don't block queries on the table while dropping.
+                      {t("schema.dropIndex.concurrentlyHint")}
                     </span>
                   </span>
                 </label>
@@ -155,7 +163,7 @@ const DropIndexModalBody: React.FC<DropIndexModalProps> = ({
 
               <div className="rounded-xl bg-background border border-rose-500/20 p-2.5 space-y-1">
                 <div className="text-[10px] font-bold uppercase tracking-wider text-rose-300">
-                  SQL preview
+                  {t("viewDesigner.sqlPreview")}
                 </div>
                 <pre className="text-[11px] font-mono text-foreground/90 whitespace-pre-wrap break-all">
                   {sql}
@@ -170,7 +178,7 @@ const DropIndexModalBody: React.FC<DropIndexModalProps> = ({
               onClick={onClose}
               className="pressable px-3 py-1.5 rounded-lg hover:bg-accent text-muted-foreground text-xs transition-colors"
             >
-              Cancel
+              {t("common.actions.cancel")}
             </button>
             <button
               type="submit"
@@ -178,7 +186,7 @@ const DropIndexModalBody: React.FC<DropIndexModalProps> = ({
               className="pressable flex items-center gap-1.5 px-4 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-500 text-white text-xs font-semibold shadow-md transition-colors disabled:opacity-50"
             >
               <Trash2 className="w-3.5 h-3.5" />
-              <span>Stage delete</span>
+              <span>{t("schema.stageDelete")}</span>
             </button>
           </div>
         </form>

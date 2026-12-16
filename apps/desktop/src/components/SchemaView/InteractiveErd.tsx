@@ -17,6 +17,7 @@ import { shortColumnType } from '../../lib/columnTypeDisplay';
 import { knownRowCount } from '../../lib/format';
 import { exportReveal } from '@db/core';
 import { invokeErrorMessage } from '../../lib/invokeError';
+import { useI18n } from '../../i18n';
 import { toast } from '../../lib/toast';
 import { buildErdEdges, type ErdEdge } from '../../lib/erdEdges';
 import { erdExportFileName, saveErdPng, snapshotErdPng } from '../../lib/erdExport';
@@ -75,6 +76,7 @@ export const InteractiveErd: React.FC<InteractiveErdProps> = ({
   onSelectTableData,
   onSelectTableSchema,
 }) => {
+  const { t, systemFormat } = useI18n();
   const canvasRef = useRef<HTMLDivElement>(null);
   const worldRef = useRef<HTMLDivElement>(null);
   const didFit = useRef(false);
@@ -276,19 +278,27 @@ export const InteractiveErd: React.FC<InteractiveErdProps> = ({
     setExporting(true);
     try {
       const dataUrl = await snapshotErdPng(worldRef.current);
-      const savedPath = await saveErdPng(dataUrl, erdExportFileName(database.name));
+      const savedPath = await saveErdPng(dataUrl, erdExportFileName(database.name), t);
       if (savedPath) {
-        toast.success(`Saved diagram to ${savedPath}`, 8000, {
-          label: 'Show in folder',
+        toast.success(t('schema.erd.saved', { path: savedPath }), 8000, {
+          label: t('export.showInFolder'),
           run: () => {
             exportReveal(savedPath).catch((error: unknown) =>
-              toast.error(`Could not open the folder: ${invokeErrorMessage(error, 'unknown error')}`)
+              toast.error(
+                t('export.openFolderFailed', {
+                  reason: invokeErrorMessage(error, t('export.unknownError'), t),
+                })
+              )
             );
           },
         });
       }
     } catch (error) {
-      toast.error(`Could not export the diagram: ${invokeErrorMessage(error, 'unknown error')}`);
+      toast.error(
+        t('schema.erd.exportFailed', {
+          reason: invokeErrorMessage(error, t('export.unknownError'), t),
+        })
+      );
     } finally {
       setExporting(false);
     }
@@ -390,16 +400,28 @@ export const InteractiveErd: React.FC<InteractiveErdProps> = ({
   return (
     <div className="flex-1 flex flex-col h-full bg-background overflow-hidden font-sans select-none text-foreground">
       <div className="p-3 bg-card border-b border-border flex flex-wrap items-center justify-between gap-2 shrink-0 font-mono text-xs">
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-3 min-w-0">
           <div className="flex items-center gap-2 font-bold text-foreground">
             <Network className="w-4 h-4 text-primary" />
-            <span>Interactive Entity Relationship Diagram (ERD)</span>
+            <span>{t('schema.erd.title')}</span>
           </div>
           <span className="text-[11px] px-2 py-0.5 rounded bg-primary/10 text-primary border border-primary/20 font-semibold">
-            {database.tables.length} Tables • {edges.length} Relationships
+            {t('schema.erd.summary', {
+              tables: t('schema.erd.tables', {
+                count: database.tables.length,
+                amount: String(database.tables.length),
+              }),
+              relationships: t('schema.erd.relationships', {
+                count: edges.length,
+                amount: String(edges.length),
+              }),
+            })}
           </span>
-          <span className="hidden sm:inline text-[10px] text-muted-foreground font-sans italic">
-            Drag canvas to pan • drag table headers to reposition
+          <span
+            className="hidden sm:block min-w-0 truncate text-[10px] text-muted-foreground font-sans italic"
+            title={t('schema.erd.panHint')}
+          >
+            {t('schema.erd.panHint')}
           </span>
         </div>
 
@@ -407,11 +429,11 @@ export const InteractiveErd: React.FC<InteractiveErdProps> = ({
           {Object.keys(customPositions).length > 0 && (
             <button
               onClick={handleResetLayout}
-              title="Reset Table Positions"
+              title={t('schema.erd.resetTitle')}
               className="flex items-center gap-1 px-2 py-1 rounded bg-muted hover:bg-accent text-foreground text-xs transition-colors border border-border"
             >
               <RotateCcw className="w-3 h-3 text-primary" />
-              <span>Reset Layout</span>
+              <span>{t('schema.erd.resetLayout')}</span>
             </button>
           )}
 
@@ -419,7 +441,7 @@ export const InteractiveErd: React.FC<InteractiveErdProps> = ({
             <Search className="w-3.5 h-3.5 absolute left-2.5 top-2 text-muted-foreground" />
             <input
               type="text"
-              placeholder="Find table or column..."
+              placeholder={t('schema.erd.findPlaceholder')}
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
               className="pl-8 pr-3 py-1 bg-background border border-border rounded-lg text-xs font-mono text-foreground placeholder-muted-foreground focus:outline-none focus:border-primary w-48"
@@ -430,7 +452,7 @@ export const InteractiveErd: React.FC<InteractiveErdProps> = ({
             <button
               onClick={() => zoomTowardCenter(viewport.zoom - 0.1)}
               className="p-1 rounded hover:bg-accent text-muted-foreground hover:text-foreground"
-              title="Zoom out"
+              title={t('schema.erd.zoomOut')}
             >
               <ZoomOut className="w-3.5 h-3.5" />
             </button>
@@ -440,14 +462,14 @@ export const InteractiveErd: React.FC<InteractiveErdProps> = ({
             <button
               onClick={() => zoomTowardCenter(viewport.zoom + 0.1)}
               className="p-1 rounded hover:bg-accent text-muted-foreground hover:text-foreground"
-              title="Zoom in"
+              title={t('schema.erd.zoomIn')}
             >
               <ZoomIn className="w-3.5 h-3.5" />
             </button>
             <button
               onClick={handleFit}
               className="p-1 rounded hover:bg-accent text-muted-foreground hover:text-foreground"
-              title="Fit diagram"
+              title={t('schema.erd.fit')}
             >
               <Maximize2 className="w-3.5 h-3.5" />
             </button>
@@ -456,18 +478,18 @@ export const InteractiveErd: React.FC<InteractiveErdProps> = ({
           <button
             onClick={handleExport}
             disabled={empty || exporting}
-            title="Export PNG"
+            title={t('schema.erd.exportTitle')}
             className="flex items-center gap-1 px-2 py-1 rounded bg-muted hover:bg-accent text-foreground text-xs transition-colors border border-border disabled:opacity-50"
           >
             <Download className="w-3 h-3" />
-            <span>{exporting ? 'Exporting…' : 'PNG'}</span>
+            <span>{exporting ? t('schema.erd.exporting') : 'PNG'}</span>
           </button>
         </div>
       </div>
 
       {empty ? (
         <div className="flex-1 flex items-center justify-center text-muted-foreground text-sm">
-          No tables in this schema to diagram.
+          {t('schema.erd.empty')}
         </div>
       ) : (
         <div
@@ -724,7 +746,7 @@ export const InteractiveErd: React.FC<InteractiveErdProps> = ({
                       </div>
                       {knownRowCount(node.table.rowCount) !== null && (
                         <span className="text-[10px] font-mono text-muted-foreground shrink-0 ml-2">
-                          {node.table.rowCount.toLocaleString()} r
+                          {t('schema.erd.rows', { amount: systemFormat.number(node.table.rowCount) })}
                         </span>
                       )}
                     </div>
@@ -771,7 +793,7 @@ export const InteractiveErd: React.FC<InteractiveErdProps> = ({
                       })}
                       {node.overflowCount > 0 && (
                         <div className="h-5 px-1 text-[10px] text-muted-foreground">
-                          +{node.overflowCount} more
+                          {t('schema.erd.more', { amount: String(node.overflowCount) })}
                         </div>
                       )}
                     </div>
@@ -781,13 +803,13 @@ export const InteractiveErd: React.FC<InteractiveErdProps> = ({
                         onClick={() => onSelectTableData(node.table)}
                         className="px-2 py-1 rounded bg-muted hover:bg-accent text-primary transition-colors border border-border"
                       >
-                        View Data
+                        {t('schema.erd.viewData')}
                       </button>
                       <button
                         onClick={() => onSelectTableSchema(node.table)}
                         className="px-2 py-1 rounded bg-muted hover:bg-accent text-primary transition-colors border border-border"
                       >
-                        Edit Schema
+                        {t('schema.erd.editSchema')}
                       </button>
                     </div>
                     </>

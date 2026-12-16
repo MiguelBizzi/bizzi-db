@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { Code, Copy, Edit3, Eraser, FilePlus2, ListTree, Table, Trash2 } from 'lucide-react';
+import type { T } from '../i18n';
 import type { CollectionSchema, TableSchema } from '../types';
 import { shortcutLabel } from '../lib/commands/shortcutLabel';
 import { collectionIndexesManageable, collectionWritable } from '../lib/document/collectionView';
@@ -30,11 +31,13 @@ export interface TableManagementHandlers {
 }
 
 export function tableManagementMenuItems(
+  t: T,
   table: TableSchema,
   handlers: TableManagementHandlers,
   opts?: { hideEdit?: boolean }
 ): ContextMenuItem[] {
   return tableActionDescriptors({
+    t,
     isView: table.isView,
     hideEdit: opts?.hideEdit,
   }).map((item) => {
@@ -72,6 +75,7 @@ export interface CollectionMenuHandlers {
 }
 
 export function collectionMenuItems(
+  t: T,
   collection: CollectionSchema,
   handlers: CollectionMenuHandlers,
   opts?: { disabled?: boolean }
@@ -81,19 +85,19 @@ export function collectionMenuItems(
   return [
     {
       id: 'open',
-      label: 'Open',
+      label: t('menu.context.open'),
       icon: <Table className="w-3.5 h-3.5" />,
       onSelect: () => handlers.onOpen(collection),
     },
     {
       id: 'edit',
-      label: 'Edit Collection',
+      label: t('menu.context.collection.edit'),
       icon: <Edit3 className="w-3.5 h-3.5" />,
       onSelect: () => handlers.onEdit(collection),
     },
     {
       id: 'insertDocument',
-      label: 'Insert Document…',
+      label: t('menu.context.collection.insertDocument'),
       hint: shortcutLabel('edit.insertRow'),
       icon: <FilePlus2 className="w-3.5 h-3.5" />,
       disabled: !writable,
@@ -101,7 +105,7 @@ export function collectionMenuItems(
     },
     {
       id: 'newIndex',
-      label: 'New Index…',
+      label: t('menu.context.collection.newIndex'),
       hint: shortcutLabel('file.newIndex'),
       icon: <ListTree className="w-3.5 h-3.5" />,
       disabled: !indexable,
@@ -110,7 +114,7 @@ export function collectionMenuItems(
     { id: 'sep-drop', label: '', separator: true },
     {
       id: 'empty',
-      label: 'Empty Collection…',
+      label: t('menu.context.collection.empty'),
       danger: true,
       icon: <Eraser className="w-3.5 h-3.5" />,
       disabled: !writable,
@@ -118,7 +122,7 @@ export function collectionMenuItems(
     },
     {
       id: 'drop',
-      label: 'Drop Collection…',
+      label: t('menu.context.collection.drop'),
       danger: true,
       icon: <Trash2 className="w-3.5 h-3.5" />,
       disabled: Boolean(opts?.disabled),

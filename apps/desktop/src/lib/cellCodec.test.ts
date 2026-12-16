@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import type { ColumnDefinition } from '../types';
 import { CellParseError, resolveCellEdit, sqlCellCodec, type CellCodec } from './cellCodec';
 import { formatCellValue, SET_COLUMN_DEFAULT } from './pendingChanges';
-import { cellClipboardText, filterFromCell, numericFilterOps } from './tableCellActions';
+import { cellClipboardText, cellFilterHint, filterFromCell, numericFilterOps } from './tableCellActions';
 
 const column: ColumnDefinition = { name: 'c', type: 'text' };
 const long = 'y'.repeat(200);
@@ -151,5 +151,29 @@ describe('resolveCellEdit', () => {
       },
     };
     expect(() => resolveCellEdit(broken, column, 1, 'x', 'enter')).toThrow(TypeError);
+  });
+});
+
+describe('cell data never takes the UI locale', () => {
+  const numeric: ColumnDefinition = { name: 'amount', type: 'numeric' };
+  const stamp: ColumnDefinition = { name: 'created_at', type: 'timestamp' };
+
+  test('the codec takes no locale or translator, so its output is the English fixture', () => {
+    expect(sqlCellCodec.display.length).toBeLessThanOrEqual(2);
+    expect(sqlCellCodec.editText.length).toBeLessThanOrEqual(2);
+    expect(sqlCellCodec.clipboardText.length).toBe(1);
+    expect(sqlCellCodec.display(1234.5, numeric)).toEqual({ kind: 'text', text: '1234.5' });
+    expect(sqlCellCodec.editText(1234.5, numeric)).toBe('1234.5');
+    expect(sqlCellCodec.clipboardText(1234.5)).toBe('1234.5');
+    expect(sqlCellCodec.insertText(1234.5)).toBe('1234.5');
+    expect(sqlCellCodec.display('2026-11-14 10:00:00', stamp)).toEqual({
+      kind: 'text',
+      text: '2026-11-14 10:00:00',
+    });
+    expect(sqlCellCodec.clipboardText('2026-11-14 10:00:00')).toBe('2026-11-14 10:00:00');
+  });
+
+  test('the cell filter hint quotes the value as typed', () => {
+    expect(cellFilterHint(1234.5, sqlCellCodec)).toBe('"1234.5"');
   });
 });

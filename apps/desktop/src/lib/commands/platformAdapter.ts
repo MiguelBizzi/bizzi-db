@@ -1,3 +1,4 @@
+import type { T } from '../../i18n';
 import type { Platform } from './accelerator';
 import type { MenuNode } from './menuModel';
 
@@ -19,7 +20,7 @@ function asSubmenu(node: MenuNode): Submenu {
  * On Windows/Linux the app menu is dissolved: Settings goes to the end of Edit, Quit to the
  * end of File, and About / Check for Updates move into Help.
  */
-export function adaptMenuModel(model: MenuNode[], platform: Platform): MenuNode[] {
+export function adaptMenuModel(model: MenuNode[], platform: Platform, t: T): MenuNode[] {
   const cloned = structuredClone(model);
   if (platform === 'macos') return cloned;
 
@@ -54,7 +55,7 @@ export function adaptMenuModel(model: MenuNode[], platform: Platform): MenuNode[
   }
 
   if (!hasHelp) {
-    adapted.push({ kind: 'submenu', id: 'help', label: 'Help', role: 'help', items: helpLead });
+    adapted.push({ kind: 'submenu', id: 'help', label: t('menu.help'), role: 'help', items: helpLead });
   }
   return adapted;
 }

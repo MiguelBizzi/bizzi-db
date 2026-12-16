@@ -2,11 +2,8 @@ import { Check } from 'lucide-react';
 import { MysqlLogo } from '../MysqlLogo';
 import { PostgresLogo } from '../PostgresLogo';
 import { SqlServerLogo } from '../SqlServerLogo';
-import {
-  DATABASES,
-  SHARED_CAPABILITIES,
-  type Database,
-} from '../../lib/content';
+import { useI18n } from '../../i18n';
+import { databases, sharedCapabilities, type Database } from '../../lib/content';
 
 const LOGOS: Record<Database['id'], typeof PostgresLogo> = {
   postgres: PostgresLogo,
@@ -21,25 +18,24 @@ const GLOW: Record<Database['id'], string> = {
 };
 
 export function Databases() {
+  const { t } = useI18n();
   return (
     <section id="databases" className="py-24 border-t border-border scroll-mt-20">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="max-w-xl mb-14">
           <span className="text-xs uppercase tracking-widest font-mono text-primary font-bold">
-            Supported databases
+            {t('databases.kicker')}
           </span>
           <h2 className="mt-3 text-3xl sm:text-5xl font-extrabold text-foreground tracking-tight leading-[1.1]">
-            One workspace, every engine you run
+            {t('databases.title')}
           </h2>
           <p className="mt-4 text-base text-muted-foreground leading-relaxed">
-            Pick PostgreSQL, MySQL, or SQL Server when you add a connection. The
-            grid, SQL editor, ERD, and schema designer work the same on all
-            three.
+            {t('databases.intro')}
           </p>
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-          {DATABASES.map((db) => {
+          {databases(t).map((db) => {
             const Logo = LOGOS[db.id];
             return (
               <article
@@ -80,9 +76,9 @@ export function Databases() {
 
         <div className="mt-8 flex flex-wrap items-center gap-2.5">
           <span className="mr-2 font-mono text-[11px] uppercase tracking-[0.18em] text-muted-foreground">
-            All engines
+            {t('databases.allEngines')}
           </span>
-          {SHARED_CAPABILITIES.map((item) => (
+          {sharedCapabilities(t).map((item) => (
             <span
               key={item}
               className="rounded-full border border-border bg-card px-3.5 py-1.5 text-xs text-muted-foreground"

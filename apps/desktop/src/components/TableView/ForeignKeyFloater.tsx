@@ -11,6 +11,7 @@ import {
 } from "../../lib/foreignKeyLookup";
 import { writeClipboard } from "../../lib/dataExport";
 import { toast } from "../../lib/toast";
+import { useI18n } from "../../i18n";
 
 const FLOATER_WIDTH = 320;
 const COPIED_FEEDBACK_MS = 1500;
@@ -40,6 +41,7 @@ export const ForeignKeyFloater: React.FC<ForeignKeyFloaterProps> = ({
   onClose,
   onNavigate,
 }) => {
+  const { t } = useI18n();
   const panelRef = useRef<HTMLDivElement>(null);
   const [copied, setCopied] = useState(false);
   const copiedTimer = useRef<number>(undefined);
@@ -115,7 +117,7 @@ export const ForeignKeyFloater: React.FC<ForeignKeyFloaterProps> = ({
           COPIED_FEEDBACK_MS,
         );
       },
-      () => toast.error("Could not copy to clipboard"),
+      () => toast.error(t('ui.copy.failed')),
     );
   };
 
@@ -123,7 +125,7 @@ export const ForeignKeyFloater: React.FC<ForeignKeyFloaterProps> = ({
     <Popover
       ref={panelRef}
       role="dialog"
-      aria-label={`Referenced ${qualified} row`}
+      aria-label={t('table.fkFloater.ariaLabel', { table: qualified })}
       className="fixed z-50 w-80 max-h-96 bg-popover border border-border rounded-xl shadow-2xl overflow-hidden flex flex-col text-popover-foreground font-sans"
       style={{ top: position.top, left: position.left }}
     >
@@ -142,7 +144,7 @@ export const ForeignKeyFloater: React.FC<ForeignKeyFloaterProps> = ({
         <button
           type="button"
           onClick={onClose}
-          aria-label="Close foreign key preview"
+          aria-label={t('table.fkFloater.close')}
           className="p-1 rounded-lg hover:bg-accent text-muted-foreground hover:text-foreground shrink-0"
         >
           <X className="w-3.5 h-3.5" />
@@ -153,7 +155,7 @@ export const ForeignKeyFloater: React.FC<ForeignKeyFloaterProps> = ({
         {loading ? (
           <div className="px-3 py-8 flex items-center justify-center gap-2 text-xs text-muted-foreground">
             <Loader2 className="w-3.5 h-3.5 animate-spin text-primary" />
-            Loading referenced row…
+            {t('table.fkFloater.loading')}
           </div>
         ) : error ? (
           <div className="px-3 py-4 text-xs text-rose-400 font-mono leading-relaxed">
@@ -161,7 +163,7 @@ export const ForeignKeyFloater: React.FC<ForeignKeyFloaterProps> = ({
           </div>
         ) : !row ? (
           <div className="px-3 py-8 text-center text-xs text-muted-foreground">
-            No matching row in {qualified}.
+            {t('table.fkFloater.noMatch', { table: qualified })}
           </div>
         ) : (
           <dl className="divide-y divide-border">
@@ -181,7 +183,7 @@ export const ForeignKeyFloater: React.FC<ForeignKeyFloaterProps> = ({
                       {name}
                     </span>
                     {isTarget && !isPk && (
-                      <span className="text-primary shrink-0">FK</span>
+                      <span className="text-primary shrink-0">{t('table.fkFloater.badge')}</span>
                     )}
                   </dt>
                   <dd className="min-w-0 text-[11px] font-mono text-foreground break-all">
@@ -204,7 +206,7 @@ export const ForeignKeyFloater: React.FC<ForeignKeyFloaterProps> = ({
             type="button"
             onClick={copyRow}
             disabled={!row}
-            title="Copy the whole row as JSON"
+            title={t('table.fkFloater.copyTitle')}
             className="flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg bg-muted hover:bg-accent text-foreground text-xs font-medium border border-border transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50 disabled:pointer-events-none"
           >
             {copied ? (
@@ -212,16 +214,20 @@ export const ForeignKeyFloater: React.FC<ForeignKeyFloaterProps> = ({
             ) : (
               <Copy className="w-3.5 h-3.5" />
             )}
-            <span>{copied ? "Copied" : "Copy row"}</span>
+            <span>{copied ? t('ui.copy.copied') : t('table.fkFloater.copyRow')}</span>
           </button>
           <button
             type="button"
             onClick={() => onNavigate(table)}
             disabled={loading}
-            title={`Open ${qualified} filtered to ${targetColumn} = ${formatCellValue(value)}`}
+            title={t('table.fkFloater.openTitle', {
+              table: qualified,
+              column: targetColumn,
+              value: formatCellValue(value),
+            })}
             className="flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg bg-primary text-primary-foreground text-xs font-semibold hover:opacity-90 transition-opacity focus:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-popover disabled:opacity-50 disabled:pointer-events-none"
           >
-            <span>Go to row</span>
+            <span>{t('table.fkFloater.goToRow')}</span>
             <ArrowUpRight className="w-3.5 h-3.5" />
           </button>
         </div>

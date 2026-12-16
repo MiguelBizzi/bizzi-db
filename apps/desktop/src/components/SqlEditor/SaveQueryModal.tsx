@@ -1,7 +1,9 @@
 import React, { useState } from 'react';
 import { Save, X } from 'lucide-react';
 import { Modal, ModalPanel } from '../ui/Modal';
+import { useI18n } from '../../i18n';
 
+// Tags are stored with the query, so the suggestions stay the same in every language.
 const SUGGESTED_TAGS = ['Core', 'Analytics', 'Revenue', 'Inventory', 'Performance', 'Daily', 'Audit'];
 
 interface SaveQueryModalProps {
@@ -16,10 +18,11 @@ interface SaveQueryModalProps {
 }
 
 export function SaveQueryModal({ sql, title, previewLabel, commentPrefix, onSave, onClose }: SaveQueryModalProps) {
+  const { t } = useI18n();
   const [saveTitle, setSaveTitle] = useState(() => {
     const first = sql.trim().split('\n')[0];
     const title = first.startsWith(commentPrefix) ? first.slice(commentPrefix.length).trimStart() : first;
-    return title.slice(0, 40) || 'New Saved Query';
+    return title.slice(0, 40) || t('editor.save.defaultName');
   });
   const [saveDescription, setSaveDescription] = useState('');
   const [saveTags, setSaveTags] = useState<string[]>(['Analytics']);
@@ -32,7 +35,7 @@ export function SaveQueryModal({ sql, title, previewLabel, commentPrefix, onSave
   };
 
   const toggleSaveTag = (tag: string) => {
-    setSaveTags(saveTags.includes(tag) ? saveTags.filter((t) => t !== tag) : [...saveTags, tag]);
+    setSaveTags(saveTags.includes(tag) ? saveTags.filter((existing) => existing !== tag) : [...saveTags, tag]);
   };
 
   const handleAddSaveTag = () => {
@@ -61,11 +64,11 @@ export function SaveQueryModal({ sql, title, previewLabel, commentPrefix, onSave
 
         <form onSubmit={handleConfirm} className="p-5 space-y-4 text-xs">
           <div>
-            <label className="block text-muted-foreground font-medium mb-1 font-mono">Query Name *</label>
+            <label className="block text-muted-foreground font-medium mb-1 font-mono">{t('editor.save.name')}</label>
             <input
               type="text"
               required
-              placeholder="e.g. Active Customer Cohort Retention"
+              placeholder={t('editor.save.namePlaceholder')}
               value={saveTitle}
               onChange={(e) => setSaveTitle(e.target.value)}
               className="w-full px-3 py-2 bg-background border border-border rounded-lg text-foreground font-mono focus:outline-none focus:border-primary"
@@ -74,11 +77,11 @@ export function SaveQueryModal({ sql, title, previewLabel, commentPrefix, onSave
 
           <div>
             <label className="block text-muted-foreground font-medium mb-1 font-mono">
-              Description (Optional)
+              {t('editor.save.description')}
             </label>
             <input
               type="text"
-              placeholder="e.g. Used by finance team for monthly MRR calculations"
+              placeholder={t('editor.save.descriptionPlaceholder')}
               value={saveDescription}
               onChange={(e) => setSaveDescription(e.target.value)}
               className="w-full px-3 py-2 bg-background border border-border rounded-lg text-foreground focus:outline-none focus:border-primary"
@@ -87,7 +90,7 @@ export function SaveQueryModal({ sql, title, previewLabel, commentPrefix, onSave
 
           <div>
             <label className="block text-muted-foreground font-medium mb-1 font-mono">
-              Tags & Categories
+              {t('editor.save.tags')}
             </label>
 
             <div className="flex flex-wrap gap-1.5 mb-2">
@@ -113,7 +116,7 @@ export function SaveQueryModal({ sql, title, previewLabel, commentPrefix, onSave
             <div className="flex items-center gap-2">
               <input
                 type="text"
-                placeholder="Add custom tag..."
+                placeholder={t('editor.save.customTag')}
                 value={newTagInput}
                 onChange={(e) => setNewTagInput(e.target.value)}
                 onKeyDown={(e) => {
@@ -129,7 +132,7 @@ export function SaveQueryModal({ sql, title, previewLabel, commentPrefix, onSave
                 onClick={handleAddSaveTag}
                 className="pressable px-3 py-1.5 rounded-lg bg-muted hover:bg-accent text-foreground border border-border font-mono text-xs"
               >
-                Add
+                {t('editor.add')}
               </button>
             </div>
           </div>
@@ -147,14 +150,14 @@ export function SaveQueryModal({ sql, title, previewLabel, commentPrefix, onSave
               onClick={onClose}
               className="pressable px-4 py-2 rounded-lg bg-muted hover:bg-accent text-foreground transition-colors font-mono border border-border"
             >
-              Cancel
+              {t('common.actions.cancel')}
             </button>
             <button
               type="submit"
               className="pressable px-4 py-2 rounded-lg bg-primary hover:opacity-90 text-primary-foreground font-semibold shadow-lg transition-colors font-mono flex items-center gap-1.5"
             >
               <Save className="w-3.5 h-3.5" />
-              <span>Save Query</span>
+              <span>{t('editor.save.submit')}</span>
             </button>
           </div>
         </form>

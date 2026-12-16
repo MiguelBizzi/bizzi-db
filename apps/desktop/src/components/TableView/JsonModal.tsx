@@ -4,6 +4,7 @@ import { Modal, ModalPanel } from '../ui/Modal';
 import { invokeErrorMessage } from '../../lib/invokeError';
 import type { CellCodec } from '../../lib/cellCodec';
 import { X, Check, Copy, Code, AlertCircle } from 'lucide-react';
+import { useI18n } from '../../i18n';
 
 interface JsonModalProps {
   isOpen: boolean;
@@ -24,6 +25,7 @@ const JsonModalBody: React.FC<JsonModalProps> = ({
   readOnly = false,
   codec,
 }) => {
+  const { t } = useI18n();
   const formatJson = (val: any) => {
     try {
       if (typeof val === 'string') {
@@ -47,7 +49,7 @@ const JsonModalBody: React.FC<JsonModalProps> = ({
         onSave(await codec.parse(jsonText));
         onClose();
       } catch (e) {
-        setError(invokeErrorMessage(e, 'Could not read this value'));
+        setError(invokeErrorMessage(e, t('table.json.readFailed'), t));
       }
       return;
     }
@@ -56,7 +58,7 @@ const JsonModalBody: React.FC<JsonModalProps> = ({
       onSave(parsed);
       onClose();
     } catch (e: any) {
-      setError('Invalid JSON syntax: ' + e.message);
+      setError(t('table.json.invalidSyntax', { message: e.message }));
     }
   };
 
@@ -73,7 +75,7 @@ const JsonModalBody: React.FC<JsonModalProps> = ({
           <div className="flex items-center gap-2">
             <Code className="w-4 h-4 text-primary" />
             <span className="font-mono text-xs font-bold text-foreground">
-              {codec ? 'Value' : 'JSON Inspector'} — {columnName}
+              {t(codec ? 'table.json.titleValue' : 'table.json.titleInspector', { column: columnName })}
             </span>
           </div>
           <button
@@ -113,7 +115,7 @@ const JsonModalBody: React.FC<JsonModalProps> = ({
             className="pressable flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-muted hover:bg-accent text-foreground text-xs font-mono border border-border transition-colors"
           >
             {copied ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
-            <span>{copied ? 'Copied' : 'Copy JSON'}</span>
+            <span>{copied ? t('ui.copy.copied') : t('table.json.copy')}</span>
           </button>
 
           <div className="flex items-center gap-2">
@@ -121,14 +123,14 @@ const JsonModalBody: React.FC<JsonModalProps> = ({
               onClick={onClose}
               className="pressable px-3 py-1.5 rounded-lg hover:bg-accent text-muted-foreground text-xs transition-colors"
             >
-              {readOnly ? 'Close' : 'Cancel'}
+              {readOnly ? t('common.actions.close') : t('common.actions.cancel')}
             </button>
             {!readOnly && (
               <button
                 onClick={handleSave}
                 className="pressable px-4 py-1.5 rounded-lg bg-primary hover:opacity-90 text-primary-foreground text-xs font-semibold shadow-md transition-colors"
               >
-                Update Value
+                {t('table.json.update')}
               </button>
             )}
           </div>

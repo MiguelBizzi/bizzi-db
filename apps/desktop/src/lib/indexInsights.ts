@@ -1,3 +1,5 @@
+import type { Formatters } from '@db/i18n';
+import { tEn, type T } from '../i18n';
 import type { IndexDefinition, TableSchema } from '../types';
 
 export interface IndexInsight {
@@ -7,7 +9,7 @@ export interface IndexInsight {
   message: string;
 }
 
-function formatBytes(bytes: number): string {
+function formatBytes(bytes: number, format?: Formatters): string {
   if (bytes < 1024) return `${bytes} B`;
   const units = ['kB', 'MB', 'GB', 'TB'];
   let value = bytes / 1024;
@@ -16,7 +18,9 @@ function formatBytes(bytes: number): string {
     value /= 1024;
     unit += 1;
   }
-  return `${value.toLocaleString('en-US', { maximumFractionDigits: value < 10 ? 1 : 0 })} ${units[unit]}`;
+  const digits = { maximumFractionDigits: value < 10 ? 1 : 0 };
+  const text = format ? format.number(value, digits) : value.toLocaleString('en-US', digits);
+  return `${text} ${units[unit]}`;
 }
 
 export { formatBytes as formatIndexSize };
@@ -57,6 +61,8 @@ function coveringIndex(index: IndexDefinition, others: IndexDefinition[]): Index
 export function indexInsights(
   table: TableSchema,
   options?: { invalidIndexes?: boolean },
+  t: T = tEn,
+  format?: Formatters,
 ): Map<string, IndexInsight[]> {
   const invalidIndexes = options?.invalidIndexes !== false;
   const result = new Map<string, IndexInsight[]>();
@@ -65,25 +71,25 @@ export function indexInsights(
     if (invalidIndexes && index.isValid === false) {
       insights.push({
         kind: 'invalid',
-        label: 'Invalid',
-        message:
-          'This index is INVALID, usually from a failed concurrent build. It slows down writes but is never used by queries. Drop it and build it again.',
+        label: t('lib.indexInsights.invalid.label'),
+        message: t('lib.indexInsights.invalid.message'),
       });
     }
     const covering = coveringIndex(index, table.indexes);
     if (covering) {
       insights.push({
         kind: 'redundant',
-        label: 'Redundant',
-        message: `"${covering.name}" starts with the same keys, so queries can use it instead. Dropping this one saves space and speeds up writes.`,
+        label: t('lib.indexInsights.redundant.label'),
+        message: t('lib.indexInsights.redundant.message', { name: covering.name }),
       });
     }
     if (index.scans === 0 && !enforces(index) && index.isValid !== false) {
-      const size = index.sizeBytes ? ` and takes ${formatBytes(index.sizeBytes)}` : '';
       insights.push({
         kind: 'unused',
-        label: 'Unused',
-        message: `No index scans since statistics were last reset. It still costs time on every write${size}. Check replicas and rare jobs before dropping it.`,
+        label: t('lib.indexInsights.unused.label'),
+        message: index.sizeBytes
+          ? t('lib.indexInsights.unused.messageWithSize', { size: formatBytes(index.sizeBytes, format) })
+          : t('lib.indexInsights.unused.message'),
       });
     }
     if (insights.length > 0) result.set(index.name, insights);
@@ -91,20 +97,20 @@ export function indexInsights(
   return result;
 }
 
-export function describeIndex(index: IndexDefinition): string {
+export function describeIndex(index: IndexDefinition, t: T = tEn): string {
   const keys = index.keys?.length
     ? index.keys.map((key) => (key.isExpression ? `(${key.expression})` : key.expression))
     : index.columns;
   const parts: string[] = [];
-  if (index.constraint?.kind === 'primary' || index.isPrimary) parts.push('Enforces the primary key');
-  else if (index.constraint?.kind === 'exclusion') parts.push('Enforces an exclusion constraint');
-  else if (index.isUnique) parts.push('Enforces uniqueness');
-  else parts.push('Speeds up lookups');
-  parts.push(`on ${keys.join(', ')}`);
-  if (index.predicate) parts.push(`for rows where ${index.predicate}`);
+  if (index.constraint?.kind === 'primary' || index.isPrimary) parts.push(t('lib.indexInsights.describe.primary'));
+  else if (index.constraint?.kind === 'exclusion') parts.push(t('lib.indexInsights.describe.exclusion'));
+  else if (index.isUnique) parts.push(t('lib.indexInsights.describe.unique'));
+  else parts.push(t('lib.indexInsights.describe.lookups'));
+  parts.push(t('lib.indexInsights.describe.on', { keys: keys.join(', ') }));
+  if (index.predicate) parts.push(t('lib.indexInsights.describe.where', { predicate: index.predicate }));
   let text = parts.join(' ');
   if (index.includeColumns?.length) {
-    text += `; also stores ${index.includeColumns.join(', ')} so queries can skip the table`;
+    text += `; ${t('lib.indexInsights.describe.include', { columns: index.includeColumns.join(', ') })}`;
   }
   return `${text}.`;
 }

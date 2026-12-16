@@ -1,20 +1,14 @@
 import type { DocValue, PendingModifications } from '@db/shared';
+import { tEn, type T } from '../../i18n';
 import { fieldPath, rowDocument } from './collectionTable';
 import { DocEditError } from './docEdit';
 import { cellDocValue, MISSING_FIELD, REMOVE_FIELD } from './documentCellCodec';
 import { documentId, formatEditable, formatShell, previewText } from './docTree';
 import { applyCells } from './documentPlan';
 
-// The exact text of `ID_CHANGED` in `crates/mongo/src/session.rs`, so staging and applying refuse alike.
-const ID_CHANGED = '_id cannot be changed. Insert a copy and delete the original instead.';
-
-// A staged cell named `a.b` writes inside the object `a` unless the loaded document has the literal key.
-const NEW_DOTTED_KEY = (key: string) =>
-  `${key}: a new field name with a dot would be saved as a path. Add it from a query tab with replaceOne instead.`;
-
 function idText(doc: DocValue): string {
   const id = documentId(doc);
-  if (!id) throw new DocEditError('The loaded document has no _id, so it cannot be replaced.');
+  if (!id) throw new DocEditError('errors.rust.noIdReplace');
   return formatEditable(id);
 }
 
@@ -98,11 +92,11 @@ export function stageDocumentReplace(
   original: DocValue,
   edited: DocValue,
 ): PendingModifications {
-  if (original.t !== 'object') throw new DocEditError('The loaded value is not a document.');
-  if (edited.t !== 'object') throw new DocEditError('A document must be an object, such as { name: "Ada" }.');
+  if (original.t !== 'object') throw new DocEditError('document.edit.notADocument');
+  if (edited.t !== 'object') throw new DocEditError('document.edit.mustBeObject');
   const rowId = idText(original);
   const editedId = documentId(edited);
-  if (editedId && formatEditable(editedId) !== rowId) throw new DocEditError(ID_CHANGED);
+  if (editedId && formatEditable(editedId) !== rowId) throw new DocEditError('errors.rust.idChanged');
 
   let next = withSnapshot(pending, rowId, original);
   const snapshot = next.documentOriginals?.[rowId] ?? original;
@@ -114,7 +108,8 @@ export function stageDocumentReplace(
     if (key === '_id') continue;
     const old = before.get(key);
     if (old && formatEditable(old) === formatEditable(value)) continue;
-    if (!old && key.includes('.')) throw new DocEditError(NEW_DOTTED_KEY(key));
+    // A staged cell named `a.b` writes inside the object `a` unless the loaded document has the literal key.
+    if (!old && key.includes('.')) throw new DocEditError('document.edit.dottedKey', { key });
     next = upsertCell(dropChildCells(next, rowId, snapshot, key), rowId, key, loaded.get(key) ?? MISSING_FIELD, value);
   }
   for (const [key] of original.entries) {
@@ -125,11 +120,11 @@ export function stageDocumentReplace(
 }
 
 /** How Pending Changes shows a staged document cell. */
-export function documentValueLabel(value: unknown): string {
+export function documentValueLabel(value: unknown, t: T = tEn): string {
   const cell = cellDocValue(value);
-  if (cell === MISSING_FIELD) return '(no field)';
-  if (cell === REMOVE_FIELD) return '(field removed)';
-  return previewText(cell as DocValue);
+  if (cell === MISSING_FIELD) return t('document.cell.noField');
+  if (cell === REMOVE_FIELD) return t('document.cell.fieldRemoved');
+  return previewText(cell as DocValue, undefined, t);
 }
 
 /** `doc` with its row's staged cell edits applied: what the grid row and Edit Document show. */
@@ -156,10 +151,11 @@ export function replacedEditsNotice(
   before: PendingModifications,
   after: PendingModifications,
   field: string,
+  t: T = tEn,
 ): string | null {
   const cellKey = (u: PendingModifications['updates'][number]) => JSON.stringify([String(u.primaryKeyValue), u.columnName]);
   const kept = new Set(after.updates.map(cellKey));
   const dropped = before.updates.filter((u) => !kept.has(cellKey(u))).length;
   if (dropped === 0) return null;
-  return `Replaced ${dropped} staged ${dropped === 1 ? 'edit' : 'edits'} inside ${field}`;
+  return t('document.edit.replaced', { count: dropped, amount: String(dropped), field });
 }

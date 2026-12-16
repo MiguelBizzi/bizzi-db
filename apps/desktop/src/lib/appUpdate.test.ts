@@ -8,6 +8,7 @@ import {
   manualCheckBlocked,
   canRestartToUpdate,
   manualCheckFeedback,
+  updateBannerCopy,
   downloadPercent,
   canStartUpdateCheck,
   supersedesDownloaded,
@@ -20,6 +21,7 @@ import {
   statusAfterInstallFailure,
   type AppUpdateStatus,
 } from './appUpdate';
+import { translatorFor } from '../i18n';
 
 const available: AppUpdateStatus = {
   phase: 'available',
@@ -259,6 +261,35 @@ describe('update banner', () => {
   });
 });
 
+describe('update banner copy', () => {
+  const ready: AppUpdateStatus = { phase: 'ready', version: '0.2.0', notes: '' };
+
+  test('reads from the catalog for a downloaded update', () => {
+    const { t } = translatorFor('pt-BR');
+    expect(updateBannerCopy(ready, false, t)).toEqual({
+      title: 'A versão 0.2.0 está pronta para instalar',
+      detail: 'Reinicie o Bizzi DB para concluir a atualização.',
+    });
+    expect(updateBannerCopy(ready, true, t).detail).toBe(
+      'Há alterações de tabela não aplicadas. Reiniciar vai descartá-las.',
+    );
+  });
+
+  test('keeps the English wording', () => {
+    expect(updateBannerCopy(ready, false)).toEqual({
+      title: 'Update 0.2.0 is ready to install',
+      detail: 'Restart Bizzi DB to finish updating.',
+    });
+    expect(updateBannerCopy({ phase: 'error', stage: 'install', message: 'disk full' }, false)).toEqual({
+      title: 'Update could not be installed',
+      detail: 'disk full Your current version keeps working.',
+    });
+    expect(
+      updateBannerCopy({ phase: 'error', stage: 'download', message: 'offline' }, false).title,
+    ).toBe('Update could not be downloaded');
+  });
+});
+
 describe('manualCheckFeedback', () => {
   test('confirms when the app is already current', () => {
     expect(manualCheckFeedback({ phase: 'upToDate' }, '0.1.8')).toEqual({
@@ -335,5 +366,22 @@ describe('supersedesDownloaded', () => {
     expect(supersedesDownloaded(ready, { version: '0.1.27' })).toBe(false);
     expect(supersedesDownloaded(ready, null)).toBe(false);
     expect(supersedesDownloaded({ phase: 'idle' }, { version: '0.1.28' })).toBe(false);
+  });
+});
+
+describe('localized update feedback', () => {
+  const pt = translatorFor('pt-BR').t;
+
+  test('manual check feedback and failures', () => {
+    expect(manualCheckFeedback({ phase: 'upToDate' }, '0.1.29', pt)).toEqual({
+      message: 'Você está na versão mais recente (0.1.29)',
+      kind: 'success',
+    });
+    expect(statusAfterDownloadFailure(undefined, pt)).toEqual({
+      phase: 'error',
+      stage: 'download',
+      message: 'Não foi possível baixar a atualização',
+    });
+    expect(statusAfterCheckError('Connection not found', pt)).toMatchObject({ message: 'Conexão não encontrada' });
   });
 });

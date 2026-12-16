@@ -1,11 +1,12 @@
 import { describe, expect, test } from 'bun:test';
 import { shortcutLabel } from '../lib/commands/shortcutLabel';
+import { tEn } from '../i18n';
 import { createMenuItems } from './createMenu';
 
 describe('createMenuItems', () => {
   test('offers table, view and function with their File menu shortcuts', () => {
     const calls: string[] = [];
-    const items = createMenuItems({
+    const items = createMenuItems(tEn, {
       onNewTable: () => calls.push('table'),
       onNewView: () => calls.push('view'),
       onNewFunction: () => calls.push('function'),
@@ -22,6 +23,6 @@ describe('createMenuItems', () => {
   });
 
   test('disables entries without a handler', () => {
-    expect(createMenuItems({}).every((item) => item.disabled)).toBe(true);
+    expect(createMenuItems(tEn, {}).every((item) => item.disabled)).toBe(true);
   });
 });

@@ -27,6 +27,7 @@ import { registerScope, type CommandScope } from '../../lib/commands/commandBus'
 import { shortcutLabel } from '../../lib/commands/shortcutLabel';
 import { invokeErrorMessage } from '../../lib/invokeError';
 import { toast } from '../../lib/toast';
+import { useI18n } from '../../i18n';
 import { queryErrorText } from '../../lib/sqlQuery';
 import { analyzeQueryResult } from '../../lib/queryResultTable';
 import { lastPageOffset, mergePageResult, QUERY_PAGE_SIZE } from '../../lib/queryPaging';
@@ -97,6 +98,7 @@ export const SqlEditorTab: React.FC<SqlEditorTabProps> = ({
   onUpdateSavedQueryTags,
   onLoadSavedQuery,
 }) => {
+  const { t } = useI18n();
   const [sql, setSql] = useState(initialSql);
   const [isRunning, setIsRunning] = useState(false);
   const [hasSelection, setHasSelection] = useState(false);
@@ -163,10 +165,10 @@ export const SqlEditorTab: React.FC<SqlEditorTabProps> = ({
             : await onQueryPageRef.current(result.query, limit, lastOffset, true);
       }
     } catch (e: unknown) {
-      toast.error(invokeErrorMessage(e));
+      toast.error(invokeErrorMessage(e, undefined, t));
     }
     if (fresh?.error) {
-      toast.error(queryErrorText(fresh.error));
+      toast.error(queryErrorText(fresh.error, t));
       fresh = undefined;
     }
     const revision = revisionOf(result);
@@ -188,7 +190,7 @@ export const SqlEditorTab: React.FC<SqlEditorTabProps> = ({
 
   const fetchAllRows = async (result: QueryExecutionResult) => {
     const [all] = await onExecuteQueryRef.current(result.query, { silent: true, unpaged: true });
-    if (!all || all.error) throw new Error(queryErrorText(all?.error));
+    if (!all || all.error) throw new Error(queryErrorText(all?.error, t));
     return (all.rows ?? []) as Record<string, unknown>[];
   };
 
@@ -213,7 +215,7 @@ export const SqlEditorTab: React.FC<SqlEditorTabProps> = ({
       onFetchAll: fetchAllRows,
     }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [grid, currentDatabase.tables]
+    [grid, currentDatabase.tables, t]
   );
   const [showSavedQueries, setShowSavedQueries] = useState(false);
   const [resultsFraction, setResultsFraction] = useState(() =>
@@ -243,7 +245,7 @@ export const SqlEditorTab: React.FC<SqlEditorTabProps> = ({
           query: targetSql,
           timestamp: new Date().toISOString(),
           executionTimeMs: 0,
-          error: invokeErrorMessage(e),
+          error: invokeErrorMessage(e, undefined, t),
         },
       ]);
     } finally {
@@ -386,7 +388,7 @@ export const SqlEditorTab: React.FC<SqlEditorTabProps> = ({
     if (onUpdateSavedQueryTags) {
       onUpdateSavedQueryTags(
         queryId,
-        currentTags.filter((t) => t !== tagToRemove)
+        currentTags.filter((tag) => tag !== tagToRemove)
       );
     }
   };
@@ -422,24 +424,24 @@ export const SqlEditorTab: React.FC<SqlEditorTabProps> = ({
                 disabled={isRunning}
                 title={
                   hasSelection
-                    ? 'Run the selected SQL'
-                    : 'Run the statement under the cursor'
+                    ? t('editor.toolbar.runSelectionTitle')
+                    : t('editor.toolbar.runStatementTitle')
                 }
                 className="pressable flex items-center gap-1.5 pl-3 pr-2.5 py-1.5 rounded-l-lg bg-emerald-600 hover:bg-emerald-500 text-white font-semibold font-sans text-xs shadow-md transition-colors cursor-pointer"
               >
                 <Play className="w-3.5 h-3.5 fill-white" />
                 <span>
                   {isRunning
-                    ? 'Running...'
-                    : hasSelection
-                      ? `Run Selection (${shortcutLabel('query.run')})`
-                      : `Run Statement (${shortcutLabel('query.run')})`}
+                    ? t('editor.toolbar.running')
+                    : t(hasSelection ? 'editor.toolbar.runSelection' : 'editor.toolbar.runStatement', {
+                        shortcut: shortcutLabel('query.run'),
+                      })}
                 </span>
               </button>
               <button
                 onClick={() => setRunMenuOpen((open) => !open)}
                 disabled={isRunning}
-                aria-label="More run options"
+                aria-label={t('editor.toolbar.moreRunOptions')}
                 className="pressable flex items-center px-1.5 rounded-r-lg border-l border-emerald-500 bg-emerald-600 hover:bg-emerald-500 text-white shadow-md transition-colors cursor-pointer"
               >
                 <ChevronDown className="w-3.5 h-3.5" />
@@ -455,7 +457,7 @@ export const SqlEditorTab: React.FC<SqlEditorTabProps> = ({
                       onClick={() => runFromButton('all')}
                       className="w-full flex items-center justify-between gap-4 px-2.5 py-1.5 rounded-lg hover:bg-accent text-foreground font-sans text-left"
                     >
-                      <span>Run All</span>
+                      <span>{t('editor.toolbar.runAll')}</span>
                       <span className="text-muted-foreground font-mono">{shortcutLabel('query.runAll')}</span>
                     </button>
                   </Popover>
@@ -468,7 +470,7 @@ export const SqlEditorTab: React.FC<SqlEditorTabProps> = ({
               className="pressable flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-muted hover:bg-accent text-foreground text-xs transition-colors border border-border"
             >
               <Code className="w-3.5 h-3.5 text-primary" />
-              <span>Format SQL</span>
+              <span>{t('editor.toolbar.formatSql')}</span>
             </button>
 
             <button
@@ -476,7 +478,7 @@ export const SqlEditorTab: React.FC<SqlEditorTabProps> = ({
               className="pressable flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-muted hover:bg-accent text-foreground text-xs transition-colors font-medium border border-border"
             >
               <Save className="w-3.5 h-3.5 text-amber-400" />
-              <span>Save</span>
+              <span>{t('common.actions.save')}</span>
             </button>
 
             <button
@@ -488,7 +490,7 @@ export const SqlEditorTab: React.FC<SqlEditorTabProps> = ({
               }`}
             >
               <Bookmark className="w-3.5 h-3.5 text-secondary" />
-              <span>Saved Queries ({savedQueries.length})</span>
+              <span>{t('editor.toolbar.savedQueries', { count: String(savedQueries.length) })}</span>
             </button>
           </div>
         </div>
@@ -498,9 +500,12 @@ export const SqlEditorTab: React.FC<SqlEditorTabProps> = ({
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2 font-mono text-xs font-bold text-foreground">
                 <Bookmark className="w-4 h-4 text-amber-400" />
-                <span>Saved Queries Library</span>
+                <span>{t('editor.saved.library')}</span>
                 <span className="text-[10px] px-2 py-0.5 rounded bg-muted text-muted-foreground font-normal border border-border">
-                  {filteredSavedQueries.length} of {savedQueries.length}
+                  {t('editor.saved.shown', {
+                    shown: String(filteredSavedQueries.length),
+                    total: String(savedQueries.length),
+                  })}
                 </span>
               </div>
 
@@ -508,7 +513,7 @@ export const SqlEditorTab: React.FC<SqlEditorTabProps> = ({
                 <Search className="w-3.5 h-3.5 absolute left-2.5 top-2 text-muted-foreground" />
                 <input
                   type="text"
-                  placeholder="Filter saved queries..."
+                  placeholder={t('editor.saved.filterPlaceholder')}
                   value={savedSearchTerm}
                   onChange={(e) => setSavedSearchTerm(e.target.value)}
                   className="pl-8 pr-3 py-1 bg-background border border-border rounded-lg text-xs font-mono text-foreground placeholder-muted-foreground focus:outline-none focus:border-primary w-52"
@@ -519,7 +524,7 @@ export const SqlEditorTab: React.FC<SqlEditorTabProps> = ({
             {allUniqueTags.length > 0 && (
               <div className="flex flex-wrap items-center gap-1.5 pt-1">
                 <span className="text-[10px] font-mono text-muted-foreground mr-1 flex items-center gap-1">
-                  <TagIcon className="w-3 h-3 text-muted-foreground" /> Tags:
+                  <TagIcon className="w-3 h-3 text-muted-foreground" /> {t('editor.saved.tags')}
                 </span>
                 <button
                   onClick={() => setSelectedFilterTag('ALL')}
@@ -529,7 +534,7 @@ export const SqlEditorTab: React.FC<SqlEditorTabProps> = ({
                       : 'bg-background text-muted-foreground border-border hover:text-foreground'
                   }`}
                 >
-                  All
+                  {t('editor.saved.all')}
                 </button>
                 {allUniqueTags.map((tag) => (
                   <button
@@ -566,16 +571,16 @@ export const SqlEditorTab: React.FC<SqlEditorTabProps> = ({
                             onLoadSavedQuery?.(sq.title, sq.sql);
                             setShowSavedQueries(false);
                           }}
-                          title="Load SQL into editor"
+                          title={t('editor.saved.loadTitle')}
                           className="px-2 py-0.5 rounded bg-primary/20 hover:bg-primary/30 text-primary text-[10px] font-mono transition-colors"
                         >
-                          Load
+                          {t('editor.saved.load')}
                         </button>
 
                         {onDeleteSavedQuery && (
                           <button
                             onClick={() => onDeleteSavedQuery(sq.id)}
-                            title="Delete saved query"
+                            title={t('editor.saved.deleteTitle')}
                             className="p-1 rounded hover:bg-destructive/20 text-muted-foreground hover:text-destructive transition-colors"
                           >
                             <Trash2 className="w-3.5 h-3.5" />
@@ -596,15 +601,15 @@ export const SqlEditorTab: React.FC<SqlEditorTabProps> = ({
                   </div>
 
                   <div className="flex flex-wrap items-center gap-1 pt-1 border-t border-border">
-                    {(sq.tags || []).map((t) => (
+                    {(sq.tags || []).map((tag) => (
                       <span
-                        key={t}
+                        key={tag}
                         className="text-[9px] px-1.5 py-0.5 rounded bg-purple-500/10 text-purple-300 border border-purple-500/20 font-medium flex items-center gap-1 group/tag"
                       >
-                        #{t}
+                        #{tag}
                         <button
-                          onClick={() => handleRemoveInlineTag(sq.id, sq.tags || [], t)}
-                          title="Remove tag"
+                          onClick={() => handleRemoveInlineTag(sq.id, sq.tags || [], tag)}
+                          title={t('editor.saved.removeTag')}
                           className="hover:text-destructive ml-0.5"
                         >
                           ×
@@ -616,7 +621,7 @@ export const SqlEditorTab: React.FC<SqlEditorTabProps> = ({
                       <div className="flex items-center gap-1">
                         <input
                           type="text"
-                          placeholder="Tag..."
+                          placeholder={t('editor.saved.tagPlaceholder')}
                           autoFocus
                           value={inlineTagInput}
                           onChange={(e) => setInlineTagInput(e.target.value)}
@@ -634,7 +639,7 @@ export const SqlEditorTab: React.FC<SqlEditorTabProps> = ({
                           onClick={() => handleAddInlineTag(sq.id, sq.tags || [])}
                           className="text-[9px] px-1 rounded bg-primary text-primary-foreground"
                         >
-                          Add
+                          {t('editor.add')}
                         </button>
                       </div>
                     ) : (
@@ -646,7 +651,7 @@ export const SqlEditorTab: React.FC<SqlEditorTabProps> = ({
                         className="text-[9px] px-1.5 py-0.5 rounded bg-background text-muted-foreground hover:text-foreground border border-border flex items-center gap-0.5 transition-colors"
                       >
                         <Plus className="w-2.5 h-2.5" />
-                        <span>Tag</span>
+                        <span>{t('editor.saved.addTag')}</span>
                       </button>
                     )}
                   </div>
@@ -655,7 +660,7 @@ export const SqlEditorTab: React.FC<SqlEditorTabProps> = ({
 
               {filteredSavedQueries.length === 0 && (
                 <div className="col-span-full text-center py-6 text-xs text-muted-foreground">
-                  No saved queries match your filter criteria.
+                  {t('editor.saved.noMatch')}
                 </div>
               )}
             </div>
@@ -715,8 +720,8 @@ export const SqlEditorTab: React.FC<SqlEditorTabProps> = ({
         {isSaveModalOpen && (
           <SaveQueryModal
             sql={sql}
-            title="Save SQL Query"
-            previewLabel="SQL Code Preview"
+            title={t('editor.save.title')}
+            previewLabel={t('editor.save.preview')}
             commentPrefix="--"
             onSave={(title, description, tags) => {
               onBookmarkQuery(title, sql, description, tags);

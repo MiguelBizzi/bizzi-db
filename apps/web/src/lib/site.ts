@@ -1,4 +1,7 @@
 import rootPackage from '../../../../package.json';
+import type { Translator } from '@db/i18n';
+import type { WebMessages } from '../i18n';
+import { meta } from '../locales/en/meta';
 
 export const PRODUCT_NAME = 'Bizzi DB';
 // Build-time fallback. The live release (see useLatestRelease) overrides it once GitHub answers.
@@ -10,10 +13,8 @@ export const LATEST_RELEASE_API =
   'https://api.github.com/repos/MiguelBizzi/bizzi-db/releases/latest';
 export const SUPPORT_URL = 'https://buymeacoffee.com/miguelbizzi';
 
-export const SITE_TITLE =
-  'Bizzi DB — Native PostgreSQL, MySQL & SQL Server client, built with Rust and Tauri';
-export const SITE_DESCRIPTION =
-  'A local-first desktop client for PostgreSQL, MySQL, and SQL Server. Connections, queries, and SSH run in Rust. The UI is Tauri 2 — a system WebView, not Electron.';
+export const SITE_TITLE: string = meta.title;
+export const SITE_DESCRIPTION: string = meta.description;
 
 export type DownloadPlatformId = 'macos' | 'windows' | 'linux';
 
@@ -24,26 +25,19 @@ export type DownloadPlatform = {
   href: string;
 };
 
-export const DOWNLOAD_PLATFORMS: DownloadPlatform[] = [
-  {
-    id: 'macos',
-    label: 'macOS',
-    detail: 'Universal DMG',
-    href: RELEASES_URL,
-  },
-  {
-    id: 'windows',
-    label: 'Windows',
-    detail: 'x64 installer',
-    href: RELEASES_URL,
-  },
-  {
-    id: 'linux',
-    label: 'Linux',
-    detail: '.deb · AppImage',
-    href: RELEASES_URL,
-  },
-];
+const OS_NAMES: Record<DownloadPlatformId, string> = {
+  macos: 'macOS',
+  windows: 'Windows',
+  linux: 'Linux',
+};
+
+export function downloadPlatforms(t: Translator<WebMessages>['t']): DownloadPlatform[] {
+  return [
+    { id: 'macos', label: OS_NAMES.macos, detail: t('cta.platforms.macos'), href: RELEASES_URL },
+    { id: 'windows', label: OS_NAMES.windows, detail: t('cta.platforms.windows'), href: RELEASES_URL },
+    { id: 'linux', label: OS_NAMES.linux, detail: t('cta.platforms.linux'), href: RELEASES_URL },
+  ];
+}
 
 export function detectPreferredPlatform(
   userAgent: string,

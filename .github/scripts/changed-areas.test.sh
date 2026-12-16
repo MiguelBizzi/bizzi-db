@@ -20,6 +20,7 @@ ALL="desktop=true web=true deps=true"
 expect "desktop frontend" "$DESKTOP" apps/desktop/src/App.tsx
 expect "desktop Rust shell" "$DESKTOP" apps/desktop/src-tauri/src/lib.rs
 expect "shared TypeScript package" "$DESKTOP" packages/shared/src/index.ts
+expect "i18n package feeds both apps" "desktop=true web=true deps=false" packages/i18n/src/index.ts
 expect "Rust crate" "$DESKTOP" crates/postgres/src/lib.rs
 expect "MongoDB crate" "$DESKTOP" crates/mongo/src/lib.rs
 expect "Postgres seed" "$DESKTOP" docker/postgres/init/01.sql

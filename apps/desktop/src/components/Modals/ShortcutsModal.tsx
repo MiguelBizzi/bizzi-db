@@ -2,6 +2,7 @@ import React, { useEffect, useId } from "react";
 import { Keyboard, X } from "lucide-react";
 import { OverlayPresence } from "../ui/OverlayPresence";
 import { Modal, ModalPanel } from "../ui/Modal";
+import { useI18n } from "../../i18n";
 import type { CheatSheetGroup } from "../../lib/commands/shortcutsCheatSheet";
 
 interface ShortcutsModalProps {
@@ -11,6 +12,7 @@ interface ShortcutsModalProps {
 }
 
 const ShortcutsModalBody: React.FC<ShortcutsModalProps> = ({ isOpen, groups, onClose }) => {
+  const { t } = useI18n();
   const titleId = useId();
 
   useEffect(() => {
@@ -36,14 +38,14 @@ const ShortcutsModalBody: React.FC<ShortcutsModalProps> = ({ isOpen, groups, onC
           <div className="flex items-center gap-2.5 font-mono">
             <Keyboard className="w-5 h-5 text-muted-foreground" aria-hidden="true" />
             <span id={titleId} className="text-sm font-bold text-foreground">
-              Keyboard Shortcuts
+              {t('common.actions.keyboardShortcuts')}
             </span>
           </div>
           <button
             type="button"
             onClick={onClose}
             className="p-1 rounded-lg hover:bg-accent text-muted-foreground hover:text-foreground"
-            aria-label="Close keyboard shortcuts"
+            aria-label={t('menu.shortcuts.close')}
           >
             <X className="w-4 h-4" />
           </button>

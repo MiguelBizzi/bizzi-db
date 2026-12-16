@@ -21,6 +21,7 @@ import { collectionDatabases, filterCollections } from '../lib/document/explorer
 import { filterRoutines } from '../lib/routineTabs';
 import { routineMenuItems, type RoutineMenuHandlers } from './routineMenu';
 import { createMenuItems } from './createMenu';
+import { useI18n } from '../i18n';
 import { tableStatParts } from '../lib/format';
 import { explorerListMode } from '../lib/explorerList';
 import { Select } from './ui/Select';
@@ -110,6 +111,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   onDeleteTable,
   collectionHandlers,
 }) => {
+  const { t, format, systemFormat } = useI18n();
   const [searchTerm, setSearchTerm] = useState('');
   const [refreshingSchemas, setRefreshingSchemas] = useState(false);
   const [selectedTag, setSelectedTag] = useState<string>('ALL');
@@ -164,10 +166,10 @@ export const Sidebar: React.FC<SidebarProps> = ({
   };
 
   const allTags = Array.from(
-    new Set(currentDatabase.tables.flatMap((t) => t.tags))
+    new Set(currentDatabase.tables.flatMap((item) => item.tags))
   );
   const allSchemas = Array.from(
-    new Set([...currentDatabase.tables.map((t) => t.schema), ...routines.map((r) => r.schema)])
+    new Set([...currentDatabase.tables.map((item) => item.schema), ...routines.map((r) => r.schema)])
   );
 
   const filteredTables = currentDatabase.tables.filter((table) => {
@@ -212,7 +214,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
   return (
     <aside
-      aria-label="Database explorer"
+      aria-label={t('shell.sidebar.label')}
       data-collapsed={collapsed}
       style={{
         width: collapsed ? COLLAPSED_SIDEBAR_WIDTH : width,
@@ -236,7 +238,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2 min-w-0 text-xs font-semibold text-sidebar-foreground tracking-wider uppercase">
             <FolderTree className="w-3.5 h-3.5 shrink-0 text-primary" />
-            <span className="truncate">Database Explorer</span>
+            <span className="truncate">{t('shell.sidebar.title')}</span>
           </div>
 
           <div className="flex items-center gap-1">
@@ -244,8 +246,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
               type="button"
               onClick={refreshSchemas}
               disabled={refreshingSchemas}
-              title="Refresh schemas"
-              aria-label="Refresh schemas"
+              title={t('shell.sidebar.refresh')}
+              aria-label={t('shell.sidebar.refresh')}
               className="p-1 rounded-md bg-muted hover:bg-accent text-primary border border-sidebar-border transition-colors disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-muted"
             >
               <RefreshCw className={`w-3.5 h-3.5 ${refreshingSchemas ? 'animate-spin' : ''}`} />
@@ -253,8 +255,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
             {isRelational && (
               <button
                 type="button"
-                title="Create…"
-                aria-label="Create a table, view or function"
+                title={t('shell.sidebar.create')}
+                aria-label={t('shell.sidebar.createAria')}
                 aria-haspopup="menu"
                 aria-expanded={createMenu != null}
                 onMouseDown={(event) => event.stopPropagation()}
@@ -269,8 +271,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
             {isDocument && onOpenNewTableModal && (
               <button
                 type="button"
-                title={`New collection (${shortcutLabel('file.newTable')})`}
-                aria-label="New collection"
+                title={t('shell.sidebar.newCollectionTitle', { shortcut: shortcutLabel('file.newTable') })}
+                aria-label={t('shell.sidebar.newCollection')}
                 onClick={onOpenNewTableModal}
                 disabled={currentDatabase.status !== 'connected'}
                 className="p-1 rounded-md bg-muted hover:bg-accent text-primary border border-sidebar-border transition-colors disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-muted"
@@ -282,8 +284,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
               <button
                 type="button"
                 onClick={onToggleCollapsed}
-                title={`Collapse sidebar (${TOGGLE_SIDEBAR_SHORTCUT})`}
-                aria-label="Collapse sidebar"
+                title={t('shell.sidebar.collapseTitle', { shortcut: TOGGLE_SIDEBAR_SHORTCUT })}
+                aria-label={t('shell.sidebar.collapse')}
                 className="p-1 rounded-md bg-muted hover:bg-accent text-primary border border-sidebar-border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
               >
                 <PanelLeftClose className="w-3.5 h-3.5" />
@@ -299,10 +301,10 @@ export const Sidebar: React.FC<SidebarProps> = ({
             type="text"
             placeholder={
               isDocument && nouns
-                ? `Filter ${nouns.containers.toLowerCase()}...`
+                ? t('shell.sidebar.filterCollections')
                 : routines.length > 0
-                  ? 'Filter tables & functions...'
-                  : 'Filter tables...'
+                  ? t('shell.sidebar.filterTablesFunctions')
+                  : t('shell.sidebar.filterTables')
             }
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
@@ -315,9 +317,9 @@ export const Sidebar: React.FC<SidebarProps> = ({
             size="sm"
             value={selectedSchema}
             onChange={setSelectedSchema}
-            aria-label={nouns.namespace}
+            aria-label={t('shell.sidebar.database')}
             options={[
-              { value: 'ALL', label: `All ${nouns.namespace.toLowerCase()}s` },
+              { value: 'ALL', label: t('shell.sidebar.allDatabases') },
               ...documentDatabases.map((name) => ({ value: name, label: name })),
             ]}
           />
@@ -328,9 +330,9 @@ export const Sidebar: React.FC<SidebarProps> = ({
             size="sm"
             value={selectedSchema}
             onChange={setSelectedSchema}
-            aria-label="Schema"
+            aria-label={t('shell.sidebar.schema')}
             options={[
-              { value: 'ALL', label: 'All schemas' },
+              { value: 'ALL', label: t('shell.sidebar.allSchemas') },
               ...allSchemas.map((sch) => ({ value: sch, label: sch })),
             ]}
           />
@@ -346,7 +348,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                   : 'bg-muted text-muted-foreground hover:text-foreground'
               }`}
             >
-              All
+              {t('shell.sidebar.all')}
             </button>
             {allTags.map((tag) => (
               <button
@@ -368,11 +370,11 @@ export const Sidebar: React.FC<SidebarProps> = ({
       <div
         className="flex-1 overflow-y-auto p-2 space-y-1"
         aria-busy={listMode === 'skeleton'}
-        aria-label={listMode === 'skeleton' ? 'Loading tables and views' : undefined}
+        aria-label={listMode === 'skeleton' ? t('shell.sidebar.loading') : undefined}
       >
         <div className="px-2 py-1 flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-muted-foreground font-mono">
           <span className="flex items-center gap-1.5">
-            {isDocument && nouns ? nouns.containers : 'Tables & Views'}
+            {isDocument && nouns ? t('shell.sidebar.collections') : t('shell.sidebar.tablesAndViews')}
             {listMode === 'skeleton' ? (
               <span className="table-skeleton-bar inline-block h-2.5 w-5" />
             ) : (
@@ -395,7 +397,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
         ) : (
           filteredTables.map((table) => {
             const isActive = table.id === activeTableId;
-            const stats = tableStatParts(table);
+            const stats = tableStatParts(table, t, format, systemFormat);
             return (
               <div
                 key={table.id}
@@ -427,7 +429,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                         </span>
                         {table.isView && (
                           <span className="text-[9px] px-1 py-0.2 rounded bg-amber-500/10 text-amber-400 border border-amber-500/30 uppercase font-bold">
-                            VIEW
+                            {t('shell.sidebar.viewBadge')}
                           </span>
                         )}
                       </div>
@@ -440,7 +442,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                   </div>
                 </div>
                 <RowMenuButton
-                  label={`${table.isView ? 'View' : 'Table'} actions for ${table.name}`}
+                  label={t(table.isView ? 'shell.sidebar.viewActions' : 'shell.sidebar.tableActions', { name: table.name })}
                   open={menu?.table.id === table.id}
                   onOpen={(x, y) => setMenu({ x, y, table })}
                   onClose={() => setMenu(null)}
@@ -454,9 +456,9 @@ export const Sidebar: React.FC<SidebarProps> = ({
           <div className="text-center py-8 px-4 text-xs text-muted-foreground">
             {isDocument && nouns
               ? searchTerm
-                ? `No ${nouns.containers.toLowerCase()} matching "${searchTerm}"`
-                : `No ${nouns.containers.toLowerCase()}`
-              : `No tables matching "${searchTerm}"`}
+                ? t('shell.sidebar.emptyCollectionsSearch', { search: searchTerm })
+                : t('shell.sidebar.emptyCollections')
+              : t('shell.sidebar.emptyTablesSearch', { search: searchTerm })}
           </div>
         )}
 
@@ -472,15 +474,15 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 <ChevronRight
                   className={`w-3 h-3 transition-transform ${routinesOpen ? 'rotate-90' : ''}`}
                 />
-                Functions
+                {t('shell.sidebar.functions')}
                 <span>({filteredRoutines.length})</span>
               </button>
               {onNewRoutine && (
                 <button
                   type="button"
                   onClick={onNewRoutine}
-                  title="Create New Function"
-                  aria-label="Create new function"
+                  title={t('shell.sidebar.createFunction')}
+                  aria-label={t('shell.sidebar.createFunctionAria')}
                   className="p-0.5 rounded hover:bg-accent text-primary transition-colors"
                 >
                   <Plus className="w-3 h-3" />
@@ -517,7 +519,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                         </div>
                         <div className="text-[10px] text-muted-foreground font-mono truncate">
                           {[
-                            routine.kind === 'procedure' ? 'procedure' : routine.returnType ?? '',
+                            routine.kind === 'procedure' ? t('shell.sidebar.procedureKind') : routine.returnType ?? '',
                             routine.language,
                             selectedSchema === 'ALL' && allSchemas.length > 1 ? routine.schema : '',
                           ]
@@ -528,7 +530,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                     </div>
                     {routineHandlers && (
                       <RowMenuButton
-                        label={`${routine.kind === 'procedure' ? 'Procedure' : 'Function'} actions for ${routine.name}`}
+                        label={t(routine.kind === 'procedure' ? 'shell.sidebar.procedureActions' : 'shell.sidebar.functionActions', { name: routine.name })}
                         open={routineMenu?.routine.id === routine.id}
                         onOpen={(x, y) => setRoutineMenu({ x, y, routine })}
                         onClose={() => setRoutineMenu(null)}
@@ -538,7 +540,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 ))}
                 {filteredRoutines.length === 0 && (
                   <div className="text-center py-3 px-4 text-[11px] text-muted-foreground">
-                    {searchTerm ? `No functions matching "${searchTerm}"` : 'No functions in this schema'}
+                    {searchTerm ? t('shell.sidebar.noFunctionsSearch', { search: searchTerm }) : t('shell.sidebar.noFunctions')}
                   </div>
                 )}
               </div>
@@ -554,7 +556,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
             className="w-full flex items-center gap-2 px-3 py-2 rounded-lg bg-primary/10 hover:bg-primary/20 text-primary border border-primary/20 text-xs font-medium transition-colors"
           >
             <Network className="w-4 h-4" />
-            <span>Interactive Visual ERD</span>
+            <span>{t('shell.sidebar.erd')}</span>
           </button>
         </div>
       )}
@@ -573,8 +575,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
           <button
             type="button"
             onClick={onToggleCollapsed}
-            title={`Expand sidebar (${TOGGLE_SIDEBAR_SHORTCUT})`}
-            aria-label="Expand sidebar"
+            title={t('shell.sidebar.expandTitle', { shortcut: TOGGLE_SIDEBAR_SHORTCUT })}
+            aria-label={t('shell.sidebar.expand')}
             className={RAIL_BUTTON_CLASS}
           >
             <PanelLeftOpen className="w-4 h-4" />
@@ -583,8 +585,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
         <button
           type="button"
           onClick={expandToSearch}
-          title="Search tables"
-          aria-label="Search tables"
+          title={t('shell.sidebar.searchTables')}
+          aria-label={t('shell.sidebar.searchTables')}
           className={RAIL_BUTTON_CLASS}
         >
           <Search className="w-4 h-4" />
@@ -593,8 +595,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
           type="button"
           onClick={refreshSchemas}
           disabled={refreshingSchemas}
-          title="Refresh schemas"
-          aria-label="Refresh schemas"
+          title={t('shell.sidebar.refresh')}
+          aria-label={t('shell.sidebar.refresh')}
           className={RAIL_BUTTON_CLASS}
         >
           <RefreshCw className={`w-4 h-4 ${refreshingSchemas ? 'animate-spin' : ''}`} />
@@ -602,8 +604,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
         {isRelational && (
           <button
             type="button"
-            title="Create…"
-            aria-label="Create a table, view or function"
+            title={t('shell.sidebar.create')}
+            aria-label={t('shell.sidebar.createAria')}
             aria-haspopup="menu"
             aria-expanded={createMenu != null}
             onMouseDown={(event) => event.stopPropagation()}
@@ -617,8 +619,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
           <button
             type="button"
             onClick={onOpenErd}
-            title="Interactive Visual ERD"
-            aria-label="Interactive Visual ERD"
+            title={t('shell.sidebar.erd')}
+            aria-label={t('shell.sidebar.erd')}
             className="mt-auto p-2 rounded-md bg-primary/10 hover:bg-primary/20 text-primary border border-primary/20 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
           >
             <Network className="w-4 h-4" />
@@ -631,7 +633,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
           key={`${menu.x}:${menu.y}`}
           x={menu.x}
           y={menu.y}
-          items={tableManagementMenuItems(menu.table, tableHandlers)}
+          items={tableManagementMenuItems(t, menu.table, tableHandlers)}
           onClose={() => setMenu(null)}
         />
       )}
@@ -642,7 +644,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
           key={`create:${createMenu.x}:${createMenu.y}`}
           x={createMenu.x}
           y={createMenu.y}
-          items={createMenuItems({
+          items={createMenuItems(t, {
             onNewTable: onOpenNewTableModal,
             onNewView,
             onNewFunction: onNewRoutine,
@@ -657,7 +659,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
           key={`${routineMenu.x}:${routineMenu.y}`}
           x={routineMenu.x}
           y={routineMenu.y}
-          items={routineMenuItems(routineMenu.routine, routineHandlers, {
+          items={routineMenuItems(t, routineMenu.routine, routineHandlers, {
             disabled: currentDatabase.status !== 'connected',
           })}
           onClose={() => setRoutineMenu(null)}

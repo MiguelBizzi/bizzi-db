@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test';
+import { createFormatters } from '@db/i18n';
 import type { ColumnDefinition } from '../types';
 import { SET_COLUMN_DEFAULT } from './pendingChanges';
 import {
@@ -12,6 +13,7 @@ import {
   tableFooterRange,
   truncateLabel,
 } from './tableCellActions';
+import { translatorFor } from '../i18n';
 
 function column(name: string, extras: Partial<ColumnDefinition> = {}): ColumnDefinition {
   return { name, type: 'text', ...extras };
@@ -151,5 +153,37 @@ describe('tableFooterRange', () => {
     expect(
       tableFooterRange({ rowCount: -1, rangeStart: 1, rangeEnd: -1, selectedCount: 2 })
     ).toBe('2 selected');
+  });
+});
+
+describe('tableFooterRange localized', () => {
+  test('English counts group like the old toLocaleString() call', () => {
+    expect(tableFooterRange({ rowCount: 5000, rangeStart: 1000, rangeEnd: 1050, selectedCount: 0 })).toBe(
+      `Showing ${(1000).toLocaleString()}–${(1050).toLocaleString()} of ${(5000).toLocaleString()}`
+    );
+  });
+
+  test('uses the locale for counts and the selection phrase', () => {
+    const pt = translatorFor('pt-BR').t;
+    expect(tableFooterRange({ rowCount: 5000, rangeStart: 1, rangeEnd: 50, selectedCount: 3 }, pt, createFormatters('pt-BR'))).toBe(
+      'Mostrando 1–50 de 5.000 (3 selecionadas)'
+    );
+    expect(tableFooterRange({ rowCount: 0, rangeStart: 0, rangeEnd: 0, selectedCount: 0 }, pt)).toBe(
+      'Nenhuma linha'
+    );
+  });
+});
+
+describe('tableFooterRange for 1–100 of 1234', () => {
+  const counts = { rowCount: 1234, rangeStart: 1, rangeEnd: 100, selectedCount: 0 };
+
+  test('English is today\'s wording with system grouping', () => {
+    expect(tableFooterRange(counts)).toBe(`Showing 1–100 of ${(1234).toLocaleString()}`);
+  });
+
+  test('Portuguese groups with dots', () => {
+    expect(tableFooterRange(counts, translatorFor('pt-BR').t, createFormatters('pt-BR'))).toBe(
+      'Mostrando 1–100 de 1.234'
+    );
   });
 });

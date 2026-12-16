@@ -1,3 +1,4 @@
+import { tEn, type T } from '../i18n';
 import type { DatabaseDialect } from '../types';
 import { ident } from './dialectQuote';
 import { analyzeSql, type KeywordHint, type SqlContext, type TableRef } from './sqlContext';
@@ -33,32 +34,33 @@ export function sqlCompletions(
   cursor: number,
   tables: SqlSchemaTable[],
   dialect: DatabaseDialect,
+  t: T = tEn,
 ): SqlCompletion[] {
   completionDialect = dialect;
   const ctx = analyzeSql(sql, cursor);
   const needle = ctx.prefix.toLowerCase();
   switch (ctx.expects) {
     case 'table':
-      return finish(tableCandidates(ctx, tables), ctx, ctx.parts.join('.').toLowerCase());
+      return finish(tableCandidates(ctx, tables, t), ctx, ctx.parts.join('.').toLowerCase());
     case 'column':
       return finish(
-        [...columnCandidates(ctx, tables), ...keywordCandidates(ctx)],
+        [...columnCandidates(ctx, tables, t), ...keywordCandidates(ctx, t)],
         ctx,
         needle
       );
     case 'insert-column':
       return finish(columnsOf(resolveRefs(ctx.refs, tables)), ctx, needle);
     case 'keyword':
-      return finish(keywordCandidates(ctx), ctx, needle);
+      return finish(keywordCandidates(ctx, t), ctx, needle);
     default:
       return [];
   }
 }
 
-function tableCandidates(ctx: SqlContext, tables: SqlSchemaTable[]): Candidate[] {
+function tableCandidates(ctx: SqlContext, tables: SqlSchemaTable[], t: T): Candidate[] {
   const schemaFilter = ctx.parts.length >= 2 ? ctx.parts[ctx.parts.length - 2].toLowerCase() : '';
-  const all = allTables(tables);
-  if (schemaFilter) return all.filter((item) => item.detail === 'table' && inSchema(item, schemaFilter));
+  const all = allTables(tables, t);
+  if (schemaFilter) return all.filter((item) => item.type === 'table' && inSchema(item, schemaFilter));
   const schemas = [...new Set(tables.map((table) => table.schema).filter(Boolean))];
   return [
     ...schemas.map(
@@ -67,7 +69,7 @@ function tableCandidates(ctx: SqlContext, tables: SqlSchemaTable[]): Candidate[]
         name: schema,
         apply: quoteIdent(schema),
         type: 'schema',
-        detail: 'schema',
+        detail: t('lib.completion.schema'),
         boost: 2,
       })
     ),
@@ -75,7 +77,7 @@ function tableCandidates(ctx: SqlContext, tables: SqlSchemaTable[]): Candidate[]
   ];
 }
 
-function allTables(tables: SqlSchemaTable[]): Candidate[] {
+function allTables(tables: SqlSchemaTable[], t: T): Candidate[] {
   return tables.map(
     (table): Candidate => ({
       label: table.schema ? `${table.schema}.${table.name}` : table.name,
@@ -84,7 +86,7 @@ function allTables(tables: SqlSchemaTable[]): Candidate[] {
         ? `${quoteIdent(table.schema)}.${quoteIdent(table.name)}`
         : quoteIdent(table.name),
       type: 'table',
-      detail: 'table',
+      detail: t('lib.completion.table'),
       boost: 5,
     })
   );
@@ -94,13 +96,13 @@ function inSchema(item: Candidate, schema: string): boolean {
   return item.label.toLowerCase().startsWith(`${schema}.`);
 }
 
-function columnCandidates(ctx: SqlContext, tables: SqlSchemaTable[]): Candidate[] {
+function columnCandidates(ctx: SqlContext, tables: SqlSchemaTable[], t: T): Candidate[] {
   if (ctx.parts.length >= 2) {
     const qualifier = ctx.parts[ctx.parts.length - 2];
     const scoped = resolveQualifier(qualifier, ctx.scopeRefs, tables);
     if (scoped.length > 0) return columnsOf(scoped, ctx.qualifier);
     const schema = qualifier.toLowerCase();
-    return allTables(tables).filter((item) => inSchema(item, schema));
+    return allTables(tables, t).filter((item) => inSchema(item, schema));
   }
   const resolved = resolveRefs(ctx.refs, tables);
   if (resolved.length === 0) return columnsOf(tables);
@@ -179,7 +181,7 @@ function resolveQualifier(
   return tables.filter((table) => table.name.toLowerCase() === q);
 }
 
-function keywordCandidates(ctx: SqlContext): Candidate[] {
+function keywordCandidates(ctx: SqlContext, t: T): Candidate[] {
   if (ctx.inQuote || ctx.parts.length >= 2) return [];
   return ctx.keywords.map((hint: KeywordHint): Candidate => {
     const label = ctx.keywordUpper ? hint.label : hint.label.toLowerCase();
@@ -188,7 +190,7 @@ function keywordCandidates(ctx: SqlContext): Candidate[] {
       name: label,
       apply: label,
       type: 'keyword',
-      detail: hint.detail,
+      detail: hint.detail === 'operator' ? t('lib.completion.operator') : hint.detail,
       boost: hint.boost,
     };
   });

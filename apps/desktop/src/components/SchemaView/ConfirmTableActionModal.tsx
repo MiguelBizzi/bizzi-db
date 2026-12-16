@@ -6,6 +6,7 @@ import type { DatabaseDialect, TableSchema } from '../../types';
 import { canConfirmDelete } from '../../lib/schemaChange';
 import { objectDdlFor, tableDdlFor } from '../../lib/ddl/registry';
 import { planScript } from '../../lib/ddl/types';
+import { useI18n } from '../../i18n';
 
 interface ConfirmTableActionModalProps {
   table: TableSchema | null;
@@ -22,6 +23,7 @@ const ConfirmTableActionModalBody: React.FC<ConfirmTableActionModalProps> = ({
   onClose,
   onConfirm,
 }) => {
+  const { t, rich } = useI18n();
   const [typed, setTyped] = useState('');
   const isOpen = Boolean(table && action);
 
@@ -44,7 +46,7 @@ const ConfirmTableActionModalBody: React.FC<ConfirmTableActionModalProps> = ({
   const isDrop = action === 'drop';
   const isView = Boolean(table.isView);
   const viewDrop =
-    dialect && isView && isDrop ? objectDdlFor(dialect)?.dropView(table) : undefined;
+    dialect && isView && isDrop ? objectDdlFor(dialect)?.dropView(table, t) : undefined;
   const tables = dialect ? tableDdlFor(dialect) : undefined;
   const sql =
     viewDrop && viewDrop.ok && dialect
@@ -53,8 +55,19 @@ const ConfirmTableActionModalBody: React.FC<ConfirmTableActionModalProps> = ({
         ? (tables?.buildDropTableSql(table) ?? '')
         : (tables?.buildTruncateTableSql(table) ?? '');
   const matched = canConfirmDelete(typed, table.name);
-  const viewNoun = table.isMaterialized ? 'materialized view' : 'view';
-  const title = isView ? `Delete ${viewNoun}` : isDrop ? 'Delete table' : 'Empty table';
+  const viewNoun = t(table.isMaterialized ? 'viewDesigner.noun.materialized' : 'viewDesigner.noun.view');
+  const title = isView
+    ? t('schema.confirmTable.deleteView', { noun: viewNoun })
+    : isDrop
+      ? t('lib.pending.relational.dropTitle')
+      : t('lib.pending.relational.emptyTitle');
+  const closeLabel = isView
+    ? t('schema.confirmTable.closeDeleteView', { noun: viewNoun })
+    : isDrop
+      ? t('schema.confirmTable.closeDeleteTable')
+      : t('schema.confirmTable.closeEmptyTable');
+  const strong = { b: (chunk: string) => <span className="font-bold">{chunk}</span> };
+  const qualifiedName = `${table.schema}.${table.name}`;
   const titleId = isDrop ? 'delete-table-title' : 'empty-table-title';
   const Icon = isDrop ? Trash2 : Eraser;
 
@@ -86,7 +99,7 @@ const ConfirmTableActionModalBody: React.FC<ConfirmTableActionModalProps> = ({
             type="button"
             onClick={onClose}
             className="p-1 rounded-lg hover:bg-accent text-muted-foreground hover:text-foreground"
-            aria-label={`Close ${title.toLowerCase()}`}
+            aria-label={closeLabel}
           >
             <X className="w-4 h-4" />
           </button>
@@ -97,24 +110,11 @@ const ConfirmTableActionModalBody: React.FC<ConfirmTableActionModalProps> = ({
             <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
             <span>
               {isView ? (
-                <>
-                  Dropping the {viewNoun}{' '}
-                  <span className="font-bold">{table.schema}.{table.name}</span> removes it;
-                  the tables it reads are not affected. PostgreSQL refuses if other objects
-                  depend on it.
-                </>
+                rich('schema.confirmTable.dropView', strong, { noun: viewNoun, name: qualifiedName })
               ) : isDrop ? (
-                <>
-                  This cannot be undone. Dropping{' '}
-                  <span className="font-bold">{table.schema}.{table.name}</span> will
-                  permanently delete the table and all of its data.
-                </>
+                rich('schema.confirmTable.dropTable', strong, { name: qualifiedName })
               ) : (
-                <>
-                  Emptying{' '}
-                  <span className="font-bold">{table.schema}.{table.name}</span> will
-                  remove every row. The table structure is kept.
-                </>
+                rich('schema.confirmTable.emptyTable', strong, { name: qualifiedName })
               )}
             </span>
           </div>
@@ -124,9 +124,11 @@ const ConfirmTableActionModalBody: React.FC<ConfirmTableActionModalProps> = ({
               htmlFor="confirm-table-action"
               className="block text-[10px] font-bold tracking-wide text-muted-foreground mb-1"
             >
-              Type{' '}
-              <span className="font-mono text-foreground normal-case">{table.name}</span> to
-              confirm
+              {rich(
+                'schema.typeToConfirm',
+                { code: (chunk) => <span className="font-mono text-foreground normal-case">{chunk}</span> },
+                { name: table.name }
+              )}
             </label>
             <input
               id="confirm-table-action"
@@ -143,7 +145,7 @@ const ConfirmTableActionModalBody: React.FC<ConfirmTableActionModalProps> = ({
 
           <div className="rounded-xl bg-background border border-rose-500/20 p-2.5 space-y-1">
             <div className="text-[10px] font-bold uppercase tracking-wider text-rose-300">
-              SQL preview
+              {t('viewDesigner.sqlPreview')}
             </div>
             <pre className="text-[11px] font-mono text-foreground/90 whitespace-pre-wrap break-all">
               {sql}
@@ -156,7 +158,7 @@ const ConfirmTableActionModalBody: React.FC<ConfirmTableActionModalProps> = ({
               onClick={onClose}
               className="pressable px-3 py-1.5 rounded-lg hover:bg-accent text-muted-foreground text-xs transition-colors"
             >
-              Cancel
+              {t('common.actions.cancel')}
             </button>
             <button
               type="submit"
@@ -164,7 +166,7 @@ const ConfirmTableActionModalBody: React.FC<ConfirmTableActionModalProps> = ({
               className="pressable flex items-center gap-1.5 px-4 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-500 text-white text-xs font-semibold shadow-md transition-colors disabled:opacity-50"
             >
               <Icon className="w-3.5 h-3.5" />
-              <span>{isDrop ? 'Stage delete' : 'Stage empty'}</span>
+              <span>{isDrop ? t('schema.stageDelete') : t('schema.confirmTable.stageEmpty')}</span>
             </button>
           </div>
         </form>

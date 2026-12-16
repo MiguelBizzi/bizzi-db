@@ -1,0 +1,45 @@
+import { activity } from './activity';
+import { app } from './app';
+import { commands } from './commands';
+import { connection } from './connection';
+import { document } from './document';
+import { dataExport } from './export';
+import { editor } from './editor';
+import { errors } from './errors';
+import { lib } from './lib';
+import { menu } from './menu';
+import { metrics } from './metrics';
+import { palette } from './palette';
+import { pending } from './pending';
+import { routine } from './routine';
+import { schema } from './schema';
+import { settings } from './settings';
+import { shell } from './shell';
+import { table } from './table';
+import { ui } from './ui';
+import { viewDesigner } from './viewDesigner';
+import { whatsNew } from './whatsNew';
+
+export const enApp = {
+  activity,
+  app,
+  commands,
+  connection,
+  document,
+  editor,
+  errors,
+  export: dataExport,
+  lib,
+  menu,
+  metrics,
+  palette,
+  pending,
+  routine,
+  schema,
+  settings,
+  shell,
+  table,
+  ui,
+  viewDesigner,
+  whatsNew,
+} as const;

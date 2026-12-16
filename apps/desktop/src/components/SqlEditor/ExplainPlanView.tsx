@@ -1,12 +1,14 @@
 import React from 'react';
 import { ExplainPlanNode } from '../../types';
 import { Network, Zap, Clock, Layers, Filter } from 'lucide-react';
+import { useI18n } from '../../i18n';
 
 interface ExplainPlanViewProps {
   planNode: ExplainPlanNode;
 }
 
 export const ExplainPlanView: React.FC<ExplainPlanViewProps> = ({ planNode }) => {
+  const { t } = useI18n();
   const renderNode = (node: ExplainPlanNode, depth: number = 0) => {
     const getNodeTypeColor = (type: string) => {
       if (type.includes('Index')) return 'border-emerald-500/40 bg-emerald-950/20 text-emerald-300';
@@ -27,12 +29,12 @@ export const ExplainPlanView: React.FC<ExplainPlanViewProps> = ({ planNode }) =>
               <span className="font-bold text-sm">{node.nodeType}</span>
               {node.relationName && (
                 <span className="px-2 py-0.5 rounded bg-muted text-foreground border border-border font-semibold">
-                  on {node.relationName}
+                  {t('editor.explain.on', { name: node.relationName })}
                 </span>
               )}
               {node.indexName && (
                 <span className="px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-400 border border-emerald-500/30">
-                  using {node.indexName}
+                  {t('editor.explain.using', { name: node.indexName })}
                 </span>
               )}
             </div>
@@ -40,15 +42,18 @@ export const ExplainPlanView: React.FC<ExplainPlanViewProps> = ({ planNode }) =>
             <div className="flex items-center gap-3 text-[11px] text-muted-foreground font-mono">
               <span className="flex items-center gap-1">
                 <Zap className="w-3 h-3 text-amber-400" />
-                Cost: {node.startupCost.toFixed(2)}..{node.totalCost.toFixed(2)}
+                {t('editor.explain.cost', {
+                  startup: node.startupCost.toFixed(2),
+                  total: node.totalCost.toFixed(2),
+                })}
               </span>
               <span className="flex items-center gap-1">
                 <Clock className="w-3 h-3 text-primary" />
-                {node.actualTotalTimeMs ? `${node.actualTotalTimeMs}ms` : 'Est.'}
+                {node.actualTotalTimeMs ? `${node.actualTotalTimeMs}ms` : t('editor.explain.estimated')}
               </span>
               <span className="flex items-center gap-1">
                 <Layers className="w-3 h-3 text-blue-400" />
-                Rows: {node.actualRows ?? node.planRows}
+                {t('editor.explain.rows', { rows: String(node.actualRows ?? node.planRows) })}
               </span>
             </div>
           </div>
@@ -56,14 +61,14 @@ export const ExplainPlanView: React.FC<ExplainPlanViewProps> = ({ planNode }) =>
           {node.indexCond && (
             <div className="mt-2 text-[11px] text-emerald-300/80 bg-background/80 p-1.5 rounded border border-border flex items-center gap-1">
               <Filter className="w-3 h-3 text-emerald-400 shrink-0" />
-              <span>Index Cond: {node.indexCond}</span>
+              <span>{t('editor.explain.indexCond', { condition: node.indexCond })}</span>
             </div>
           )}
 
           {node.filter && (
             <div className="mt-2 text-[11px] text-rose-300/80 bg-background/80 p-1.5 rounded border border-border flex items-center gap-1">
               <Filter className="w-3 h-3 text-rose-400 shrink-0" />
-              <span>Filter: {node.filter}</span>
+              <span>{t('editor.explain.filter', { condition: node.filter })}</span>
             </div>
           )}
         </div>
@@ -79,11 +84,11 @@ export const ExplainPlanView: React.FC<ExplainPlanViewProps> = ({ planNode }) =>
         <div className="flex items-center gap-2">
           <Network className="w-4 h-4 text-primary" />
           <span className="font-mono text-xs font-bold text-foreground">
-            EXPLAIN ANALYZE Execution Tree Graph
+            {t('editor.explain.title')}
           </span>
         </div>
         <span className="text-[11px] font-mono text-muted-foreground">
-          PostgreSQL Query Optimizer Output
+          {t('editor.explain.optimizer')}
         </span>
       </div>
 

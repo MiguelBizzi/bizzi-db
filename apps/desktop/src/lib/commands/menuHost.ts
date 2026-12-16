@@ -8,9 +8,11 @@ import {
   type PredefinedMenuItemOptions,
   type SubmenuOptions,
 } from '@tauri-apps/api/menu';
+import type { Locale } from '@db/i18n';
+import type { T } from '../../i18n';
 import { formatAccelerator, toTauriAccelerator, type Platform } from './accelerator';
 import type { MenuNode, PredefinedKind } from './menuModel';
-import { acceleratorFor, commandById } from './registry';
+import { acceleratorFor, commandById, commandLabel } from './registry';
 
 type StateValue = boolean | string;
 
@@ -42,6 +44,7 @@ export interface MenuHandle {
   setAsAppMenu(): Promise<unknown>;
   setAsWindowMenu(): Promise<unknown>;
   popup(at?: unknown): Promise<void>;
+  close?(): Promise<void>;
 }
 
 export interface MenuApi {
@@ -67,6 +70,8 @@ export const tauriMenuApi: MenuApi = {
 
 export interface MenuHost {
   applyState(state: { enabled: Record<string, boolean>; labels: Record<string, string> }): Promise<void>;
+  /** Releases the native menu once a newer one has replaced it. */
+  close(): Promise<void>;
   /** Off macOS only: shows the menu as a popup under the title bar. */
   popup?(): Promise<void>;
 }
@@ -94,6 +99,22 @@ const PREDEFINED: Record<PredefinedKind, PredefinedMenuItemOptions['item'] | nul
   bringAllToFront: null,
 };
 
+type PredefinedTextKey = Parameters<T>[0] & `menu.predefined.${string}`;
+
+// muda hardcodes English defaults, so every other language must pass its own text.
+function predefinedText(kind: PredefinedKind, platform: Platform): PredefinedTextKey | null {
+  switch (kind) {
+    case 'quit':
+      return platform === 'macos' ? 'menu.predefined.quit' : 'menu.predefined.exit';
+    case 'maximize':
+      return platform === 'macos' ? 'menu.predefined.zoom' : 'menu.predefined.maximize';
+    case 'bringAllToFront':
+      return null;
+    default:
+      return `menu.predefined.${kind}`;
+  }
+}
+
 /**
  * Off macOS the menu only displays the shortcut (after a tab, which Windows right-aligns):
  * the webview keyboard listener runs the command, so the native accelerator must not fire too.
@@ -110,6 +131,8 @@ function isTauriRuntime(): boolean {
 interface BuildContext {
   api: MenuApi;
   platform: Platform;
+  t: T;
+  locale: Locale;
   onRun(commandId: string): void;
   items: Map<string, { handle: MenuItemHandle; accelerator: string | undefined }>;
   roles: Array<{ role: 'window' | 'help'; submenu: SubmenuHandle }>;
@@ -121,18 +144,22 @@ async function buildNode(node: MenuNode, ctx: BuildContext): Promise<unknown | n
       return ctx.api.PredefinedMenuItem.new({ item: 'Separator' });
     case 'predefined': {
       const item = PREDEFINED[node.item];
-      if (item === null) return null;
-      if (node.item === 'quit' && ctx.platform !== 'macos') {
-        return ctx.api.PredefinedMenuItem.new({ item, text: 'Exit' });
+      const textKey = predefinedText(node.item, ctx.platform);
+      if (item === null || textKey === null) return null;
+      // English keeps muda's own defaults (mnemonics, the fullscreen toggle wording); only Exit was ever overridden.
+      if (ctx.locale === 'en') {
+        return ctx.api.PredefinedMenuItem.new(
+          node.item === 'quit' && ctx.platform !== 'macos' ? { item, text: ctx.t(textKey) } : { item },
+        );
       }
-      return ctx.api.PredefinedMenuItem.new({ item });
+      return ctx.api.PredefinedMenuItem.new({ item, text: ctx.t(textKey) });
     }
     case 'item': {
       const command = commandById(node.commandId);
       const accelerator = acceleratorFor(command, ctx.platform);
       const created = await ctx.api.MenuItem.new({
         id: node.commandId,
-        text: menuItemText(command.label, accelerator, ctx.platform),
+        text: menuItemText(commandLabel(command.id, ctx.t), accelerator, ctx.platform),
         ...(ctx.platform === 'macos' && accelerator ? { accelerator: toTauriAccelerator(accelerator) } : {}),
         action: () => ctx.onRun(node.commandId),
       });
@@ -166,6 +193,8 @@ async function buildChildren(nodes: MenuNode[], ctx: BuildContext): Promise<unkn
 export async function installMenu(opts: {
   model: MenuNode[];
   platform: Platform;
+  t: T;
+  locale: Locale;
   onRun(commandId: string): void;
   api?: MenuApi;
   isTauri?: () => boolean;
@@ -176,6 +205,8 @@ export async function installMenu(opts: {
     const ctx: BuildContext = {
       api,
       platform: opts.platform,
+      t: opts.t,
+      locale: opts.locale,
       onRun: opts.onRun,
       items: new Map(),
       roles: [],
@@ -211,6 +242,9 @@ export async function installMenu(opts: {
     const labels: Record<string, string> = {};
     return {
       ...(popup ? { popup } : {}),
+      async close() {
+        await menu.close?.();
+      },
       async applyState(state) {
         const failed: Array<{ id: string; error: unknown }> = [];
         // A key is cached only after its call succeeds, so failed keys are retried next time.

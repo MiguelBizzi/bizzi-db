@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { captionButtons, navbarEndGroupClass, navbarPadding, resizeEdges, resizeHandlesEnabled } from './windowChrome';
+import { translatorFor } from '../i18n';
 
 describe('captionButtons', () => {
   test('offers maximize while the window is restored', () => {
@@ -69,5 +70,15 @@ describe('navbarEndGroupClass', () => {
   test('adds no wrapper on macOS and groups on Linux', () => {
     expect(navbarEndGroupClass('macos')).toBeNull();
     expect(navbarEndGroupClass('linux')).toBe('flex items-center h-full gap-2');
+  });
+});
+
+describe('captionButtons localized', () => {
+  test('translates every label', () => {
+    expect(captionButtons(false, undefined, translatorFor('es').t).map((b) => b.label)).toEqual([
+      'Minimizar',
+      'Maximizar',
+      'Cerrar',
+    ]);
   });
 });

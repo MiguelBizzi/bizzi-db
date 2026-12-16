@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'bun:test';
 import { collectionActionCopy } from './collectionAction';
+import { translatorFor } from '../../i18n';
 
 describe('collectionActionCopy', () => {
   it('describes a drop as staged, not as already irreversible', () => {
@@ -34,5 +35,13 @@ describe('collectionActionCopy', () => {
     expect(drop.inputId).toBe('confirm-drop-collection');
     expect(empty.titleId).toBe('empty-collection-title');
     expect(empty.inputId).toBe('confirm-empty-collection');
+  });
+});
+
+describe('collectionActionCopy localized', () => {
+  it('reads in Spanish', () => {
+    const copy = collectionActionCopy('drop', 'collection', translatorFor('es').t);
+    expect(copy.title).toBe('Eliminar colección');
+    expect(copy.staged).toContain('Cambios pendientes');
   });
 });

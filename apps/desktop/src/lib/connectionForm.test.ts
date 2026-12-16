@@ -15,6 +15,7 @@ import {
   passwordRequiredFor,
 } from './connectionForm';
 import { engineMeta } from '@db/database';
+import { translatorFor } from '../i18n';
 
 function profile(overrides: Partial<ConnectionProfile> = {}): ConnectionProfile {
   return {
@@ -456,5 +457,39 @@ describe('MongoDB connection form', () => {
       profile({ dialect: 'MongoDB', params: { srv: 'true' } }),
     );
     expect(form.params).toEqual({ srv: 'true' });
+  });
+});
+
+describe('connectionForm localized', () => {
+  test('errors and modal copy follow the locale', () => {
+    const es = translatorFor('es').t;
+    const errors = connectionFormErrors(
+      { ...defaultConnectionForm('postgres'), name: '', port: 0 },
+      { passwordRequired: true, keychainEnabled: true },
+      es
+    );
+    expect(errors.name).toBe('Ingresa un nombre');
+    expect(errors.port).toBe('Ingresa un puerto del 1 al 65535');
+    const ssh = connectionFormErrors(
+      { ...defaultConnectionForm('postgres'), sshEnabled: true, sshHost: 'h', sshUser: 'u', sshAuth: 'password' },
+      { passwordRequired: false, keychainEnabled: false, platform: 'macos' },
+      translatorFor('pt-BR').t
+    );
+    expect(ssh.sshPassword).toBe(
+      'Ative o armazenamento seguro do sistema (chaves do sistema) para usar a autenticação SSH por senha'
+    );
+    expect(connectionModalCopy(false, es).submit).toBe('Conectar a la base de datos');
+  });
+});
+
+describe('connectionFormErrors in another language', () => {
+  test('required-field messages come from the connection catalog', () => {
+    const { t } = translatorFor('es');
+    const errors = connectionFormErrors(
+      { ...defaultConnectionForm(), host: '' },
+      { passwordRequired: false, keychainEnabled: true },
+      t,
+    );
+    expect(errors.host).toBe('Ingresa el host');
   });
 });

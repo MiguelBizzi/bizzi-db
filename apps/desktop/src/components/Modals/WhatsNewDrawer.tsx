@@ -12,7 +12,8 @@ import { Drawer, DrawerPanel } from "../ui/Drawer";
 import { OverlayPresence } from "../ui/OverlayPresence";
 import { BrandMark } from "../icons/BrandMark";
 import type { ChangeKind, ChangelogEntry } from "../../lib/changelog";
-import { countChanges, followScroll, splitInlineCode } from "../../lib/whatsNew";
+import { countChanges, followScroll, splitInlineCode, whatsNewDrawerModel } from "../../lib/whatsNew";
+import { useI18n } from "../../i18n";
 import { DURATION, enterTransition, sheetUp } from "../../lib/motion";
 import { useMotionPreference } from "../../lib/motionPreference";
 
@@ -32,10 +33,9 @@ const KIND_ORDER: ChangeKind[] = ["new", "better", "fixed"];
 
 const KIND_STYLE: Record<
   ChangeKind,
-  { label: string; icon: LucideIcon; text: string; tile: string; dot: string; chip: string }
+  { icon: LucideIcon; text: string; tile: string; dot: string; chip: string }
 > = {
   new: {
-    label: "New",
     icon: Sparkles,
     text: "text-emerald-400",
     tile: "bg-emerald-500/10 border-emerald-500/25",
@@ -43,7 +43,6 @@ const KIND_STYLE: Record<
     chip: "bg-emerald-500/10 text-emerald-400 border-emerald-500/30",
   },
   better: {
-    label: "Better",
     icon: TrendingUp,
     text: "text-sky-400",
     tile: "bg-sky-500/10 border-sky-500/25",
@@ -51,7 +50,6 @@ const KIND_STYLE: Record<
     chip: "bg-sky-500/10 text-sky-400 border-sky-500/30",
   },
   fixed: {
-    label: "Fixed",
     icon: Wrench,
     text: "text-amber-400",
     tile: "bg-amber-500/10 border-amber-500/25",
@@ -101,12 +99,6 @@ const HERO_GRID: React.CSSProperties = {
   WebkitMaskImage: "linear-gradient(to bottom, black, transparent 85%)",
 };
 
-function formatDate(iso: string): string {
-  const date = new Date(`${iso}T00:00:00`);
-  if (Number.isNaN(date.getTime())) return iso;
-  return date.toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" });
-}
-
 function versionLabel(entry: ChangelogEntry): string {
   return entry.from ? `v${entry.from} – ${entry.version}` : `v${entry.version}`;
 }
@@ -130,6 +122,7 @@ const RichText: React.FC<{ text: string }> = ({ text }) => (
 
 interface ReleaseProps {
   entry: ChangelogEntry;
+  dateLabel: string;
   installed: boolean;
   last: boolean;
   /** Only the first releases animate in; the rest are already in place when scrolled to. */
@@ -137,7 +130,9 @@ interface ReleaseProps {
   sectionRef: (node: HTMLElement | null) => void;
 }
 
-const Release: React.FC<ReleaseProps> = ({ entry, installed, last, animate, sectionRef }) => (
+const Release: React.FC<ReleaseProps> = ({ entry, dateLabel, installed, last, animate, sectionRef }) => {
+  const { t } = useI18n();
+  return (
   <motion.article
     ref={sectionRef}
     variants={animate ? rise : undefined}
@@ -168,11 +163,11 @@ const Release: React.FC<ReleaseProps> = ({ entry, installed, last, animate, sect
       </span>
       {installed && (
         <span className="px-2 py-0.5 rounded-full border border-primary/30 bg-primary/10 text-primary font-mono text-[10px] font-semibold uppercase tracking-wider">
-          Installed
+          {t("whatsNew.installed")}
         </span>
       )}
       <time dateTime={entry.date} className="ml-auto font-mono text-[11px] text-muted-foreground">
-        {formatDate(entry.date)}
+        {dateLabel}
       </time>
     </header>
 
@@ -199,7 +194,7 @@ const Release: React.FC<ReleaseProps> = ({ entry, installed, last, animate, sect
                 <Icon className={`w-3.5 h-3.5 ${style.text}`} aria-hidden="true" />
               </span>
               <span className={`font-mono text-[11px] font-semibold uppercase tracking-wider ${style.text}`}>
-                {style.label}
+                {t(`whatsNew.kinds.${kind}`)}
               </span>
               <span className="font-mono text-[11px] text-muted-foreground">{changes.length}</span>
             </div>
@@ -221,7 +216,8 @@ const Release: React.FC<ReleaseProps> = ({ entry, installed, last, animate, sect
       })}
     </div>
   </motion.article>
-);
+  );
+};
 
 const WhatsNewDrawerBody: React.FC<WhatsNewDrawerProps> = ({
   entries,
@@ -229,6 +225,7 @@ const WhatsNewDrawerBody: React.FC<WhatsNewDrawerProps> = ({
   onClose,
   onOpenReleaseNotes,
 }) => {
+  const { locale, t, rich, systemFormat } = useI18n();
   const titleId = useId();
   const counts = useMemo(() => countChanges(entries), [entries]);
   const { reduced } = useMotionPreference();
@@ -293,14 +290,7 @@ const WhatsNewDrawerBody: React.FC<WhatsNewDrawerProps> = ({
 
   if (!newest) return null;
 
-  const releaseCount = entries.reduce((sum, e) => sum + e.releases, 0);
-  const subtitle = since
-    ? releaseCount > 1
-      ? `Everything since v${since}, across ${releaseCount} releases.`
-      : `You're up to date from v${since}.`
-    : showNav
-      ? `Every release so far, ${releaseCount} in all.`
-      : newest.title;
+  const { subtitle, notice, releases } = whatsNewDrawerModel(entries, since, { locale, t, systemFormat });
 
   return (
     <Drawer onScrimClick={onClose}>
@@ -323,7 +313,7 @@ const WhatsNewDrawerBody: React.FC<WhatsNewDrawerProps> = ({
             type="button"
             onClick={onClose}
             className="absolute right-5 top-5 z-10 p-2 rounded-full bg-background/60 border border-border text-muted-foreground hover:text-foreground hover:bg-accent transition-colors"
-            aria-label="Close what's new"
+            aria-label={t("whatsNew.closeLabel")}
           >
             <X className="w-4 h-4" />
           </button>
@@ -349,7 +339,7 @@ const WhatsNewDrawerBody: React.FC<WhatsNewDrawerProps> = ({
                 className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border border-primary/30 bg-primary/10 font-mono text-[10px] font-semibold uppercase tracking-[0.18em] text-primary"
               >
                 <Sparkles className="w-3 h-3" aria-hidden="true" />
-                What's new
+                {t("whatsNew.badge")}
               </motion.div>
               <motion.h2
                 variants={rise}
@@ -368,8 +358,11 @@ const WhatsNewDrawerBody: React.FC<WhatsNewDrawerProps> = ({
                     variants={chipIn}
                     className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full border font-mono text-[11px] ${KIND_STYLE[kind].chip}`}
                   >
-                    <span className="font-semibold">{counts[kind]}</span>
-                    {KIND_STYLE[kind].label.toLowerCase()}
+                    {rich(
+                      `whatsNew.chips.${kind}`,
+                      { b: (count) => <span className="font-semibold">{count}</span> },
+                      { count: counts[kind], amount: String(counts[kind]) },
+                    )}
                   </motion.span>
                 ))}
               </motion.div>
@@ -382,11 +375,11 @@ const WhatsNewDrawerBody: React.FC<WhatsNewDrawerProps> = ({
             <motion.nav
               layoutScroll
               ref={navRef}
-              aria-label="Releases"
+              aria-label={t("whatsNew.releases")}
               className="hidden md:flex w-56 shrink-0 flex-col border-r border-border bg-background/30 overflow-y-auto py-4 px-3"
             >
               <div className="px-2 pb-2 font-mono text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
-                Releases
+                {t("whatsNew.releases")}
               </div>
               {entries.map((entry, index) => (
                 <button
@@ -437,6 +430,7 @@ const WhatsNewDrawerBody: React.FC<WhatsNewDrawerProps> = ({
                 <Release
                   key={entry.version}
                   entry={entry}
+                  dateLabel={releases[index]?.dateLabel ?? entry.date}
                   installed={index === 0}
                   last={index === entries.length - 1}
                   animate={index < ANIMATED_RELEASES}
@@ -450,21 +444,24 @@ const WhatsNewDrawerBody: React.FC<WhatsNewDrawerProps> = ({
         </div>
 
         <footer className="shrink-0 px-8 py-4 border-t border-border bg-background/60 backdrop-blur flex items-center justify-between gap-3">
-          <button
-            type="button"
-            onClick={onOpenReleaseNotes}
-            className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground transition-colors"
-          >
-            All release notes on GitHub
-            <ArrowUpRight className="w-3.5 h-3.5" aria-hidden="true" />
-          </button>
+          <div className="min-w-0 flex flex-wrap items-center gap-x-4 gap-y-1">
+            <button
+              type="button"
+              onClick={onOpenReleaseNotes}
+              className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground transition-colors"
+            >
+              {t("whatsNew.allNotes")}
+              <ArrowUpRight className="w-3.5 h-3.5" aria-hidden="true" />
+            </button>
+            {notice && <span className="text-[11px] text-muted-foreground">{notice}</span>}
+          </div>
           <button
             type="button"
             autoFocus
             onClick={onClose}
             className="px-5 h-9 rounded-xl bg-primary text-primary-foreground text-xs font-semibold shadow-[0_8px_24px_-8px_var(--primary)] hover:bg-primary/90 transition-colors"
           >
-            Got it
+            {t("whatsNew.gotIt")}
           </button>
         </footer>
       </DrawerPanel>

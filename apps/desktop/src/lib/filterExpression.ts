@@ -1,3 +1,4 @@
+import { tEn, type T } from '../i18n';
 import type { ColumnDefinition, DatabaseDialect, FilterClause } from '../types';
 import { ident } from './dialectQuote';
 import { sqlCellCodec, type CellCodec } from './cellCodec';
@@ -45,11 +46,11 @@ const OPERATOR_COMPLETIONS: { label: string; apply: string }[] = [
   { label: '<', apply: '< ' },
   { label: '>=', apply: '>= ' },
   { label: '<=', apply: '<= ' },
-  { label: 'LIKE', apply: 'LIKE ' },
-  { label: 'ILIKE', apply: 'ILIKE ' },
-  { label: 'IN', apply: 'IN (' },
-  { label: 'IS NULL', apply: 'IS NULL ' },
-  { label: 'IS NOT NULL', apply: 'IS NOT NULL ' },
+  { label: 'LIKE', apply: 'LIKE ' }, // i18n-ignore: SQL operator
+  { label: 'ILIKE', apply: 'ILIKE ' }, // i18n-ignore: SQL operator
+  { label: 'IN', apply: 'IN (' }, // i18n-ignore: SQL operator
+  { label: 'IS NULL', apply: 'IS NULL ' }, // i18n-ignore: SQL operator
+  { label: 'IS NOT NULL', apply: 'IS NOT NULL ' }, // i18n-ignore: SQL operator
 ];
 
 type TokenKind =
@@ -106,13 +107,13 @@ type ExpectKind =
   | 'in-sep'
   | 'and';
 
-export function parseFilterExpression(text: string, columns: string[]): FilterParseResult {
+export function parseFilterExpression(text: string, columns: string[], t: T = tEn): FilterParseResult {
   if (!text.trim()) return { status: 'incomplete' };
 
   const clauses: ParsedFilterClause[] = [];
   let pos = 0;
   while (true) {
-    const result = parseClause(text, pos, columns);
+    const result = parseClause(text, pos, columns, t);
     if (result.status !== 'ok') return result;
     clauses.push(result.clause);
 
@@ -125,9 +126,9 @@ export function parseFilterExpression(text: string, columns: string[]): FilterPa
       continue;
     }
     if (word === 'OR') {
-      return { status: 'error', message: 'OR is not supported; combine conditions with AND', unsupportedOr: true };
+      return { status: 'error', message: t('lib.filter.orNotSupported'), unsupportedOr: true };
     }
-    return { status: 'error', message: `Unexpected token '${tokenAt(text, next)}'` };
+    return { status: 'error', message: t('lib.filter.unexpectedToken', { token: tokenAt(text, next) }) };
   }
 }
 
@@ -170,9 +171,10 @@ export function commitFilterExpression(
   text: string,
   existing: FilterClause[],
   columns: string[],
-  options?: { nextId?: (index: number) => string; orHint?: string }
+  options?: { nextId?: (index: number) => string; orHint?: string },
+  t: T = tEn
 ): FilterCommitResult {
-  const parsed = parseFilterExpression(text, columns);
+  const parsed = parseFilterExpression(text, columns, t);
   if (parsed.status === 'incomplete') return { kind: 'incomplete' };
   if (parsed.status === 'error') {
     const message =
@@ -406,29 +408,29 @@ type ClauseResult =
   | { status: 'error'; message: string };
 
 const SYMBOL_OPERATORS = ['>=', '<=', '<>', '!=', '=', '>', '<'];
-const NOT_SUPPORTED: ClauseResult = { status: 'error', message: 'NOT is not supported' };
-const BETWEEN_NOT_SUPPORTED: ClauseResult = {
+const notSupported = (t: T): ClauseResult => ({ status: 'error', message: t('lib.filter.notSupported') });
+const betweenNotSupported = (t: T): ClauseResult => ({
   status: 'error',
-  message: 'BETWEEN is not supported',
-};
+  message: t('lib.filter.betweenNotSupported'),
+});
 
 // Values are the rest of the clause up to the next AND, so quotes are optional.
-function parseClause(s: string, start: number, columns: string[]): ClauseResult {
+function parseClause(s: string, start: number, columns: string[], t: T): ClauseResult {
   const i = skipSpaces(s, start);
   if (i >= s.length) return { status: 'incomplete' };
-  if (s[i] === '(') return { status: 'error', message: 'Parentheses are not supported' };
+  if (s[i] === '(') return { status: 'error', message: t('lib.filter.parenthesesNotSupported') };
 
   const col = readColumn(s, i, columns);
   if ('unknown' in col) {
     const lead = wordAt(s, i).toUpperCase();
-    if (lead === 'NOT') return NOT_SUPPORTED;
-    if (lead === 'BETWEEN') return BETWEEN_NOT_SUPPORTED;
+    if (lead === 'NOT') return notSupported(t);
+    if (lead === 'BETWEEN') return betweenNotSupported(t);
     if (skipSpaces(s, col.end) >= s.length && couldBeColumnPrefix(col.unknown, columns)) {
       return { status: 'incomplete' };
     }
     return {
       status: 'error',
-      message: `Invalid expression: '${col.unknown}' is not a valid column`,
+      message: t('lib.filter.invalidColumn', { column: col.unknown }),
     };
   }
 
@@ -450,19 +452,19 @@ function parseClause(s: string, start: number, columns: string[]): ClauseResult 
     case 'IN':
       return parseInClause(s, afterWord, col.column, columns);
     case 'IS':
-      return parseIsClause(s, afterWord, col.column);
+      return parseIsClause(s, afterWord, col.column, t);
     case 'BETWEEN':
-      return BETWEEN_NOT_SUPPORTED;
+      return betweenNotSupported(t);
     case 'NOT':
-      return NOT_SUPPORTED;
+      return notSupported(t);
     case 'AND':
       return { status: 'incomplete' };
     default:
-      return { status: 'error', message: `Unexpected token '${tokenAt(s, j)}'` };
+      return { status: 'error', message: t('lib.filter.unexpectedToken', { token: tokenAt(s, j) }) };
   }
 }
 
-function parseIsClause(s: string, from: number, column: string): ClauseResult {
+function parseIsClause(s: string, from: number, column: string, t: T): ClauseResult {
   const k = skipSpaces(s, from);
   if (k >= s.length) return { status: 'incomplete' };
   const first = wordAt(s, k).toUpperCase();
@@ -478,7 +480,7 @@ function parseIsClause(s: string, from: number, column: string): ClauseResult {
     return { status: 'ok', clause: { column, operator: 'IS NOT NULL', value: '' }, end: m + 4 };
   }
   if ('NULL'.startsWith(second)) return { status: 'incomplete' };
-  return NOT_SUPPORTED;
+  return notSupported(t);
 }
 
 function parseValueClause(

@@ -27,6 +27,7 @@ import { Select } from "../ui/Select";
 import { ColumnDraftFields } from "./ColumnDraftFields";
 import { ValidatorFieldsEditor } from "../DocumentView/ValidatorFieldsEditor";
 import { useTabFormState } from "../../lib/tabFormState";
+import { useI18n } from "../../i18n";
 
 interface SqlTableDesignerProps {
   tabId?: string;
@@ -91,9 +92,10 @@ const SqlTableDesigner: React.FC<SqlTableDesignerProps> = ({
   onExecute,
   onCreated,
 }) => {
+  const { t } = useI18n();
   const types = useMemo(() => columnTypesFor(dialect) ?? [], [dialect]);
   const schemas = useMemo(() => {
-    const names = Array.from(new Set(tables.map((t) => t.schema)));
+    const names = Array.from(new Set(tables.map((entry) => entry.schema)));
     const fallback = dialectModule(dialect)?.defaultSchema ?? "public";
     if (fallback && !names.includes(fallback)) names.unshift(fallback);
     return names;
@@ -117,9 +119,9 @@ const SqlTableDesigner: React.FC<SqlTableDesignerProps> = ({
 
   const ref = { schema, name };
   const validation = useMemo(
-    () => validateNewTable(ref, columns, types, tables, { requireSchema }),
+    () => validateNewTable(ref, columns, types, tables, { requireSchema }, t),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [schema, name, columns, types, tables],
+    [schema, name, columns, types, tables, t],
   );
   const valid =
     !validation.table &&
@@ -157,7 +159,7 @@ const SqlTableDesigner: React.FC<SqlTableDesignerProps> = ({
       setShowErrors(false);
     } catch (error: unknown) {
       setSubmitError(
-        error instanceof Error ? error.message : "Failed to create table",
+        error instanceof Error ? error.message : t("schema.createTable.failed"),
       );
     } finally {
       setSubmitting(false);
@@ -174,10 +176,10 @@ const SqlTableDesigner: React.FC<SqlTableDesignerProps> = ({
           <Table2 className="w-5 h-5 text-amber-400 shrink-0" />
           <div className="min-w-0">
             <div className="text-sm font-bold text-foreground">
-              New table
+              {t("schema.createTable.heading")}
             </div>
             <div className="text-xs text-muted-foreground">
-              Define columns, then create the table
+              {t("schema.createTable.subtitle")}
             </div>
           </div>
         </div>
@@ -187,7 +189,7 @@ const SqlTableDesigner: React.FC<SqlTableDesignerProps> = ({
           className="pressable flex items-center gap-1.5 px-4 py-2 rounded-lg bg-primary hover:opacity-90 text-primary-foreground font-bold text-xs shadow-md transition-colors disabled:opacity-50 shrink-0"
         >
           <Check className="w-4 h-4" />
-          <span>{submitting ? "Creating…" : "Create table"}</span>
+          <span>{submitting ? t("schema.createTable.creating") : t("schema.createTable.create")}</span>
         </button>
       </div>
 
@@ -199,21 +201,21 @@ const SqlTableDesigner: React.FC<SqlTableDesignerProps> = ({
         <div className="grid grid-cols-1 sm:grid-cols-[12rem_1fr] gap-3 max-w-2xl">
           <div>
             <label className={labelClass} htmlFor="new-table-schema">
-              Schema
+              {t("common.terms.schema")}
             </label>
             <Select
               id="new-table-schema"
               className="font-mono"
               value={schema}
               disabled={readOnly}
-              aria-label="Schema"
+              aria-label={t("common.terms.schema")}
               options={schemas.map((s) => ({ value: s, label: s }))}
               onChange={setSchema}
             />
           </div>
           <div>
             <label className={labelClass} htmlFor="new-table-name">
-              Table name
+              {t("schema.createTable.tableName")}
             </label>
             <input
               id="new-table-name"
@@ -221,7 +223,7 @@ const SqlTableDesigner: React.FC<SqlTableDesignerProps> = ({
               autoFocus
               value={name}
               disabled={readOnly}
-              placeholder="table_name"
+              placeholder={t("schema.createTable.tablePlaceholder")}
               onChange={(event) => setName(event.target.value)}
               className={inputClass}
             />
@@ -235,7 +237,7 @@ const SqlTableDesigner: React.FC<SqlTableDesignerProps> = ({
 
         <div className="space-y-3">
           <div className="flex items-center justify-between">
-            <div className={labelClass}>Columns</div>
+            <div className={labelClass}>{t("schema.createTable.columns")}</div>
             <button
               type="button"
               disabled={readOnly}
@@ -245,7 +247,7 @@ const SqlTableDesigner: React.FC<SqlTableDesignerProps> = ({
               className="pressable flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-background hover:bg-accent border border-border text-xs font-medium disabled:opacity-50"
             >
               <Plus className="w-3.5 h-3.5" />
-              <span>Add column</span>
+              <span>{t("schema.addColumn")}</span>
             </button>
           </div>
           {showErrors && validation.form && (
@@ -265,14 +267,14 @@ const SqlTableDesigner: React.FC<SqlTableDesignerProps> = ({
                       className={labelClass}
                       htmlFor={`new-column-name-${index}`}
                     >
-                      Column name
+                      {t("schema.columnFields.name")}
                     </label>
                     <input
                       id={`new-column-name-${index}`}
                       type="text"
                       value={column.name}
                       disabled={readOnly}
-                      placeholder="column_name"
+                      placeholder={t("schema.columnFields.namePlaceholder")}
                       onChange={(event) =>
                         updateColumn(index, {
                           ...column,
@@ -290,7 +292,7 @@ const SqlTableDesigner: React.FC<SqlTableDesignerProps> = ({
                   <label className="flex items-center gap-2 text-xs font-mono pb-2.5 shrink-0">
                     <Checkbox
                       checked={column.primaryKey}
-                      aria-label="Primary key"
+                      aria-label={t("schema.createTable.primaryKey")}
                       onCheckedChange={(checked) =>
                         updateColumn(index, {
                           ...column,
@@ -299,7 +301,7 @@ const SqlTableDesigner: React.FC<SqlTableDesignerProps> = ({
                         })
                       }
                     />
-                    Primary key
+                    {t("schema.createTable.primaryKey")}
                   </label>
                   <button
                     type="button"
@@ -307,7 +309,7 @@ const SqlTableDesigner: React.FC<SqlTableDesignerProps> = ({
                     onClick={() =>
                       setColumns((prev) => prev.filter((_, i) => i !== index))
                     }
-                    aria-label="Remove column"
+                    aria-label={t("schema.createTable.removeColumn")}
                     className="p-2 mb-0.5 rounded-lg hover:bg-accent text-muted-foreground hover:text-rose-300 disabled:opacity-40"
                   >
                     <Trash2 className="w-4 h-4" />
@@ -333,10 +335,10 @@ const SqlTableDesigner: React.FC<SqlTableDesignerProps> = ({
 
         <div className="rounded-xl bg-background border border-primary/20 p-2.5 space-y-1">
           <div className="text-[10px] font-bold uppercase tracking-wider text-primary">
-            SQL preview
+            {t("viewDesigner.sqlPreview")}
           </div>
           <pre className="text-[11px] font-mono text-foreground/90 whitespace-pre-wrap break-all leading-relaxed select-text">
-            {sql || "Fill in the table and column names to preview CREATE TABLE."}
+            {sql || t("schema.createTable.preview")}
           </pre>
         </div>
       </div>
@@ -352,6 +354,7 @@ const CollectionDesigner: React.FC<{
   disabled?: boolean;
   mode: CollectionDesignerMode;
 }> = ({ tabId, disabled, mode }) => {
+  const { t } = useI18n();
   const { databases, onCreate } = mode;
   const [choice, setChoice] = useTabFormState(
     tabId,
@@ -369,14 +372,14 @@ const CollectionDesigner: React.FC<{
   const databaseOptions = useMemo(
     () => [
       ...databases.map((database) => ({ value: database, label: database })),
-      { value: NEW_DATABASE, label: "New database…" },
+      { value: NEW_DATABASE, label: t("schema.createCollection.newDatabase") },
     ],
-    [databases],
+    [databases, t],
   );
   const creatingDatabase = choice === NEW_DATABASE;
   const database = creatingDatabase ? newDatabase.trim() : choice;
-  const databaseError = validateDatabaseName(database);
-  const nameError = validateCollectionName(name.trim());
+  const databaseError = validateDatabaseName(database, t);
+  const nameError = validateCollectionName(name.trim(), t);
   const rowErrors = useMemo(() => fieldErrors(fields), [fields]);
   const valid =
     !databaseError && !nameError && rowErrors.every((error) => error === null);
@@ -409,7 +412,7 @@ const CollectionDesigner: React.FC<{
       }
     } catch (error: unknown) {
       setSubmitError(
-        error instanceof Error ? error.message : "Failed to create collection",
+        error instanceof Error ? error.message : t("schema.createCollection.failed"),
       );
     } finally {
       setSubmitting(false);
@@ -426,10 +429,10 @@ const CollectionDesigner: React.FC<{
           <Table2 className="w-5 h-5 text-amber-400 shrink-0" />
           <div className="min-w-0">
             <div className="text-sm font-bold text-foreground">
-              New collection
+              {t("schema.createCollection.heading")}
             </div>
             <div className="text-xs text-muted-foreground">
-              Optionally define fields, then create the collection
+              {t("schema.createCollection.subtitle")}
             </div>
           </div>
         </div>
@@ -439,7 +442,7 @@ const CollectionDesigner: React.FC<{
           className="pressable flex items-center gap-1.5 px-4 py-2 rounded-lg bg-primary hover:opacity-90 text-primary-foreground font-bold text-xs shadow-md transition-colors disabled:opacity-50 shrink-0"
         >
           <Check className="w-4 h-4" />
-          <span>{submitting ? "Creating…" : "Create collection"}</span>
+          <span>{submitting ? t("schema.createTable.creating") : t("schema.createCollection.create")}</span>
         </button>
       </div>
 
@@ -451,14 +454,14 @@ const CollectionDesigner: React.FC<{
         <div className="grid grid-cols-1 sm:grid-cols-[12rem_1fr] gap-3 max-w-2xl">
           <div>
             <label className={labelClass} htmlFor="new-collection-database">
-              Database
+              {t("schema.createCollection.database")}
             </label>
             <Select
               id="new-collection-database"
               className="font-mono"
               value={choice}
               disabled={readOnly}
-              aria-label="Database"
+              aria-label={t("schema.createCollection.database")}
               searchable={databases.length > 8}
               options={databaseOptions}
               onChange={setChoice}
@@ -468,8 +471,8 @@ const CollectionDesigner: React.FC<{
                 type="text"
                 value={newDatabase}
                 disabled={readOnly}
-                placeholder="database_name"
-                aria-label="New database name"
+                placeholder={t("schema.createCollection.databasePlaceholder")}
+                aria-label={t("schema.createCollection.newDatabaseName")}
                 autoComplete="off"
                 autoCapitalize="off"
                 spellCheck={false}
@@ -483,7 +486,7 @@ const CollectionDesigner: React.FC<{
           </div>
           <div>
             <label className={labelClass} htmlFor="new-collection-name">
-              Collection name
+              {t("schema.createCollection.collectionName")}
             </label>
             <input
               id="new-collection-name"
@@ -491,7 +494,7 @@ const CollectionDesigner: React.FC<{
               autoFocus
               value={name}
               disabled={readOnly}
-              placeholder="collection_name"
+              placeholder={t("schema.createCollection.collectionPlaceholder")}
               autoComplete="off"
               autoCapitalize="off"
               spellCheck={false}
@@ -516,12 +519,12 @@ const CollectionDesigner: React.FC<{
 
         <div className="rounded-xl bg-background border border-primary/20 p-2.5 space-y-1">
           <div className="text-[10px] font-bold uppercase tracking-wider text-primary">
-            Validation preview
+            {t("schema.createCollection.validationPreview")}
           </div>
           <pre className="text-[11px] font-mono text-foreground/90 whitespace-pre-wrap break-all leading-relaxed select-text">
             {validator
               ? `{ "$jsonSchema": ${validator.schema} }\nvalidationLevel: ${validator.level}\nvalidationAction: ${validator.action}`
-              : "No fields: a plain collection without validation rules."}
+              : t("schema.createCollection.noFields")}
           </pre>
         </div>
       </div>

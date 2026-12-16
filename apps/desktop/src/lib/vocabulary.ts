@@ -1,4 +1,5 @@
 import type { Paradigm } from '@db/shared';
+import { tEn, type T } from '../i18n';
 
 export interface WorkspaceCopy {
   open: string;
@@ -14,35 +15,19 @@ export interface WorkspaceCopy {
   refresh: string;
 }
 
-const COPY: Record<Paradigm, WorkspaceCopy> = {
-  relational: {
-    open: 'Open a table from the sidebar',
-    query: 'Write SQL in a new query tab',
-    insert: 'Add Row',
-    insertTitle: 'Insert row',
-    title: 'Add row',
-    closeLabel: 'Close insert row',
-    insertFailed: 'Failed to insert row',
-    insertHint: 'Add a row',
-    subtitle: 'Pick a table from the explorer, or start a SQL query to inspect this database.',
-    searchPlaceholder: 'Search data in rows...',
-    refresh: 'Refresh Table',
-  },
-  document: {
-    open: 'Open a collection from the sidebar',
-    query: 'Write a query in a new query tab',
-    insert: 'Add Document',
-    insertTitle: 'Insert document',
-    title: 'Add document',
-    closeLabel: 'Close insert document',
-    insertFailed: 'Failed to insert document',
-    insertHint: 'Add a document',
-    subtitle: 'Pick a collection from the explorer, or start a query to inspect this database.',
-    searchPlaceholder: 'Search data in documents...',
-    refresh: 'Refresh Collection',
-  },
-};
-
-export function workspaceCopy(paradigm: Paradigm): WorkspaceCopy {
-  return COPY[paradigm];
+export function workspaceCopy(paradigm: Paradigm, t: T = tEn): WorkspaceCopy {
+  const scope = paradigm === 'document' ? 'document' : 'relational';
+  return {
+    open: t(`lib.workspace.${scope}.open`),
+    query: t(`lib.workspace.${scope}.query`),
+    insert: t(`lib.workspace.${scope}.insert`),
+    insertTitle: t(`lib.workspace.${scope}.insertTitle`),
+    title: t(`lib.workspace.${scope}.title`),
+    closeLabel: t(`lib.workspace.${scope}.closeLabel`),
+    insertFailed: t(`lib.workspace.${scope}.insertFailed`),
+    insertHint: t(`lib.workspace.${scope}.insertHint`),
+    subtitle: t(`lib.workspace.${scope}.subtitle`),
+    searchPlaceholder: t(`lib.workspace.${scope}.searchPlaceholder`),
+    refresh: t(`lib.workspace.${scope}.refresh`),
+  };
 }

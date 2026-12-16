@@ -5,10 +5,11 @@ import { Checkbox } from '../ui/Checkbox';
 import { Select } from '../ui/Select';
 import {
   DEFAULT_VALUE_PRESETS,
-  ON_DELETE_ACTIONS,
   fkTargetOptions,
+  foreignKeyActions,
   type ColumnDraft,
 } from '../../lib/schemaChange';
+import { useI18n } from '../../i18n';
 
 const inputClass =
   'w-full px-3 py-2 bg-background border border-border rounded-xl text-xs font-mono text-foreground placeholder-muted-foreground focus:outline-none focus:border-primary disabled:opacity-50 disabled:cursor-not-allowed';
@@ -23,7 +24,7 @@ export function ColumnDraftFields({
   disabled,
   showName = true,
   presets = DEFAULT_VALUE_PRESETS,
-  onDeleteActions = ON_DELETE_ACTIONS,
+  onDeleteActions,
   onChange,
 }: {
   draft: ColumnDraft;
@@ -36,6 +37,11 @@ export function ColumnDraftFields({
   onDeleteActions?: readonly { value: string; label: string }[];
   onChange: (next: ColumnDraft) => void;
 }) {
+  const { t } = useI18n();
+  // Dialect-supplied actions carry an English "Default" label for the empty value.
+  const deleteActions = (onDeleteActions ?? foreignKeyActions(t)).map((action) =>
+    action.value === '' ? { ...action, label: t('lib.columnDraft.defaultAction') } : action
+  );
   const def = types.find((entry) => entry.id === draft.typeId);
   const fkOptions = fkTargetOptions(tables);
   const fkValue = draft.foreignKey
@@ -59,14 +65,14 @@ export function ColumnDraftFields({
       {showName && (
         <Field error={errors.name}>
           <label className={labelClass} htmlFor="column-draft-name">
-            Column name
+            {t('schema.columnFields.name')}
           </label>
           <input
             id="column-draft-name"
             type="text"
             value={draft.name}
             disabled={disabled}
-            placeholder="column_name"
+            placeholder={t('schema.columnFields.namePlaceholder')}
             onChange={(event) => onChange({ ...draft, name: event.target.value })}
             className={inputClass}
           />
@@ -75,7 +81,7 @@ export function ColumnDraftFields({
 
       <Field error={errors.type}>
         <label className={labelClass} htmlFor="column-draft-type">
-          Data type
+          {t('schema.columnFields.dataType')}
         </label>
         <Select
           id="column-draft-type"
@@ -83,7 +89,7 @@ export function ColumnDraftFields({
           value={draft.typeId}
           searchable
           disabled={disabled}
-          aria-label="Column type"
+          aria-label={t('schema.columnFields.columnType')}
           options={types.map((entry) => ({ value: entry.id, label: entry.label }))}
           onChange={setType}
         />
@@ -97,8 +103,8 @@ export function ColumnDraftFields({
             onChange={(event) =>
               onChange({ ...draft, length: parseOptionalInt(event.target.value) })
             }
-            aria-label="Type length"
-            placeholder="Length"
+            aria-label={t('schema.columnFields.typeLength')}
+            placeholder={t('schema.columnFields.length')}
             className={`${inputClass} mt-2`}
           />
         )}
@@ -112,8 +118,8 @@ export function ColumnDraftFields({
               onChange={(event) =>
                 onChange({ ...draft, precision: parseOptionalInt(event.target.value) })
               }
-              aria-label="Numeric precision"
-              placeholder="Precision"
+              aria-label={t('schema.columnFields.numericPrecision')}
+              placeholder={t('schema.columnFields.precision')}
               className={inputClass}
             />
             <input
@@ -124,8 +130,8 @@ export function ColumnDraftFields({
               onChange={(event) =>
                 onChange({ ...draft, scale: parseOptionalInt(event.target.value) })
               }
-              aria-label="Numeric scale"
-              placeholder="Scale"
+              aria-label={t('schema.columnFields.numericScale')}
+              placeholder={t('schema.columnFields.scale')}
               className={inputClass}
             />
           </div>
@@ -136,8 +142,8 @@ export function ColumnDraftFields({
             disabled={disabled}
             value={draft.customType ?? ''}
             onChange={(event) => onChange({ ...draft, customType: event.target.value })}
-            placeholder="e.g. shop.user_role"
-            aria-label="Custom type"
+            placeholder={t('schema.columnFields.customTypePlaceholder')}
+            aria-label={t('schema.columnFields.customType')}
             className={`${inputClass} mt-2`}
           />
         )}
@@ -145,7 +151,7 @@ export function ColumnDraftFields({
 
       <Field>
         <label className={labelClass} htmlFor="column-draft-default">
-          Default value
+          {t('schema.columnFields.defaultValue')}
         </label>
         <input
           id="column-draft-default"
@@ -153,7 +159,7 @@ export function ColumnDraftFields({
           disabled={disabled}
           value={draft.defaultValue}
           onChange={(event) => onChange({ ...draft, defaultValue: event.target.value })}
-          placeholder="SQL expression, e.g. now()"
+          placeholder={t('schema.columnFields.defaultPlaceholder')}
           className={inputClass}
         />
         <div className="flex flex-wrap gap-1 mt-1.5">
@@ -180,23 +186,23 @@ export function ColumnDraftFields({
           <Checkbox
             checked={draft.nullable}
             onCheckedChange={(checked) => onChange({ ...draft, nullable: checked })}
-            aria-label="Nullable"
+            aria-label={t('schema.columnFields.nullable')}
           />
-          Nullable
+          {t('schema.columnFields.nullable')}
         </label>
         <label className="flex items-center gap-1.5 text-xs text-foreground cursor-pointer">
           <Checkbox
             checked={draft.unique}
             onCheckedChange={(checked) => onChange({ ...draft, unique: checked })}
-            aria-label="Unique"
+            aria-label={t('schema.columnFields.unique')}
           />
-          Unique
+          {t('schema.columnFields.unique')}
         </label>
       </div>
 
       <Field>
         <label className={labelClass} htmlFor="column-draft-check">
-          Check constraint
+          {t('schema.columnFields.checkConstraint')}
         </label>
         <input
           id="column-draft-check"
@@ -204,14 +210,14 @@ export function ColumnDraftFields({
           disabled={disabled}
           value={draft.checkExpression}
           onChange={(event) => onChange({ ...draft, checkExpression: event.target.value })}
-          placeholder="e.g. quantity > 0"
+          placeholder={t('schema.columnFields.checkPlaceholder')}
           className={inputClass}
         />
       </Field>
 
       <Field error={errors.foreignKey}>
         <label className={labelClass} htmlFor="column-draft-fk">
-          Foreign key
+          {t('schema.columnFields.foreignKey')}
         </label>
         <Select
           id="column-draft-fk"
@@ -219,10 +225,10 @@ export function ColumnDraftFields({
           value={fkValue}
           searchable
           disabled={disabled}
-          placeholder="None"
-          aria-label="Foreign key target"
+          placeholder={t('schema.columnFields.none')}
+          aria-label={t('schema.columnFields.foreignKeyTarget')}
           options={[
-            { value: '', label: 'None' },
+            { value: '', label: t('schema.columnFields.none') },
             ...fkOptions.map((option) => ({ value: option.value, label: option.label })),
           ]}
           onChange={(value) => {
@@ -247,15 +253,15 @@ export function ColumnDraftFields({
         {draft.foreignKey && (
           <div className="mt-2">
             <label className={labelClass} htmlFor="column-draft-on-delete">
-              On delete
+              {t('schema.columnFields.onDelete')}
             </label>
             <Select
               id="column-draft-on-delete"
               className="font-mono"
               value={draft.foreignKey.onDelete}
               disabled={disabled}
-              aria-label="Foreign key on delete"
-              options={onDeleteActions.map((action) => ({
+              aria-label={t('schema.columnFields.foreignKeyOnDelete')}
+              options={deleteActions.map((action) => ({
                 value: action.value,
                 label: action.label,
               }))}

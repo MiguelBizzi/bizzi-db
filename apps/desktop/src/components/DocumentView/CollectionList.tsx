@@ -5,6 +5,7 @@ import type { CollectionSchema } from '../../types';
 import { collectionCountLabel } from '../../lib/document/explorer';
 import { ContextMenu } from '../ui/ContextMenu';
 import { RowMenuButton } from '../ui/RowMenuButton';
+import { useI18n } from '../../i18n';
 import { collectionMenuItems, type CollectionMenuHandlers } from '../tableManagementMenu';
 
 interface CollectionListProps {
@@ -14,8 +15,6 @@ interface CollectionListProps {
   disabled: boolean;
   handlers: CollectionMenuHandlers;
 }
-
-const KIND_LABEL = { collection: '', view: 'VIEW', timeseries: 'TIME SERIES' } as const;
 
 function KindIcon({ kind }: { kind: CollectionSchema['kind'] }) {
   if (kind === 'view') return <Eye className="w-4 h-4 shrink-0 text-amber-400" />;
@@ -30,6 +29,7 @@ export const CollectionList: React.FC<CollectionListProps> = ({
   disabled,
   handlers,
 }) => {
+  const { t, format } = useI18n();
   const [menu, setMenu] = useState<{ x: number; y: number; collection: CollectionSchema } | null>(
     null,
   );
@@ -38,7 +38,7 @@ export const CollectionList: React.FC<CollectionListProps> = ({
     <>
       {collections.map((collection) => {
         const isActive = collection.id === activeId;
-        const badge = KIND_LABEL[collection.kind];
+        const badge = collection.kind === 'collection' ? '' : t(collection.kind === 'view' ? 'document.kind.view' : 'document.kind.timeSeries');
         return (
           <div
             key={collection.id}
@@ -79,13 +79,13 @@ export const CollectionList: React.FC<CollectionListProps> = ({
               </div>
               <span
                 className="shrink-0 text-[10px] font-mono px-1.5 rounded bg-muted text-muted-foreground"
-                aria-label={`Documents: ${collectionCountLabel(collection)}`}
+                aria-label={t('document.list.documentCount', { count: collectionCountLabel(collection, format) })}
               >
-                {collectionCountLabel(collection)}
+                {collectionCountLabel(collection, format)}
               </span>
             </div>
             <RowMenuButton
-              label={`Collection actions for ${collection.name}`}
+              label={t('document.list.actions', { name: collection.name })}
               open={menu?.collection.id === collection.id}
               onOpen={(x, y) => setMenu({ x, y, collection })}
               onClose={() => setMenu(null)}
@@ -99,7 +99,7 @@ export const CollectionList: React.FC<CollectionListProps> = ({
             key={`${menu.x}:${menu.y}`}
             x={menu.x}
             y={menu.y}
-            items={collectionMenuItems(menu.collection, handlers, { disabled })}
+            items={collectionMenuItems(t, menu.collection, handlers, { disabled })}
             onClose={() => setMenu(null)}
           />
         )}

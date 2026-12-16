@@ -1,5 +1,7 @@
 import { BrandMark } from '../BrandMark';
+import { LanguageSwitcher } from '../LanguageSwitcher';
 import { Wordmark } from '../Wordmark';
+import { useI18n } from '../../i18n';
 import {
   PRODUCT_NAME,
   RELEASES_URL,
@@ -8,6 +10,7 @@ import {
 } from '../../lib/site';
 
 export function Footer() {
+  const { t } = useI18n();
   return (
     <footer className="py-10 border-t border-border bg-card text-xs text-muted-foreground">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 grid grid-cols-1 sm:grid-cols-3 items-center gap-4">
@@ -21,13 +24,13 @@ export function Footer() {
             href={RELEASES_URL}
             className="hover:text-foreground transition-colors"
           >
-            Releases
+            {t('nav.releases')}
           </a>
           <a
             href={REPO_URL}
             className="hover:text-foreground transition-colors"
           >
-            GitHub
+            {t('nav.github')}
           </a>
           <a
             href={SUPPORT_URL}
@@ -35,12 +38,16 @@ export function Footer() {
             rel="noopener noreferrer"
             className="hover:text-foreground transition-colors"
           >
-            Buy me a coffee
+            {t('nav.coffee')}
           </a>
         </div>
 
         <div className="font-mono text-[11px] text-center sm:text-right">
           © {new Date().getFullYear()} {PRODUCT_NAME}
+        </div>
+
+        <div className="sm:col-span-3">
+          <LanguageSwitcher variant="full" />
         </div>
       </div>
     </footer>

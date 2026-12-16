@@ -4,6 +4,7 @@ import {
   applyParsedConnection,
   parseConnectionString,
 } from './connectionString';
+import { translatorFor } from '../i18n';
 
 describe('parseConnectionString', () => {
   test('treats blank input as empty so the manual form stays in use', () => {
@@ -400,5 +401,17 @@ describe('parseConnectionString for MongoDB', () => {
   test('keeps relational URIs free of params', () => {
     const result = parseConnectionString('postgres://alice@localhost/shop');
     expect(result.ok && !result.empty && result.value.params).toEqual({});
+  });
+});
+
+describe('parseConnectionString localized', () => {
+  test('errors follow the locale', () => {
+    expect(parseConnectionString('nonsense', translatorFor('pt-BR').t)).toEqual({
+      ok: false,
+      error: 'Não foi possível interpretar a string de conexão. Verifique o formato.',
+    });
+    expect(parseConnectionString('sqlite://x', translatorFor('es').t)).toMatchObject({
+      error: expect.stringContaining('SQLite todavía no es compatible'),
+    });
   });
 });

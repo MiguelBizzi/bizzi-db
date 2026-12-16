@@ -1,4 +1,6 @@
 import type { CollectionSchema, CollectionValidator, FieldSample, IndexDraft, Namespace } from '@db/shared';
+import type { Formatters } from '@db/i18n';
+import { tEn, type T } from '../../i18n';
 import { invokeErrorMessage } from '../invokeError';
 import {
   validatorChangeKey,
@@ -6,6 +8,7 @@ import {
   type StagedSchemaChange,
 } from '../schemaQueue';
 import { bsonAliasLabel } from './docTree';
+import { readOnlyBadge } from './collectionView';
 import { collectionExpr } from './documentPlan';
 import { fieldsFromValidator, type ValidatorField } from './validator';
 
@@ -20,6 +23,23 @@ const nsOf = (collection: Pick<CollectionSchema, 'database' | 'name'>): Namespac
   database: collection.database,
   collection: collection.name,
 });
+
+/** The line under the Structure title: what is read-only or the database, the document count and the size. */
+export function collectionStats(collection: CollectionSchema, t: T = tEn, format?: Formatters): string[] {
+  const count = collection.documentCount;
+  const documents =
+    count == null
+      ? null
+      : t('document.structure.documents', {
+          count,
+          amount: format ? format.number(count) : count.toLocaleString('en-US'),
+        });
+  return [
+    readOnlyBadge(collection, t) ?? t('document.structure.database', { database: collection.database }),
+    documents,
+    collection.sizeMb != null ? `${collection.sizeMb.toFixed(1)} MB` : null,
+  ].filter((part): part is string => part !== null);
+}
 
 /** Shell text for an op, as `collMod`/`dropIndex` would be typed in mongosh. */
 export function documentSchemaOpPreview(op: DocumentSchemaOp): string {
@@ -80,7 +100,7 @@ export function withoutCollectionSchemaOps(
   });
 }
 
-export function stagedIndexDrop(collection: CollectionSchema, name: string): StagedSchemaChange {
+export function stagedIndexDrop(collection: CollectionSchema, name: string, t: T = tEn): StagedSchemaChange {
   const document: DocumentSchemaOp = { kind: 'dropIndex', ns: nsOf(collection), name };
   return {
     key: collectionIndexChangeKey(collection, name),
@@ -89,7 +109,7 @@ export function stagedIndexDrop(collection: CollectionSchema, name: string): Sta
     schema: collection.database,
     name,
     parent: collection.id,
-    title: `Delete index ${name}`,
+    title: t('schema.staged.deleteIndex', { name }),
     sql: documentSchemaOpPreview(document),
     transactional: false,
     warnings: [],
@@ -100,6 +120,7 @@ export function stagedIndexDrop(collection: CollectionSchema, name: string): Sta
 export function stagedValidatorChange(
   collection: CollectionSchema,
   validator: CollectionValidator | null,
+  t: T = tEn,
 ): StagedSchemaChange {
   const document: DocumentSchemaOp = { kind: 'setValidator', ns: nsOf(collection), validator };
   return {
@@ -109,8 +130,8 @@ export function stagedValidatorChange(
     schema: collection.database,
     name: collection.name,
     title: validator
-      ? `Edit validation rules on ${collection.name}`
-      : `Remove validation rules from ${collection.name}`,
+      ? t('document.structure.stagedEdit', { name: collection.name })
+      : t('document.structure.stagedRemove', { name: collection.name }),
     sql: documentSchemaOpPreview(document),
     transactional: false,
     warnings: [],
@@ -136,10 +157,11 @@ export function validatorEditState(validator: CollectionValidator | null | undef
 export function parseValidatorEdit(
   current: CollectionValidator,
   text: string,
+  t: T = tEn,
 ): { validator: CollectionValidator; error?: undefined } | { error: string; validator?: undefined } {
   const schema = text.trim();
   if (!schema.startsWith('{') || !schema.endsWith('}')) {
-    return { error: 'Enter the validator as a document, such as { "bsonType": "object" }.' };
+    return { error: t('document.validator.parseObject') };
   }
   return { validator: { ...current, schema } };
 }
@@ -171,6 +193,7 @@ export function sampledFieldRows(sample: FieldSample): SampledFieldRow[] {
 export async function applyDocumentSchemaChanges(
   changes: StagedSchemaChange[],
   run: (op: DocumentSchemaOp) => Promise<void>,
+  t: T = tEn,
 ): Promise<{ applied: StagedSchemaChange[]; failure: string | null }> {
   const applied: StagedSchemaChange[] = [];
   for (const change of changes) {
@@ -178,7 +201,7 @@ export async function applyDocumentSchemaChanges(
     try {
       await run(change.document);
     } catch (error) {
-      return { applied, failure: `${change.title}: ${invokeErrorMessage(error, 'Failed to apply change')}` };
+      return { applied, failure: `${change.title}: ${invokeErrorMessage(error, t('document.structure.applyFailed'), t)}` };
     }
     applied.push(change);
   }

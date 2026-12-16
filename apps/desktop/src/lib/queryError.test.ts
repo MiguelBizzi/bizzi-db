@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import type { QueryErrorCategory, QueryErrorInfo, QueryExecutionResult } from '../types';
 import { categoryLabel, errorExcerpt, errorFacts, queryErrorCopyText } from './queryError';
+import { translatorFor } from '../i18n';
 
 describe('categoryLabel', () => {
   test('names every category', () => {
@@ -114,5 +115,38 @@ describe('queryErrorCopyText', () => {
         'Hint: check the name',
       ].join('\n')
     );
+  });
+});
+
+describe('localized query errors', () => {
+  const pt = translatorFor('pt-BR').t;
+
+  test('names categories and facts', () => {
+    expect(categoryLabel('syntax', pt)).toBe('Erro de sintaxe');
+    expect(categoryLabel('other', translatorFor('es').t)).toBe('Error');
+    expect(errorFacts({ category: 'constraint', message: 'x', table: 'users', hint: 'h' } as QueryErrorInfo, pt)).toEqual([
+      { label: 'Tabela', value: 'users' },
+    ]);
+  });
+
+  test('the clipboard text follows the locale', () => {
+    const result = {
+      query: 'SELECT 1\nFROM nope',
+      error: 'boom',
+      errorInfo: {
+        category: 'reference',
+        message: 'relation "nope" does not exist',
+        position: { offset: 15, line: 2, column: 6 },
+        hint: 'Check the name',
+      },
+    } as unknown as QueryExecutionResult;
+    expect(queryErrorCopyText(result, pt).split('\n')).toEqual([
+      'Erro de referência',
+      'relation "nope" does not exist',
+      'Linha 2, coluna 6',
+      '2 │ FROM nope',
+      `${' '.repeat(9)}^`,
+      'Dica: Check the name',
+    ]);
   });
 });

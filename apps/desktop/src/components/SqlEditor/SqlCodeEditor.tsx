@@ -5,18 +5,22 @@ import { sql, MSSQL, MySQL, PostgreSQL } from '@codemirror/lang-sql';
 import { autocompletion, type CompletionContext } from '@codemirror/autocomplete';
 import { linter, lintGutter } from '@codemirror/lint';
 import { keymap, EditorView } from '@codemirror/view';
-import { Prec } from '@codemirror/state';
+import { Compartment, EditorState, Prec } from '@codemirror/state';
 import { syntaxHighlighting } from '@codemirror/language';
 import { sqlCompletions, type SqlSchemaTable } from '../../lib/sqlComplete';
 import { sqlDiagnostics } from '../../lib/sqlDiagnostics';
 import { sqlHighlightStyle } from '../../lib/sqlSyntaxTheme';
 import { sqlEditorTheme } from './editorTheme';
 import { sqlSearch } from './searchPanel';
+import { editorPhrases } from '../../lib/editorPhrases';
+import { useI18n, type T } from '../../i18n';
 import { BASIC_SETUP_WITHOUT_KEYMAPS, EDITOR_KEYMAP, editorShortcuts } from '../../lib/editorKeymap';
 import type { DatabaseDialect } from '../../types';
 import type { RunMode, RunSelection } from '../../lib/runTarget';
 
 const CODEMIRROR_DIALECT = { PostgreSQL, MySQL, MSSQL } as const;
+
+const localeExtensions = (t: T) => [sqlSearch(t), EditorState.phrases.of(editorPhrases(t))];
 
 export interface SqlCodeEditorHandle {
   insertAtCursor: (text: string) => void;
@@ -53,6 +57,12 @@ export const SqlCodeEditor = forwardRef<SqlCodeEditorHandle, SqlCodeEditorProps>
     { value, tables, dialect, onChange, onSelectionChange, onViewReady, onRunKey },
     ref,
   ) {
+    const { t } = useI18n();
+    const tRef = useRef(t);
+    tRef.current = t;
+    const appliedT = useRef(t);
+    // Holds the find panel and CodeMirror's own phrases, so a language change relabels the live editor.
+    const localeCompartment = useMemo(() => new Compartment(), []);
     const viewRef = useRef<EditorView | null>(null);
     const onSelectionChangeRef = useRef(onSelectionChange);
     const onViewReadyRef = useRef(onViewReady);
@@ -66,6 +76,12 @@ export const SqlCodeEditor = forwardRef<SqlCodeEditorHandle, SqlCodeEditorProps>
     onViewReadyRef.current = onViewReady;
     onRunKeyRef.current = onRunKey;
     tablesRef.current = tables;
+
+    useEffect(() => {
+      if (appliedT.current === t) return;
+      appliedT.current = t;
+      viewRef.current?.dispatch({ effects: localeCompartment.reconfigure(localeExtensions(t)) });
+    }, [t, localeCompartment]);
 
     useEffect(
       () => () => {
@@ -100,7 +116,7 @@ export const SqlCodeEditor = forwardRef<SqlCodeEditorHandle, SqlCodeEditorProps>
           sqlDiagnostics(view.state.doc.toString(), {
             dollarQuotes: meta?.capabilities.dollarQuotes,
             hashComments: meta?.capabilities.hashComments,
-          }).map((diag) => ({
+          }, tRef.current).map((diag) => ({
             from: diag.from,
             to: Math.min(diag.to, view.state.doc.length),
             severity: diag.severity,
@@ -116,6 +132,7 @@ export const SqlCodeEditor = forwardRef<SqlCodeEditorHandle, SqlCodeEditorProps>
                 context.pos,
                 tablesRef.current,
                 dialectRef.current,
+                tRef.current,
               );
               // `[` opens a quoted identifier on SQL Server, so the replacement includes it.
               const brackets = dialectModule(dialectRef.current)?.capabilities.bracketIdents;
@@ -154,10 +171,10 @@ export const SqlCodeEditor = forwardRef<SqlCodeEditorHandle, SqlCodeEditorProps>
         ),
         // basicSetup's keymaps (turned off below) minus bindings on menu accelerators, which would
         keymap.of(EDITOR_KEYMAP),
-        sqlSearch,
+        localeCompartment.of(localeExtensions(tRef.current)),
         sqlEditorTheme,
       ],
-      [dialect, meta]
+      [dialect, meta, localeCompartment]
     );
 
     return (

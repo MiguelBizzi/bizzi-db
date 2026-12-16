@@ -10,7 +10,7 @@ Read this file before changing code. The same constraints are enforced by `.clau
 - Shell: Tauri 2.2 (`apps/desktop/src-tauri`, crate `db-desktop`). Bundle id `com.bizzidb.app` is locked; it is the app-data path, keychain service, and updater identity.
 - Engines: `db-core`, `db-postgres` (tokio-postgres), `db-mysql` (mysql_async), `db-mssql` (tiberius), `db-mongo` (mongodb driver).
 - Local persistence: `db-storage` (rusqlite + keyring).
-- Shared TS packages: `@db/shared` (DTOs), `@db/database` (dialect modules), `@db/core` (IPC wrappers), `@db/storage` (saved-query IPC).
+- Shared TS packages: `@db/shared` (DTOs), `@db/database` (dialect modules), `@db/core` (IPC wrappers), `@db/storage` (saved-query IPC), `@db/i18n` (localization: English, Brazilian Portuguese, Spanish).
 - Marketing site: `apps/web`. It is not the product.
 - Tooling: Bun 1.3 workspaces, Turborepo, Rust 1.88, Cargo workspace. Versions in the root `package.json`, `[workspace.package]` in `Cargo.toml`, and `apps/desktop/src-tauri/tauri.conf.json` move together (currently 0.1.27).
 - Tests: `bun test` for TypeScript, `cargo test` for Rust. No Cypress, Playwright, or Tauri window drivers.
@@ -31,6 +31,9 @@ packages/shared/src/index.ts      TypeScript DTOs (camelCase, mirrors Rust serde
 packages/database/src/            quoting, column types, object capabilities, EngineCapabilities
 packages/core/src/                one function per Tauri command (invoke wrappers)
 packages/storage/src/             saved-query invoke wrappers
+packages/i18n/src/                locales, detection, translator, formatters, React provider, shared `common` catalog, glossary, catalog checks
+apps/desktop/src/locales/         desktop catalogs, one folder per locale (`en`, `pt-BR`, `es`)
+apps/web/src/locales/             landing page catalogs, same layout
 crates/core/src/                  Adapter, Session, SqlDialect, profiles, QueryError, shared SQL
 crates/postgres/src/              Postgres session, catalog, filters, values, errors
 crates/mysql/src/                 MySQL session, catalog, filters, values, DELIMITER splitter
@@ -40,6 +43,8 @@ crates/storage/src/               workspace.sqlite and secrets
 docker/                           Postgres 16, MySQL 8.4, SQL Server 2022, and MongoDB 8.0 seeds
 apps/web/                         landing page
 docs/adding-a-database.md         checklist for a new engine
+docs/adding-a-language.md         checklist for a new locale
+docs/localization.md              translation style guide and glossary
 ```
 
 ## How a call moves
@@ -57,11 +62,22 @@ docs/adding-a-database.md         checklist for a new engine
 
 There is no Redux, Zustand, or context store. Open-session UI state is `useState` in `App.tsx`: profiles, folders, introspected schemas, tabs, pane layout, pending row edits, staged schema changes, SQL-tab results, activity log.
 
-Persisted workspace (tabs, active tab per connection) goes through `workspaceLoad` / `workspaceSave` into SQLite. Sidebar width and collapsed state use `localStorage` (`lib/sidebarLayout.ts`). Motion preference does too.
+Persisted workspace (tabs, active tab per connection) goes through `workspaceLoad` / `workspaceSave` into SQLite. Sidebar width and collapsed state use `localStorage` (`lib/sidebarLayout.ts`). Motion preference does too, and so does the language: `bizzi.locale` holds `en`, `pt-BR` or `es` (`lib/localePreference.ts`), the same key the landing page uses. With nothing stored the app follows the system language (`pt*` is `pt-BR`, `es*` is `es`, anything else is English).
 
 Pending row edits (`pendingByTable`) and staged schema changes (`schemaQueue`) stay in memory until the user applies them from the Pending Changes drawer. Creating a new object runs immediately. Altering or dropping an existing object is staged and reviewed with the row changes. On a SQL connection Apply builds one script and sends it through `query_execute`; on a document connection it sends each collection's row changes through `documents_apply` and each staged index drop or validator change through `collection_index_drop` or `collection_set_validator`.
 
 The menu does not read React state directly. `useAppMenu` derives a `CommandContext`. Grids and SQL editors `registerScope` on the command bus so the focused pane receives Run, Find, and Delete. A scope registers once per id and reads changing state through refs. Overlays must set the modal gate (`modals` in `App.tsx`, or `useMenuModalGate`) or menu shortcuts fire on the window behind the dialog.
+
+## Localization
+
+Desktop and landing page copy lives in catalogs: `apps/desktop/src/locales/<locale>/<namespace>.ts` and `apps/web/src/locales/<locale>/`, typed against the English catalog and merged with the shared `common` namespace from `@db/i18n/catalogs`. Components read them through `useI18n()` (`t`, `format`, `systemFormat`); non-React code takes a translator. Switching language relabels the native menu, command palette and editor at runtime.
+
+- Every string lands in `en`, `pt-BR` and `es` in the same change. English text is never edited when moved.
+- `apps/desktop/src/lib/hardcodedCopy.test.ts` holds the `MIGRATED` list of paths that must contain no literal UI copy, and also scans every `.tsx` file; `apps/web/src/lib/hardcodedCopy.test.ts` does the same for the landing page. Move the string into a catalog instead of exempting it.
+- Messages Rust writes stay English there; `RUST_MESSAGES` in `lib/rustMessages.ts` maps each exact string to a catalog key. Server and driver messages pass through.
+- Data (cells, SQL, exports, copied text) never takes the UI locale.
+- The landing page serves `/`, `/pt-BR/` and `/es/` as real HTML files (`apps/web/vite/localizedPages.ts`); `SITE_ORIGIN` at build time makes the `hreflang` URLs absolute.
+- Style guide and glossary: `docs/localization.md`. New language: `docs/adding-a-language.md`.
 
 ## API and dialect boundary
 
@@ -170,4 +186,6 @@ Comment the constraint a reader cannot see in the next line: an engine rule, a T
 | Introspection | `crates/<engine>/src/objects.rs`, `schema_fingerprint` on the session |
 | Saved queries | `packages/storage`, `saved_queries_*` commands |
 | A new engine | `docs/adding-a-database.md` |
+| A new language | `docs/adding-a-language.md` |
+| Any user-visible string | `.claude/rules/i18n.md`, `docs/localization.md` |
 | Release | `.cursor/rules/cut-release.mdc` and `RELEASING.md` |

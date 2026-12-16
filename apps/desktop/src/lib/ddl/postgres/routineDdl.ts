@@ -1,4 +1,5 @@
 import { DIALECTS } from '@db/database';
+import { tEn, type T } from '../../../i18n';
 import type { RoutineDefinition, RoutineKind } from '../../../types';
 import { parseTypeSql, qualifyTable as qualifyQuoted } from '../../schemaChange';
 import type { DdlResult, ReturnDraft, RoutineDraft, RoutineParameterDraft } from '../types';
@@ -85,17 +86,19 @@ export function dollarQuote(body: string, preferred: string): string {
 
 const isInput = (param: RoutineParameterDraft) => param.mode !== 'out';
 
-export function validateRoutine(draft: RoutineDraft): string[] {
+export function validateRoutine(draft: RoutineDraft, t: T = tEn): string[] {
   const errors: string[] = [];
   const name = draft.name.trim();
-  if (!name) errors.push('Name is required.');
+  if (!name) errors.push(t('schema.ddl.nameRequired'));
   else if (new TextEncoder().encode(name).length > MAX_NAME_BYTES) {
-    errors.push(`Name is longer than ${MAX_NAME_BYTES} bytes.`);
+    errors.push(t('schema.ddl.nameTooLong', { max: String(MAX_NAME_BYTES) }));
   }
-  if (!draft.schema.trim()) errors.push('Schema is required.');
+  if (!draft.schema.trim()) errors.push(t('schema.ddl.schemaRequired'));
 
   const params = draft.parameters;
-  if (params.some((param) => !param.dataType.trim())) errors.push('Every parameter needs a type.');
+  if (params.some((param) => !param.dataType.trim())) {
+    errors.push(t('schema.ddl.routine.parameterType'));
+  }
   const seen = new Set<string>();
   const names = [
     ...params.map((param) => param.name.trim()),
@@ -105,43 +108,43 @@ export function validateRoutine(draft: RoutineDraft): string[] {
   ];
   for (const paramName of names) {
     if (!paramName) continue;
-    if (seen.has(paramName)) errors.push(`Parameter "${paramName}" is declared twice.`);
+    if (seen.has(paramName)) errors.push(t('schema.ddl.routine.parameterTwice', { name: paramName }));
     seen.add(paramName);
   }
   const inputs = params.filter(isInput);
   const firstDefault = inputs.findIndex((param) => param.default.trim());
   if (firstDefault >= 0 && inputs.slice(firstDefault).some((param) => !param.default.trim())) {
-    errors.push('Parameters after one with a default must also have defaults.');
+    errors.push(t('schema.ddl.routine.defaultsAfter'));
   }
   const variadic = inputs.findIndex((param) => param.mode === 'variadic');
   if (variadic >= 0 && variadic !== inputs.length - 1) {
-    errors.push('A VARIADIC parameter must be the last input parameter.');
+    errors.push(t('schema.ddl.routine.variadicLast'));
   }
   if (params.some((param) => param.mode === 'out' && param.default.trim())) {
-    errors.push('OUT parameters cannot have defaults.');
+    errors.push(t('schema.ddl.routine.outNoDefault'));
   }
 
   if (draft.kind === 'function') {
     if (draft.returns.kind === 'type' && !draft.returns.type.trim()) {
-      errors.push('Return type is required.');
+      errors.push(t('schema.ddl.routine.returnTypeRequired'));
     }
     if (draft.returns.kind === 'table') {
-      if (draft.returns.columns.length === 0) errors.push('RETURNS TABLE needs at least one column.');
+      if (draft.returns.columns.length === 0) errors.push(t('schema.ddl.routine.returnsTableColumn'));
       if (draft.returns.columns.some((column) => !column.name.trim() || !column.dataType.trim())) {
-        errors.push('Every RETURNS TABLE column needs a name and a type.');
+        errors.push(t('schema.ddl.routine.returnsTableFields'));
       }
       if (params.some((param) => param.mode === 'out' || param.mode === 'inout')) {
-        errors.push('Use either OUT parameters or RETURNS TABLE, not both.');
+        errors.push(t('schema.ddl.routine.outOrTable'));
       }
     }
-    for (const [label, value] of [
-      ['Cost', draft.cost],
-      ['Rows', draft.rows],
-    ] as const) {
-      if (value.trim() && !(Number(value) > 0)) errors.push(`${label} must be a positive number.`);
+    if (draft.cost.trim() && !(Number(draft.cost) > 0)) {
+      errors.push(t('schema.ddl.routine.costPositive'));
+    }
+    if (draft.rows.trim() && !(Number(draft.rows) > 0)) {
+      errors.push(t('schema.ddl.routine.rowsPositive'));
     }
   }
-  if (!draft.body.trim()) errors.push('Body is required.');
+  if (!draft.body.trim()) errors.push(t('schema.ddl.bodyRequired'));
   return errors;
 }
 
@@ -218,8 +221,8 @@ function refuse(reason: string): DdlResult {
   return { ok: false, reason };
 }
 
-export function createRoutine(draft: RoutineDraft): DdlResult {
-  const errors = validateRoutine(draft);
+export function createRoutine(draft: RoutineDraft, t: T = tEn): DdlResult {
+  const errors = validateRoutine(draft, t);
   if (errors.length > 0) return refuse(errors[0]);
   const statements = [createStatement(draft, false)];
   if (draft.comment.trim()) statements.push(commentStatement(draft, draft.comment));
@@ -282,15 +285,13 @@ function identity(routine: RoutineDefinition, schema = routine.schema, name = ro
 export function planRoutineChange(
   original: RoutineDefinition,
   body: string,
-  draft: RoutineDraft
+  draft: RoutineDraft,
+  t: T = tEn
 ): DdlResult {
   if (original.hasSqlBody) {
-    return refuse(
-      'This routine has a SQL-standard body (BEGIN ATOMIC), which the form cannot edit. ' +
-        'Open its definition in the SQL editor to change it.'
-    );
+    return refuse(t('schema.ddl.routine.sqlStandardBody'));
   }
-  const errors = validateRoutine(draft);
+  const errors = validateRoutine(draft, t);
   if (errors.length > 0) return refuse(errors[0]);
   const before = routineDraftFrom(original, body);
   const word = keyword(original.kind);
@@ -303,11 +304,7 @@ export function planRoutineChange(
       mode: 'recreate',
       statements,
       transactional: true,
-      warnings: [
-        "PostgreSQL can't change a routine's arguments, result type or kind in place, so it is dropped " +
-          'and recreated in one transaction. The drop fails if views, triggers or other objects depend ' +
-          'on it, and privileges granted on it are lost.',
-      ],
+      warnings: [t('schema.ddl.routine.recreate')],
     };
   }
 

@@ -1,9 +1,18 @@
 import { describe, expect, test } from 'bun:test';
 import type { Paradigm } from '@db/shared';
 import { formatAccelerator, normalizeAccelerator, parseAccelerator, type Platform } from './accelerator';
+import { tEn, translatorFor } from '../../i18n';
 import { EMPTY_CONTEXT, type CommandContext } from './context';
 import { reservedAccelerators } from './reserved';
-import { COMMANDS, acceleratorFor, commandById, isCommandEnabled, menuState, type Command } from './registry';
+import {
+  COMMANDS,
+  acceleratorFor,
+  commandById,
+  commandLabel,
+  isCommandEnabled,
+  menuState as menuStateWith,
+  type Command,
+} from './registry';
 import { currentPlatform, shortcutLabel } from './shortcutLabel';
 
 const ctx = (over: Partial<CommandContext> = {}): CommandContext => ({ ...EMPTY_CONTEXT, ...over });
@@ -89,7 +98,7 @@ describe('COMMANDS registry invariants', () => {
 
   test('app.quit stays available with a modal open', () => {
     const cmd = commandById('app.quit');
-    expect(cmd.label).toBe('Quit');
+    expect(commandLabel(cmd.id, tEn)).toBe('Quit');
     expect(isCommandEnabled(cmd, ctx({ modalOpen: true }))).toBe(true);
   });
 
@@ -121,7 +130,7 @@ describe('COMMANDS registry invariants', () => {
 
   test('full screen is always enabled and not allowed in a modal', () => {
     const cmd = commandById('view.toggleFullscreen');
-    expect(cmd.label).toBe('Full Screen');
+    expect(commandLabel(cmd.id, tEn)).toBe('Full Screen');
     expect(cmd.allowInModal ?? false).toBe(false);
   });
 
@@ -211,7 +220,7 @@ describe('COMMANDS registry invariants', () => {
     spec.push(['view.tab.9', 'Last Tab', 'CmdOrCtrl+9']);
     for (const [id, label, accelerator] of spec) {
       const cmd = commandById(id);
-      expect(cmd.label).toBe(label);
+      expect(commandLabel(cmd.id, tEn)).toBe(label);
       expect(cmd.accelerator).toBe(accelerator);
       expect(cmd.allowInModal ?? false).toBe(false);
     }
@@ -228,7 +237,7 @@ describe('COMMANDS registry invariants', () => {
     ];
     for (const [id, label, accelerator, typingConflict] of spec) {
       const cmd = commandById(id);
-      expect(cmd.label).toBe(label);
+      expect(commandLabel(cmd.id, tEn)).toBe(label);
       expect(cmd.accelerator).toBe(accelerator);
       expect(cmd.typingConflict ?? false).toBe(typingConflict);
       expect(cmd.allowInModal ?? false).toBe(false);
@@ -237,7 +246,7 @@ describe('COMMANDS registry invariants', () => {
 
   test('choose referenced row opens from a focused foreign key field', () => {
     const cmd = commandById('edit.chooseReferencedRow');
-    expect(cmd.label).toBe('Choose Referenced Row…');
+    expect(commandLabel(cmd.id, tEn)).toBe('Choose Referenced Row…');
     expect(cmd.accelerator).toBe('CmdOrCtrl+J');
     expect(cmd.typingConflict ?? false).toBe(false);
     expect(cmd.allowInModal).toBe(true);
@@ -259,7 +268,7 @@ describe('COMMANDS registry invariants', () => {
     ];
     for (const [id, label, accelerator] of spec) {
       const cmd = commandById(id);
-      expect(cmd.label).toBe(label);
+      expect(commandLabel(cmd.id, tEn)).toBe(label);
       expect(cmd.accelerator).toBe(accelerator);
       expect(cmd.allowInModal ?? false).toBe(false);
       expect(cmd.typingConflict ?? false).toBe(false);
@@ -276,7 +285,7 @@ describe('COMMANDS registry invariants', () => {
     ];
     for (const [id, label] of spec) {
       const cmd = commandById(id);
-      expect(cmd.label).toBe(label);
+      expect(commandLabel(cmd.id, tEn)).toBe(label);
       expect(cmd.accelerator).toBeUndefined();
       expect(cmd.allowInModal ?? false).toBe(false);
       expect(cmd.typingConflict ?? false).toBe(false);
@@ -292,7 +301,7 @@ describe('COMMANDS registry invariants', () => {
 
 describe('commandById', () => {
   test('returns the command', () => {
-    expect(commandById('file.newQuery').label).toBe('New Query Tab');
+    expect(commandLabel('file.newQuery', tEn)).toBe('New Query Tab');
   });
 
   test('throws for an unknown id', () => {
@@ -471,7 +480,6 @@ describe('isCommandEnabled', () => {
   test('typingConflict command is disabled while a text input is focused', () => {
     const cmd: Command = {
       id: 'test.typing',
-      label: 'Typing',
       enabled: () => true,
       typingConflict: true,
     };
@@ -480,14 +488,13 @@ describe('isCommandEnabled', () => {
   });
 
   test('a command without typingConflict stays enabled while typing', () => {
-    const cmd: Command = { id: 'test.plain', label: 'Plain', enabled: () => true };
+    const cmd: Command = { id: 'test.plain', enabled: () => true };
     expect(isCommandEnabled(cmd, ctx({ textInputFocused: true }))).toBe(true);
   });
 
   test('allowInModal command still respects its own enabled predicate', () => {
     const cmd: Command = {
       id: 'test.modal',
-      label: 'Modal',
       enabled: (c) => c.connectionOpen,
       allowInModal: true,
     };
@@ -496,12 +503,14 @@ describe('isCommandEnabled', () => {
   });
 });
 
+const menuState = (c: CommandContext, commands?: readonly Command[]) => menuStateWith(c, tEn, commands);
+
 describe('menuState', () => {
   test('covers every command in enabled and labels', () => {
     const state = menuState(ctx());
     for (const c of COMMANDS) {
       expect(typeof state.enabled[c.id]).toBe('boolean');
-      expect(state.labels[c.id]).toBe(c.dynamicLabel ? c.dynamicLabel(EMPTY_CONTEXT) : c.label);
+      expect(state.labels[c.id]).toBe(commandLabel(c.id, tEn, EMPTY_CONTEXT));
     }
   });
 
@@ -512,21 +521,29 @@ describe('menuState', () => {
     expect(menuState(ctx()).enabled['view.erd']).toBe(false);
   });
 
-  test('dynamicLabel overrides the static label', () => {
+  test('dynamicLabel overrides the catalog label', () => {
     const cmds: Command[] = [
       {
         id: 'test.run',
-        label: 'Run Statement',
         dynamicLabel: (c) => (c.sqlSelectionPresent ? 'Run Selection' : 'Run Statement'),
         enabled: () => true,
       },
-      { id: 'test.static', label: 'Static', enabled: () => true },
+      { id: 'file.newQuery', enabled: () => true },
     ];
     expect(menuState(ctx({ sqlSelectionPresent: true }), cmds).labels).toEqual({
       'test.run': 'Run Selection',
-      'test.static': 'Static',
+      'file.newQuery': 'New Query Tab',
     });
     expect(menuState(ctx(), cmds).labels['test.run']).toBe('Run Statement');
+  });
+
+  test('labels follow the language, variants included', () => {
+    const pt = menuStateWith(ctx({ paradigm: 'document', activeTabType: 'collection_documents' }), translatorFor('pt-BR').t);
+    expect(pt.labels['file.newTable']).toBe('Nova coleção…');
+    expect(pt.labels['view.tab.1']).toBe('Aba 1');
+    const es = menuStateWith(ctx({ sqlSelectionPresent: true }), translatorFor('es').t);
+    expect(es.labels['query.run']).toBe('Ejecutar selección');
+    expect(es.labels['view.tab.9']).toBe('Última pestaña');
   });
 
   test('query.run is labelled Run Selection only while the editor has a selection', () => {
@@ -773,14 +790,11 @@ describe('paradigm gating', () => {
   const rel = (over: Partial<CommandContext> = {}) =>
     ctx({ connectionOpen: true, paradigm: 'relational', ...over });
   const on = (id: string, c: CommandContext) => isCommandEnabled(commandById(id), c);
-  const label = (id: string, c: CommandContext) => {
-    const cmd = commandById(id);
-    return cmd.dynamicLabel ? cmd.dynamicLabel(c) : cmd.label;
-  };
+  const label = (id: string, c: CommandContext) => commandLabel(id, tEn, c);
 
   test('edit.editDocument needs one selected document in a collection tab', () => {
     const cmd = commandById('edit.editDocument');
-    expect(cmd.label).toBe('Edit Document…');
+    expect(commandLabel(cmd.id, tEn)).toBe('Edit Document…');
     expect(cmd.accelerator).toBe('CmdOrCtrl+Alt+E');
     expect(on('edit.editDocument', doc({ activeTabType: 'collection_documents', selectedRowCount: 1 }))).toBe(true);
     expect(on('edit.editDocument', doc({ activeTabType: 'collection_documents', selectedRowCount: 2 }))).toBe(false);
@@ -790,7 +804,7 @@ describe('paradigm gating', () => {
 
   test('edit.insertDocumentJson needs a writable collection tab', () => {
     const cmd = commandById('edit.insertDocumentJson');
-    expect(cmd.label).toBe('Insert Document as JSON…');
+    expect(commandLabel(cmd.id, tEn)).toBe('Insert Document as JSON…');
     expect(cmd.accelerator).toBe('CmdOrCtrl+Alt+J');
     const tab = (over: Partial<CommandContext>) => doc({ activeTabType: 'collection_documents', ...over });
     expect(on('edit.insertDocumentJson', tab({}))).toBe(true);
@@ -804,7 +818,7 @@ describe('paradigm gating', () => {
 
   test('edit.copyDocument needs exactly one selected document in a collection tab, read-only or not', () => {
     const cmd = commandById('edit.copyDocument');
-    expect(cmd.label).toBe('Copy Document');
+    expect(commandLabel(cmd.id, tEn)).toBe('Copy Document');
     expect(cmd.accelerator).toBe('CmdOrCtrl+Alt+C');
     const tab = (over: Partial<CommandContext>) =>
       doc({ activeTabType: 'collection_documents', selectedRowCount: 1, ...over });
@@ -817,7 +831,7 @@ describe('paradigm gating', () => {
 
   test('edit.copyQuery needs a collection tab, whatever is selected', () => {
     const cmd = commandById('edit.copyQuery');
-    expect(cmd.label).toBe('Copy Query as mongosh');
+    expect(commandLabel(cmd.id, tEn)).toBe('Copy Query as mongosh');
     expect(cmd.accelerator).toBe('CmdOrCtrl+Alt+Y');
     const tab = (over: Partial<CommandContext>) => doc({ activeTabType: 'collection_documents', ...over });
     expect(on('edit.copyQuery', tab({}))).toBe(true);
@@ -828,7 +842,7 @@ describe('paradigm gating', () => {
 
   test('view.toggleFieldExpansion needs an expandable field in a collection tab', () => {
     const cmd = commandById('view.toggleFieldExpansion');
-    expect(cmd.label).toBe('Expand or Collapse Field');
+    expect(commandLabel(cmd.id, tEn)).toBe('Expand or Collapse Field');
     expect(cmd.accelerator).toBe('CmdOrCtrl+Alt+X');
     const collection = (over: Partial<CommandContext>) => doc({ activeTabType: 'collection_documents', ...over });
     expect(on('view.toggleFieldExpansion', collection({ fieldExpandable: true }))).toBe(true);
@@ -933,5 +947,22 @@ describe('paradigm gating', () => {
       expect(on(id, doc({ activeTabType: 'document_query' }))).toBe(false);
     }
     expect(on('edit.find', q)).toBe(false);
+  });
+});
+
+describe('command labels', () => {
+  for (const locale of ['en', 'pt-BR', 'es'] as const) {
+    test(`every command has a ${locale} label`, () => {
+      const translator = translatorFor(locale);
+      for (const c of COMMANDS) expect(translator.has(`commands.${c.id}`)).toBe(true);
+      for (const c of COMMANDS) expect(commandLabel(c.id, translator.t)).not.toBe(`commands.${c.id}`);
+    });
+  }
+
+  test('no command id is also the namespace of another', () => {
+    const ids = new Set(COMMANDS.map((c) => c.id));
+    for (const id of ids) {
+      for (const other of ids) expect(other.startsWith(`${id}.`)).toBe(false);
+    }
   });
 });

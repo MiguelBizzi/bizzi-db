@@ -3,6 +3,7 @@ import { AnimatePresence } from 'motion/react';
 import { Popover } from '../ui/Popover';
 import { Columns, Search } from 'lucide-react';
 import { Checkbox } from '../ui/Checkbox';
+import { useI18n } from '../../i18n';
 
 interface ColumnVisibilityMenuProps {
   columns: { name: string }[];
@@ -17,6 +18,7 @@ export function ColumnVisibilityMenu({
   onHiddenColumnsChange,
   disabled = false,
 }: ColumnVisibilityMenuProps) {
+  const { t } = useI18n();
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
   const rootRef = useRef<HTMLDivElement>(null);
@@ -77,7 +79,11 @@ export function ColumnVisibilityMenu({
         }`}
       >
         <Columns className="w-3.5 h-3.5" />
-        <span>Hide Columns{hiddenCount > 0 ? ` (${hiddenCount})` : ''}</span>
+        <span>
+          {hiddenCount > 0
+            ? t('table.columnMenu.hideCount', { count: String(hiddenCount) })
+            : t('table.columnMenu.hide')}
+        </span>
       </button>
       <AnimatePresence>
       {open && (
@@ -88,7 +94,7 @@ export function ColumnVisibilityMenu({
               ref={searchRef}
               type="search"
               value={query}
-              placeholder="Search columns…"
+              placeholder={t('table.columnMenu.searchPlaceholder')}
               onChange={(event) => setQuery(event.target.value)}
               onKeyDown={(event) => {
                 if (event.key === 'Escape') return;
@@ -100,7 +106,7 @@ export function ColumnVisibilityMenu({
           </div>
           <ul className="max-h-56 overflow-y-auto py-0.5">
             {filtered.length === 0 && (
-              <li className="px-2 py-1.5 text-muted-foreground">No matches</li>
+              <li className="px-2 py-1.5 text-muted-foreground">{t('table.columnMenu.noMatches')}</li>
             )}
             {filtered.map((column) => {
               const visible = !hidden.has(column.name);
@@ -110,7 +116,9 @@ export function ColumnVisibilityMenu({
                     <Checkbox
                       checked={visible}
                       onCheckedChange={(checked) => toggle(column.name, checked)}
-                      aria-label={`${visible ? 'Hide' : 'Show'} ${column.name}`}
+                      aria-label={t(visible ? 'table.columnMenu.hideColumn' : 'table.columnMenu.showColumn', {
+                        name: column.name,
+                      })}
                     />
                     <span className="font-mono truncate">{column.name}</span>
                   </label>
@@ -130,7 +138,7 @@ export function ColumnVisibilityMenu({
                 ]);
               }}
             >
-              Hide All
+              {t('table.columnMenu.hideAll')}
             </button>
             <button
               type="button"
@@ -140,7 +148,7 @@ export function ColumnVisibilityMenu({
                 onHiddenColumnsChange(hiddenColumns.filter((name) => !names.has(name)));
               }}
             >
-              Show All
+              {t('table.columnMenu.showAll')}
             </button>
           </div>
         </Popover>

@@ -1,5 +1,6 @@
 import { exportSaveBytes } from '@db/core';
 import { toPng } from 'html-to-image';
+import { tEn, type T } from '../i18n';
 
 export function erdExportFileName(databaseName: string): string {
   const cleaned = databaseName.replace(/[^\w.-]+/g, '_').replace(/^_+|_+$/g, '');
@@ -13,9 +14,9 @@ export function dataUrlToBytes(dataUrl: string): Uint8Array {
   return Uint8Array.from(binary, (char) => char.charCodeAt(0));
 }
 
-export function saveErdPng(dataUrl: string, fileName: string): Promise<string | null> {
+export function saveErdPng(dataUrl: string, fileName: string, t: T = tEn): Promise<string | null> {
   return exportSaveBytes(
-    { fileName, filterLabel: 'PNG image', extension: 'png' },
+    { fileName, filterLabel: t('lib.export.pngImage'), extension: 'png' },
     dataUrlToBytes(dataUrl)
   );
 }

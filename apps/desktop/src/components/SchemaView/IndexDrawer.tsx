@@ -23,6 +23,8 @@ import { Drawer, DrawerPanel } from "../ui/Drawer";
 import { Checkbox } from "../ui/Checkbox";
 import { Select } from "../ui/Select";
 import { objectDdlFor } from "../../lib/ddl/registry";
+import { methodDescription, onlineBuildHint, storageParamHint } from "../../lib/indexMethodCopy";
+import { useI18n } from "../../i18n";
 import { indexChangeKey, stagedFromPlan, type StagedSchemaChange } from "../../lib/schemaQueue";
 import {
   emptyKeyDraft,
@@ -98,6 +100,7 @@ const IndexDrawerBody: React.FC<IndexDrawerProps> = ({
   onExecute,
   onStage,
 }) => {
+  const { t } = useI18n();
   const ddl = objectDdlFor(dialect);
   const caps = dialectMeta(dialect)?.objects.indexes;
   const ctx: IndexContext = useMemo(
@@ -146,8 +149,8 @@ const IndexDrawerBody: React.FC<IndexDrawerProps> = ({
 
   const result = useMemo(() => {
     if (!ddl) return null;
-    return index ? ddl.planIndexChange(index, effective, ctx) : ddl.createIndex(effective, ctx);
-  }, [ddl, index, effective, ctx]);
+    return index ? ddl.planIndexChange(index, effective, ctx, t) : ddl.createIndex(effective, ctx, t);
+  }, [ddl, index, effective, ctx, t]);
 
   if (!isOpen || !ddl || !caps) return null;
 
@@ -212,10 +215,10 @@ const IndexDrawerBody: React.FC<IndexDrawerProps> = ({
             parent: `${table.schema}.${table.name}`,
             title:
               plan.mode === "recreate"
-                ? `Rebuild index ${index.name}`
+                ? t("schema.staged.rebuildIndex", { name: index.name })
                 : effective.name.trim() !== index.name
-                  ? `Rename index ${index.name} to ${effective.name.trim()}`
-                  : `Alter index ${index.name}`,
+                  ? t("schema.staged.renameIndex", { name: index.name, target: effective.name.trim() })
+                  : t("schema.staged.alterIndex", { name: index.name }),
           }, dialect),
         );
         onClose();
@@ -228,13 +231,13 @@ const IndexDrawerBody: React.FC<IndexDrawerProps> = ({
       }
       onClose();
     } catch (error: unknown) {
-      setSubmitError(error instanceof Error ? error.message : "Failed to apply index change");
+      setSubmitError(error instanceof Error ? error.message : t("schema.indexDrawer.failed"));
     } finally {
       setSubmitting(false);
     }
   };
 
-  const title = index ? "Edit index" : "New index";
+  const title = index ? t("schema.indexDrawer.editTitle") : t("schema.indexDrawer.newTitle");
   const unusedInclude = table.columns.filter((column) => !draft.include.includes(column.name));
   const unusedParams = paramSpecs.filter(
     (spec) => !draft.storageParams.some((param) => param.name === spec.name),
@@ -267,7 +270,7 @@ const IndexDrawerBody: React.FC<IndexDrawerProps> = ({
             type="button"
             onClick={onClose}
             className="p-1 rounded-lg hover:bg-accent text-muted-foreground hover:text-foreground"
-            aria-label="Close index editor"
+            aria-label={t("schema.indexDrawer.close")}
           >
             <X className="w-4 h-4" />
           </button>
@@ -282,7 +285,7 @@ const IndexDrawerBody: React.FC<IndexDrawerProps> = ({
             <div className="grid grid-cols-2 gap-3">
               <div className={sectionClass}>
                 <label className={labelClass} htmlFor="index-name">
-                  Index name
+                  {t("schema.indexDrawer.name")}
                 </label>
                 <input
                   id="index-name"
@@ -299,31 +302,31 @@ const IndexDrawerBody: React.FC<IndexDrawerProps> = ({
               </div>
               <div className={sectionClass}>
                 <label className={labelClass} htmlFor="index-method">
-                  Method
+                  {t("schema.indexDrawer.method")}
                 </label>
                 <Select
                   id="index-method"
                   className="font-mono"
                   value={method.id}
                   disabled={busy}
-                  aria-label="Index method"
+                  aria-label={t("schema.indexDrawer.methodAria")}
                   options={caps.methods.map((entry) => ({ value: entry.id, label: entry.label }))}
                   onChange={setMethod}
                 />
-                <p className="text-[10px] text-muted-foreground">{method.description}</p>
+                <p className="text-[10px] text-muted-foreground">{methodDescription(method, dialect, t)}</p>
               </div>
             </div>
 
             <div className={sectionClass}>
               <div className="flex items-center justify-between">
-                <span className={labelClass}>Keys</span>
+                <span className={labelClass}>{t("schema.indexDrawer.keys")}</span>
                 <label className="flex items-center gap-1.5 text-[10px] text-muted-foreground cursor-pointer">
                   <Checkbox
                     checked={showAdvanced}
                     onCheckedChange={setShowAdvanced}
-                    aria-label="Show operator class and collation"
+                    aria-label={t("schema.indexDrawer.showAdvanced")}
                   />
-                  Operator class &amp; collation
+                  {t("schema.indexDrawer.advanced")}
                 </label>
               </div>
               <div className="space-y-2">
@@ -338,10 +341,10 @@ const IndexDrawerBody: React.FC<IndexDrawerProps> = ({
                           size="sm"
                           value={key.kind}
                           disabled={busy || !caps.expressions}
-                          aria-label={`Key ${position + 1} kind`}
+                          aria-label={t("schema.indexDrawer.keyKind", { number: String(position + 1) })}
                           options={[
-                            { value: "column", label: "Column" },
-                            { value: "expression", label: "Expression" },
+                            { value: "column", label: t("schema.indexDrawer.kindColumn") },
+                            { value: "expression", label: t("schema.indexDrawer.kindExpression") },
                           ]}
                           onChange={(kind) =>
                             updateKey(position, {
@@ -359,8 +362,8 @@ const IndexDrawerBody: React.FC<IndexDrawerProps> = ({
                             searchable
                             value={key.value}
                             disabled={busy}
-                            placeholder="Choose a column"
-                            aria-label={`Key ${position + 1} column`}
+                            placeholder={t("schema.indexDrawer.chooseColumn")}
+                            aria-label={t("schema.indexDrawer.keyColumn", { number: String(position + 1) })}
                             options={columnOptions}
                             onChange={(value) => updateKey(position, { value })}
                           />
@@ -370,8 +373,8 @@ const IndexDrawerBody: React.FC<IndexDrawerProps> = ({
                             value={key.value}
                             disabled={busy}
                             spellCheck={false}
-                            placeholder="lower(email)"
-                            aria-label={`Key ${position + 1} expression`}
+                            placeholder="lower(email)" // i18n-ignore: SQL expression example
+                            aria-label={t("schema.indexDrawer.keyExpression", { number: String(position + 1) })}
                             onChange={(event) => updateKey(position, { value: event.target.value })}
                             className={`${inputClass} py-1.5`}
                           />
@@ -384,10 +387,10 @@ const IndexDrawerBody: React.FC<IndexDrawerProps> = ({
                               size="sm"
                               value={key.descending ? "desc" : "asc"}
                               disabled={busy}
-                              aria-label={`Key ${position + 1} order`}
+                              aria-label={t("schema.indexDrawer.keyOrder", { number: String(position + 1) })}
                               options={[
-                                { value: "asc", label: "ASC" },
-                                { value: "desc", label: "DESC" },
+                                { value: "asc", label: "ASC" }, // i18n-ignore: SQL keyword
+                                { value: "desc", label: "DESC" }, // i18n-ignore: SQL keyword
                               ]}
                               onChange={(order) => updateKey(position, { descending: order === "desc" })}
                             />
@@ -397,11 +400,11 @@ const IndexDrawerBody: React.FC<IndexDrawerProps> = ({
                               size="sm"
                               value={key.nulls}
                               disabled={busy}
-                              aria-label={`Key ${position + 1} null order`}
+                              aria-label={t("schema.indexDrawer.keyNulls", { number: String(position + 1) })}
                               options={[
-                                { value: "default", label: "Nulls default" },
-                                { value: "first", label: "NULLS FIRST" },
-                                { value: "last", label: "NULLS LAST" },
+                                { value: "default", label: t("schema.indexDrawer.nullsDefault") },
+                                { value: "first", label: "NULLS FIRST" }, // i18n-ignore: SQL keyword
+                                { value: "last", label: "NULLS LAST" }, // i18n-ignore: SQL keyword
                               ]}
                               onChange={(nulls) => updateKey(position, { nulls })}
                             />
@@ -414,7 +417,7 @@ const IndexDrawerBody: React.FC<IndexDrawerProps> = ({
                           className={iconButton}
                           disabled={busy || position === 0}
                           onClick={() => moveKey(position, -1)}
-                          aria-label={`Move key ${position + 1} up`}
+                          aria-label={t("schema.indexDrawer.moveUp", { number: String(position + 1) })}
                         >
                           <ArrowUp className="w-3.5 h-3.5" />
                         </button>
@@ -423,7 +426,7 @@ const IndexDrawerBody: React.FC<IndexDrawerProps> = ({
                           className={iconButton}
                           disabled={busy || position === draft.keys.length - 1}
                           onClick={() => moveKey(position, 1)}
-                          aria-label={`Move key ${position + 1} down`}
+                          aria-label={t("schema.indexDrawer.moveDown", { number: String(position + 1) })}
                         >
                           <ArrowDown className="w-3.5 h-3.5" />
                         </button>
@@ -432,7 +435,7 @@ const IndexDrawerBody: React.FC<IndexDrawerProps> = ({
                           className={`${iconButton} hover:text-destructive`}
                           disabled={busy || draft.keys.length === 1}
                           onClick={() => update({ keys: draft.keys.filter((_, i) => i !== position) })}
-                          aria-label={`Remove key ${position + 1}`}
+                          aria-label={t("schema.indexDrawer.removeKey", { number: String(position + 1) })}
                         >
                           <Trash2 className="w-3.5 h-3.5" />
                         </button>
@@ -445,8 +448,8 @@ const IndexDrawerBody: React.FC<IndexDrawerProps> = ({
                           value={key.opclass}
                           disabled={busy || !caps.opclasses}
                           spellCheck={false}
-                          placeholder="Operator class (default)"
-                          aria-label={`Key ${position + 1} operator class`}
+                          placeholder={t("schema.indexDrawer.opclassPlaceholder")}
+                          aria-label={t("schema.indexDrawer.keyOpclass", { number: String(position + 1) })}
                           onChange={(event) => updateKey(position, { opclass: event.target.value })}
                           className={`${inputClass} py-1.5`}
                         />
@@ -455,8 +458,8 @@ const IndexDrawerBody: React.FC<IndexDrawerProps> = ({
                           value={key.collation}
                           disabled={busy || !caps.collations}
                           spellCheck={false}
-                          placeholder='Collation (default), e.g. "C"'
-                          aria-label={`Key ${position + 1} collation`}
+                          placeholder={t("schema.indexDrawer.collationPlaceholder")}
+                          aria-label={t("schema.indexDrawer.keyCollation", { number: String(position + 1) })}
                           onChange={(event) => updateKey(position, { collation: event.target.value })}
                           className={`${inputClass} py-1.5`}
                         />
@@ -472,7 +475,7 @@ const IndexDrawerBody: React.FC<IndexDrawerProps> = ({
                 className="pressable flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-dashed border-border text-muted-foreground hover:text-foreground hover:border-primary/50 text-xs transition-colors disabled:opacity-40"
               >
                 <Plus className="w-3.5 h-3.5" />
-                <span>Add key</span>
+                <span>{t("schema.indexDrawer.addKey")}</span>
               </button>
             </div>
 
@@ -480,11 +483,11 @@ const IndexDrawerBody: React.FC<IndexDrawerProps> = ({
               <CheckRow
                 checked={draft.unique}
                 disabled={busy || !method.unique}
-                label="UNIQUE"
+                label="UNIQUE" // i18n-ignore: SQL keyword
                 hint={
                   method.unique
-                    ? "Reject rows that repeat these key values."
-                    : `${method.label} indexes cannot enforce uniqueness.`
+                    ? t("schema.indexDrawer.uniqueHint")
+                    : t("schema.indexDrawer.uniqueUnsupported", { method: method.label })
                 }
                 onChange={(unique) =>
                   update({ unique, nullsNotDistinct: unique ? draft.nullsNotDistinct : false })
@@ -494,11 +497,11 @@ const IndexDrawerBody: React.FC<IndexDrawerProps> = ({
                 <CheckRow
                   checked={draft.nullsNotDistinct}
                   disabled={busy || !nndSupported}
-                  label="NULLS NOT DISTINCT"
+                  label="NULLS NOT DISTINCT" // i18n-ignore: SQL keyword
                   hint={
                     nndSupported
-                      ? "Treat NULLs as equal, so only one row may have NULL keys."
-                      : "Needs PostgreSQL 15 or later."
+                      ? t("schema.indexDrawer.nndHint")
+                      : t("schema.indexDrawer.nndUnsupported")
                   }
                   onChange={(nullsNotDistinct) => update({ nullsNotDistinct })}
                 />
@@ -507,10 +510,9 @@ const IndexDrawerBody: React.FC<IndexDrawerProps> = ({
 
             {includeSupported && (
               <div className={sectionClass}>
-                <span className={labelClass}>Include columns</span>
+                <span className={labelClass}>{t("schema.indexDrawer.includeColumns")}</span>
                 <p className="text-[10px] text-muted-foreground">
-                  Stored in the index but not searched on, so queries can read them without visiting
-                  the table (index-only scans).
+                  {t("schema.indexDrawer.includeHint")}
                 </p>
                 <div className="flex flex-wrap items-center gap-1.5">
                   {draft.include.map((column) => (
@@ -523,7 +525,7 @@ const IndexDrawerBody: React.FC<IndexDrawerProps> = ({
                         type="button"
                         disabled={busy}
                         onClick={() => update({ include: draft.include.filter((c) => c !== column) })}
-                        aria-label={`Remove included column ${column}`}
+                        aria-label={t("schema.indexDrawer.removeIncluded", { name: column })}
                         className="hover:text-foreground"
                       >
                         <X className="w-3 h-3" />
@@ -538,8 +540,8 @@ const IndexDrawerBody: React.FC<IndexDrawerProps> = ({
                         searchable
                         value=""
                         disabled={busy}
-                        placeholder="Add column…"
-                        aria-label="Add included column"
+                        placeholder={t("schema.indexDrawer.addColumnPlaceholder")}
+                        aria-label={t("schema.indexDrawer.addIncluded")}
                         options={unusedInclude.map((column) => ({
                           value: column.name,
                           label: column.name,
@@ -555,7 +557,7 @@ const IndexDrawerBody: React.FC<IndexDrawerProps> = ({
             {caps.partial && (
               <div className={sectionClass}>
                 <label className={labelClass} htmlFor="index-predicate">
-                  Where (partial index)
+                  {t("schema.indexDrawer.wherePartial")}
                 </label>
                 <textarea
                   id="index-predicate"
@@ -563,7 +565,7 @@ const IndexDrawerBody: React.FC<IndexDrawerProps> = ({
                   value={draft.predicate}
                   disabled={busy}
                   spellCheck={false}
-                  placeholder="Leave empty to index every row, e.g. deleted_at IS NULL"
+                  placeholder={t("schema.indexDrawer.predicatePlaceholder")}
                   onChange={(event) => update({ predicate: event.target.value })}
                   className={`${inputClass} resize-y`}
                 />
@@ -572,7 +574,7 @@ const IndexDrawerBody: React.FC<IndexDrawerProps> = ({
 
             {paramSpecs.length > 0 && (
               <div className={sectionClass}>
-                <span className={labelClass}>Storage parameters</span>
+                <span className={labelClass}>{t("schema.indexDrawer.storageParameters")}</span>
                 {draft.storageParams.map((param, position) => {
                   const spec = paramSpecs.find((entry) => entry.name === param.name);
                   return (
@@ -624,7 +626,7 @@ const IndexDrawerBody: React.FC<IndexDrawerProps> = ({
                         onClick={() =>
                           update({ storageParams: draft.storageParams.filter((_, i) => i !== position) })
                         }
-                        aria-label={`Remove ${param.name}`}
+                        aria-label={t("schema.indexDrawer.removeParam", { name: param.name })}
                       >
                         <Trash2 className="w-3.5 h-3.5" />
                       </button>
@@ -638,11 +640,11 @@ const IndexDrawerBody: React.FC<IndexDrawerProps> = ({
                       className="font-mono"
                       value=""
                       disabled={busy}
-                      placeholder="Add parameter…"
-                      aria-label="Add storage parameter"
+                      placeholder={t("schema.indexDrawer.addParamPlaceholder")}
+                      aria-label={t("schema.indexDrawer.addStorageParam")}
                       options={unusedParams.map((spec) => ({
                         value: spec.name,
-                        label: `${spec.name} — ${spec.hint}`,
+                        label: `${spec.name} — ${storageParamHint(spec, dialect, t)}`,
                       }))}
                       onChange={(name) => {
                         const spec = paramSpecs.find((entry) => entry.name === name);
@@ -663,7 +665,7 @@ const IndexDrawerBody: React.FC<IndexDrawerProps> = ({
             {caps.tablespaces && (
               <div className={sectionClass}>
                 <label className={labelClass} htmlFor="index-tablespace">
-                  Tablespace
+                  {t("schema.indexDrawer.tablespace")}
                 </label>
                 <input
                   id="index-tablespace"
@@ -671,7 +673,7 @@ const IndexDrawerBody: React.FC<IndexDrawerProps> = ({
                   value={draft.tablespace}
                   disabled={busy}
                   spellCheck={false}
-                  placeholder="Database default"
+                  placeholder={t("schema.indexDrawer.tablespacePlaceholder")}
                   onChange={(event) => update({ tablespace: event.target.value })}
                   className={inputClass}
                 />
@@ -679,13 +681,13 @@ const IndexDrawerBody: React.FC<IndexDrawerProps> = ({
             )}
 
             <div className="space-y-2">
-              <span className={labelClass}>Build</span>
+              <span className={labelClass}>{t("schema.indexDrawer.build")}</span>
               {caps.concurrent && (
                 <CheckRow
                   checked={draft.concurrently}
                   disabled={busy}
                   label={caps.onlineBuildLabel ?? "CONCURRENTLY"}
-                  hint={caps.onlineBuildHint ?? "Build without blocking writes. Slower, and runs outside a transaction."}
+                  hint={onlineBuildHint(caps, dialect, t)}
                   onChange={(concurrently) => update({ concurrently })}
                 />
               )}
@@ -693,8 +695,8 @@ const IndexDrawerBody: React.FC<IndexDrawerProps> = ({
                 <CheckRow
                   checked={draft.ifNotExists}
                   disabled={busy}
-                  label="IF NOT EXISTS"
-                  hint="Do nothing if an index with this name already exists."
+                  label="IF NOT EXISTS" // i18n-ignore: SQL keyword
+                  hint={t("schema.indexDrawer.ifNotExistsHint")}
                   onChange={(ifNotExists) => update({ ifNotExists })}
                 />
               )}
@@ -706,7 +708,7 @@ const IndexDrawerBody: React.FC<IndexDrawerProps> = ({
               <div className="p-2.5 rounded-lg bg-amber-500/10 border border-amber-500/30 text-amber-300 text-[11px] font-mono flex items-start gap-2">
                 <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
                 <span>
-                  <span className="font-bold">The index will be rebuilt.</span>{" "}
+                  <span className="font-bold">{t("schema.indexDrawer.rebuilt")}</span>{" "}
                   {plan.warnings.join(" ")}
                 </span>
               </div>
@@ -720,13 +722,13 @@ const IndexDrawerBody: React.FC<IndexDrawerProps> = ({
             )}
             <div className="rounded-xl bg-background border border-primary/20 p-2.5 space-y-1">
               <div className="text-[10px] font-bold uppercase tracking-wider text-primary">
-                SQL preview
+                {t("viewDesigner.sqlPreview")}
               </div>
               {result && !result.ok ? (
                 <p className="field-message text-[11px] font-mono text-rose-300">{result.reason}</p>
               ) : (
                 <pre className="text-[11px] font-mono text-foreground/90 whitespace-pre-wrap break-all leading-relaxed max-h-40 overflow-y-auto">
-                  {sql || "No changes to apply."}
+                  {sql || t("viewDesigner.noChanges")}
                 </pre>
               )}
             </div>
@@ -736,7 +738,7 @@ const IndexDrawerBody: React.FC<IndexDrawerProps> = ({
                 onClick={onClose}
                 className="px-2.5 py-1.5 rounded-lg bg-background hover:bg-accent text-foreground border border-border text-xs font-medium transition-colors"
               >
-                Cancel
+                {t("common.actions.cancel")}
               </button>
               <button
                 type="submit"
@@ -745,7 +747,11 @@ const IndexDrawerBody: React.FC<IndexDrawerProps> = ({
               >
                 <Check className="w-3.5 h-3.5" />
                 <span>
-                  {submitting ? "Applying…" : index ? "Stage changes" : "Create index"}
+                  {submitting
+                    ? t("schema.indexDrawer.applying")
+                    : index
+                      ? t("schema.indexDrawer.stage")
+                      : t("schema.indexDrawer.create")}
                 </span>
               </button>
             </div>

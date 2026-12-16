@@ -1,3 +1,4 @@
+import type { Formatters } from '@db/i18n';
 import type { CollectionSchema, DatabaseSchema } from '../../types';
 
 export function filterCollections(
@@ -21,6 +22,7 @@ export function collectionDatabases(schema: DatabaseSchema): string[] {
 }
 
 /** `—` means the count is unknown, which is not the same as an empty collection. */
-export function collectionCountLabel(c: CollectionSchema): string {
-  return c.documentCount == null ? '—' : c.documentCount.toLocaleString('en-US');
+export function collectionCountLabel(c: CollectionSchema, format?: Formatters): string {
+  if (c.documentCount == null) return '—';
+  return format ? format.number(c.documentCount) : c.documentCount.toLocaleString('en-US');
 }

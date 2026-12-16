@@ -6,6 +6,7 @@ import type {
   TableSchema,
 } from '../types';
 import type { DatabaseDialect } from '../types';
+import { tEn, type T } from '../i18n';
 import { tableDdlFor } from './ddl/registry';
 import { ident, moduleFor, qualify, stringLiteral, wrapTransaction } from './dialectQuote';
 
@@ -58,20 +59,22 @@ export function stageTableAction(
 export function tableActionCopy(
   action: 'truncate' | 'drop',
   nouns: { container: string; records: string } = { container: 'Table', records: 'Rows' },
+  t: T = tEn,
 ): { group: string; title: string; detail: string } {
-  const container = nouns.container.toLowerCase();
-  if (action === 'drop') {
-    return {
-      group: `Drop ${container}`,
-      title: `Delete ${container}`,
-      detail: `Permanently drop the ${container} and all of its data.`,
-    };
-  }
+  // The engine's English nouns only pick the wording; each locale writes its own sentence, since a
+  // noun spliced into one reads wrong where nouns carry gender.
+  const scope = nouns.container === 'Table' && nouns.records === 'Rows' ? 'lib.pending.relational' : 'lib.pending.collection';
+  const kind = action === 'drop' ? 'drop' : 'empty';
   return {
-    group: `Empty ${container}`,
-    title: `Empty ${container}`,
-    detail: `Remove all ${nouns.records.toLowerCase()}. The ${container} structure is kept.`,
+    group: t(`${scope}.${kind}Group`),
+    title: t(`${scope}.${kind}Title`),
+    detail: t(`${scope}.${kind}Detail`),
   };
+}
+
+export function pendingSummary(total: number, t: T = tEn): string {
+  if (total === 0) return t('pending.summary.none');
+  return t('pending.summary.waiting', { count: total, amount: String(total) });
 }
 
 export function changeKey(ref: PendingChangeRef): string {

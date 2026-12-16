@@ -7,6 +7,7 @@ import { canConfirmDelete } from "../../lib/schemaChange";
 import { objectDdlFor } from "../../lib/ddl/registry";
 import { planScript } from "../../lib/ddl/types";
 import { routineChangeKey, stagedFromPlan, type StagedSchemaChange } from "../../lib/schemaQueue";
+import { useI18n } from "../../i18n";
 
 interface DropRoutineModalProps {
   isOpen: boolean;
@@ -25,6 +26,7 @@ const DropRoutineModalBody: React.FC<DropRoutineModalProps> = ({
   onClose,
   onStage,
 }) => {
+  const { t, rich } = useI18n();
   const [typed, setTyped] = useState("");
 
   useEffect(() => {
@@ -44,10 +46,10 @@ const DropRoutineModalBody: React.FC<DropRoutineModalProps> = ({
   const ddl = objectDdlFor(dialect);
   if (!isOpen || !routine || !ddl) return null;
 
-  const result = ddl.dropRoutine(routine);
+  const result = ddl.dropRoutine(routine, t);
   const sql = result.ok ? planScript(result, dialect) : "";
   const matched = canConfirmDelete(typed, routine.name);
-  const noun = routine.kind === "procedure" ? "procedure" : "function";
+  const kind = routine.kind === "procedure" ? "Procedure" : "Function";
 
   const handleSubmit = (event: React.FormEvent) => {
     event.preventDefault();
@@ -59,7 +61,7 @@ const DropRoutineModalBody: React.FC<DropRoutineModalProps> = ({
         action: "drop",
         schema: routine.schema,
         name: `${routine.name}(${routine.identityArguments})`,
-        title: `Delete ${noun} ${routine.name}`,
+        title: t(`routine.drop.staged${kind}`, { name: routine.name }),
         effects: { closeRoutineId: routine.id },
       }, dialect),
     );
@@ -78,14 +80,14 @@ const DropRoutineModalBody: React.FC<DropRoutineModalProps> = ({
           <div className="flex items-center gap-2 min-w-0">
             <Trash2 className="w-4 h-4 text-rose-500 shrink-0" aria-hidden="true" />
             <span id="drop-routine-title" className="font-mono text-xs font-bold text-foreground truncate">
-              Delete {noun}
+              {t(`routine.drop.title${kind}`)}
             </span>
           </div>
           <button
             type="button"
             onClick={onClose}
             className="p-1 rounded-lg hover:bg-accent text-muted-foreground hover:text-foreground"
-            aria-label={`Close delete ${noun}`}
+            aria-label={t(`routine.drop.close${kind}`)}
           >
             <X className="w-4 h-4" />
           </button>
@@ -95,12 +97,11 @@ const DropRoutineModalBody: React.FC<DropRoutineModalProps> = ({
           <div className="p-2.5 rounded-lg bg-rose-500/10 border border-rose-500/30 text-rose-200 text-[11px] font-mono flex items-start gap-2">
             <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
             <span>
-              This cannot be undone. Code that calls{" "}
-              <span className="font-bold">
-                {routine.schema}.{routine.name}({routine.identityArguments})
-              </span>{" "}
-              will fail. If views, triggers or other objects depend on it, PostgreSQL refuses and
-              nothing is dropped.
+              {rich(
+                "routine.drop.warning",
+                { b: (chunk) => <span className="font-bold">{chunk}</span> },
+                { signature: `${routine.schema}.${routine.name}(${routine.identityArguments})` },
+              )}
             </span>
           </div>
 
@@ -109,8 +110,11 @@ const DropRoutineModalBody: React.FC<DropRoutineModalProps> = ({
               htmlFor="drop-routine-confirm"
               className="block text-[10px] font-bold tracking-wide text-muted-foreground mb-1"
             >
-              Type <span className="font-mono text-foreground normal-case">{routine.name}</span> to
-              confirm
+              {rich(
+                "routine.drop.confirm",
+                { code: (chunk) => <span className="font-mono text-foreground normal-case">{chunk}</span> },
+                { name: routine.name },
+              )}
             </label>
             <input
               id="drop-routine-confirm"
@@ -128,7 +132,7 @@ const DropRoutineModalBody: React.FC<DropRoutineModalProps> = ({
 
           <div className="rounded-xl bg-background border border-rose-500/20 p-2.5 space-y-1">
             <div className="text-[10px] font-bold uppercase tracking-wider text-rose-300">
-              SQL preview
+              {t("routine.sqlPreview")}
             </div>
             <pre className="text-[11px] font-mono text-foreground/90 whitespace-pre-wrap break-all">
               {sql}
@@ -141,7 +145,7 @@ const DropRoutineModalBody: React.FC<DropRoutineModalProps> = ({
               onClick={onClose}
               className="pressable px-3 py-1.5 rounded-lg hover:bg-accent text-muted-foreground text-xs transition-colors"
             >
-              Cancel
+              {t("common.actions.cancel")}
             </button>
             <button
               type="submit"
@@ -149,7 +153,7 @@ const DropRoutineModalBody: React.FC<DropRoutineModalProps> = ({
               className="pressable flex items-center gap-1.5 px-4 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-500 text-white text-xs font-semibold shadow-md transition-colors disabled:opacity-50"
             >
               <Trash2 className="w-3.5 h-3.5" />
-              <span>Stage delete</span>
+              <span>{t("routine.drop.stage")}</span>
             </button>
           </div>
         </form>

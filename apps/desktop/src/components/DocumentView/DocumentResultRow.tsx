@@ -1,4 +1,5 @@
 import { ChevronRight } from 'lucide-react';
+import { useI18n } from '../../i18n';
 import { previewText, typeLabel, type TreeRow } from '../../lib/document/docTree';
 import { TypeBadge, toneVar } from './TypeBadge';
 
@@ -12,9 +13,10 @@ interface DocumentResultRowProps {
 
 /** A read-only row of a document tree: a field, its BSON type and a preview of its value. */
 export function DocumentResultRow({ row, onToggle }: DocumentResultRowProps) {
+  const { t } = useI18n();
   const label = typeLabel(row.value);
   const isDocument = row.depth === 0;
-  const preview = previewText(row.value);
+  const preview = previewText(row.value, undefined, t);
   const container = row.value.t === 'object' || row.value.t === 'array';
   return (
     <div
@@ -31,7 +33,7 @@ export function DocumentResultRow({ row, onToggle }: DocumentResultRowProps) {
         <button
           type="button"
           tabIndex={-1}
-          aria-label={row.expanded ? 'Collapse' : 'Expand'}
+          aria-label={t(row.expanded ? 'document.tree.collapse' : 'document.tree.expand')}
           onClick={(event) => {
             event.stopPropagation();
             onToggle(row);

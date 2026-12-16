@@ -1,4 +1,6 @@
 import type { ColumnDefinition } from '../types';
+import { tEn, type T } from '../i18n';
+import type { MessageError } from './messageError';
 import { formatCellValue, isSetColumnDefault } from './pendingChanges';
 import { cellClipboardText, isNumericColumn, stringifyFilterValue } from './tableCellActions';
 
@@ -30,9 +32,9 @@ export interface CellCodec {
   filterText(value: unknown): string;
   clipboardText(value: unknown): string;
   /** Text of a staged, not yet applied, inserted row's cell (never null or undefined). */
-  insertText(value: unknown): string;
+  insertText(value: unknown, t?: T): string;
   /** Extra "Set as" entries beyond Empty/NULL/Default. */
-  extraSetActions?(column: ColumnDefinition): CellSetAction[];
+  extraSetActions?(column: ColumnDefinition, t?: T): CellSetAction[];
   /** Whether "Set as → Empty" applies to this value; offered everywhere when absent. */
   allowsEmpty?(value: unknown, column: ColumnDefinition): boolean;
   /** Whether "Filter → Equals" on this cell means `IS NULL`. */
@@ -48,9 +50,17 @@ export interface CellCodec {
 }
 
 export class CellParseError extends Error {
-  constructor(message: string) {
-    super(message);
+  private readonly source?: MessageError;
+
+  constructor(message: string | MessageError) {
+    super(typeof message === 'string' ? message : message.message);
     this.name = 'CellParseError';
+    if (typeof message !== 'string') this.source = message;
+  }
+
+  /** The message in the reader's language when it came from the catalog, otherwise as written. */
+  text(t: T): string {
+    return this.source ? this.source.text(t) : this.message;
   }
 }
 
@@ -131,7 +141,8 @@ export function resolveCellEdit(
   column: ColumnDefinition | undefined,
   previous: unknown,
   text: string,
-  trigger: 'enter' | 'blur'
+  trigger: 'enter' | 'blur',
+  t: T = tEn
 ): CellEditOutcome {
   let value: unknown = text;
   if (column) {
@@ -139,7 +150,7 @@ export function resolveCellEdit(
       value = codec.parse(text, column, previous);
     } catch (error) {
       if (!(error instanceof CellParseError)) throw error;
-      return { kind: 'invalid', message: error.message, keepEditing: trigger === 'enter' };
+      return { kind: 'invalid', message: error.text(t), keepEditing: trigger === 'enter' };
     }
   }
   return codec.equal(previous, value) ? { kind: 'unchanged' } : { kind: 'stage', value };

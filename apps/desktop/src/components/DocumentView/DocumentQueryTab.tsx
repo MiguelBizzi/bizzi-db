@@ -32,6 +32,7 @@ import {
   type DocumentRunRequest,
 } from './DocumentCodeEditor';
 import { DocumentResultsView } from './DocumentResultsView';
+import { useI18n } from '../../i18n';
 
 const SAMPLE_SIZE = 200;
 
@@ -69,6 +70,7 @@ export function DocumentQueryTab({
   onBookmarkQuery,
   onLoadSavedQuery,
 }: DocumentQueryTabProps) {
+  const { t } = useI18n();
   const [text, setText] = useState(initialText);
   const [isRunning, setIsRunning] = useState(false);
   const [hasSelection, setHasSelection] = useState(false);
@@ -115,7 +117,7 @@ export function DocumentQueryTab({
         command: failedText,
         timestamp: new Date().toISOString(),
         executionTimeMs: 0,
-        error: invokeErrorMessage(error),
+        error: invokeErrorMessage(error, undefined, t),
       },
     ],
     text: failedText,
@@ -229,10 +231,15 @@ export function DocumentQueryTab({
 
   const complete = async (doc: string, caret: number) => {
     const collection = shellCollectionAt(doc, caret);
-    return shellCompletions(doc, caret, {
-      collections: collections.filter((c) => c.database === database).map((c) => c.name),
-      fields: collection ? await sampleFields(collection) : [],
-    });
+    return shellCompletions(
+      doc,
+      caret,
+      {
+        collections: collections.filter((c) => c.database === database).map((c) => c.name),
+        fields: collection ? await sampleFields(collection) : [],
+      },
+      t,
+    );
   };
 
   const jumpToError = (position: QueryErrorPosition) =>
@@ -256,21 +263,23 @@ export function DocumentQueryTab({
         <button
           onClick={() => runFromButton('auto')}
           disabled={isRunning}
-          title={hasSelection ? 'Run the selected text' : 'Run the statement under the cursor'}
+          title={hasSelection ? t('document.query.runSelectionTitle') : t('editor.toolbar.runStatementTitle')}
           className="pressable flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-semibold font-sans text-xs shadow-md transition-colors cursor-pointer"
         >
           <Play className="w-3.5 h-3.5 fill-white" />
           <span>
             {isRunning
-              ? 'Running...'
-              : `${hasSelection ? 'Run Selection' : 'Run Statement'} (${shortcutLabel('query.run')})`}
+              ? t('editor.toolbar.running')
+              : t(hasSelection ? 'editor.toolbar.runSelection' : 'editor.toolbar.runStatement', {
+                  shortcut: shortcutLabel('query.run'),
+                })}
           </span>
         </button>
         <button onClick={() => runFromButton('all')} disabled={isRunning} className={buttonClass}>
-          Run All ({shortcutLabel('query.runAll')})
+          {t('document.query.runAll', { shortcut: shortcutLabel('query.runAll') })}
         </button>
         <Select
-          aria-label="Database"
+          aria-label={t('schema.createCollection.database')}
           size="sm"
           value={database}
           options={databases.map((name) => ({ value: name, label: name }))}
@@ -280,7 +289,7 @@ export function DocumentQueryTab({
         />
         <button onClick={() => setIsSaveOpen(true)} className={buttonClass}>
           <Save className="w-3.5 h-3.5 text-amber-400" />
-          <span>Save ({shortcutLabel('file.saveQuery')})</span>
+          <span>{t('document.query.save', { shortcut: shortcutLabel('file.saveQuery') })}</span>
         </button>
         <button
           onClick={() => setShowSaved((open) => !open)}
@@ -288,14 +297,14 @@ export function DocumentQueryTab({
           className={buttonClass}
         >
           <Bookmark className="w-3.5 h-3.5 text-secondary" />
-          <span>Saved Queries ({savedQueries.length})</span>
+          <span>{t('editor.toolbar.savedQueries', { count: String(savedQueries.length) })}</span>
         </button>
       </div>
 
       {showSaved && (
         <ul className="p-2 bg-popover border-b border-border max-h-48 overflow-y-auto shrink-0 text-xs">
           {savedQueries.length === 0 && (
-            <li className="px-2 py-1.5 text-muted-foreground">No saved queries yet.</li>
+            <li className="px-2 py-1.5 text-muted-foreground">{t('document.query.noSaved')}</li>
           )}
           {savedQueries.map((query) => (
             <li key={query.id}>
@@ -359,8 +368,8 @@ export function DocumentQueryTab({
         {isSaveOpen && (
           <SaveQueryModal
             sql={text}
-            title="Save Query"
-            previewLabel="Query Preview"
+            title={t('editor.save.submit')}
+            previewLabel={t('document.query.previewLabel')}
             commentPrefix="//"
             onSave={(title, description, tags) => {
               onBookmarkQuery(title, text, description, tags);

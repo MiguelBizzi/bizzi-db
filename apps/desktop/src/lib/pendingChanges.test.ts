@@ -20,10 +20,12 @@ import {
   sqlForDelete,
   sqlForInsert,
   sqlForUpdateRow,
+  pendingSummary,
   stageTableAction,
   type TablePendingBundle,
   tableActionCopy,
 } from './pendingChanges';
+import { translatorFor } from '../i18n';
 
 function table(name: string, extras: Partial<TableSchema> = {}): TableSchema {
   return {
@@ -420,5 +422,42 @@ describe('tableActionCopy', () => {
       title: 'Empty collection',
       detail: 'Remove all documents. The collection structure is kept.',
     });
+  });
+});
+
+describe('tableActionCopy localized', () => {
+  test('relational and generic wording', () => {
+    const pt = translatorFor('pt-BR').t;
+    expect(tableActionCopy('drop', undefined, pt)).toEqual({
+      group: 'Excluir tabela',
+      title: 'Excluir tabela',
+      detail: 'Exclui a tabela e todos os seus dados de forma permanente.',
+    });
+    expect(tableActionCopy('drop', { container: 'Collection', records: 'Documents' }, pt)).toEqual({
+      group: 'Excluir coleção',
+      title: 'Excluir coleção',
+      detail: 'Exclui a coleção e todos os seus dados de forma permanente.',
+    });
+    expect(tableActionCopy('truncate', { container: 'Collection', records: 'Documents' }, translatorFor('es').t).detail).toBe(
+      'Quita todos los documentos. La estructura de la colección se conserva.'
+    );
+  });
+});
+
+describe('pendingSummary', () => {
+  test('English wording', () => {
+    expect(pendingSummary(0, translatorFor('en').t)).toBe('Nothing staged');
+    expect(pendingSummary(1, translatorFor('en').t)).toBe('1 change waiting for review');
+    expect(pendingSummary(3, translatorFor('en').t)).toBe('3 changes waiting for review');
+  });
+
+  test('Spanish says cambios pendientes', () => {
+    const es = translatorFor('es').t;
+    expect(pendingSummary(3, es)).toContain('cambios pendientes');
+    expect(pendingSummary(1, es)).toContain('cambio pendiente');
+  });
+
+  test('English counts stay ungrouped, as the old template printed them', () => {
+    expect(pendingSummary(1234, translatorFor('en').t)).toBe('1234 changes waiting for review');
   });
 });

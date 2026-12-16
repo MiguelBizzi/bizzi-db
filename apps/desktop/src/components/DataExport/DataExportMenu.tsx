@@ -27,6 +27,7 @@ import type { DocumentExportFormat, ExtJsonMode } from '@db/shared';
 import type { DatabaseDialect } from '../../types';
 import { invokeErrorMessage } from '../../lib/invokeError';
 import { dismissToast, toast } from '../../lib/toast';
+import { useI18n, type T } from '../../i18n';
 
 export const FORMAT_ICONS: Record<
   DataExportFormat,
@@ -92,6 +93,7 @@ function RowExportMenu({
   loadAllRows,
   exportTriggerRef,
 }: RowExportMenuProps) {
+  const { t } = useI18n();
   const [open, setOpen] = useState<OpenMenu>(null);
   const [copied, setCopied] = useState(false);
   const [busy, setBusy] = useState<'copy' | 'export' | null>(null);
@@ -100,9 +102,9 @@ function RowExportMenu({
   const empty = columns.length === 0 || rows.length === 0;
   const idle = disabled || empty;
   const idleReason = disabled
-    ? (disabledReason ?? 'Unavailable while table data is loading')
+    ? (disabledReason ?? t('export.unavailableRows'))
     : empty
-      ? 'No rows to copy or export'
+      ? t('export.noRows')
       : undefined;
   const inputRef = useRef(input);
   inputRef.current = input;
@@ -128,7 +130,7 @@ function RowExportMenu({
     busyRef.current = true;
     setBusy(kind);
     setOpen(null);
-    const progress = loadAllRef.current ? toast.loading('Loading all rows…') : null;
+    const progress = loadAllRef.current ? toast.loading(t('export.loadingRows')) : null;
     let loadFailed = false;
     const data = resolveInput().catch((error: unknown) => {
       loadFailed = true;
@@ -140,7 +142,7 @@ function RowExportMenu({
         await writeClipboard(data.then((input) => formatExport(input, format, dialect)));
       } else {
         const rowsToSave = await data;
-        const saving = toast.loading('Choose where to save…');
+        const saving = toast.loading(t('export.choosePath'));
         let savedPath: string | null;
         try {
           savedPath = await saveExport(rowsToSave, format, dialect);
@@ -149,11 +151,11 @@ function RowExportMenu({
         }
         if (savedPath) {
           const count = rowsToSave.rows.length;
-          toast.success(`Saved ${count} ${count === 1 ? 'row' : 'rows'} to ${savedPath}`, 8000, {
-            label: 'Show in folder',
+          toast.success(t('export.savedRows', { count, amount: String(count), path: savedPath }), 8000, {
+            label: t('export.showInFolder'),
             run: () => {
               exportReveal(savedPath).catch((error: unknown) =>
-                toast.error(`Could not open the folder: ${invokeErrorMessage(error, 'unknown error')}`)
+                toast.error(t('export.openFolderFailed', { reason: invokeErrorMessage(error, t('export.unknownError'), t) }))
               );
             },
           });
@@ -161,10 +163,10 @@ function RowExportMenu({
       }
       return true;
     } catch (error) {
-      const reason = invokeErrorMessage(error, 'unknown error');
-      if (loadFailed) toast.error(`Could not load all rows: ${reason}`);
-      else if (kind === 'copy') toast.error(`Could not copy to the clipboard: ${reason}`);
-      else toast.error(`Could not export the rows: ${reason}`);
+      const reason = invokeErrorMessage(error, t('export.unknownError'), t);
+      if (loadFailed) toast.error(t('export.loadFailed', { reason }));
+      else if (kind === 'copy') toast.error(t('export.copyFailed', { reason }));
+      else toast.error(t('export.exportFailed', { reason }));
       return false;
     } finally {
       if (progress) dismissToast(progress);
@@ -177,7 +179,7 @@ function RowExportMenu({
     if (!(await runExport('copy', format))) return;
     setCopied(true);
     const label = DATA_EXPORT_FORMATS.find((item) => item.id === format)?.label ?? format;
-    toast(`Copied as ${label}`);
+    toast(t('export.copiedAs', { format: label }));
     window.setTimeout(() => setCopied(false), 1600);
   };
 
@@ -228,19 +230,19 @@ function RowExportMenu({
   return (
     <div ref={rootRef} className="flex items-center gap-2">
       <FormatDropdown
-        label={busy === 'copy' ? 'Copying…' : copied ? 'Copied' : 'Copy'}
+        label={busy === 'copy' ? t('export.copying') : copied ? t('export.copied') : t('common.actions.copy')}
         icon={copied && !busy ? Check : Copy}
         iconClass={copied && !busy ? 'text-emerald-400' : undefined}
-        title={idle ? idleReason : `Copy (${copyCsvShortcut()} for CSV)`}
+        title={idle ? idleReason : t('export.copyTitle', { shortcut: copyCsvShortcut() })}
         open={open === 'copy'}
         disabled={idle || busy !== null}
         onToggle={() => setOpen(open === 'copy' ? null : 'copy')}
         onSelect={handleCopy}
       />
       <FormatDropdown
-        label={busy === 'export' ? 'Exporting…' : 'Export'}
+        label={busy === 'export' ? t('export.exporting') : t('export.export')}
         icon={Download}
-        title={idle ? idleReason : 'Download as a file'}
+        title={idle ? idleReason : t('export.downloadTitle')}
         open={open === 'export'}
         disabled={idle || busy !== null}
         onToggle={() => setOpen(open === 'export' ? null : 'export')}
@@ -256,12 +258,19 @@ const DOCUMENT_FORMAT_ICONS: Record<DocumentExportFormat, keyof typeof FORMAT_IC
   csv: 'csv',
 };
 
-const EXT_JSON_MODES: { id: ExtJsonMode; label: string; title: string }[] = [
-  { id: 'relaxed', label: 'Relaxed', title: 'Plain numbers and ISO dates where lossless' },
-  { id: 'canonical', label: 'Canonical', title: 'Every number and date carries its BSON type' },
-];
+function extJsonModes(t: T): { id: ExtJsonMode; label: string; title: string }[] {
+  return [
+    { id: 'relaxed', label: t('export.extJson.relaxed'), title: t('export.extJson.relaxedTitle') },
+    { id: 'canonical', label: t('export.extJson.canonical'), title: t('export.extJson.canonicalTitle') },
+  ];
+}
+
+function documentFormatLabel(item: (typeof DOCUMENT_EXPORT_FORMATS)[number], t: T): string {
+  return item.id === 'jsonArray' ? t('export.jsonArray') : item.label;
+}
 
 function DocumentExportMenu({ documentTarget, exportTriggerRef }: DocumentExportMenuProps) {
+  const { t } = useI18n();
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [format, setFormat] = useState<DocumentExportFormat>('jsonArray');
@@ -290,17 +299,17 @@ function DocumentExportMenu({ documentTarget, exportTriggerRef }: DocumentExport
     try {
       const savedPath = await documentsExport(documentExportRequest(target, chosen, modeRef.current));
       if (savedPath) {
-        toast.success(`Saved ${target.collection.name} to ${savedPath}`, 8000, {
-          label: 'Show in folder',
+        toast.success(t('export.savedCollection', { name: target.collection.name, path: savedPath }), 8000, {
+          label: t('export.showInFolder'),
           run: () => {
             exportReveal(savedPath).catch((error: unknown) =>
-              toast.error(`Could not open the folder: ${invokeErrorMessage(error, 'unknown error')}`)
+              toast.error(t('export.openFolderFailed', { reason: invokeErrorMessage(error, t('export.unknownError'), t) }))
             );
           },
         });
       }
     } catch (error) {
-      toast.error(`Could not export the collection: ${invokeErrorMessage(error, 'unknown error')}`);
+      toast.error(t('export.exportCollectionFailed', { reason: invokeErrorMessage(error, t('export.unknownError'), t) }));
     } finally {
       busyRef.current = false;
       setBusy(false);
@@ -337,19 +346,19 @@ function DocumentExportMenu({ documentTarget, exportTriggerRef }: DocumentExport
       <button
         type="button"
         disabled={idle || busy}
-        title={idle ? 'Unavailable while documents are loading' : 'Export the documents matching the applied query'}
+        title={idle ? t('export.unavailableDocuments') : t('export.exportDocumentsTitle')}
         onClick={() => setOpen((value) => !value)}
         className="pressable flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-background border border-border hover:bg-accent text-foreground text-xs font-medium transition-colors disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-background"
       >
         <Download className="w-3.5 h-3.5" />
-        <span>{busy ? 'Exporting…' : 'Export'}</span>
+        <span>{busy ? t('export.exporting') : t('export.export')}</span>
         <ChevronDown className="w-3 h-3 text-muted-foreground" />
       </button>
       <AnimatePresence>
         {open && (
           <Popover origin="top" className="absolute right-0 mt-1 min-w-40 bg-popover border border-border rounded-xl shadow-2xl p-1.5 z-40 text-xs text-popover-foreground">
-            <div role="radiogroup" aria-label="Extended JSON mode" className="flex items-center p-0.5 mb-1 rounded-lg bg-background border border-border">
-              {EXT_JSON_MODES.map((item) => (
+            <div role="radiogroup" aria-label={t('export.extJson.label')} className="flex items-center p-0.5 mb-1 rounded-lg bg-background border border-border">
+              {extJsonModes(t).map((item) => (
                 <button
                   key={item.id}
                   type="button"
@@ -375,7 +384,7 @@ function DocumentExportMenu({ documentTarget, exportTriggerRef }: DocumentExport
                   className="w-full flex items-center justify-start gap-2 px-2.5 py-1.5 rounded-lg hover:bg-accent text-foreground font-mono text-left"
                 >
                   <FormatIcon className={`w-3.5 h-3.5 shrink-0 ${className}`} />
-                  <span>{item.label}</span>
+                  <span>{documentFormatLabel(item, t)}</span>
                 </button>
               );
             })}

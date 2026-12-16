@@ -11,6 +11,7 @@ import {
   insertConnectionBefore,
   isNoOpConnectionDrop,
 } from './connectionFolders';
+import { translatorFor } from '../i18n';
 
 function folder(id: string, name: string): ConnectionFolder {
   return { id, name };
@@ -232,5 +233,13 @@ describe('isNoOpConnectionDrop', () => {
         beforeId: null,
       })
     ).toBe(false);
+  });
+});
+
+describe('folderDeleteCopy localized', () => {
+  test('plural confirm in Portuguese', () => {
+    const pt = translatorFor('pt-BR').t;
+    expect(folderDeleteCopy(1, pt).confirmRemove).toBe('Excluir 1 conexão desta pasta?');
+    expect(folderDeleteCopy(3, pt).confirmRemove).toBe('Excluir 3 conexões desta pasta?');
   });
 });

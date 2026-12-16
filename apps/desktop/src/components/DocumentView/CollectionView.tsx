@@ -51,7 +51,7 @@ import {
   cloneInsertFields,
   documentInsertFields,
   documentInsertTable,
-  INSERT_VALUE_TYPES,
+  insertValueTypes,
   insertDocumentText,
   jsonEditorStart,
 } from '../../lib/document/documentInsert';
@@ -69,6 +69,7 @@ import { documentExportTargetFor, writeClipboard, type DocumentExportTarget } fr
 import { registerScope, type CommandScope } from '../../lib/commands/commandBus';
 import { useMenuModalGate } from '../../lib/commands/useMenuModalGate';
 import { invokeErrorMessage } from '../../lib/invokeError';
+import { commandLabel } from '../../lib/commands/registry';
 import { shortcutLabel } from '../../lib/commands/shortcutLabel';
 import { toast } from '../../lib/toast';
 import { QueryErrorCard } from '../SqlEditor/QueryErrorCard';
@@ -79,9 +80,9 @@ import { DocumentEditorDrawer, type DocumentEditorRequest } from './DocumentEdit
 import { DocumentJsonView } from './DocumentJsonView';
 import { FieldsPanel } from './FieldsPanel';
 import type { ShellInputHandle } from './ShellInput';
+import { useI18n } from '../../i18n';
 
 const SAMPLE_SIZE = 200;
-const OR_HINT = 'Use Advanced for $or.';
 const ADVANCED_OFF: AdvancedState = { enabled: false, draft: '', applied: '', revision: 0 };
 
 interface CollectionViewProps {
@@ -119,7 +120,6 @@ const pkText = (pk: unknown): string => documentCellCodec.rowKey?.(pk) ?? String
 
 const noLookup = async () => ({ rows: [] as Record<string, unknown>[] });
 const noOpenTable = () => {};
-const insertExtraFields = { types: INSERT_VALUE_TYPES };
 const insertStatementFor = (table: TableSchema, fields: Record<string, InsertFieldState>, extra: InsertExtraField[]) =>
   insertDocumentText(table.columns, fields, extra);
 
@@ -135,6 +135,8 @@ export function CollectionView({
   onStagePending,
   dataRevision,
 }: CollectionViewProps) {
+  const { t } = useI18n();
+  const insertExtraFields = useMemo(() => ({ types: insertValueTypes(t) }), [t]);
   // Fields of every page loaded in this tab, so a column never disappears because the current page lacks it.
   const [seen, setSeen] = useState(NO_FIELDS_SEEN);
   const [loaded, setLoaded] = useState<Loaded | null>(null);
@@ -198,8 +200,8 @@ export function CollectionView({
     [fieldTable, sample, seen],
   );
   const insertTable = useMemo(
-    () => documentInsertTable({ ...built.table, columns: built.topColumns }),
-    [built.table, built.topColumns],
+    () => documentInsertTable({ ...built.table, columns: built.topColumns }, t),
+    [built.table, built.topColumns, t],
   );
   const insertFields = useMemo(() => documentInsertFields(insertTable.columns), [insertTable]);
   const latest = useRef({ table: fieldTable, sample, seen, advanced });
@@ -212,7 +214,7 @@ export function CollectionView({
       (err: unknown): DocumentPage => ({
         documents: [],
         executionTimeMs: 0,
-        error: invokeErrorMessage(err, 'Could not load documents'),
+        error: invokeErrorMessage(err, t('document.view.loadFailed'), t),
       }),
     );
     // A slower earlier request must not overwrite the page the user asked for last.
@@ -220,7 +222,7 @@ export function CollectionView({
     setLoaded({ page, request });
     setSeen((prev) => mergeSeenFields(prev, page.documents));
     setLoading(false);
-  }, []);
+  }, [t]);
 
   const loadRows = useCallback(
     (limit: number, skip: number, filters: FilterClause[]) => {
@@ -261,10 +263,10 @@ export function CollectionView({
       // Run once here so a refused edit (inside a field that is not an object) is reported and nothing is staged.
       const next = stageDocumentCell(pendingModifications, row, column, oldValue, newValue);
       // The field's editor opened on the loaded value, so the edits it replaced were not on screen.
-      notice = replacedEditsNotice(pendingModifications, next, column);
+      notice = replacedEditsNotice(pendingModifications, next, column, t);
     } catch (err) {
       if (err instanceof DocEditError) {
-        toast.error(err.message);
+        toast.error(err.text(t));
         return;
       }
       throw err;
@@ -287,7 +289,10 @@ export function CollectionView({
       .filter((action) => action !== null)
       .map((action, i) => ({
         id: `${action.kind}-field`,
-        label: action.kind === 'expand' ? 'Expand Field' : `Collapse ${action.field}`,
+        label:
+          action.kind === 'expand'
+            ? t('document.view.expandField')
+            : t('document.view.collapseField', { field: action.field }),
         hint: i === 0 ? shortcutLabel('view.toggleFieldExpansion') : undefined,
         onSelect: () => setExpanded((prev) => applyFieldExpansion(prev, action)),
       }));
@@ -320,7 +325,7 @@ export function CollectionView({
     try {
       draft = await advancedDraftOnEnable(advanced.draft, barFilters, barShell());
     } catch (err) {
-      toast.error(invokeErrorMessage(err, 'Could not carry the filter bar conditions into Advanced'));
+      toast.error(invokeErrorMessage(err, t('document.view.carryFailed'), t));
     }
     if (prefillRequests.isLatest(request)) setAdvanced((prev) => enableAdvanced(prev, draft));
   };
@@ -333,12 +338,12 @@ export function CollectionView({
         formatShell(await documentValueParse(draft), { forPaste: true }),
       );
     } catch (err) {
-      toast.error(invokeErrorMessage(err, 'Could not copy the query'));
+      toast.error(invokeErrorMessage(err, t('document.view.copyQueryFailed'), t));
       return;
     }
     writeClipboard(findCommandText(collection.name, filter))
-      .then(() => toast('Copied query'))
-      .catch(() => toast.error('Could not copy to clipboard'));
+      .then(() => toast(t('document.view.copiedQuery')))
+      .catch(() => toast.error(t('ui.copy.failed')));
   };
 
   const focusAdvanced = useCallback(() => advancedRef.current?.focus(), []);
@@ -360,9 +365,9 @@ export function CollectionView({
     try {
       await documentsInsert(connectionId, ns, text);
     } catch (err) {
-      return { error: invokeErrorMessage(err, 'Could not insert the document') };
+      return { error: invokeErrorMessage(err, t('document.view.insertFailed'), t) };
     }
-    toast.success('Document inserted');
+    toast.success(t('document.view.inserted'));
     onSchemaChanged();
     reload();
     return {};
@@ -387,6 +392,7 @@ export function CollectionView({
     const start = await jsonEditorStart(
       form ? { ...form, cloneOf: cloneOf ? shownRowDocument(cloneOf, pendingModifications) : null } : null,
       documentValueParse,
+      t,
     );
     if (start.warning) toast.error(start.warning);
     setEditor({ mode: 'insert', text: start.text });
@@ -406,25 +412,25 @@ export function CollectionView({
       // Run once here so a refused edit (a changed _id) is reported and nothing is staged.
       stageDocumentReplace(pendingModifications, shown, edited);
       onStagePending((pending) => stageDocumentReplace(pending, shown, edited));
-      toast.success('Edit staged in Pending Changes');
+      toast.success(t('document.view.editStaged'));
       setEditor(null);
       return null;
     } catch (err) {
-      if (err instanceof DocEditError) return err.message;
-      return invokeErrorMessage(err, 'Could not save the document');
+      if (err instanceof DocEditError) return err.text(t);
+      return invokeErrorMessage(err, t('document.view.saveFailed'), t);
     }
   };
 
   const copyDocument = (row: Record<string, unknown> | undefined) => {
     if (!row) return;
     writeClipboard(documentCopyText(rowDocument(row), pendingModifications))
-      .then(() => toast('Copied document'))
-      .catch(() => toast.error('Could not copy to clipboard'));
+      .then(() => toast(t('document.view.copiedDocument')))
+      .catch(() => toast.error(t('ui.copy.failed')));
   };
   const rowMenuActions = (row: Record<string, unknown>): GridColumnAction[] => [
     {
       id: 'copy-document',
-      label: 'Copy Document',
+      label: commandLabel('edit.copyDocument', t),
       hint: shortcutLabel('edit.copyDocument'),
       onSelect: () => copyDocument(row),
     },
@@ -507,7 +513,7 @@ export function CollectionView({
       <DocumentJsonView documents={loaded.page.documents} />
     ) : (
       <div className="flex-1 flex items-center justify-center gap-2 text-sm text-muted-foreground">
-        <Loader2 className="w-4 h-4 animate-spin" /> Loading documents…
+        <Loader2 className="w-4 h-4 animate-spin" /> {t('document.view.loading')}
       </div>
     );
   }
@@ -536,7 +542,7 @@ export function CollectionView({
           onInsertRequestHandled={onInsertRequestHandled}
           insertStatementFor={insertStatementFor}
           paradigm="document"
-          insertStatementLabel="Document preview"
+          insertStatementLabel={t('document.view.preview')}
           insertExtraFields={insertExtraFields}
           insertInitialFields={insertFields}
           cloneRowFields={cloneRowFields}
@@ -548,10 +554,10 @@ export function CollectionView({
           onLookup={noLookup}
           onOpenTable={noOpenTable}
           readOnly={!writable}
-          readOnlyReason={readOnlyBadge(collection) ?? undefined}
+          readOnlyReason={readOnlyBadge(collection, t) ?? undefined}
           filterColumns={fields}
           filterDraftRequest={filterDraftRequest}
-          filterErrorHint={OR_HINT}
+          filterErrorHint={t('document.view.orHint')}
           initialFilters={barFilters}
           onFind={advanced.enabled ? focusAdvanced : undefined}
           exportMenu={<DataExportMenu documentTarget={exportTarget} exportTriggerRef={exportTriggerRef} />}
@@ -578,7 +584,7 @@ export function CollectionView({
               advanced={advanced.enabled}
               onToggleAdvanced={() => void toggleAdvanced()}
               onCopyQuery={() => void copyQuery()}
-              readOnlyLabel={readOnlyBadge(collection)}
+              readOnlyLabel={readOnlyBadge(collection, t)}
             />
           }
         />

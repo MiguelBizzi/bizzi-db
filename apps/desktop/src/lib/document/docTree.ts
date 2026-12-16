@@ -1,4 +1,5 @@
 import type { DocValue } from '@db/shared';
+import { tEn, type T } from '../../i18n';
 
 /**
  * The editable text of a value. Must equal `format_editable` in `crates/mongo/src/values.rs`
@@ -221,8 +222,6 @@ function truncate(text: string, max: number): string {
   return text.length > max ? text.slice(0, Math.max(0, max - 1)) + '…' : text;
 }
 
-const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
-
 /**
  * `text` with every whitespace run that holds a line break turned into one
  * space, read only as far as `limit + 1` output characters. The result equals
@@ -281,12 +280,12 @@ export function inlinePreview(v: DocValue, max = 60): string {
   return v.t === 'string' ? inlineString(v.v, max) : previewText(v, max);
 }
 
-export function previewText(v: DocValue, max = 80): string {
+export function previewText(v: DocValue, max = 80, t: T = tEn): string {
   switch (v.t) {
     case 'object':
-      return v.entries.length === 0 ? '{}' : `{ ${plural(v.entries.length, 'field', 'fields')} }`;
+      return v.entries.length === 0 ? '{}' : `{ ${t('document.tree.fields', { count: v.entries.length, amount: String(v.entries.length) })} }`;
     case 'array':
-      return v.items.length === 0 ? '[]' : `[ ${plural(v.items.length, 'item', 'items')} ]`;
+      return v.items.length === 0 ? '[]' : `[ ${t('document.tree.items', { count: v.items.length, amount: String(v.items.length) })} ]`;
     case 'string':
       return truncate(JSON.stringify(v.v), max);
     case 'objectId':
@@ -335,7 +334,7 @@ function isExpandable(v: DocValue): boolean {
  * The visible rows of a page of documents. A key in `toggled` flips its node from the default:
  * documents start open, nested values start closed.
  */
-export function flattenTree(docs: DocValue[], toggled: ReadonlySet<string>): TreeRow[] {
+export function flattenTree(docs: DocValue[], toggled: ReadonlySet<string>, t: T = tEn): TreeRow[] {
   const rows: TreeRow[] = [];
   const visit = (docIndex: number, path: TreePath, key: string, value: DocValue) => {
     const depth = path.length;
@@ -352,7 +351,7 @@ export function flattenTree(docs: DocValue[], toggled: ReadonlySet<string>): Tre
   };
   docs.forEach((doc, i) => {
     const id = documentId(doc);
-    visit(i, [], id ? previewText(id, 60) : `Document ${i + 1}`, doc);
+    visit(i, [], id ? previewText(id, 60) : t('document.tree.documentNumber', { number: String(i + 1) }), doc);
   });
   return rows;
 }

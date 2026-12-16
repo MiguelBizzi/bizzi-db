@@ -1,16 +1,20 @@
 import { Eye, SquareFunction, Table } from 'lucide-react';
+import type { T } from '../i18n';
 import { shortcutLabel } from '../lib/commands/shortcutLabel';
 import type { ContextMenuItem } from './ui/ContextMenu';
 
-export function createMenuItems(handlers: {
-  onNewTable?: () => void;
-  onNewView?: () => void;
-  onNewFunction?: () => void;
-}): ContextMenuItem[] {
+export function createMenuItems(
+  t: T,
+  handlers: {
+    onNewTable?: () => void;
+    onNewView?: () => void;
+    onNewFunction?: () => void;
+  }
+): ContextMenuItem[] {
   return [
     {
       id: 'new-table',
-      label: 'New Table',
+      label: t('menu.context.create.table'),
       hint: shortcutLabel('file.newTable'),
       icon: <Table className="w-3.5 h-3.5" />,
       disabled: !handlers.onNewTable,
@@ -18,7 +22,7 @@ export function createMenuItems(handlers: {
     },
     {
       id: 'new-view',
-      label: 'New View',
+      label: t('menu.context.create.view'),
       hint: shortcutLabel('file.newView'),
       icon: <Eye className="w-3.5 h-3.5" />,
       disabled: !handlers.onNewView,
@@ -26,7 +30,7 @@ export function createMenuItems(handlers: {
     },
     {
       id: 'new-function',
-      label: 'New Function',
+      label: t('menu.context.create.function'),
       hint: shortcutLabel('file.newFunction'),
       icon: <SquareFunction className="w-3.5 h-3.5" />,
       disabled: !handlers.onNewFunction,

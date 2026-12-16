@@ -20,6 +20,7 @@ import { useTabFormState } from "../../lib/tabFormState";
 import { toast } from "../../lib/toast";
 import { routineChangeKey, stagedFromPlan, type StagedSchemaChange } from "../../lib/schemaQueue";
 import { SqlCodeViewer } from "../SqlEditor/SqlCodeViewer";
+import { useI18n } from "../../i18n";
 import { RoutineForm } from "./RoutineForm";
 import { DropRoutineModal } from "./DropRoutineModal";
 
@@ -85,6 +86,7 @@ export const RoutineDesigner: React.FC<RoutineDesignerProps> = ({
   onOpenPending,
   onOpenSql,
 }) => {
+  const { t } = useI18n();
   const ddl = objectDdlFor(dialect);
   const caps = dialectMeta(dialect)?.objects.routines;
   const creating = !routine;
@@ -136,10 +138,10 @@ export const RoutineDesigner: React.FC<RoutineDesignerProps> = ({
 
   const result = useMemo(() => {
     if (!draft || !ddl) return null;
-    if (!routine) return ddl.createRoutine(draft);
+    if (!routine) return ddl.createRoutine(draft, t);
     if (source.status !== "ready") return null;
-    return ddl.planRoutineChange(routine, source.source.body, draft);
-  }, [draft, ddl, routine, source]);
+    return ddl.planRoutineChange(routine, source.source.body, draft, t);
+  }, [draft, ddl, routine, source, t]);
   const plan = result?.ok ? result : null;
   const sql = plan ? planScript(plan, dialect) : "";
 
@@ -153,7 +155,7 @@ export const RoutineDesigner: React.FC<RoutineDesignerProps> = ({
   if (!ddl || !caps) {
     return (
       <div className="flex-1 flex items-center justify-center text-muted-foreground text-sm">
-        Functions are not supported for this database yet.
+        {t("routine.unsupported")}
       </div>
     );
   }
@@ -183,10 +185,14 @@ export const RoutineDesigner: React.FC<RoutineDesignerProps> = ({
             name: `${routine.name}(${routine.identityArguments})`,
             title:
               plan.mode === "recreate"
-                ? `Recreate ${routine.kind} ${routine.name}`
+                ? t("routine.staged.recreate", { noun: t(`routine.noun.${routine.kind}`), name: routine.name })
                 : renamed
-                  ? `Rename ${routine.kind} ${routine.name} to ${target.schema}.${target.name}`
-                  : `Edit ${routine.kind} ${routine.name}`,
+                  ? t("routine.staged.rename", {
+                      noun: t(`routine.noun.${routine.kind}`),
+                      name: routine.name,
+                      target: `${target.schema}.${target.name}`,
+                    })
+                  : t("routine.staged.edit", { noun: t(`routine.noun.${routine.kind}`), name: routine.name }),
             effects: { retargetRoutine: { fromId: routine.id, ...target } },
           }, dialect),
         );
@@ -199,11 +205,13 @@ export const RoutineDesigner: React.FC<RoutineDesignerProps> = ({
         return;
       }
       toast.success(
-        `${draft.kind === "procedure" ? "Procedure" : "Function"} ${target.schema}.${target.name} created`,
+        t(draft.kind === "procedure" ? "routine.createdProcedure" : "routine.createdFunction", {
+          name: `${target.schema}.${target.name}`,
+        }),
       );
       setDraft(null);
     } catch (error: unknown) {
-      setSubmitError(error instanceof Error ? error.message : "Failed to apply changes");
+      setSubmitError(error instanceof Error ? error.message : t("routine.applyFailed"));
     } finally {
       setSubmitting(false);
     }
@@ -213,12 +221,13 @@ export const RoutineDesigner: React.FC<RoutineDesignerProps> = ({
     if (source.status !== "ready") return;
     void navigator.clipboard
       .writeText(source.source.definition)
-      .then(() => toast.success("Definition copied"))
-      .catch(() => toast.error("Could not copy to clipboard"));
+      .then(() => toast.success(t("routine.definitionCopied")))
+      .catch(() => toast.error(t("ui.copy.failed")));
   };
 
   const Icon = (draft?.kind ?? routine?.kind) === "procedure" ? Workflow : SquareFunction;
-  const noun = (draft?.kind ?? routine?.kind) === "procedure" ? "procedure" : "function";
+  const kind = (draft?.kind ?? routine?.kind) === "procedure" ? "procedure" : "function";
+  const noun = t(`routine.noun.${kind}`);
 
   const header = (
     <div className="p-4 bg-card border-b border-border flex items-center justify-between shrink-0 gap-3">
@@ -226,7 +235,7 @@ export const RoutineDesigner: React.FC<RoutineDesignerProps> = ({
         <Icon className="w-5 h-5 text-sky-400 shrink-0" />
         <div className="min-w-0">
           <div className="text-sm font-bold text-foreground truncate">
-            {routine ? signature(routine) : `New ${noun}`}
+            {routine ? signature(routine) : t(kind === "procedure" ? "routine.newProcedure" : "routine.newFunction")}
           </div>
           <div className="text-xs text-muted-foreground flex items-center gap-1.5 flex-wrap">
             {routine ? (
@@ -244,12 +253,12 @@ export const RoutineDesigner: React.FC<RoutineDesignerProps> = ({
                 )}
                 {routine.securityDefiner && (
                   <span className={`${BADGE} bg-amber-500/10 text-amber-400 border-amber-500/30`}>
-                    SECURITY DEFINER
+                    SECURITY DEFINER{/* i18n-ignore: SQL keyword */}
                   </span>
                 )}
               </>
             ) : (
-              <span>Define the signature and body, then create it</span>
+              <span>{t("routine.define")}</span>
             )}
           </div>
         </div>
@@ -266,7 +275,7 @@ export const RoutineDesigner: React.FC<RoutineDesignerProps> = ({
                 }}
                 className="px-3 py-2 rounded-lg bg-background hover:bg-accent text-foreground border border-border text-xs font-medium transition-colors"
               >
-                Cancel
+                {t("common.actions.cancel")}
               </button>
             )}
             <button
@@ -277,7 +286,11 @@ export const RoutineDesigner: React.FC<RoutineDesignerProps> = ({
             >
               <Check className="w-4 h-4" />
               <span>
-                {submitting ? "Applying…" : creating ? `Create ${noun}` : "Stage changes"}
+                {submitting
+                  ? t("routine.applying")
+                  : creating
+                    ? t("routine.create", { noun })
+                    : t("routine.stageChanges")}
               </span>
             </button>
           </>
@@ -291,21 +304,21 @@ export const RoutineDesigner: React.FC<RoutineDesignerProps> = ({
                 className="pressable flex items-center gap-1.5 px-3 py-2 rounded-lg bg-background hover:bg-rose-500/10 hover:text-rose-300 text-muted-foreground border border-border text-xs font-medium transition-colors disabled:opacity-50"
               >
                 <Trash2 className="w-3.5 h-3.5" />
-                <span>Delete</span>
+                <span>{t("common.actions.delete")}</span>
               </button>
               <button
                 type="button"
                 disabled={disabled || !editable}
                 title={
                   routine.hasSqlBody
-                    ? "SQL-standard bodies (BEGIN ATOMIC) can't be edited here. Open the definition in the SQL editor."
+                    ? t("routine.sqlBodyNotEditable")
                     : undefined
                 }
                 onClick={startEditing}
                 className="pressable flex items-center gap-1.5 px-4 py-2 rounded-lg bg-primary hover:opacity-90 text-primary-foreground font-bold text-xs shadow-md transition-colors disabled:opacity-50"
               >
                 <Pencil className="w-3.5 h-3.5" />
-                <span>Edit</span>
+                <span>{t("routine.edit")}</span>
               </button>
             </>
           )
@@ -322,14 +335,14 @@ export const RoutineDesigner: React.FC<RoutineDesignerProps> = ({
         <div className="px-4 py-2 text-[11px] font-mono border-b bg-amber-500/10 text-amber-300 border-amber-500/20 flex items-center justify-between gap-2">
           <span className="flex items-center gap-2 min-w-0">
             <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
-            <span className="truncate">Pending: {stagedChange.title}. The definition below is still the current one.</span>
+            <span className="truncate">{t("routine.pending", { title: stagedChange.title })}</span>
           </span>
           <button
             type="button"
             onClick={onOpenPending}
             className="shrink-0 px-2 py-0.5 rounded-md border border-amber-500/40 hover:bg-amber-500/20 transition-colors"
           >
-            Review
+            {t("routine.review")}
           </button>
         </div>
       )}
@@ -357,19 +370,21 @@ export const RoutineDesigner: React.FC<RoutineDesignerProps> = ({
             <div className="p-2.5 rounded-lg bg-amber-500/10 border border-amber-500/30 text-amber-300 text-[11px] font-mono flex items-start gap-2">
               <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
               <span>
-                <span className="font-bold">The {noun} will be dropped and recreated.</span>{" "}
+                <span className="font-bold">
+                  {t(kind === "procedure" ? "routine.willRecreateProcedure" : "routine.willRecreateFunction")}
+                </span>{" "}
                 {plan.warnings.join(" ")}
               </span>
             </div>
           )}
           <div className="rounded-xl bg-background border border-primary/20 p-2.5 space-y-1">
-            <div className="text-[10px] font-bold uppercase tracking-wider text-primary">SQL preview</div>
+            <div className="text-[10px] font-bold uppercase tracking-wider text-primary">{t("routine.sqlPreview")}</div>
             {result && !result.ok ? (
               <p className="field-message text-[11px] font-mono text-rose-300">{result.reason}</p>
             ) : sql ? (
-              <SqlCodeViewer value={sql} dialect={dialect} lineNumbers={false} aria-label="SQL preview" />
+              <SqlCodeViewer value={sql} dialect={dialect} lineNumbers={false} aria-label={t("routine.sqlPreview")} />
             ) : (
-              <p className="text-[11px] font-mono text-muted-foreground">No changes to apply.</p>
+              <p className="text-[11px] font-mono text-muted-foreground">{t("routine.noChanges")}</p>
             )}
           </div>
         </form>
@@ -387,7 +402,12 @@ export const RoutineDesigner: React.FC<RoutineDesignerProps> = ({
                     : "border-transparent text-muted-foreground hover:text-foreground"
                 }`}
               >
-                {id === "overview" ? `Overview (${routine.parameters.length} params)` : "Definition"}
+                {id === "overview"
+                  ? t("routine.overview.tab", {
+                      count: routine.parameters.length,
+                      amount: String(routine.parameters.length),
+                    })
+                  : t("routine.overview.definition")}
               </button>
             ))}
           </div>
@@ -398,29 +418,29 @@ export const RoutineDesigner: React.FC<RoutineDesignerProps> = ({
                   <p className="text-sm text-foreground/90">{routine.comment}</p>
                 )}
                 <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
-                  <Property label="Returns">
-                    {routine.kind === "procedure" ? "— (procedure)" : routine.returnType ?? "—"}
+                  <Property label={t("routine.overview.returns")}>
+                    {routine.kind === "procedure" ? t("routine.overview.procedureReturns") : routine.returnType ?? "—"}
                   </Property>
-                  <Property label="Language">{routine.language}</Property>
+                  <Property label={t("routine.overview.language")}>{routine.language}</Property>
                   {routine.kind === "function" && (
-                    <Property label="Volatility">{routine.volatility.toUpperCase()}</Property>
+                    <Property label={t("routine.overview.volatility")}>{routine.volatility.toUpperCase()}</Property>
                   )}
                   {routine.kind === "function" && (
-                    <Property label="Null input">
-                      {routine.isStrict ? "STRICT (returns NULL)" : "CALLED ON NULL INPUT"}
+                    <Property label={t("routine.overview.nullInput")}>
+                      {routine.isStrict ? t("routine.overview.strict") : "CALLED ON NULL INPUT"}
                     </Property>
                   )}
-                  <Property label="Security">
+                  <Property label={t("routine.overview.security")}>
                     {routine.securityDefiner ? "DEFINER" : "INVOKER"}
                   </Property>
                   {routine.kind === "function" && routine.parallel && (
-                    <Property label="Parallel">{routine.parallel.toUpperCase()}</Property>
+                    <Property label={t("routine.overview.parallel")}>{routine.parallel.toUpperCase()}</Property>
                   )}
                   {routine.kind === "function" && routine.cost !== undefined && (
-                    <Property label="Cost">{String(routine.cost)}</Property>
+                    <Property label={t("routine.overview.cost")}>{String(routine.cost)}</Property>
                   )}
-                  {routine.rows !== undefined && <Property label="Rows">{String(routine.rows)}</Property>}
-                  {routine.owner && <Property label="Owner">{routine.owner}</Property>}
+                  {routine.rows !== undefined && <Property label={t("common.terms.rows")}>{String(routine.rows)}</Property>}
+                  {routine.owner && <Property label={t("routine.overview.owner")}>{routine.owner}</Property>}
                 </div>
 
                 <div className="font-mono text-xs border border-border rounded-xl overflow-hidden bg-card">
@@ -428,17 +448,17 @@ export const RoutineDesigner: React.FC<RoutineDesignerProps> = ({
                     <thead className="bg-background border-b border-border">
                       <tr>
                         <th className="p-3 w-10">#</th>
-                        <th className="p-3">Mode</th>
-                        <th className="p-3">Name</th>
-                        <th className="p-3">Type</th>
-                        <th className="p-3">Default</th>
+                        <th className="p-3">{t("routine.overview.mode")}</th>
+                        <th className="p-3">{t("routine.overview.name")}</th>
+                        <th className="p-3">{t("routine.overview.type")}</th>
+                        <th className="p-3">{t("routine.overview.default")}</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-border">
                       {routine.parameters.length === 0 ? (
                         <tr>
                           <td colSpan={5} className="p-3 text-muted-foreground">
-                            No parameters.
+                            {t("routine.noParameters")}
                           </td>
                         </tr>
                       ) : (
@@ -468,24 +488,24 @@ export const RoutineDesigner: React.FC<RoutineDesignerProps> = ({
                     className="pressable flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-background hover:bg-accent border border-border text-xs font-medium disabled:opacity-50"
                   >
                     <Copy className="w-3.5 h-3.5" />
-                    <span>Copy</span>
+                    <span>{t("common.actions.copy")}</span>
                   </button>
                   <button
                     type="button"
                     disabled={source.status !== "ready"}
                     onClick={() =>
                       source.status === "ready" &&
-                      onOpenSql(source.source.definition, `Query · ${routine.name}`)
+                      onOpenSql(source.source.definition, t("routine.queryTitle", { name: routine.name }))
                     }
                     className="pressable flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-background hover:bg-accent border border-border text-xs font-medium disabled:opacity-50"
                   >
                     <Code className="w-3.5 h-3.5" />
-                    <span>Open in SQL editor</span>
+                    <span>{t("routine.overview.openInSql")}</span>
                   </button>
                 </div>
                 <div className="rounded-xl border border-border bg-card overflow-hidden">
                   {source.status === "loading" && (
-                    <div className="p-4 text-xs text-muted-foreground font-mono">Loading definition…</div>
+                    <div className="p-4 text-xs text-muted-foreground font-mono">{t("routine.overview.loading")}</div>
                   )}
                   {source.status === "error" && (
                     <div className="p-4 text-xs text-rose-300 font-mono">{source.error}</div>
@@ -494,7 +514,7 @@ export const RoutineDesigner: React.FC<RoutineDesignerProps> = ({
                     <SqlCodeViewer
                       value={source.source.definition}
                       dialect={dialect}
-                      aria-label={`${routine.name} definition`}
+                      aria-label={t("routine.overview.definitionLabel", { name: routine.name })}
                     />
                   )}
                 </div>

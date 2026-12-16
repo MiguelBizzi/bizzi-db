@@ -8,6 +8,7 @@ import { Select } from "../ui/Select";
 import { ForeignKeyField } from "./ForeignKeyField";
 import type { FkLookupFn } from "./ForeignKeySheet";
 import { insertSqlFor } from "../../lib/ddl/registry";
+import { MessageError } from "../../lib/messageError";
 import {
   enumValuesFor,
   hasDefault,
@@ -29,6 +30,7 @@ import { resolveReferencedTable } from "../../lib/foreignKeyLookup";
 import type { Paradigm } from "@db/shared";
 import { workspaceCopy } from "../../lib/vocabulary";
 import { shortColumnType } from "../../lib/columnTypeDisplay";
+import { useI18n, type T } from "../../i18n";
 
 interface InsertRowDrawerProps {
   isOpen: boolean;
@@ -70,12 +72,13 @@ const InsertRowDrawerBody: React.FC<InsertRowDrawerProps> = ({
   onInsert,
   onLookup,
   statementFor,
-  statementLabel = "SQL preview",
+  statementLabel,
   extraFields,
   initialFields: startFields,
   paradigm = "relational",
   onWriteAsJson,
 }) => {
+  const { t } = useI18n();
   const freshFields = () => startFields ?? initialFields(table.columns);
   const [fields, setFields] = useState<Record<string, InsertFieldState>>(freshFields);
   const [extra, setExtra] = useState<InsertExtraField[]>([]);
@@ -121,6 +124,7 @@ const InsertRowDrawerBody: React.FC<InsertRowDrawerProps> = ({
     try {
       return { text: statementFor(table, values, added) };
     } catch (error: unknown) {
+      if (error instanceof MessageError) return { error: error.text(t) };
       return { error: error instanceof Error ? error.message : String(error) };
     }
   };
@@ -172,7 +176,7 @@ const InsertRowDrawerBody: React.FC<InsertRowDrawerProps> = ({
     event.preventDefault();
     if (submitting) return;
     // A custom builder checks values itself and reports through `statement.error`.
-    const nextErrors = statementFor ? {} : validateFields(table.columns, fields);
+    const nextErrors = statementFor ? {} : validateFields(table.columns, fields, t);
     setErrors(nextErrors);
     setSubmitError(null);
     if (Object.keys(nextErrors).length > 0) {
@@ -203,7 +207,7 @@ const InsertRowDrawerBody: React.FC<InsertRowDrawerProps> = ({
       onClose();
     } catch (error: unknown) {
       setSubmitError(
-        error instanceof Error ? error.message : workspaceCopy(paradigm).insertFailed,
+        error instanceof Error ? error.message : workspaceCopy(paradigm, t).insertFailed,
       );
       setArmed(false);
     } finally {
@@ -229,12 +233,15 @@ const InsertRowDrawerBody: React.FC<InsertRowDrawerProps> = ({
                 id="insert-row-title"
                 className="font-mono text-xs font-bold text-foreground"
               >
-                {workspaceCopy(paradigm).title}
+                {workspaceCopy(paradigm, t).title}
               </div>
               <div className="text-[10px] text-muted-foreground font-mono truncate">
                 {table.schema}.{table.name}
                 {requiredCount > 0
-                  ? ` · ${requiredCount} required field${requiredCount === 1 ? "" : "s"}`
+                  ? ` · ${t('table.insert.requiredFields', {
+                      count: requiredCount,
+                      amount: String(requiredCount),
+                    })}`
                   : ""}
               </div>
             </div>
@@ -247,14 +254,14 @@ const InsertRowDrawerBody: React.FC<InsertRowDrawerProps> = ({
                 className="flex items-center gap-1.5 px-2 py-1 rounded-lg border border-border bg-background hover:bg-accent text-[11px] font-medium text-foreground transition-colors"
               >
                 <FileJson className="w-3.5 h-3.5 text-emerald-400" />
-                Write as JSON
+                {t('table.insert.writeAsJson')}
               </button>
             )}
             <button
               type="button"
               onClick={onClose}
               className="p-1 rounded-lg hover:bg-accent text-muted-foreground hover:text-foreground"
-              aria-label={workspaceCopy(paradigm).closeLabel}
+              aria-label={workspaceCopy(paradigm, t).closeLabel}
             >
               <X className="w-4 h-4" />
             </button>
@@ -303,7 +310,7 @@ const InsertRowDrawerBody: React.FC<InsertRowDrawerProps> = ({
                 className="w-full flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl border border-dashed border-border text-xs font-medium text-muted-foreground hover:text-foreground hover:bg-accent transition-colors"
               >
                 <Plus className="w-3.5 h-3.5" />
-                Add field
+                {t('table.insert.addField')}
               </button>
             )}
           </div>
@@ -311,7 +318,7 @@ const InsertRowDrawerBody: React.FC<InsertRowDrawerProps> = ({
           <footer className="px-4 py-3 border-t border-border bg-background/60 space-y-2.5 shrink-0">
             <div className="rounded-xl bg-background border border-emerald-500/20 p-2.5 space-y-1">
               <div className="text-[10px] font-bold uppercase tracking-wider text-emerald-400">
-                {statementLabel}
+                {statementLabel ?? t('table.insert.sqlPreview')}
               </div>
               {statement.error !== undefined ? (
                 <p className="field-message text-[11px] font-mono text-rose-300">{statement.error}</p>
@@ -324,10 +331,13 @@ const InsertRowDrawerBody: React.FC<InsertRowDrawerProps> = ({
             <div className="flex items-center justify-between gap-2">
               <span className="text-[10px] text-muted-foreground font-mono">
                 {missingRequired > 0
-                  ? `${missingRequired} required field${missingRequired === 1 ? "" : "s"} remaining`
+                  ? t('table.insert.requiredRemaining', {
+                      count: missingRequired,
+                      amount: String(missingRequired),
+                    })
                   : armed
-                    ? "Click again to apply"
-                    : "Review values, then insert"}
+                    ? t('table.insert.clickAgain')
+                    : t('table.insert.review')}
               </span>
               <div className="flex items-center gap-2">
                 <button
@@ -335,7 +345,7 @@ const InsertRowDrawerBody: React.FC<InsertRowDrawerProps> = ({
                   onClick={onClose}
                   className="px-2.5 py-1.5 rounded-lg bg-background hover:bg-accent text-foreground border border-border text-xs font-medium transition-colors"
                 >
-                  Cancel
+                  {t('common.actions.cancel')}
                 </button>
                 <button
                   type="submit"
@@ -349,10 +359,10 @@ const InsertRowDrawerBody: React.FC<InsertRowDrawerProps> = ({
                   <Check className="w-3.5 h-3.5" />
                   <span>
                     {submitting
-                      ? "Inserting…"
+                      ? t('table.insert.inserting')
                       : armed
-                        ? "Confirm insert"
-                        : workspaceCopy(paradigm).insertTitle}
+                        ? t('table.insert.confirm')
+                        : workspaceCopy(paradigm, t).insertTitle}
                   </span>
                 </button>
               </div>
@@ -395,6 +405,7 @@ function ColumnField({
   onValueTypeChange: (valueType: string) => void;
   onLookup: FkLookupFn;
 }) {
+  const { t } = useI18n();
   const required = isRequired(column);
   const nullable = isNullable(column);
   const withDefault = hasDefault(column) || column.identity != null;
@@ -445,7 +456,7 @@ function ColumnField({
             {column.defaultValue
               ? ` · DEFAULT ${truncate(column.defaultValue, 40)}`
               : ""}
-            {!nullable ? " · NOT NULL" : " · nullable"}
+            {!nullable ? " · NOT NULL" : ` · ${t('table.insert.nullable')}`}
           </div>
         </label>
         <div className="flex items-center gap-1 shrink-0 flex-wrap justify-end">
@@ -455,8 +466,8 @@ function ColumnField({
                 value={field.valueType ?? ""}
                 options={valueTypes}
                 onChange={onValueTypeChange}
-                placeholder="Type"
-                aria-label={`${column.name} type`}
+                placeholder={t('table.insert.typePlaceholder')}
+                aria-label={t('table.insert.typeLabel', { column: column.name })}
               />
             </div>
           )}
@@ -466,7 +477,7 @@ function ColumnField({
               onClick={() =>
                 onModeChange(field.mode === "default" ? "value" : "default")
               }
-              label="Default"
+              label={t('table.insert.modeDefault')}
             />
           )}
           {nullable && (
@@ -484,7 +495,7 @@ function ColumnField({
               onClick={() =>
                 onModeChange(field.mode === "now" ? "value" : "now")
               }
-              label="Now"
+              label={t('table.insert.modeNow')}
               icon={<Clock className="w-3 h-3" />}
             />
           )}
@@ -511,7 +522,7 @@ function ColumnField({
           value={(field.mode === "value" ? field.input : "") as string}
           options={enums.map((value) => ({ value, label: value }))}
           onChange={onInputChange}
-          placeholder="Select a value…"
+          placeholder={t('table.insert.selectValue')}
           searchable={enums.length > 8}
           disabled={disabled}
           aria-label={column.name}
@@ -521,11 +532,11 @@ function ColumnField({
           id={fieldId}
           value={(field.mode === "value" ? field.input : "") as string}
           options={[
-            { value: "true", label: "TRUE" },
-            { value: "false", label: "FALSE" },
+            { value: "true", label: "TRUE" }, // i18n-ignore: SQL literal
+            { value: "false", label: "FALSE" }, // i18n-ignore: SQL literal
           ]}
           onChange={onInputChange}
-          placeholder="Select a value…"
+          placeholder={t('table.insert.selectValue')}
           disabled={disabled}
           aria-label={column.name}
         />
@@ -536,7 +547,7 @@ function ColumnField({
           rows={typed || column.type.toLowerCase().includes("json") ? 4 : 3}
           value={disabled ? modePlaceholder(field.mode, column) : field.input}
           onChange={(event) => onInputChange(event.target.value)}
-          placeholder={placeholderFor(column)}
+          placeholder={placeholderFor(column, t)}
           className={`${inputClass} resize-y min-h-18`}
         />
       ) : (
@@ -546,7 +557,7 @@ function ColumnField({
           type="text"
           value={disabled ? modePlaceholder(field.mode, column) : field.input}
           onChange={(event) => onInputChange(event.target.value)}
-          placeholder={placeholderFor(column)}
+          placeholder={placeholderFor(column, t)}
           className={inputClass}
         />
       )}
@@ -571,6 +582,7 @@ function ExtraFieldRow({
   onChange: (next: Partial<InsertExtraField>) => void;
   onRemove: () => void;
 }) {
+  const { t } = useI18n();
   const noValue = field.type === "null";
   const valueId = `insert-extra-value-${index}`;
   return (
@@ -581,8 +593,8 @@ function ExtraFieldRow({
           type="text"
           value={field.name}
           onChange={(event) => onChange({ name: event.target.value })}
-          placeholder="Field name"
-          aria-label="New field name"
+          placeholder={t('table.insert.fieldName')}
+          aria-label={t('table.insert.newFieldName')}
           className={inputClass}
         />
         <div className="w-32 shrink-0">
@@ -590,14 +602,14 @@ function ExtraFieldRow({
             value={field.type}
             options={types}
             onChange={(type) => onChange({ type })}
-            aria-label="New field type"
+            aria-label={t('table.insert.newFieldType')}
           />
         </div>
         <button
           type="button"
           onClick={onRemove}
           className="p-1.5 rounded-lg hover:bg-accent text-muted-foreground hover:text-foreground shrink-0"
-          aria-label="Remove field"
+          aria-label={t('table.insert.removeField')}
         >
           <Trash2 className="w-3.5 h-3.5" />
         </button>
@@ -608,8 +620,8 @@ function ExtraFieldRow({
           rows={4}
           value={field.value}
           onChange={(event) => onChange({ value: event.target.value })}
-          placeholder='{"key": "value"} or [1, 2]'
-          aria-label="New field value"
+          placeholder={t('table.insert.jsonPlaceholder')}
+          aria-label={t('table.insert.newFieldValue')}
           className={`${inputClass} resize-y min-h-18`}
         />
       ) : (
@@ -619,8 +631,8 @@ function ExtraFieldRow({
           disabled={noValue}
           value={noValue ? "null" : field.value}
           onChange={(event) => onChange({ value: event.target.value })}
-          placeholder="Value"
-          aria-label="New field value"
+          placeholder={t('table.insert.valuePlaceholder')}
+          aria-label={t('table.insert.newFieldValue')}
           className={inputClass}
         />
       )}
@@ -655,10 +667,10 @@ function ModeChip({
   );
 }
 
-function placeholderFor(column: ColumnDefinition): string {
-  if (isRequired(column)) return "Required";
-  if (hasDefault(column)) return "Leave empty to use default";
-  return "Enter a value";
+function placeholderFor(column: ColumnDefinition, t: T): string {
+  if (isRequired(column)) return t('table.insert.required');
+  if (hasDefault(column)) return t('table.insert.useDefault');
+  return t('table.insert.enterValue');
 }
 
 function modePlaceholder(

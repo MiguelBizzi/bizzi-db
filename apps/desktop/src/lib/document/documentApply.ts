@@ -5,6 +5,7 @@ import type {
   Namespace,
   PendingModifications,
 } from '@db/shared';
+import { tEn, type T } from '../../i18n';
 import { emptyPending, stageTableAction, type PendingChangeRef, type TablePendingBundle } from '../pendingChanges';
 import type { StagedSchemaChange } from '../schemaQueue';
 import { withoutCollectionSchemaOps } from './collectionStructure';
@@ -32,8 +33,8 @@ const nsOf = (collection: CollectionSchema): Namespace => ({
   collection: collection.name,
 });
 
-export function missingCollectionFailure(tableId: string): string {
-  return `${tableId}: Collection no longer exists. Discard its changes.`;
+export function missingCollectionFailure(tableId: string, t: T = tEn): string {
+  return t('document.apply.collectionGone', { id: tableId });
 }
 
 /**
@@ -47,6 +48,7 @@ export async function runDocumentApply(
   bundles: TablePendingBundle[],
   only: PendingChangeRef | null,
   effects: DocumentApplyEffects,
+  t: T = tEn,
 ): Promise<DocumentApplyResult> {
   let applied = 0;
   let failure: string | null = null;
@@ -57,7 +59,7 @@ export async function runDocumentApply(
     for (const bundle of bundles) {
       const collection = effects.findCollection(bundle.tableId);
       if (!collection) {
-        failure = missingCollectionFailure(bundle.tableId);
+        failure = missingCollectionFailure(bundle.tableId, t);
         break;
       }
       const planned = documentOpsForBundle(
@@ -77,7 +79,7 @@ export async function runDocumentApply(
       if (planned.some((item, i) => item.op.kind === 'drop' && results[i]?.ok)) {
         dropped.push(collection);
       }
-      failure = remainingAfterApply(effects.pending(bundle.tableId), refs, results).failure;
+      failure = remainingAfterApply(effects.pending(bundle.tableId), refs, results, t).failure;
       if (failure) break;
     }
   } catch (error) {
@@ -107,9 +109,11 @@ export function withoutDroppedCollections(
   return Object.fromEntries(Object.entries(pendingByTable).filter(([tableId]) => !droppedIds.has(tableId)));
 }
 
-export function documentApplyStatus(applied: number, only: PendingChangeRef | null): string | null {
+export function documentApplyStatus(applied: number, only: PendingChangeRef | null, t: T = tEn): string | null {
   if (applied === 0) return null;
-  return only ? 'Change applied' : `Applied ${applied} change${applied === 1 ? '' : 's'}`;
+  return only
+    ? t('lib.document.applied.single')
+    : t('lib.document.applied.many', { count: applied, changes: String(applied) });
 }
 
 /**

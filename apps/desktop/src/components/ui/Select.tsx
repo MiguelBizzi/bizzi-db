@@ -3,6 +3,7 @@ import { AnimatePresence } from 'motion/react';
 import { Popover } from './Popover';
 import { createPortal } from 'react-dom';
 import { Check, ChevronDown, Search } from 'lucide-react';
+import { useI18n } from '../../i18n';
 
 /** `max-h-56` on the option list, plus the search box and padding. */
 const MENU_MAX_HEIGHT = 280;
@@ -48,6 +49,7 @@ export function Select<T extends string>({
   defaultOpen = false,
   onOpenChange,
 }: SelectProps<T>) {
+  const { t } = useI18n();
   const [open, setOpenState] = useState(defaultOpen);
   const setOpen = (next: boolean | ((current: boolean) => boolean)) => {
     const resolved = typeof next === 'function' ? next(open) : next;
@@ -192,7 +194,7 @@ export function Select<T extends string>({
                 ref={focusOnMount}
                 type="search"
                 value={query}
-                placeholder="Search…"
+                placeholder={t('ui.select.searchPlaceholder')}
                 onChange={(event) => setQuery(event.target.value)}
                 onKeyDown={(event) => {
                   event.stopPropagation();
@@ -208,7 +210,7 @@ export function Select<T extends string>({
             className="py-1 max-h-56 overflow-y-auto"
           >
             {filtered.length === 0 && (
-              <li className="px-3 py-2 text-xs text-muted-foreground">No matches</li>
+              <li className="px-3 py-2 text-xs text-muted-foreground">{t('ui.select.noMatches')}</li>
             )}
             {filtered.map((option) => {
               const active = option.value === value;

@@ -11,6 +11,7 @@ import {
   startCondition,
   valueHintsFromRows,
 } from './filterExpression';
+import { translatorFor } from '../i18n';
 
 const columns = ['status', 'revenue', 'name', 'role'];
 
@@ -430,5 +431,18 @@ describe('startCondition', () => {
 
   test('trims trailing space from the draft', () => {
     expect(startCondition('age > 30 ', 'name', 'MongoDB')).toBe('age > 30 AND name = ');
+  });
+});
+
+describe('filter messages localized', () => {
+  test('errors follow the locale', () => {
+    const pt = translatorFor('pt-BR').t;
+    expect(parseFilterExpression('a = 1 OR b = 2', ['a', 'b'], pt)).toMatchObject({
+      status: 'error',
+      message: 'OR não é suportado; combine as condições com AND',
+    });
+    expect(parseFilterExpression('zzz = 1', ['a', 'b'], pt)).toMatchObject({
+      message: "Expressão inválida: 'zzz' não é uma coluna válida",
+    });
   });
 });

@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test';
+import { tEn, translatorFor } from '../../i18n';
 import { filterCompletions, sampleShellFields, shellCompletions, shellCollectionAt } from './shellComplete';
 
 const ctx = {
@@ -206,5 +207,32 @@ describe('shellCollectionAt', () => {
     expect(shellCollectionAt('db.getCollection("a b").find({', 30)).toBe('a b');
     expect(shellCollectionAt('db["x"].aggregate([{', 20)).toBe('x');
     expect(shellCollectionAt('use shop', 8)).toBeNull();
+  });
+});
+
+describe('operator descriptions localized', () => {
+  const es = translatorFor('es').t;
+  const pt = translatorFor('pt-BR').t;
+  const detailOf = (text: string, label: string, t = tEn) =>
+    filterCompletions(text, text.length, ctx.fields, t)?.options.find((option) => option.label === label)?.detail;
+
+  test('query operators', () => {
+    expect(detailOf('{ age: { $g', '$gt')).toBe('greater than');
+    expect(detailOf('{ age: { $g', '$gt', es)).toBe('mayor que');
+    expect(detailOf('{ age: { $g', '$gte', pt)).toBe('maior ou igual a');
+  });
+
+  test('shell stages, collections and snippets', () => {
+    const stage = shellCompletions('db.users.aggregate([{ $ma', 25, ctx, pt)?.options.find((o) => o.label === '$match');
+    expect(stage?.detail).toBe('filtrar documentos');
+    const coll = shellCompletions('db.us', 5, ctx, es)?.options.find((o) => o.label === 'users');
+    expect(coll?.detail).toBe('colección');
+    const snippet = shellCompletions('db.users.fi', 11, ctx, es)?.options.find((o) => o.label === 'find({})');
+    expect(snippet?.detail).toBe('fragmento');
+  });
+
+  test('method signatures are code and never change', () => {
+    const method = shellCompletions('db.users.fi', 11, ctx, es)?.options.find((o) => o.label === 'find');
+    expect(method?.detail).toBe('find(filter, projection)');
   });
 });

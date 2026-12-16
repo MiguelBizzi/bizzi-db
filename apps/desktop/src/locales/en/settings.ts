@@ -1,0 +1,44 @@
+// Store names carry no article here; other languages need gender, so theirs read as complete phrases.
+export const settings = {
+  state: {
+    on: 'On',
+    off: 'Off',
+  },
+  keychain: {
+    storedIn:
+      'When on, passwords and SSH secrets are stored in the {store}. When off, they are stored locally in an owner-only file.',
+    notFound: 'No {store} was found. Passwords are stored in a local file only you can read.',
+    lessSecure: 'Local secret storage is less secure. Enable the {store} to protect credentials with the OS.',
+    stores: {
+      windows: { short: 'Windows Credential Manager', long: 'Windows Credential Manager' },
+      linux: { short: 'system keyring', long: 'Secret Service keyring (GNOME Keyring or KWallet)' },
+      macos: { short: 'system keychain', long: 'operating system keychain' },
+    },
+  },
+  motion: {
+    label: 'Motion',
+    system: 'Match system',
+    reduced: 'Reduced',
+    description:
+      "Animations are on by default. Choose Match system to follow your operating system's reduce-motion setting, or Reduced to turn most animation off.",
+  },
+  updates: {
+    title: 'Updates',
+    version: 'Version {version}',
+    check: 'Check for updates',
+    retry: 'Retry',
+    restart: 'Restart to update',
+    idle: 'Bizzi DB checks for updates automatically and downloads them in the background.',
+    checking: 'Checking for updates…',
+    upToDate: "You're on the latest version.",
+    available: 'Version {version} is available.',
+    ready: 'Version {version} is downloaded. Restart to finish updating.',
+    downloading: 'Downloading update…',
+    downloadingPercent: 'Downloading update… {percent}%',
+    installing: 'Installing update. The app will restart.',
+    failure: '{reason}: {message}',
+    checkFailed: "Couldn't check for updates",
+    downloadFailed: "Couldn't download the update",
+    installFailed: "Couldn't install the update",
+  },
+} as const;

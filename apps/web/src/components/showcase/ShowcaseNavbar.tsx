@@ -9,8 +9,10 @@ import {
 import { BrandMark } from '../BrandMark';
 import { Wordmark } from '../Wordmark';
 import { PostgresLogo } from '../PostgresLogo';
+import { useI18n } from '../../i18n';
 
 export function ShowcaseNavbar() {
+  const { t } = useI18n();
   return (
     <div className="h-13 bg-card border-b border-border text-card-foreground flex items-center justify-between pl-4 pr-3 select-none shrink-0">
       <div className="flex items-center gap-3 min-w-0">
@@ -33,19 +35,19 @@ export function ShowcaseNavbar() {
           tabIndex={-1}
         >
           <PostgresLogo className="w-4 h-4 shrink-0" />
-          <span className="max-w-[140px] truncate font-mono">shop_prod</span>
+          <span className="max-w-[140px] truncate font-mono">shop_prod</span>{/* i18n-ignore: sample connection name */}
           <ChevronDown className="w-3 h-3 text-muted-foreground" />
         </button>
 
         <span className="hidden sm:inline text-[10px] px-2 py-0.5 rounded-full font-bold uppercase tracking-wider border font-mono bg-emerald-500/10 text-emerald-400 border-emerald-500/30">
-          production
+          {t('showcase.navbar.environment')}
         </span>
       </div>
 
       <div className="hidden md:flex items-center justify-between h-8 w-80 px-3 rounded-lg bg-background border border-border text-muted-foreground text-xs shadow-inner shrink-0">
         <div className="flex items-center gap-2 min-w-0">
           <Search className="w-3.5 h-3.5 shrink-0" />
-          <span className="truncate leading-none">Search tables, queries, actions...</span>
+          <span className="truncate leading-none">{t('showcase.navbar.search')}</span>
         </div>
         <kbd className="px-1.5 py-0.5 text-[10px] font-mono bg-muted border border-border rounded shrink-0">
           ⌘K

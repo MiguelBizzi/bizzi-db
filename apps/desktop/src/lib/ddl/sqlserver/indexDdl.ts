@@ -1,4 +1,5 @@
 import { DIALECTS } from '@db/database';
+import { tEn, type T } from '../../../i18n';
 import type { IndexDefinition, TableSchema } from '../../../types';
 import { qualifyTable as qualifyQuoted } from '../../schemaChange';
 import {
@@ -56,21 +57,26 @@ export function suggestIndexName(draft: IndexDraft, ctx: IndexContext): string {
   return `${ctx.table.name}_${cols.join('_') || 'idx'}`.slice(0, caps.maxNameBytes);
 }
 
-export function validateIndex(draft: IndexDraft, _ctx: IndexContext, _original?: IndexDefinition): string[] {
+export function validateIndex(
+  draft: IndexDraft,
+  _ctx: IndexContext,
+  _original?: IndexDefinition,
+  t: T = tEn
+): string[] {
   const errors: string[] = [];
   const name = draft.name.trim();
-  if (!name) errors.push('Name is required.');
+  if (!name) errors.push(t('schema.ddl.nameRequired'));
   else if (new TextEncoder().encode(name).length > caps.maxNameBytes) {
-    errors.push(`Name is longer than ${caps.maxNameBytes} bytes.`);
+    errors.push(t('schema.ddl.nameTooLong', { max: String(caps.maxNameBytes) }));
   }
   const method = draft.method.toLowerCase();
   const columnstore = method.includes('columnstore');
-  if (!columnstore && draft.keys.length === 0) errors.push('Add at least one key.');
-  if (draft.keys.some((key) => !key.value.trim())) errors.push('Every key needs a column.');
+  if (!columnstore && draft.keys.length === 0) errors.push(t('lib.document.indexDraft.addKey'));
+  if (draft.keys.some((key) => !key.value.trim())) errors.push(t('schema.ddl.index.keyNeedsColumn'));
   if (draft.keys.some((key) => key.kind === 'expression')) {
-    errors.push('SQL Server indexes in this app are on columns.');
+    errors.push(t('schema.ddl.index.sqlServerOnColumns'));
   }
-  if (columnstore && draft.unique) errors.push('A columnstore index cannot be unique.');
+  if (columnstore && draft.unique) errors.push(t('schema.ddl.index.columnstoreUnique'));
   return errors;
 }
 
@@ -114,27 +120,29 @@ export function buildCreateIndexSql(table: TableSchema, draft: IndexDraft): stri
   return `${head} (${keys})${include}${where}${withOptions(draft)};`;
 }
 
-const ONLINE_WARNING =
-  'WITH (ONLINE = ON) needs Enterprise, Developer, or Azure SQL. It cannot run inside a transaction.';
-
-export function planCreateIndex(table: TableSchema, draft: IndexDraft): DdlResult {
-  return createIndex(draft, { table, tables: [table] });
+export function planCreateIndex(table: TableSchema, draft: IndexDraft, t: T = tEn): DdlResult {
+  return createIndex(draft, { table, tables: [table] }, t);
 }
 
-export function createIndex(draft: IndexDraft, ctx: IndexContext): DdlResult {
-  const errors = validateIndex(draft, ctx);
+export function createIndex(draft: IndexDraft, ctx: IndexContext, t: T = tEn): DdlResult {
+  const errors = validateIndex(draft, ctx, undefined, t);
   if (errors.length > 0) return { ok: false, reason: errors[0] };
   return {
     ok: true,
     mode: 'create',
     statements: [buildCreateIndexSql(ctx.table, draft)],
     transactional: !draft.concurrently,
-    warnings: draft.concurrently ? [ONLINE_WARNING] : [],
+    warnings: draft.concurrently ? [t('schema.ddl.index.sqlServerOnline')] : [],
   };
 }
 
-export function planIndexChange(original: IndexDefinition, draft: IndexDraft, ctx: IndexContext): DdlResult {
-  const errors = validateIndex(draft, ctx, original);
+export function planIndexChange(
+  original: IndexDefinition,
+  draft: IndexDraft,
+  ctx: IndexContext,
+  t: T = tEn
+): DdlResult {
+  const errors = validateIndex(draft, ctx, original, t);
   if (errors.length > 0) return { ok: false, reason: errors[0] };
   const statements: string[] = [];
   const renamed = draft.name.trim() !== original.name;
@@ -163,7 +171,7 @@ export function planIndexChange(original: IndexDefinition, draft: IndexDraft, ct
     mode: sameShape ? 'alter' : 'recreate',
     statements,
     transactional: !draft.concurrently,
-    warnings: draft.concurrently ? [ONLINE_WARNING] : [],
+    warnings: draft.concurrently ? [t('schema.ddl.index.sqlServerOnline')] : [],
   };
 }
 
@@ -190,12 +198,17 @@ function dropSql(index: IndexDefinition, table: TableSchema): string {
   return `DROP INDEX ${quoteIdent(index.name)} ON ${qualified};`;
 }
 
-export function dropIndex(index: IndexDefinition, table: TableSchema, opts: { concurrently: boolean }): DdlResult {
+export function dropIndex(
+  index: IndexDefinition,
+  table: TableSchema,
+  opts: { concurrently: boolean },
+  t: T = tEn
+): DdlResult {
   return {
     ok: true,
     mode: 'drop',
     statements: [dropSql(index, table)],
     transactional: !opts.concurrently,
-    warnings: opts.concurrently ? [ONLINE_WARNING] : [],
+    warnings: opts.concurrently ? [t('schema.ddl.index.sqlServerOnline')] : [],
   };
 }

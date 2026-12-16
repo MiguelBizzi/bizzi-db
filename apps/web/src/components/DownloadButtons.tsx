@@ -1,8 +1,9 @@
 import { useMemo } from 'react';
 import { Apple, Download, Monitor, Terminal } from 'lucide-react';
+import { useI18n } from '../i18n';
 import {
-  DOWNLOAD_PLATFORMS,
   detectPreferredPlatform,
+  downloadPlatforms,
   type DownloadPlatformId,
 } from '../lib/site';
 import { useLatestRelease } from '../lib/useLatestRelease';
@@ -19,6 +20,7 @@ export function DownloadButtons({
   size?: 'sm' | 'md';
 }) {
   const { version } = useLatestRelease();
+  const { t } = useI18n();
   const preferred = useMemo(
     () =>
       detectPreferredPlatform(
@@ -32,7 +34,7 @@ export function DownloadButtons({
 
   return (
     <div className="flex flex-wrap items-center justify-center gap-2">
-      {DOWNLOAD_PLATFORMS.map((platform) => {
+      {downloadPlatforms(t).map((platform) => {
         const Icon = ICONS[platform.id];
         const isPreferred = platform.id === preferred;
         return (

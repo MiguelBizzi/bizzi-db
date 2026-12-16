@@ -1,4 +1,5 @@
 import { DIALECTS } from '@db/database';
+import { tEn, type T } from '../../../i18n';
 import type { TableSchema } from '../../../types';
 import { qualifyTable as qualifyQuoted } from '../../schemaChange';
 import type { DdlResult, ViewDraft } from '../types';
@@ -31,12 +32,12 @@ export function viewDraftFrom(view: TableSchema): ViewDraft {
   };
 }
 
-export function validateView(draft: ViewDraft): string[] {
+export function validateView(draft: ViewDraft, t: T = tEn): string[] {
   const errors: string[] = [];
-  if (!draft.name.trim()) errors.push('Name is required.');
-  if (!draft.schema.trim()) errors.push('Schema is required.');
-  if (!clean(draft.definition)) errors.push('Definition is required.');
-  if (draft.materialized) errors.push('Indexed views are not edited here.');
+  if (!draft.name.trim()) errors.push(t('schema.ddl.nameRequired'));
+  if (!draft.schema.trim()) errors.push(t('schema.ddl.schemaRequired'));
+  if (!clean(draft.definition)) errors.push(t('schema.ddl.definitionRequired'));
+  if (draft.materialized) errors.push(t('schema.ddl.view.indexedViews'));
   return errors;
 }
 
@@ -44,18 +45,18 @@ function createStatement(draft: ViewDraft): string {
   return `CREATE OR ALTER VIEW ${qualify(draft.schema.trim(), draft.name.trim())}\nAS\n${clean(draft.definition)};`;
 }
 
-export function planCreateView(draft: ViewDraft, _orReplace: boolean): DdlResult {
-  return createView(draft);
+export function planCreateView(draft: ViewDraft, _orReplace: boolean, t: T = tEn): DdlResult {
+  return createView(draft, t);
 }
 
-export function createView(draft: ViewDraft): DdlResult {
-  const errors = validateView(draft);
+export function createView(draft: ViewDraft, t: T = tEn): DdlResult {
+  const errors = validateView(draft, t);
   if (errors.length > 0) return { ok: false, reason: errors[0] };
   return { ok: true, mode: 'create', statements: [createStatement(draft)], transactional: true, warnings: [] };
 }
 
-export function planViewChange(view: TableSchema, draft: ViewDraft): DdlResult {
-  const errors = validateView(draft);
+export function planViewChange(view: TableSchema, draft: ViewDraft, t: T = tEn): DdlResult {
+  const errors = validateView(draft, t);
   if (errors.length > 0) return { ok: false, reason: errors[0] };
   if (draft.schema.trim() !== view.schema) {
     // sp_rename stays in the current schema.
