@@ -94,6 +94,9 @@ export const shell = {
     renameFolder: 'Rename folder',
     deleteFolder: 'Delete folder',
     dropHere: 'Drop connections here',
+    tabsNotSaved:
+      'Your saved tabs could not be loaded and have not been changed. Until a retry works, tabs you open are not saved.',
+    retry: 'Retry',
   },
   emptyState: {
     title: 'Nothing open yet',

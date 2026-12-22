@@ -31,6 +31,8 @@ export const app = {
   },
   errors: {
     workspaceLoadFailed: 'No se pudo cargar el espacio de trabajo',
+    tabsNotSaved:
+      'Las pestañas que abras ahora no se guardarán. Vuelve a tus conexiones y elige Reintentar.',
     schemaEmpty: 'La actualización del esquema no devolvió ningún esquema',
     noConnection: 'No hay ninguna conexión abierta.',
     reconnect: 'Vuelve a conectarte a una base de datos para aplicar los cambios.',

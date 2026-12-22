@@ -48,6 +48,10 @@ export const UPCOMING: UpcomingEntry | null = {
     {
       "kind": "fixed",
       "text": "When a PostgreSQL or Supabase connection fails, you now see why, such as a wrong password, a database that does not exist or a server that cannot be reached, instead of \"db error\"."
+    },
+    {
+      "kind": "fixed",
+      "text": "Your saved tabs and unsaved query text are no longer erased when something fails to load as the app starts, for example a connection type this version does not know. Everything that can be read still opens, and the connection list shows the error with a Retry button. If the tabs themselves cannot be read, they are left untouched and the app tells you that new tabs are not being saved until a retry works."
     }
   ]
 };
