@@ -2,14 +2,18 @@
 //! for each run, so none is committed to expire.
 
 use std::io::{Read, Write};
-use std::net::TcpListener;
+use std::net::{Shutdown, TcpListener};
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::sync::Arc;
 use std::time::Duration;
 
 use db_core::{ConnectConfig, DatabaseDialect, SslMode};
 use db_postgres::PostgresAdapter;
-use native_tls::{Identity, TlsAcceptor};
+use rustls::crypto::ring;
+use rustls::pki_types::pem::PemObject;
+use rustls::pki_types::{CertificateDer, PrivateKeyDer};
+use rustls::{ServerConfig, ServerConnection, StreamOwned};
 
 const REACHED: &str = "FATAL 28000: reached after the handshake";
 
@@ -79,12 +83,12 @@ impl Certificates {
     }
 
     /// Valid for five years, longer than Apple's policy allows.
-    fn server(&self) -> Identity {
+    fn server(&self) -> ServerConfig {
         sign(&self.dir, "server", "intermediate", "1825", "server.ext");
-        self.identity()
+        self.config()
     }
 
-    fn expired_server(&self) -> Identity {
+    fn expired_server(&self) -> ServerConfig {
         write(
             &self.dir,
             "expired.cnf",
@@ -117,14 +121,20 @@ impl Certificates {
                 "server.pem",
             ],
         );
-        self.identity()
+        self.config()
     }
 
     /// The server sends its certificate and the intermediate, never the root.
-    fn identity(&self) -> Identity {
-        let read = |name: &str| std::fs::read(self.dir.join(name)).unwrap();
-        let chain = [read("server.pem"), read("intermediate.pem")].concat();
-        Identity::from_pkcs8(&chain, &read("server.key")).unwrap()
+    fn config(&self) -> ServerConfig {
+        let certificate = |name| CertificateDer::from_pem_file(self.dir.join(name)).unwrap();
+        let chain = vec![certificate("server.pem"), certificate("intermediate.pem")];
+        let key = PrivateKeyDer::from_pem_file(self.dir.join("server.key")).unwrap();
+        ServerConfig::builder_with_provider(Arc::new(ring::default_provider()))
+            .with_safe_default_protocol_versions()
+            .unwrap()
+            .with_no_client_auth()
+            .with_single_cert(chain, key)
+            .unwrap()
     }
 }
 
@@ -178,8 +188,8 @@ fn sign(dir: &Path, name: &str, issuer: &str, days: &str, extensions: &str) {
 
 /// Accepts the SSL request, then refuses the login, so a client that trusts the certificate reads
 /// [`REACHED`].
-fn serve(identity: Identity) -> u16 {
-    let acceptor = TlsAcceptor::new(identity).unwrap();
+fn serve(server: ServerConfig) -> u16 {
+    let server = Arc::new(server);
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let port = listener.local_addr().unwrap().port();
     std::thread::spawn(move || {
@@ -192,9 +202,7 @@ fn serve(identity: Identity) -> u16 {
             if socket.read_exact(&mut ssl_request).is_err() || socket.write_all(b"S").is_err() {
                 continue;
             }
-            let Ok(mut tls) = acceptor.accept(socket) else {
-                continue;
-            };
+            let mut tls = StreamOwned::new(ServerConnection::new(server.clone()).unwrap(), socket);
             let mut startup = [0; 512];
             if !matches!(tls.read(&mut startup), Ok(read) if read > 0) {
                 continue;
@@ -203,7 +211,12 @@ fn serve(identity: Identity) -> u16 {
             let mut reply = vec![b'E'];
             reply.extend((fields.len() as u32 + 4).to_be_bytes());
             reply.extend(fields);
-            let _ = tls.write_all(&reply);
+            if tls.write_all(&reply).is_err() {
+                continue;
+            }
+            // Windows discards a reply still in flight when the socket closes with data unread.
+            let _ = tls.sock.shutdown(Shutdown::Write);
+            let _ = std::io::copy(&mut tls.sock, &mut std::io::sink());
         }
     });
     port
