@@ -199,13 +199,13 @@ export const platform = {
       unknown: 'This role cannot read the runs',
     },
     empty: 'No scheduled jobs.',
-    unreadable: 'Unrecognized value',
+    unreadable: 'This role cannot read the scheduled jobs.',
   },
   vault: {
     secrets: 'Secrets',
     namesOnly: 'Only names are read here, never the values.',
     unnamed: 'Unnamed secret',
-    unreadable: 'Unrecognized value',
+    unreadable: 'This role cannot read the vault.',
   },
   dashboard: {
     open: 'Open in Supabase',

@@ -199,13 +199,13 @@ export const platform = {
       unknown: 'Este rol no puede leer las ejecuciones',
     },
     empty: 'No hay tareas programadas.',
-    unreadable: 'Valor no reconocido',
+    unreadable: 'Este rol no puede leer las tareas programadas.',
   },
   vault: {
     secrets: 'Secretos',
     namesOnly: 'Aquí solo se leen los nombres, nunca los valores.',
     unnamed: 'Secreto sin nombre',
-    unreadable: 'Valor no reconocido',
+    unreadable: 'Este rol no puede leer el vault.',
   },
   dashboard: {
     open: 'Abrir en Supabase',
