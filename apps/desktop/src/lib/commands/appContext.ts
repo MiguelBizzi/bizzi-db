@@ -17,6 +17,7 @@ export interface AppContextInput {
   routines?: boolean;
   paradigm?: Paradigm;
   structureLocked?: boolean;
+  policyTarget?: boolean;
 }
 
 /** The app-level part of the command context (pure). Local scopes and focus are merged later. */
@@ -32,6 +33,7 @@ export function deriveCommandContext(input: AppContextInput): CommandContext {
     connectionOpen: Boolean(input.currentDbId),
     paradigm: input.paradigm ?? null,
     structureLocked: Boolean(input.structureLocked),
+    policyTarget: Boolean(input.policyTarget),
     modalOpen: Object.values(input.modals).some(Boolean),
     capabilities: { routines: input.routines !== false },
   };

@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { insertSqlFor, objectDdlFor, tableDdlFor } from './registry';
+import { accessDdlFor, insertSqlFor, objectDdlFor, tableDdlFor } from './registry';
 
 describe('objectDdlFor', () => {
   test('provides PostgreSQL and nothing for dialects not built yet', () => {
@@ -25,5 +25,14 @@ describe('lookups by SQL family', () => {
   test('a document engine has no SQL builders', () => {
     expect(objectDdlFor('MongoDB')).toBeUndefined();
     expect(tableDdlFor('MongoDB')).toBeUndefined();
+  });
+});
+
+describe('accessDdlFor', () => {
+  test('is defined only for engines with row level security', () => {
+    expect(accessDdlFor('Supabase')).toBeDefined();
+    for (const dialect of ['PostgreSQL', 'MySQL', 'SQLServer', 'MongoDB', 'SQLite'] as const) {
+      expect(accessDdlFor(dialect)).toBeUndefined();
+    }
   });
 });

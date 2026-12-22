@@ -16,6 +16,8 @@ export const schema = {
       columns: 'Colunas ({count})',
       indexes: 'Índices ({count})',
       ddl: 'Prévia do DDL',
+      policies: 'Políticas',
+      policiesCount: 'Políticas ({count})',
     },
     columnHead: {
       name: 'Nome da coluna',
@@ -48,6 +50,23 @@ export const schema = {
     scansNote:
       'As varreduras contam as buscas no índice desde a última vez que as estatísticas do {engine} foram zeradas, somente neste servidor.',
   },
+  policies: {
+    title: 'Segurança em nível de linha',
+    on: 'Ativada',
+    off: 'Desativada',
+    unknown: 'Não foi possível ler a segurança em nível de linha',
+    switchLabel: 'Segurança em nível de linha',
+    heading: 'Políticas',
+    none: 'Nenhuma política nesta tabela.',
+    newPolicy: 'Nova política',
+    name: 'Nome',
+    command: 'Comando',
+    roles: 'Para as roles',
+    pending: 'Uma alteração nesta política está aguardando em Alterações pendentes',
+    pendingSwitch: 'Uma alteração na segurança em nível de linha está aguardando em Alterações pendentes',
+    enableWarning: 'As roles da API não podem ler nem gravar nesta tabela até que você adicione uma política.',
+    disableWarning: 'Qualquer role com permissão nesta tabela pode ler e gravar nela pela API.',
+  },
   staged: {
     addColumn: 'Adicionar coluna {name} a {table}',
     editColumn: 'Editar coluna {name} em {table}',
@@ -56,6 +75,9 @@ export const schema = {
     renameIndex: 'Renomear índice {name} para {target}',
     alterIndex: 'Alterar índice {name}',
     deleteIndex: 'Excluir índice {name}',
+    enableRowSecurity: 'Ativar a segurança em nível de linha em {table}',
+    disableRowSecurity: 'Desativar a segurança em nível de linha em {table}',
+    dropPolicy: 'Excluir a política {name} de {table}',
   },
   columnFields: {
     name: 'Nome da coluna',
@@ -178,6 +200,7 @@ export const schema = {
     create: 'Criar índice',
   },
   createTable: {
+    rowSecurity: 'Ativar a segurança em nível de linha',
     heading: 'Nova tabela',
     subtitle: 'Defina as colunas e depois crie a tabela',
     creating: 'Criando…',

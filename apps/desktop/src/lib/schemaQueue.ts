@@ -8,7 +8,16 @@ import type { CollectionValidator, Namespace } from '@db/shared';
 import type { DatabaseDialect } from '../types';
 import { moduleFor, wrapTransaction } from './dialectQuote';
 
-export type SchemaObjectKind = 'column' | 'index' | 'table' | 'view' | 'function' | 'procedure';
+export type SchemaObjectKind =
+  | 'column'
+  | 'index'
+  | 'table'
+  | 'view'
+  | 'function'
+  | 'procedure'
+  | 'rowSecurity'
+  | 'policy'
+  | 'publication';
 
 export type SchemaChangeAction = 'add' | 'alter' | 'replace' | 'recreate' | 'drop';
 
@@ -33,8 +42,10 @@ export interface StagedSchemaChange {
   action: SchemaChangeAction;
   schema: string;
   name: string;
-  /** The table a column or index belongs to. */
+  /** The table a column, index or policy belongs to. */
   parent?: string;
+  /** Set on row level security, policy and publication changes. */
+  tableId?: string;
   title: string;
   /** Statements without BEGIN/COMMIT. */
   sql: string;
@@ -57,6 +68,15 @@ export function stageSchemaChange(
 
 export function removeSchemaChange(queue: StagedSchemaChange[], key: string): StagedSchemaChange[] {
   return queue.filter((entry) => entry.key !== key);
+}
+
+/** Changes run after row changes, so these would fail against a table that is being dropped. */
+export function withoutAccessChanges(
+  queue: StagedSchemaChange[],
+  connectionId: string,
+  tableId: string,
+): StagedSchemaChange[] {
+  return queue.filter((change) => change.connectionId !== connectionId || change.tableId !== tableId);
 }
 
 function statementCount(sql: string): number {
@@ -141,4 +161,16 @@ export function routineChangeKey(routine: { id: string }): string {
 
 export function viewChangeKey(view: { id: string }): string {
   return `view:${view.id}`;
+}
+
+export function rowSecurityKey(table: { id: string }): string {
+  return `rls:${table.id}`;
+}
+
+export function policyChangeKey(table: { id: string }, policy: string): string {
+  return `policy:${table.id}:${policy}`;
+}
+
+export function publicationKey(publication: string, table: { id: string }): string {
+  return `publication:${publication}:${table.id}`;
 }

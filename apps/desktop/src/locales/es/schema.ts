@@ -16,6 +16,8 @@ export const schema = {
       columns: 'Columnas ({count})',
       indexes: 'Índices ({count})',
       ddl: 'Vista previa del DDL',
+      policies: 'Políticas',
+      policiesCount: 'Políticas ({count})',
     },
     columnHead: {
       name: 'Nombre de la columna',
@@ -48,6 +50,23 @@ export const schema = {
     scansNote:
       'Los escaneos cuentan las búsquedas en el índice desde la última vez que se reiniciaron las estadísticas de {engine}, solo en este servidor.',
   },
+  policies: {
+    title: 'Seguridad a nivel de fila',
+    on: 'Activada',
+    off: 'Desactivada',
+    unknown: 'No se pudo leer la seguridad a nivel de fila',
+    switchLabel: 'Seguridad a nivel de fila',
+    heading: 'Políticas',
+    none: 'Esta tabla no tiene políticas.',
+    newPolicy: 'Nueva política',
+    name: 'Nombre',
+    command: 'Comando',
+    roles: 'Para los roles',
+    pending: 'Hay un cambio en esta política preparado en Cambios pendientes',
+    pendingSwitch: 'Hay un cambio en la seguridad a nivel de fila preparado en Cambios pendientes',
+    enableWarning: 'Los roles de la API no pueden leer ni escribir en esta tabla hasta que agregues una política.',
+    disableWarning: 'Cualquier rol con permisos en esta tabla puede leer y escribir en ella a través de la API.',
+  },
   staged: {
     addColumn: 'Agregar columna {name} a {table}',
     editColumn: 'Editar columna {name} en {table}',
@@ -56,6 +75,9 @@ export const schema = {
     renameIndex: 'Renombrar índice {name} a {target}',
     alterIndex: 'Modificar índice {name}',
     deleteIndex: 'Eliminar índice {name}',
+    enableRowSecurity: 'Activar la seguridad a nivel de fila en {table}',
+    disableRowSecurity: 'Desactivar la seguridad a nivel de fila en {table}',
+    dropPolicy: 'Eliminar la política {name} de {table}',
   },
   columnFields: {
     name: 'Nombre de la columna',
@@ -178,6 +200,7 @@ export const schema = {
     create: 'Crear índice',
   },
   createTable: {
+    rowSecurity: 'Activar la seguridad a nivel de fila',
     heading: 'Nueva tabla',
     subtitle: 'Define las columnas y luego crea la tabla',
     creating: 'Creando…',

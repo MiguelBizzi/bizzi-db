@@ -16,7 +16,7 @@ import {
   Lock,
 } from 'lucide-react';
 import { CollectionSchema, DatabaseSchema, RoutineDefinition, TableSchema } from '../types';
-import { engineMeta } from '@db/database';
+import { dialectModule, engineMeta } from '@db/database';
 import { CollectionList } from './DocumentView/CollectionList';
 import { collectionDatabases, filterCollections } from '../lib/document/explorer';
 import { filterRoutines } from '../lib/routineTabs';
@@ -29,6 +29,7 @@ import {
   hasNoOwnTables,
   inScope,
   resolveSchemaScope,
+  rowSecurityBadge,
   schemaFromSelectValue,
   managedByMessage,
   schemaScopeOptions,
@@ -185,6 +186,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   const scopeOptions = schemaScopeOptions(schemaObjects, t, meta?.label ?? currentDatabase.dialect);
   const schemaCount = new Set(schemaObjects.map((item) => item.schema)).size;
   const hasManagedSchemas = schemaObjects.some((item) => item.managed);
+  const defaultSchema = dialectModule(currentDatabase.dialect)?.defaultSchema ?? '';
 
   const filteredTables = currentDatabase.tables.filter((table) => {
     const matchesSearch = tableMatchesSearch(table.name, searchTerm);
@@ -451,6 +453,14 @@ export const Sidebar: React.FC<SidebarProps> = ({
                         {table.isView && (
                           <span className="text-[9px] px-1 py-0.2 rounded bg-amber-500/10 text-amber-400 border border-amber-500/30 uppercase font-bold">
                             {t('shell.sidebar.viewBadge')}
+                          </span>
+                        )}
+                        {rowSecurityBadge(table, defaultSchema) && (
+                          <span
+                            className="shrink-0 text-[9px] px-1 py-0.2 rounded bg-rose-500/10 text-rose-400 border border-rose-500/30 uppercase font-bold"
+                            title={t('shell.sidebar.rlsOffTitle')}
+                          >
+                            {t('shell.sidebar.rlsOffBadge')}
                           </span>
                         )}
                       </div>

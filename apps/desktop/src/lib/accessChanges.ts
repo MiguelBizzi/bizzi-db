@@ -1,0 +1,100 @@
+import { dialectModule } from '@db/database';
+import type { T } from '../i18n';
+import type { DatabaseDialect, TableSchema } from '../types';
+import { accessDdlFor } from './ddl/registry';
+import { wrapTransaction } from './dialectQuote';
+import type { TableRef } from './schemaChange';
+import { policyChangeKey, rowSecurityKey, type StagedSchemaChange } from './schemaQueue';
+
+export type RowSecurityStep =
+  | { kind: 'stage'; change: StagedSchemaChange }
+  | { kind: 'unstage'; key: string };
+
+const shared = (table: TableSchema, dialect: DatabaseDialect) => ({
+  tableId: table.id,
+  schema: table.schema,
+  transactional: dialectModule(dialect)?.capabilities.transactionalDdl !== false,
+});
+
+/** Asking for the state the table already has withdraws the staged change instead of staging a no-op. */
+export function rowSecurityStep(
+  table: TableSchema,
+  enabled: boolean,
+  dialect: DatabaseDialect,
+  t: T,
+): RowSecurityStep {
+  const key = rowSecurityKey(table);
+  const ddl = accessDdlFor(dialect);
+  if (!ddl || enabled === table.rowSecurity) return { kind: 'unstage', key };
+  const warnings = enabled
+    ? table.policies?.length
+      ? []
+      : [t('schema.policies.enableWarning')]
+    : [t('schema.policies.disableWarning')];
+  return {
+    kind: 'stage',
+    change: {
+      ...shared(table, dialect),
+      key,
+      objectKind: 'rowSecurity',
+      action: 'alter',
+      name: table.name,
+      title: t(enabled ? 'schema.staged.enableRowSecurity' : 'schema.staged.disableRowSecurity', {
+        table: table.name,
+      }),
+      sql: ddl.setRowSecurity(table, enabled),
+      warnings,
+    },
+  };
+}
+
+/** What the switch shows: the staged state if there is one. Undefined when the current state is unknown. */
+export function rowSecurityShown(
+  table: TableSchema,
+  staged: StagedSchemaChange | undefined,
+  dialect: DatabaseDialect,
+): boolean | undefined {
+  if (table.rowSecurity === undefined || !staged) return table.rowSecurity;
+  return staged.sql === accessDdlFor(dialect)?.setRowSecurity(table, true);
+}
+
+export function policyDropChange(
+  table: TableSchema,
+  policy: string,
+  dialect: DatabaseDialect,
+  t: T,
+): StagedSchemaChange {
+  return {
+    ...shared(table, dialect),
+    key: policyChangeKey(table, policy),
+    objectKind: 'policy',
+    action: 'drop',
+    name: policy,
+    parent: `${table.schema}.${table.name}`,
+    title: t('schema.staged.dropPolicy', { name: policy, table: table.name }),
+    sql: accessDdlFor(dialect)?.dropPolicy(table, policy) ?? '',
+    warnings: [],
+  };
+}
+
+/** The table New Policy would write one for. */
+export function policyTarget(
+  dialect: DatabaseDialect | undefined,
+  tables: TableSchema[] | undefined,
+  tableId: string | undefined,
+): TableSchema | undefined {
+  if (!dialect || !accessDdlFor(dialect)) return undefined;
+  return tables?.find((table) => table.id === tableId && !table.isView);
+}
+
+export function createTableScript(
+  createSql: string,
+  table: TableRef,
+  dialect: DatabaseDialect,
+  rowSecurity: boolean,
+): string {
+  const ddl = accessDdlFor(dialect);
+  if (!createSql || !ddl || !rowSecurity) return createSql;
+  const enable = ddl.setRowSecurity({ schema: table.schema, name: table.name.trim() }, true);
+  return wrapTransaction(dialect, `${createSql}\n${enable}`);
+}

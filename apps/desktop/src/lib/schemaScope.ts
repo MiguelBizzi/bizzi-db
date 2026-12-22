@@ -1,5 +1,5 @@
 import { engineMeta } from '@db/database';
-import type { DatabaseDialect } from '@db/shared';
+import type { DatabaseDialect, TableSchema } from '@db/shared';
 import type { SelectOption } from '../components/ui/Select';
 import type { T } from '../i18n';
 
@@ -44,6 +44,12 @@ export function designerSchemas(objects: Scoped[], defaultSchema: string): strin
 
 export function managedByMessage(dialect: DatabaseDialect, t: T): string {
   return t('schema.managedByPlatform', { engine: engineMeta(dialect)?.label ?? dialect });
+}
+
+/** Unknown state is not "off", so only an explicit `false` is flagged. */
+export function rowSecurityBadge(table: TableSchema, defaultSchema: string): 'off' | null {
+  const own = !table.managed && !table.isView && table.schema === defaultSchema;
+  return own && table.rowSecurity === false ? 'off' : null;
 }
 
 export function hasNoOwnTables(scope: SchemaScope, tables: Scoped[], search: string): boolean {

@@ -38,6 +38,9 @@ export const pending = {
     function: 'Function',
     procedure: 'Procedure',
     validation: 'Validation',
+    rowSecurity: 'Row level security',
+    policy: 'Policy',
+    publication: 'Publication',
   },
   badge: {
     insert: 'insert',

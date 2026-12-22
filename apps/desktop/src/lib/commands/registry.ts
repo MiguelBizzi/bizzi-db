@@ -75,6 +75,11 @@ export const COMMANDS: readonly Command[] = [
         ctx.activeTabType === 'schema_designer' ||
         (collectionActive(ctx) && !ctx.collectionIndexesReadOnly)),
   },
+  {
+    id: 'file.newPolicy',
+    accelerator: 'CmdOrCtrl+Alt+P',
+    enabled: (ctx) => ctx.connectionOpen && ctx.policyTarget,
+  },
   { id: 'file.saveQuery', accelerator: 'CmdOrCtrl+S', enabled: queryEditorActive },
   {
     id: 'file.export',

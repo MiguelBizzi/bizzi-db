@@ -7,6 +7,7 @@ import type {
   TableSchema,
 } from '../../types';
 import { moduleFor, wrapTransaction } from '../dialectQuote';
+import type { TableRef } from '../schemaChange';
 import type { T } from '../../i18n';
 
 export interface IndexKeyDraft {
@@ -164,6 +165,13 @@ export interface ObjectDdl {
   createView(draft: ViewDraft, t?: T): DdlResult;
   planViewChange(view: TableSchema, draft: ViewDraft, t?: T): DdlResult;
   dropView(view: TableSchema, t?: T): DdlResult;
+}
+
+export interface AccessDdl {
+  setRowSecurity(table: TableRef, enabled: boolean): string;
+  dropPolicy(table: TableRef, policy: string): string;
+  policyTemplate(table: TableRef): string;
+  setPublished(publication: string, table: TableRef, published: boolean): string;
 }
 
 export function planScript(plan: DdlPlan, dialect: DatabaseDialect): string {

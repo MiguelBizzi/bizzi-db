@@ -757,6 +757,9 @@ const OBJECT_LABEL_KEYS = {
   view: 'common.terms.view',
   function: 'pending.objects.function',
   procedure: 'pending.objects.procedure',
+  rowSecurity: 'pending.objects.rowSecurity',
+  policy: 'pending.objects.policy',
+  publication: 'pending.objects.publication',
 } as const satisfies Record<StagedSchemaChange['objectKind'], Parameters<T>[0]>;
 
 function SchemaChangeVisual({ change }: { change: StagedSchemaChange }) {

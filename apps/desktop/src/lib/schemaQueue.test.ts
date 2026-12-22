@@ -1,6 +1,10 @@
 import { describe, expect, test } from 'bun:test';
 import {
   applyAllScripts,
+  policyChangeKey,
+  publicationKey,
+  rowSecurityKey,
+  withoutAccessChanges,
   removeSchemaChange,
   schemaChangeScript,
   stageSchemaChange,
@@ -140,5 +144,28 @@ describe('stagedFromPlan', () => {
       'SQLServer',
     );
     expect(staged.sql).toBe(`${rename}\nGO\n${create}`);
+  });
+});
+
+describe('access changes', () => {
+  const table = { id: 'public.todos' };
+
+  test('have one key per table setting, policy and publication', () => {
+    expect(rowSecurityKey(table)).toBe('rls:public.todos');
+    expect(policyChangeKey(table, 'own rows')).toBe('policy:public.todos:own rows');
+    expect(publicationKey('supabase_realtime', table)).toBe('publication:supabase_realtime:public.todos');
+  });
+
+  test("leave with their table when it is dropped, and only on that connection", () => {
+    const access = (key: string, tableId: string, connectionId = 'a') => change({ key, tableId, connectionId });
+    const queue = [
+      access(rowSecurityKey(table), table.id),
+      access(policyChangeKey(table, 'p'), table.id),
+      access(publicationKey('pub', table), table.id),
+      access(rowSecurityKey({ id: 'public.notes' }), 'public.notes'),
+      access(rowSecurityKey(table), table.id, 'b'),
+      change({ connectionId: 'a' }),
+    ];
+    expect(withoutAccessChanges(queue, 'a', table.id)).toEqual(queue.slice(3));
   });
 });

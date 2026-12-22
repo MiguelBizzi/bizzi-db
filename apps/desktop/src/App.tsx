@@ -150,7 +150,8 @@ import {
 import { savedQueriesFor } from "./lib/savedQueries";
 import { DocumentQueryTab } from "./components/DocumentView/DocumentQueryTab";
 import { dialectModule, documentEngine, engineMeta } from "@db/database";
-import { objectDdlFor, tableDdlFor } from "./lib/ddl/registry";
+import { accessDdlFor, objectDdlFor, tableDdlFor } from "./lib/ddl/registry";
+import { policyTarget } from "./lib/accessChanges";
 import { planScript } from "./lib/ddl/types";
 import {
   changeKey,
@@ -174,6 +175,7 @@ import {
   schemaChangeScript,
   routineChangeKey,
   stageSchemaChange,
+  withoutAccessChanges,
   stagedFromPlan,
   viewChangeKey,
   type DocumentSchemaOp,
@@ -1263,6 +1265,16 @@ export default function App() {
       .catch(() => toast.error(t("ui.copy.failed")));
   };
 
+  const handleNewPolicy = (table: TableSchema) => {
+    const ddl = currentDatabase && accessDdlFor(currentDatabase.dialect);
+    if (!ddl) return;
+    handleOpenNewQueryTab(
+      ddl.policyTemplate(table),
+      activePaneId,
+      t("app.tab.query", { name: table.name }),
+    );
+  };
+
   const handleConfirmTableAction = () => {
     if (!tableActionConfirm) return;
     const { table, action } = tableActionConfirm;
@@ -1297,6 +1309,11 @@ export default function App() {
       ...prev,
       [table.id]: stageTableAction(prev[table.id] || emptyPending(), action),
     }));
+    if (action === "drop" && currentDatabase) {
+      setSchemaQueue((prev) =>
+        withoutAccessChanges(prev, currentDatabase.id, table.id),
+      );
+    }
     setTableActionConfirm(null);
     openPendingChanges();
   };
@@ -2705,6 +2722,9 @@ export default function App() {
             onNewIndexRequestHandled={clearNewIndexRequest}
             onStage={stageSchema}
             stagedKeys={stagedKeys}
+            stagedChanges={currentSchemaChanges}
+            onUnstage={handleCancelSchemaChange}
+            onNewPolicy={handleNewPolicy}
             onExecute={async (sql) => {
               const res = await queryExecute({
                 connectionId: currentDatabase.id,
@@ -2823,6 +2843,12 @@ export default function App() {
     currentDatabase?.tables,
     tabs.find((tab) => tab.id === activeTabId)?.tableId,
   );
+  const policyTable = policyTarget(
+    currentDatabase?.dialect,
+    currentDatabase?.tables,
+    tabs.find((tab) => tab.id === activeTabId)?.tableId,
+  );
+  const hasPolicyTarget = Boolean(policyTable);
   const commandContext = useMemo(
     () =>
       deriveCommandContext({
@@ -2833,6 +2859,7 @@ export default function App() {
         paneTabCount,
         closedTabCount: closedTabs.length,
         structureLocked,
+        policyTarget: hasPolicyTarget,
         routines: dialectModule(currentDatabase?.dialect ?? "PostgreSQL")
           ?.capabilities.routines,
         paradigm: currentDatabase
@@ -2870,6 +2897,7 @@ export default function App() {
       collectionActionConfirm,
       currentDatabase?.dialect,
       structureLocked,
+      hasPolicyTarget,
     ],
   );
 
@@ -2934,6 +2962,9 @@ export default function App() {
           return;
         }
         handleNewIndex(table);
+      },
+      "file.newPolicy": () => {
+        if (policyTable) handleNewPolicy(policyTable);
       },
       "file.closeWindow": () => getCurrentWindow().close(),
       "app.quit": () => getCurrentWindow().close(),

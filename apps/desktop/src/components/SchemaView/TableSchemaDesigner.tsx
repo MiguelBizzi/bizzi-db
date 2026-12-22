@@ -17,7 +17,7 @@ import {
   Trash2,
 } from "lucide-react";
 import { tableStatParts } from "../../lib/format";
-import { tableDdlFor } from "../../lib/ddl/registry";
+import { accessDdlFor, tableDdlFor } from "../../lib/ddl/registry";
 import { dialectModule } from "@db/database";
 import { objectDdlFor } from "../../lib/ddl/registry";
 import {
@@ -39,6 +39,8 @@ import { EditColumnModal } from "./EditColumnModal";
 import { DeleteColumnModal } from "./DeleteColumnModal";
 import { IndexDrawer } from "./IndexDrawer";
 import { DropIndexModal } from "./DropIndexModal";
+import { PoliciesPanel } from "./PoliciesPanel";
+import { shortcutLabel } from "../../lib/commands/shortcutLabel";
 import { ReadOnlyNotice } from "../ui/ReadOnlyNotice";
 import { managedByMessage } from "../../lib/schemaScope";
 
@@ -81,6 +83,9 @@ interface TableSchemaDesignerProps {
   onExecute: (sql: string) => Promise<{ error?: string }>;
   onStage: (change: StagedSchemaChange) => void;
   stagedKeys?: ReadonlySet<string>;
+  stagedChanges: StagedSchemaChange[];
+  onUnstage: (key: string) => void;
+  onNewPolicy: (table: TableSchema) => void;
 }
 
 export const TableSchemaDesigner: React.FC<TableSchemaDesignerProps> = ({
@@ -94,11 +99,14 @@ export const TableSchemaDesigner: React.FC<TableSchemaDesignerProps> = ({
   onExecute,
   onStage,
   stagedKeys,
+  stagedChanges,
+  onUnstage,
+  onNewPolicy,
 }) => {
   const { t, format, systemFormat } = useI18n();
-  const [activeTab, setActiveTab] = useState<"columns" | "indexes" | "ddl">(
-    "columns",
-  );
+  const [activeTab, setActiveTab] = useState<
+    "columns" | "indexes" | "policies" | "ddl"
+  >("columns");
   const [indexEditor, setIndexEditor] = useState<
     { index: IndexDefinition | null } | null
   >(null);
@@ -116,6 +124,7 @@ export const TableSchemaDesigner: React.FC<TableSchemaDesignerProps> = ({
   const indexes = table.indexes;
   const objectDdl = objectDdlFor(dialect);
   const tableName = `${table.schema}.${table.name}`;
+  const hasPolicies = !table.isView && Boolean(accessDdlFor(dialect));
   // Indexes can be managed on tables and materialized views, but the schema
   // doesn't tell the two kinds of view apart, so views stay read-only here.
   const indexesReadOnly = platformOwned || Boolean(table.isView) || disabled || !objectDdl;
@@ -169,7 +178,18 @@ export const TableSchemaDesigner: React.FC<TableSchemaDesignerProps> = ({
             </div>
           </div>
         </div>
-        {platformOwned ? null : activeTab === "indexes" ? (
+        {activeTab === "policies" ? (
+          <button
+            type="button"
+            disabled={disabled}
+            title={shortcutLabel("file.newPolicy")}
+            onClick={() => onNewPolicy(table)}
+            className="pressable flex items-center gap-1.5 px-4 py-2 rounded-lg bg-primary hover:opacity-90 text-primary-foreground font-bold text-xs shadow-md transition-colors disabled:opacity-50 shrink-0"
+          >
+            <Plus className="w-4 h-4" />
+            <span>{t("schema.policies.newPolicy")}</span>
+          </button>
+        ) : platformOwned ? null : activeTab === "indexes" ? (
           <button
             type="button"
             disabled={indexesReadOnly}
@@ -209,6 +229,17 @@ export const TableSchemaDesigner: React.FC<TableSchemaDesignerProps> = ({
         >
           {t("schema.designer.tabs.indexes", { count: String(indexes.length) })}
         </button>
+        {hasPolicies && (
+          <button
+            type="button"
+            onClick={() => setActiveTab("policies")}
+            className={tabClass("policies")}
+          >
+            {table.policies
+              ? t("schema.designer.tabs.policiesCount", { count: String(table.policies.length) })
+              : t("schema.designer.tabs.policies")}
+          </button>
+        )}
         <button
           type="button"
           onClick={() => setActiveTab("ddl")}
@@ -487,6 +518,17 @@ export const TableSchemaDesigner: React.FC<TableSchemaDesignerProps> = ({
               </p>
             )}
           </div>
+        )}
+
+        {activeTab === "policies" && (
+          <PoliciesPanel
+            table={table}
+            dialect={dialect}
+            disabled={disabled}
+            stagedChanges={stagedChanges}
+            onStage={onStage}
+            onUnstage={onUnstage}
+          />
         )}
 
         {activeTab === "ddl" && (

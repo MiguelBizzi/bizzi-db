@@ -44,6 +44,9 @@ export const pending = {
     function: 'Função',
     procedure: 'Procedure',
     validation: 'Validação',
+    rowSecurity: 'Segurança em nível de linha',
+    policy: 'Política',
+    publication: 'Publicação',
   },
   badge: {
     insert: 'inserir',

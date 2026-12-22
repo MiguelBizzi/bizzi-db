@@ -5,6 +5,7 @@ import * as mysqlIndexes from './mysql/indexDdl';
 import * as mysqlRoutines from './mysql/routineDdl';
 import * as mysqlTables from './mysql/tableDdl';
 import * as mysqlViews from './mysql/viewDdl';
+import * as postgresAccess from './postgres/accessDdl';
 import * as postgresIndexes from './postgres/indexDdl';
 import * as postgresRoutines from './postgres/routineDdl';
 import * as postgresTables from './postgres/tableDdl';
@@ -14,7 +15,7 @@ import * as sqlServerRoutines from './sqlserver/routineDdl';
 import * as sqlServerTables from './sqlserver/tableDdl';
 import { buildSqlServerInsertSql } from './sqlserver/rowDml';
 import * as sqlServerViews from './sqlserver/viewDdl';
-import type { ObjectDdl } from './types';
+import type { AccessDdl, ObjectDdl } from './types';
 
 export interface TableDdl {
   buildAddColumnSql: typeof postgresTables.buildAddColumnSql;
@@ -134,6 +135,10 @@ const TABLE_DDL: Record<SqlFamily, TableDdl> = {
   SQLServer: SQLSERVER_TABLES,
 };
 
+const ACCESS_DDL: Partial<Record<SqlFamily, AccessDdl>> = {
+  PostgreSQL: postgresAccess,
+};
+
 const INSERT_SQL: Partial<
   Record<SqlFamily, (table: TableSchema, fields: Record<string, InsertFieldState>) => string>
 > = {
@@ -158,4 +163,9 @@ export function objectDdlFor(dialect: DatabaseDialect): ObjectDdl | undefined {
 export function tableDdlFor(dialect: DatabaseDialect): TableDdl | undefined {
   const family = dialectMeta(dialect)?.family;
   return family && TABLE_DDL[family];
+}
+
+export function accessDdlFor(dialect: DatabaseDialect): AccessDdl | undefined {
+  const meta = dialectMeta(dialect);
+  return meta?.capabilities.rowSecurity ? ACCESS_DDL[meta.family] : undefined;
 }

@@ -14,6 +14,7 @@ export const commands = {
     newView: 'Nueva vista…',
     newFunction: 'Nueva función…',
     newIndex: 'Nuevo índice…',
+    newPolicy: 'Nueva política',
     saveQuery: 'Guardar consulta…',
     export: 'Exportar resultados…',
     closeTab: 'Cerrar pestaña',

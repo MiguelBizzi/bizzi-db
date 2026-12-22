@@ -61,6 +61,7 @@ export function buildMenuModel(t: T): MenuNode[] {
         item('file.newView'),
         item('file.newFunction'),
         item('file.newIndex'),
+        item('file.newPolicy'),
         separator(),
         item('file.saveQuery'),
         item('file.export'),

@@ -142,6 +142,7 @@ describe('buildMenuModel', () => {
       { kind: 'item', commandId: 'file.newView' },
       { kind: 'item', commandId: 'file.newFunction' },
       { kind: 'item', commandId: 'file.newIndex' },
+      { kind: 'item', commandId: 'file.newPolicy' },
       { kind: 'separator' },
       { kind: 'item', commandId: 'file.saveQuery' },
       { kind: 'item', commandId: 'file.export' },

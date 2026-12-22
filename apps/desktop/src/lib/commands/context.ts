@@ -30,6 +30,8 @@ export interface CommandContext {
   fieldExpandable: boolean;
   /** The active tab shows a table whose structure the platform owns. */
   structureLocked: boolean;
+  /** The active tab shows a table that policies can be written for. */
+  policyTarget: boolean;
   capabilities: CommandCapabilities;
 }
 
@@ -51,6 +53,7 @@ export const EMPTY_CONTEXT: CommandContext = {
   collectionIndexesReadOnly: false,
   fieldExpandable: false,
   structureLocked: false,
+  policyTarget: false,
   capabilities: { routines: true },
 };
 

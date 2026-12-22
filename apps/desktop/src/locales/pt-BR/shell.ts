@@ -43,6 +43,8 @@ export const shell = {
     collections: 'Coleções',
     tablesAndViews: 'Tabelas e views',
     viewBadge: 'VIEW',
+    rlsOffBadge: 'Sem RLS',
+    rlsOffTitle: 'A segurança em nível de linha está desativada',
     tableActions: 'Ações da tabela {name}',
     viewActions: 'Ações da view {name}',
     emptyCollectionsSearch: 'Nenhuma coleção encontrada para "{search}"',

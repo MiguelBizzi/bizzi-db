@@ -60,6 +60,11 @@ describe('deriveCommandContext', () => {
     expect(deriveCommandContext({ ...base, paradigm: 'relational' }).paradigm).toBe('relational');
   });
 
+  test('policyTarget passes through and is off by default', () => {
+    expect(deriveCommandContext(base).policyTarget).toBe(false);
+    expect(deriveCommandContext({ ...base, policyTarget: true }).policyTarget).toBe(true);
+  });
+
   test('structureLocked passes through and is off by default', () => {
     expect(deriveCommandContext(base).structureLocked).toBe(false);
     expect(deriveCommandContext({ ...base, structureLocked: true }).structureLocked).toBe(true);

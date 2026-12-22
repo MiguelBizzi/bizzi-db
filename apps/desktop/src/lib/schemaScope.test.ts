@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { tEn, translatorFor } from '../i18n';
+import type { TableSchema } from '../types';
 import {
   creatableSchemas,
   designerSchemas,
@@ -8,6 +9,7 @@ import {
   isStructureLocked,
   managedByMessage,
   resolveSchemaScope,
+  rowSecurityBadge,
   rowsReadOnlyReason,
   schemaFromSelectValue,
   schemaScopeOptions,
@@ -155,5 +157,25 @@ describe('hasNoOwnTables', () => {
 describe('managedByMessage', () => {
   test('names the engine', () => {
     expect(managedByMessage('Supabase', tEn)).toBe('Managed by Supabase. Its structure cannot be changed here.');
+  });
+});
+
+describe('rowSecurityBadge', () => {
+  const table = (extra: Partial<TableSchema> = {}) =>
+    ({ id: 'public.todos', schema: 'public', name: 'todos', rowSecurity: false, ...extra }) as TableSchema;
+
+  test('flags a table of the default schema with row level security off', () => {
+    expect(rowSecurityBadge(table(), 'public')).toBe('off');
+  });
+
+  test('stays quiet when it is on or could not be read', () => {
+    expect(rowSecurityBadge(table({ rowSecurity: true }), 'public')).toBeNull();
+    expect(rowSecurityBadge(table({ rowSecurity: undefined }), 'public')).toBeNull();
+  });
+
+  test('ignores views, platform tables and other schemas', () => {
+    expect(rowSecurityBadge(table({ isView: true }), 'public')).toBeNull();
+    expect(rowSecurityBadge(table({ managed: true }), 'public')).toBeNull();
+    expect(rowSecurityBadge(table({ schema: 'app' }), 'public')).toBeNull();
   });
 });

@@ -40,6 +40,8 @@ export const shell = {
     collections: 'Collections',
     tablesAndViews: 'Tables & Views',
     viewBadge: 'VIEW',
+    rlsOffBadge: 'RLS off',
+    rlsOffTitle: 'Row level security is off',
     tableActions: 'Table actions for {name}',
     viewActions: 'View actions for {name}',
     emptyCollectionsSearch: 'No collections matching "{search}"',

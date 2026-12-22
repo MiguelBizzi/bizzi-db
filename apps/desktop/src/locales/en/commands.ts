@@ -11,6 +11,7 @@ export const commands = {
     newView: 'New View…',
     newFunction: 'New Function…',
     newIndex: 'New Index…',
+    newPolicy: 'New Policy',
     saveQuery: 'Save Query…',
     export: 'Export Results…',
     closeTab: 'Close Tab',
