@@ -9,7 +9,7 @@ export const CHANGELOG: ChangelogEntry[] = [
     "date": "2026-12-21",
     "releases": 1,
     "title": "Portuguese and Spanish",
-    "summary": "",
+    "summary": "Use Bizzi DB and its website in Portuguese or Spanish.",
     "changes": [
       {
         "kind": "new",

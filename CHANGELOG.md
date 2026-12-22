@@ -6,6 +6,8 @@ New entries go under `## [Unreleased]`; the release process moves them under a v
 
 ## [0.1.31] - 2026-12-21 - Portuguese and Spanish
 
+Use Bizzi DB and its website in Portuguese or Spanish.
+
 ### New
 
 - Bizzi DB and its website are now available in Portuguese and Spanish. Pick a language in Settings; it follows your system language until you do.
