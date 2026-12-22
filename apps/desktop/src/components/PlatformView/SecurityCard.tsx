@@ -4,8 +4,10 @@ import { useI18n } from '../../i18n';
 import { enableRowSecurityStep, rowSecurityLabel } from '../../lib/accessChanges';
 import { securityFindings, type Severity } from '../../lib/platformCards';
 import {
+  executeKey,
   invokerKey,
   invokerStep,
+  revokeExecuteStep,
   revokeKey,
   revokeStep,
   searchPathKey,
@@ -80,6 +82,7 @@ export function SecurityCard({ section, tables, invokerViews, changes, onNewPoli
   const stagedView = (view: { schema: string; name: string }) => stagedWith(changes, invokerKey(view));
   const stagedRevoke = (relation: { schema: string; name: string }) => stagedWith(changes, revokeKey(relation));
   const stagedPath = ({ signature }: { signature: string }) => stagedWith(changes, searchPathKey(signature));
+  const stagedExecute = ({ signature }: { signature: string }) => stagedWith(changes, executeKey(signature));
   const { openTables, bypassViews, unprotected } = securityView(tables, section, stagedChanges, dialect);
   const { counts, functions, noPolicy } = securityFindings(section);
   if (counts.error + counts.warning + counts.info === 0) return <Empty>{t('platform.security.empty')}</Empty>;
@@ -184,12 +187,13 @@ export function SecurityCard({ section, tables, invokerViews, changes, onNewPoli
         note={t('platform.security.functionsNote')}
         items={stagedFirst(
           stagedFirst(functions, (routine) => !routine.fixedSearchPath),
-          (routine) => Boolean(stagedPath(routine)),
+          (routine) => Boolean(stagedPath(routine) ?? stagedExecute(routine)),
         )}
       >
         {(routine) => {
           const { signature, roles, fixedSearchPath } = routine;
           const staged = stagedPath(routine);
+          const revoking = stagedExecute(routine);
           return (
             <Row
               key={signature}
@@ -197,25 +201,34 @@ export function SecurityCard({ section, tables, invokerViews, changes, onNewPoli
               badge={
                 <>
                   {!fixedSearchPath && <Badge tone="warning">{t('platform.security.openSearchPath')}</Badge>}
-                  {staged && <PendingBadge />}
+                  {(staged || revoking) && <PendingBadge />}
                 </>
               }
               detail={
                 <>
                   {t('platform.security.callers', { roles: format.list(roles) })}
-                  <StagedDetail changes={[staged]} />
+                  <StagedDetail changes={[staged, revoking]} />
                 </>
               }
               action={
-                (!fixedSearchPath || staged) && (
+                <>
+                  {(!fixedSearchPath || staged) && (
+                    <ChangeButton
+                      changes={changes}
+                      staged={staged}
+                      label={t('platform.fix.searchPath')}
+                      name={t('platform.fix.searchPathLabel', { name: signature })}
+                      onClick={() => run(searchPathStep(routine, context))}
+                    />
+                  )}
                   <ChangeButton
                     changes={changes}
-                    staged={staged}
-                    label={t('platform.fix.searchPath')}
-                    name={t('platform.fix.searchPathLabel', { name: signature })}
-                    onClick={() => run(searchPathStep(routine, context))}
+                    staged={revoking}
+                    label={t('platform.fix.revoke')}
+                    name={t('platform.fix.revokeExecuteLabel', { name: signature })}
+                    onClick={() => run(revokeExecuteStep(routine, context))}
                   />
-                )
+                </>
               }
             />
           );

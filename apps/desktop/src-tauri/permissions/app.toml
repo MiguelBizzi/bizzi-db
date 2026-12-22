@@ -16,6 +16,7 @@ commands.allow = [
   "schema_routine_source",
   "schema_sync",
   "platform_overview",
+  "platform_users",
   "table_preview",
   "query_execute",
   "query_page",

@@ -12,13 +12,16 @@ import {
   stagedForUser,
 } from '../../lib/platformChanges';
 import { metricValue } from '../../lib/platformOverview';
+import { invokeErrorMessage } from '../../lib/invokeError';
 import { ContextMenu, type ContextMenuItem } from '../ui/ContextMenu';
+import { ErrorNotice } from '../ui/ErrorNotice';
 import { RowMenuButton } from '../ui/RowMenuButton';
 import { PendingBadge, StagedDetail, type Changes } from './changes';
 import { CountNotice } from './CountNotice';
 import { useUserLink } from './Dashboard';
-import { ACTION, Badge, Facts, List, Metrics, Note, Row, Subheading, useCount } from './parts';
+import { ACTION, Badge, Empty, Facts, List, Metrics, Note, Row, Subheading, useCount } from './parts';
 import { SkeletonRows } from './Skeleton';
+import { UserSearch, useUserSearch } from './UserSearch';
 
 const METRICS = [
   'users',
@@ -42,11 +45,23 @@ interface AuthCardProps extends CountedSection {
   section?: PlatformSection;
   openButton: (label: string, schema: string, name: string) => React.ReactNode;
   changes: Changes;
+  connectionId: string;
+  revision: number;
   onBan: (user: User) => void;
   onDelete: (user: User) => void;
 }
 
-export function AuthCard({ section, state, error, openButton, changes, onBan, onDelete }: AuthCardProps) {
+export function AuthCard({
+  section,
+  state,
+  error,
+  openButton,
+  changes,
+  connectionId,
+  revision,
+  onBan,
+  onDelete,
+}: AuthCardProps) {
   const { t, format } = useI18n();
   const counted = state === 'counting' ? undefined : section;
   const count = useCount(counted);
@@ -57,10 +72,14 @@ export function AuthCard({ section, state, error, openButton, changes, onBan, on
   });
   const [menu, setMenu] = useState<{ userId: string; x: number; y: number }>();
   const stagedFor = (user: User) => stagedForUser(changes.staged, user.id);
-  const newest = stagedFirst(view?.newest ?? [], (user) => stagedFor(user).length > 0);
+  const { state: found, search } = useUserSearch(connectionId, revision);
+  const listed = found ? found.section && authView(found.section).newest : view?.newest;
+  const newest = stagedFirst(listed ?? [], (user) => stagedFor(user).length > 0);
   const target = newest.find((user) => user.id === menu?.userId);
-  const { context, disabled, run } = changes;
+  const { context, run } = changes;
+  const disabled = changes.disabled || Boolean(found?.loading);
   const userLink = useUserLink();
+  const heading = t(found ? 'platform.auth.found' : 'platform.auth.newest');
   const contactOf = (user: User) => user.contact ?? (user.anonymous ? t('platform.auth.anonymousUser') : user.id);
 
   const menuItems = (user: User): ContextMenuItem[] => [
@@ -142,13 +161,30 @@ export function AuthCard({ section, state, error, openButton, changes, onBan, on
           />
         </>
       )}
-      {!view || (state === 'counting' && newest.length === 0) ? (
+      {view && <UserSearch key={connectionId} busy={Boolean(found?.loading)} onSearch={search} />}
+      <div role="status" className="space-y-2 empty:hidden">
+        {found && !found.loading && found.section && newest.length === 0 && (
+          <Empty>{t('platform.auth.noMatch')}</Empty>
+        )}
+        {found?.section && metricValue(found.section, 'more') === 1 && (
+          <Note>{t('platform.auth.moreFound', { amount: format.number(newest.length) })}</Note>
+        )}
+      </div>
+      {found?.failure && (
+        <div role="alert">
+          <ErrorNotice
+            className="p-2.5 rounded-lg border border-destructive/30 bg-destructive/10 text-destructive"
+            message={invokeErrorMessage(found.failure.cause, t('platform.auth.searchFailed'), t)}
+          />
+        </div>
+      )}
+      {!view || (found ? found.loading && !found.section : state === 'counting' && newest.length === 0) ? (
         <SkeletonRows count={3} />
       ) : (
         newest.length > 0 && (
           <>
-            <Subheading>{t('platform.auth.newest')}</Subheading>
-            <List items={newest} label={t('platform.auth.newest')}>
+            <Subheading>{heading}</Subheading>
+            <List key={found?.term} items={newest} label={heading}>
               {(user) => (
                 <Row
                   key={user.id}

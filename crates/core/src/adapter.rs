@@ -3,8 +3,8 @@ use std::collections::BTreeMap;
 use async_trait::async_trait;
 
 use crate::types::{
-    DatabaseDialect, DatabaseSchema, PlatformGroup, PlatformOverview, QueryExecutionResult,
-    RoutineSource, SslMode, TableFilter,
+    DatabaseDialect, DatabaseSchema, PlatformGroup, PlatformOverview, PlatformSection,
+    QueryExecutionResult, RoutineSource, SslMode, TableFilter,
 };
 
 #[derive(Clone)]
@@ -127,6 +127,10 @@ pub trait Session: Send + Sync {
         &self,
         _group: PlatformGroup,
     ) -> Result<PlatformOverview, AdapterError> {
+        Err(AdapterError::msg("This database has no project overview"))
+    }
+    /// The platform's users that `term` finds, as items like the overview's.
+    async fn platform_users(&self, _term: &str) -> Result<PlatformSection, AdapterError> {
         Err(AdapterError::msg("This database has no project overview"))
     }
 }

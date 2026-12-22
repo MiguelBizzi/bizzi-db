@@ -283,6 +283,21 @@ export function searchPathStep(routine: RoutineRef & { signature: string }, ctx:
   });
 }
 
+export function executeKey(signature: string): string {
+  return `execute:${signature}`;
+}
+
+export function revokeExecuteStep(routine: RoutineRef & { signature: string }, ctx: ChangeContext): AccessStep {
+  return stage(executeKey(routine.signature), ctx, (ddl) => ddl.revokeExecute(routine), {
+    objectKind: routine.isProcedure ? 'procedure' : 'function',
+    action: 'alter',
+    schema: routine.schema,
+    name: `${routine.name}(${routine.arguments})`,
+    title: ctx.t('platform.change.revokeExecute', { name: routine.signature }),
+    warnings: [ctx.t('platform.warning.revokeExecute')],
+  });
+}
+
 const EXTENSIONS_SCHEMA = 'extensions';
 
 /** The changes of this page are DO blocks in PL/pgSQL. */
@@ -311,6 +326,19 @@ export function extensionStep(
       warnings: enable ? [] : [t('platform.warning.disableExtension')],
     },
   );
+}
+
+/** Has the key of `extensionStep`, so that an extension is not both updated and dropped. */
+export function extensionUpdateStep(
+  { name, newVersion }: { name: string; newVersion: string },
+  ctx: ChangeContext,
+): AccessStep {
+  return stage(extensionKey(name), ctx, (ddl) => ddl.updateExtension(name), {
+    objectKind: 'extension',
+    action: 'alter',
+    name,
+    title: ctx.t('platform.change.updateExtension', { name, version: newVersion }),
+  });
 }
 
 export interface RoleLimit {

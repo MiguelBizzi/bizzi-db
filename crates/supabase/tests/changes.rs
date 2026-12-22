@@ -254,6 +254,72 @@ async fn api_access_is_revoked_or_the_change_fails() {
 
 #[tokio::test]
 #[ignore = "requires the Supabase seed (docker compose up -d --wait supabase)"]
+async fn the_right_to_run_a_function_is_revoked_or_the_change_fails() {
+    let callers = |name: &str| {
+        format!(
+            "SELECT COALESCE(string_agg(rolname, ' ' ORDER BY rolname), 'none') \
+             FROM pg_roles r, pg_proc p WHERE p.proname = '{name}' \
+             AND rolname IN ('anon', 'authenticated', 'service_role') \
+             AND has_function_privilege(r.oid, p.oid, 'EXECUTE')"
+        )
+    };
+    let granted = "GRANT EXECUTE ON FUNCTION public.count_users() TO anon, service_role";
+    assert_eq!(
+        answer(
+            "postgres",
+            granted,
+            "revoke_execute",
+            &callers("count_users")
+        )
+        .await,
+        "service_role"
+    );
+    // The other overload keeps its own right.
+    let overloads =
+        "CREATE PROCEDURE public.bizzi_proc(a int, b text) LANGUAGE sql AS 'SELECT 1'; \
+        CREATE PROCEDURE public.bizzi_proc(a int) LANGUAGE sql AS 'SELECT 1'";
+    let left = "SELECT count(*) FROM pg_proc WHERE proname = 'bizzi_proc' \
+        AND has_function_privilege('anon', oid, 'EXECUTE')";
+    assert_eq!(
+        answer("postgres", overloads, "revoke_execute_arguments", left).await,
+        "1"
+    );
+    let others = "GRANT CREATE ON SCHEMA public TO supabase_admin; \
+        CREATE PROCEDURE public.bizzi_proc(a int, b text) LANGUAGE sql AS 'SELECT 1'; \
+        GRANT EXECUTE ON PROCEDURE public.bizzi_proc(int, text) TO postgres WITH GRANT OPTION; \
+        SET LOCAL ROLE postgres";
+    let results = run(
+        "supabase_admin",
+        others,
+        "revoke_execute_arguments",
+        "SELECT 1",
+    )
+    .await;
+    assert!(
+        error(&results)
+            .expect("an error")
+            .contains("could still run public.bizzi_proc(IN a integer, IN b text)"),
+        "{results:?}"
+    );
+}
+
+#[tokio::test]
+#[ignore = "requires the Supabase seed (docker compose up -d --wait supabase)"]
+async fn an_extension_is_updated_to_its_newest_version() {
+    let newest = "SELECT installed_version = default_version FROM pg_available_extensions WHERE name = 'ltree'";
+    let old = "CREATE EXTENSION ltree SCHEMA extensions VERSION '1.1'";
+    assert_eq!(
+        answer("supabase_admin", old, "extension_create_fixed", newest).await,
+        "false"
+    );
+    assert_eq!(
+        answer("supabase_admin", old, "extension_update", newest).await,
+        "true"
+    );
+}
+
+#[tokio::test]
+#[ignore = "requires the Supabase seed (docker compose up -d --wait supabase)"]
 async fn extensions_are_created_and_dropped_unless_something_depends_on_them() {
     let schema = |name: &str| {
         format!("SELECT COALESCE((SELECT extnamespace::regnamespace::text FROM pg_extension WHERE extname = '{name}'), 'none')")

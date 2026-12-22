@@ -38,9 +38,17 @@ const CHANGES: Record<string, string> = {
     arguments: 'IN a integer, IN b text',
     isProcedure: true,
   }),
+  revoke_execute: ddl.revokeExecute({ schema: 'public', name: 'count_users', arguments: '', isProcedure: false }),
+  revoke_execute_arguments: ddl.revokeExecute({
+    schema: 'public',
+    name: 'bizzi_proc',
+    arguments: 'IN a integer, IN b text',
+    isProcedure: true,
+  }),
   extension_create: ddl.createExtension('ltree', 'extensions'),
   extension_create_fixed: ddl.createExtension('uuid-ossp'),
   extension_drop: ddl.dropExtension('ltree'),
+  extension_update: ddl.updateExtension('ltree'),
   timeout: ddl.setStatementTimeout('anon', 12_000),
   timeout_ms: ddl.setStatementTimeout('anon', 1500),
   timeout_none: ddl.setStatementTimeout('anon', 0),
@@ -88,6 +96,7 @@ $change$;`);
 
   test('identifiers and literals are quoted', () => {
     expect(ddl.dropExtension('a"b')).toBe('DROP EXTENSION "a""b";');
+    expect(ddl.updateExtension('uuid-ossp')).toBe('ALTER EXTENSION "uuid-ossp" UPDATE;');
     expect(ddl.createExtension('uuid-ossp')).toBe('CREATE EXTENSION "uuid-ossp";');
     expect(ddl.deleteUser("x' OR true")).toContain("WHERE id = 'x'' OR true';");
   });

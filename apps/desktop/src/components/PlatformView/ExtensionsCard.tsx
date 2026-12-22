@@ -3,7 +3,7 @@ import { Search } from 'lucide-react';
 import type { PlatformSection } from '@db/shared';
 import { useI18n } from '../../i18n';
 import { extensionsView } from '../../lib/platformCards';
-import { extensionKey, extensionStep, REQUIRED_EXTENSION, stagedFirst } from '../../lib/platformChanges';
+import { extensionKey, extensionStep, extensionUpdateStep, REQUIRED_EXTENSION, stagedFirst } from '../../lib/platformChanges';
 import { ChangeButton, PendingBadge, StagedDetail, stagedWith, type Changes } from './changes';
 import { Badge, Empty, List, Metrics, Row, Subheading, useCount } from './parts';
 import { SkeletonRows } from './Skeleton';
@@ -17,6 +17,17 @@ export function ExtensionsCard({ section, changes }: { section?: PlatformSection
   const stagedFor = ({ name }: { name: string }) => stagedWith(changes, extensionKey(name));
   const kept = new Set(changes.staged.filter((change) => change.objectKind === 'extension').map(({ name }) => name));
   const view = section && extensionsView(section, query, kept);
+
+  const updateButton = ({ name, newVersion }: Extension) =>
+    newVersion && (
+      <ChangeButton
+        changes={changes}
+        staged={undefined}
+        label={t('platform.fix.update')}
+        name={t('platform.fix.updateLabel', { name, version: newVersion })}
+        onClick={() => changes.run(extensionUpdateStep({ name, newVersion }, changes.context))}
+      />
+    );
 
   const list = (label: string, items: Extension[], enable: boolean) => (
     <List items={stagedFirst(items, (extension) => Boolean(stagedFor(extension)))} label={label}>
@@ -41,7 +52,8 @@ export function ExtensionsCard({ section, changes }: { section?: PlatformSection
           action={
             <>
               <span className="text-muted-foreground select-text">{extension.version}</span>
-              {extension.name !== REQUIRED_EXTENSION && (
+              {!stagedFor(extension) && updateButton(extension)}
+              {(extension.name !== REQUIRED_EXTENSION || stagedFor(extension)) && (
                 <ChangeButton
                   changes={changes}
                   staged={stagedFor(extension)}

@@ -243,6 +243,8 @@ export function PlatformOverviewTab({
           {...countedSection('auth', groups)}
           openButton={openButton}
           changes={changes.auth}
+          connectionId={database.id}
+          revision={revision}
           onBan={(user) => setDialog({ kind: 'ban', user })}
           onDelete={(user) => setDialog({ kind: 'delete', user })}
         />

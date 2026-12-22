@@ -66,6 +66,12 @@ export const platform = {
     neverSignedIn: 'Nunca entrou',
     openUsers: 'Abrir usuários',
     openSessions: 'Abrir sessões',
+    search: 'E-mail, telefone ou ID completo',
+    find: 'Buscar usuário',
+    found: 'Usuários encontrados',
+    noMatch: 'Nenhum usuário corresponde à busca.',
+    moreFound: 'Mostrando {amount} dos usuários encontrados. Digite mais para restringir a busca.',
+    searchFailed: 'Não foi possível buscar os usuários',
   },
   storage: {
     buckets: 'Total de buckets',
@@ -266,6 +272,8 @@ export const platform = {
     resetLimit: 'Usar o limite de authenticator para {role}',
     pauseJob: 'Pausar a tarefa {name}',
     resumeJob: 'Retomar a tarefa {name}',
+    revokeExecute: 'Revogar o acesso da API a {name}',
+    updateExtension: 'Atualizar a extensão {name} para {version}',
   },
   warning: {
     token: 'Um token de acesso já emitido continua funcionando até expirar, em geral em até uma hora.',
@@ -280,6 +288,7 @@ export const platform = {
     disableExtension:
       'Tudo o que a extensão criou é excluído, inclusive as tabelas dela e os dados. Se algo mais depender dela, o banco de dados recusa.',
     noLimit: 'As instruções enviadas pela API como {role} poderão rodar sem fim e manter conexões ocupadas.',
+    revokeExecute: 'Os apps que a chamam pela API como anon ou authenticated vão receber um erro, assim como as consultas a tabelas cujas políticas a usam. Uma permissão dada a todas as roles (PUBLIC) também é removida.',
   },
   user: {
     actions: 'Ações para {user}',
@@ -349,6 +358,9 @@ export const platform = {
     resumeLabel: 'Retomar a tarefa {name}',
     limit: 'Alterar',
     limitLabel: 'Alterar o limite de tempo de {role}',
+    revokeExecuteLabel: 'Revogar o acesso da API a {name}',
+    update: 'Atualizar',
+    updateLabel: 'Atualizar a extensão {name} para {version}',
   },
   limit: {
     title: 'Tempo limite de instrução de {role}',
@@ -388,5 +400,6 @@ export const platform = {
     job: 'Nada foi alterado: esta role não vê nenhuma tarefa com o ID {id} que possa alterar.',
     access:
       'Nada foi alterado: a role anon ou authenticated ainda conseguiria ler {id}. Outra role pode ter dado o acesso.',
+    execute: 'Nada foi alterado: a role anon ou authenticated ainda conseguiria executar {id}. Outra role pode ter dado o acesso.',
   },
 } as const;

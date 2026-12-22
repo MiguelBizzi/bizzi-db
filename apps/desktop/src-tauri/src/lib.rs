@@ -15,7 +15,7 @@ use db_core::{
     ssh_tunnel_from_profile, ssh_tunnel_from_save, validate_folder_name, validate_save_input,
     ActivityLogItem, Adapter, AppSettings, ConnectionFolder, ConnectionProfile, ConnectionStatus,
     DatabaseDialect, DatabaseSchema, DocumentAdapter, DocumentSession, ExecuteQueryRequest,
-    Paradigm, PlatformGroup, PlatformOverview, PostgresSql, QueryExecuteResponse,
+    Paradigm, PlatformGroup, PlatformOverview, PlatformSection, PostgresSql, QueryExecuteResponse,
     QueryExecutionResult, QueryPageRequest, RoutineSource, RoutineSourceRequest,
     SaveConnectionInput, SaveFolderInput, SavedQuery, SchemaSyncRequest, SchemaSyncResponse,
     Session, SqlDialect, SqlRange, SshAuthMethod, TablePreviewRequest, TestConnectionResult,
@@ -566,6 +566,16 @@ async fn platform_overview(
 }
 
 #[tauri::command]
+async fn platform_users(
+    state: State<'_, AppState>,
+    connection_id: String,
+    term: String,
+) -> Result<PlatformSection, String> {
+    let session = session_for(&state, &connection_id).await?;
+    session.platform_users(&term).await.map_err(map_err)
+}
+
+#[tauri::command]
 async fn schema_sync(
     state: State<'_, AppState>,
     input: SchemaSyncRequest,
@@ -998,6 +1008,7 @@ pub fn run() {
             schema_routine_source,
             schema_sync,
             platform_overview,
+            platform_users,
             table_preview,
             query_execute,
             query_page,

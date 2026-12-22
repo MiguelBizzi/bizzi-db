@@ -208,8 +208,10 @@ export interface PlatformDdl {
   setSecurityInvoker(view: TableRef): string;
   revokeApiAccess(table: TableRef): string;
   emptySearchPath(routine: RoutineRef): string;
+  revokeExecute(routine: RoutineRef): string;
   createExtension(name: string, schema?: string): string;
   dropExtension(name: string): string;
+  updateExtension(name: string): string;
   setStatementTimeout(role: string, ms: number | null): string;
   setJobActive(jobId: string, active: boolean): string;
   cancelQuery(pid: number, startedAt: string): string;

@@ -13,6 +13,7 @@ export const UNTOUCHED = {
   bucket: 'Nothing was changed: this role sees no bucket with the id {id}.',
   job: 'Nothing was changed: this role sees no job with the id {id} that it can change.',
   access: 'Nothing was changed: the anon or authenticated role could still read {id}.',
+  execute: 'Nothing was changed: the anon or authenticated role could still run {id}.',
 } as const;
 
 /**
@@ -119,6 +120,26 @@ export function emptySearchPath(routine: RoutineRef): string {
   return `ALTER ${kind} ${qualify(routine)}(${routine.arguments}) SET search_path = '';`;
 }
 
+/**
+ * Checked like `revokeApiAccess`. The function is looked up by the server's own text for its
+ * arguments, which a cast to `regprocedure` does not accept, and one that is not found fails too.
+ */
+export function revokeExecute(routine: RoutineRef): string {
+  const { schema, name, isProcedure } = routine;
+  const kind = isProcedure ? 'PROCEDURE' : 'FUNCTION';
+  return orFail(
+    `REVOKE EXECUTE ON ${kind} ${qualify(routine)}(${routine.arguments}) FROM PUBLIC, anon, authenticated;`,
+    `NOT EXISTS (
+    SELECT 1 FROM pg_proc
+    WHERE pronamespace = ${quoteLiteral(quoteIdent(schema))}::regnamespace AND proname = ${quoteLiteral(name)}
+      AND pg_get_function_identity_arguments(oid) = ${quoteLiteral(routine.arguments)}
+      AND NOT has_function_privilege('anon', oid, 'EXECUTE')
+      AND NOT has_function_privilege('authenticated', oid, 'EXECUTE'))`,
+    'execute',
+    `${schema}.${name}(${routine.arguments})`,
+  );
+}
+
 /** Without a schema the extension goes where its control file says. */
 export function createExtension(name: string, schema?: string): string {
   return `CREATE EXTENSION ${quoteIdent(name)}${schema ? ` SCHEMA ${quoteIdent(schema)}` : ''};`;
@@ -126,6 +147,10 @@ export function createExtension(name: string, schema?: string): string {
 
 export function dropExtension(name: string): string {
   return `DROP EXTENSION ${quoteIdent(name)};`;
+}
+
+export function updateExtension(name: string): string {
+  return `ALTER EXTENSION ${quoteIdent(name)} UPDATE;`;
 }
 
 /**

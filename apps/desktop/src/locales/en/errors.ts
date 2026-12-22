@@ -78,6 +78,8 @@ export const errors = {
     serverUnreachable: 'Could not reach the server: {cause}',
     tlsFailed: 'The TLS connection failed: {cause}',
     rootCertificate: 'Could not read a trusted root certificate: {e}',
+    userSearchTooSlow:
+      'No user has exactly this email or phone, and looking for it inside longer ones took too long, so the search was stopped. Type the whole email, phone or ID.',
     noProjectOverview: 'This database has no project overview',
     ipv6Hint:
       'This host may only be reachable over IPv6. If your network has no IPv6, use the session pooler string from Connect in your Supabase dashboard.',

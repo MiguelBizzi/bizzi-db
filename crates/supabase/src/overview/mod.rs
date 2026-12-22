@@ -13,6 +13,7 @@ use crate::reader::CatalogReader;
 mod api;
 mod auth;
 mod extensions;
+pub(crate) mod find;
 mod jobs;
 mod literals;
 mod performance;
@@ -180,8 +181,12 @@ fn combined_sql(sections: &[Section]) -> String {
     )
 }
 
-async fn read_as<T: DeserializeOwned>(reader: &CatalogReader, sql: &str) -> Result<T, ReadFailure> {
-    let value = reader.read(sql).await?;
+async fn read_as<T: DeserializeOwned>(
+    reader: &CatalogReader,
+    sql: &str,
+    params: &[&str],
+) -> Result<T, ReadFailure> {
+    let value = reader.read_with(sql, params).await?;
     serde_json::from_value(value)
         .map_err(|error| ReadFailure::Refused(AdapterError::msg(error.to_string())))
 }
@@ -191,7 +196,7 @@ async fn combined(
     reader: &CatalogReader,
     sections: &[Section],
 ) -> Result<(Shape, Vec<SectionData>), ReadFailure> {
-    let mut answer: Combined = read_as(reader, &combined_sql(sections)).await?;
+    let mut answer: Combined = read_as(reader, &combined_sql(sections), &[]).await?;
     let data = sections
         .iter()
         .map(|(id, _)| {
@@ -212,7 +217,7 @@ async fn one_by_one(
 ) -> Result<Vec<Result<SectionData, String>>, AdapterError> {
     let mut results = Vec::with_capacity(sections.len());
     for (_, sql) in sections {
-        match read_as(reader, sql).await {
+        match read_as(reader, sql, &[]).await {
             Err(ReadFailure::Disconnected(error)) => return Err(error),
             Err(ReadFailure::Refused(error)) => results.push(Err(error.to_string())),
             Ok(data) => results.push(Ok(data)),
@@ -249,7 +254,7 @@ impl KnownShape {
 
     /// Without an answer about it, nothing optional is read.
     async fn read(&self, reader: &CatalogReader) -> Result<Shape, AdapterError> {
-        match read_as::<Shape>(reader, SHAPE_SQL).await {
+        match read_as::<Shape>(reader, SHAPE_SQL, &[]).await {
             Ok(shape) => {
                 self.set(shape.clone());
                 Ok(shape)
@@ -620,6 +625,7 @@ mod tests {
         for shape in [Shape::default(), Shape::full()] {
             let mut statements = both_groups(&shape);
             statements.push(("combined", combined_sql(&statements)));
+            statements.extend(super::find::statements(&shape));
             for (id, sql) in statements {
                 let sql = sql.to_lowercase();
                 // `SELECT *` would take in columns nobody listed here.

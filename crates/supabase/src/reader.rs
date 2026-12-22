@@ -19,13 +19,14 @@ const LOCK_TIMEOUT: Duration = Duration::from_secs(1);
 #[async_trait]
 pub(crate) trait Source: Send + Sync {
     /// The first column of the first row, `None` without rows.
-    async fn read(&self, sql: &str) -> Result<Option<String>, ReadFailure>;
+    async fn read(&self, sql: &str, params: &[&str]) -> Result<Option<String>, ReadFailure>;
 }
 
 #[async_trait]
 impl Source for PostgresSession {
-    async fn read(&self, sql: &str) -> Result<Option<String>, ReadFailure> {
-        self.read_only(sql, STATEMENT_TIMEOUT, LOCK_TIMEOUT).await
+    async fn read(&self, sql: &str, params: &[&str]) -> Result<Option<String>, ReadFailure> {
+        self.read_only(sql, params, STATEMENT_TIMEOUT, LOCK_TIMEOUT)
+            .await
     }
 }
 
@@ -60,18 +61,23 @@ impl CatalogReader {
     /// `sql` returns one row with one `text` column of JSON. A read that got no reply in time fails
     /// as `Disconnected`.
     pub(crate) async fn read(&self, sql: &str) -> Result<Value, ReadFailure> {
+        self.read_with(sql, &[]).await
+    }
+
+    /// `params` are the text parameters of `sql`.
+    pub(crate) async fn read_with(&self, sql: &str, params: &[&str]) -> Result<Value, ReadFailure> {
         let mut slot = self.source.lock().await;
         let (mut source, reused) = match slot.take() {
             Some(source) => (source, true),
             None => (self.open().map_err(ReadFailure::Disconnected)?, false),
         };
         let read = async {
-            match query_json(source.as_ref(), sql).await {
+            match query_json(source.as_ref(), sql, params).await {
                 // The connection may have been dropped while it was idle. A new pool, because only
                 // one that has never connected says why it cannot.
                 Err(ReadFailure::Disconnected(_)) if reused => {
                     source = self.open().map_err(ReadFailure::Disconnected)?;
-                    query_json(source.as_ref(), sql).await
+                    query_json(source.as_ref(), sql, params).await
                 }
                 result => result,
             }
@@ -89,10 +95,10 @@ impl CatalogReader {
     }
 }
 
-async fn query_json(source: &dyn Source, sql: &str) -> Result<Value, ReadFailure> {
+async fn query_json(source: &dyn Source, sql: &str, params: &[&str]) -> Result<Value, ReadFailure> {
     let unusable = |message: String| ReadFailure::Refused(AdapterError::msg(message));
     let cell = source
-        .read(sql)
+        .read(sql, params)
         .await?
         .ok_or_else(|| unusable("empty result".into()))?;
     serde_json::from_str(&cell).map_err(|error| unusable(error.to_string()))

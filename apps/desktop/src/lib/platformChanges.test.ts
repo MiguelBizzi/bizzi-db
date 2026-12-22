@@ -12,12 +12,14 @@ import {
   banStep,
   deleteUserSteps,
   extensionStep,
+  extensionUpdateStep,
   invokerStep,
   jobStep,
   limitForm,
   localizeApplyError,
   readBucketForm,
   readLimitForm,
+  revokeExecuteStep,
   revokeStep,
   searchPathStep,
   signOutStep,
@@ -165,6 +167,10 @@ describe('security changes', () => {
     expect(revoked('materializedView').objectKind).toBe('view');
     expect(revoked('foreignTable').objectKind).toBe('table');
     const routine = { ...view, arguments: 'a int', signature: 'public.titles(a int)', isProcedure: true };
+    const revokedRun = changeOf(revokeExecuteStep(routine, ctx));
+    expect(revokedRun).toMatchObject({ key: 'execute:public.titles(a int)', objectKind: 'procedure', action: 'alter' });
+    expect(revokedRun.warnings.join()).toContain('error');
+    expect(revokedRun.key).not.toBe(changeOf(searchPathStep(routine, ctx)).key);
     expect(changeOf(searchPathStep(routine, ctx))).toMatchObject({
       key: 'searchPath:public.titles(a int)',
       objectKind: 'procedure',
@@ -249,5 +255,14 @@ describe('localizeApplyError', () => {
     const prefixed = 'Title: Nothing was changed: the anon or authenticated role could still read public.mv.';
     expect(localizeApplyError(prefixed, pt)).toMatch(/^Title: Nada foi alterado.*ler public\.mv\./);
     expect(localizeApplyError('permission denied for schema auth', pt)).toBe('permission denied for schema auth');
+  });
+});
+
+describe('extension updates', () => {
+  test('an update takes the place of a staged removal, as the two contradict each other', () => {
+    const extension = { name: 'vector', newVersion: '0.8' };
+    const update = changeOf(extensionUpdateStep(extension, ctx));
+    expect(update).toMatchObject({ objectKind: 'extension', action: 'alter', title: 'Update extension vector to 0.8' });
+    expect(update.key).toBe(changeOf(extensionStep(extension, false, ctx)).key);
   });
 });

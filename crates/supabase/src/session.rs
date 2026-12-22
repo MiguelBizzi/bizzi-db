@@ -3,7 +3,7 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 use async_trait::async_trait;
 use db_core::{
     AdapterError, DatabaseDialect, DatabaseSchema, PlatformGroup, PlatformOverview,
-    QueryExecutionResult, RoutineSource, Session, TableFilter,
+    PlatformSection, QueryExecutionResult, RoutineSource, Session, TableFilter,
 };
 use serde_json::Value;
 
@@ -136,6 +136,10 @@ impl Session for SupabaseSession {
     ) -> Result<PlatformOverview, AdapterError> {
         overview::read(self.reader_for(group), &self.shape, group).await
     }
+
+    async fn platform_users(&self, term: &str) -> Result<PlatformSection, AdapterError> {
+        overview::find::users(&self.details, &self.shape, term).await
+    }
 }
 
 #[cfg(test)]
@@ -188,7 +192,7 @@ pub(crate) mod fake {
 
     #[async_trait]
     impl Source for FakeSession {
-        async fn read(&self, sql: &str) -> Result<Option<String>, ReadFailure> {
+        async fn read(&self, sql: &str, _params: &[&str]) -> Result<Option<String>, ReadFailure> {
             self.record(format!("read {sql}"));
             let answer = self.answer(sql).map_err(ReadFailure::Refused)?;
             let rows = answer.map_err(|message| {

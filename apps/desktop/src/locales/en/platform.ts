@@ -66,6 +66,12 @@ export const platform = {
     neverSignedIn: 'Never signed in',
     openUsers: 'Open users',
     openSessions: 'Open sessions',
+    search: 'Email, phone or whole ID',
+    find: 'Find user',
+    found: 'Users found',
+    noMatch: 'No user matches the search.',
+    moreFound: 'Showing {amount} of the users that match. Type more to narrow the search.',
+    searchFailed: 'Could not search the users',
   },
   storage: {
     buckets: 'Total buckets',
@@ -266,6 +272,8 @@ export const platform = {
     resetLimit: 'Use the limit of authenticator for {role}',
     pauseJob: 'Pause job {name}',
     resumeJob: 'Resume job {name}',
+    revokeExecute: 'Revoke API access to {name}',
+    updateExtension: 'Update extension {name} to {version}',
   },
   warning: {
     token: 'An access token already issued keeps working until it expires, usually within an hour.',
@@ -279,6 +287,7 @@ export const platform = {
     disableExtension:
       'Everything the extension created is deleted, including its tables and their data. If something else depends on it, the database refuses.',
     noLimit: 'Statements sent through the API as {role} can then run without end and keep connections busy.',
+    revokeExecute: 'Apps that call it through the API as anon or authenticated will get an error, and so will queries on tables whose policies use it. A grant to every role (PUBLIC) is removed too.',
   },
   user: {
     actions: 'Actions for {user}',
@@ -348,6 +357,9 @@ export const platform = {
     resumeLabel: 'Resume job {name}',
     limit: 'Change',
     limitLabel: 'Change the time limit of {role}',
+    revokeExecuteLabel: 'Revoke API access to {name}',
+    update: 'Update',
+    updateLabel: 'Update extension {name} to {version}',
   },
   limit: {
     title: 'Statement timeout of {role}',
@@ -386,5 +398,6 @@ export const platform = {
     job: 'Nothing was changed: this role sees no job with the ID {id} that it can change.',
     access:
       'Nothing was changed: the anon or authenticated role could still read {id}. Another role may have granted the access.',
+    execute: 'Nothing was changed: the anon or authenticated role could still run {id}. Another role may have granted the access.',
   },
 } as const;

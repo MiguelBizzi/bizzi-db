@@ -9,6 +9,7 @@ use db_core::{
     QueryError, QueryErrorCategory, QueryExecutionResult, RoutineSource, Session, TableFilter,
 };
 use deadpool_postgres::{ManagerConfig, Pool, PoolError, RecyclingMethod, Runtime};
+use tokio_postgres::types::{ToSql, Type};
 use tokio_postgres::{config::SslMode, error::Severity, NoTls, SimpleQueryMessage};
 use uuid::Uuid;
 
@@ -260,12 +261,36 @@ impl From<ReadFailure> for AdapterError {
     }
 }
 
+async fn first_cell(
+    client: &tokio_postgres::Client,
+    sql: &str,
+    params: &[&str],
+) -> Result<Option<String>, tokio_postgres::Error> {
+    if params.is_empty() {
+        let answer = client.simple_query(sql).await?;
+        return Ok(answer.iter().find_map(|message| match message {
+            SimpleQueryMessage::Row(row) => row.get(0).map(str::to_string),
+            _ => None,
+        }));
+    }
+    let params: Vec<(&(dyn ToSql + Sync), Type)> = params
+        .iter()
+        .map(|param| (param as &(dyn ToSql + Sync), Type::TEXT))
+        .collect();
+    match client.query_typed(sql, &params).await?.first() {
+        Some(row) => row.try_get(0),
+        None => Ok(None),
+    }
+}
+
 impl PostgresSession {
     /// Runs one query in a read-only transaction of its own, in a single round trip, and returns
     /// the first column of its first row. `sql` is built by the app and holds no other statement.
+    /// `params` are bound as text, so they are no part of it.
     pub async fn read_only(
         &self,
         sql: &str,
+        params: &[&str],
         statement_timeout: Duration,
         lock_timeout: Duration,
     ) -> Result<Option<String>, ReadFailure> {
@@ -281,17 +306,14 @@ impl PostgresSession {
         let (begun, answer, ended) = tokio::join!(
             biased;
             client.batch_execute(&begin),
-            client.simple_query(sql),
+            first_cell(&client, sql, params),
             client.batch_execute("COMMIT"),
         );
         let failure = |error| ReadFailure::of(&error, sql);
         begun.map_err(failure)?;
         let answer = answer.map_err(failure)?;
         ended.map_err(failure)?;
-        Ok(answer.iter().find_map(|message| match message {
-            SimpleQueryMessage::Row(row) => row.get(0).map(str::to_string),
-            _ => None,
-        }))
+        Ok(answer)
     }
 
     async fn client(&self) -> Result<deadpool_postgres::Client, AdapterError> {

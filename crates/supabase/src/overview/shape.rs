@@ -101,6 +101,8 @@ impl Shape {
                         "banned_until",
                         "raw_app_meta_data",
                         "deleted_at",
+                        "instance_id",
+                        "is_sso_user",
                     ],
                 ),
                 relation("auth", "sessions", &["id"]),

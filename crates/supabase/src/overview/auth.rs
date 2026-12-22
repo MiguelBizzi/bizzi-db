@@ -4,6 +4,55 @@ use super::Scan;
 
 const NEWEST: usize = 8;
 
+/// A soft-deleted user keeps the row, with the email replaced.
+pub(super) fn live(shape: &Shape) -> &'static str {
+    if shape.has("auth", "users", &["deleted_at"]) {
+        "deleted_at IS NULL"
+    } else {
+        "true"
+    }
+}
+
+fn anonymous(shape: &Shape) -> &'static str {
+    if shape.has("auth", "users", &["is_anonymous"]) {
+        "is_anonymous"
+    } else {
+        "false"
+    }
+}
+
+fn confirmed(shape: &Shape) -> String {
+    let phone = shape.has("auth", "users", &["phone_confirmed_at"]);
+    let phone = when(phone, "phone_confirmed_at");
+    format!("COALESCE(email_confirmed_at, {phone}) IS NOT NULL")
+}
+
+/// The columns of `auth.users` that `USER_ITEM` reads.
+pub(super) fn user_columns(shape: &Shape) -> String {
+    let user = |column: &str| shape.has("auth", "users", &[column]);
+    let (anonymous, confirmed) = (anonymous(shape), confirmed(shape));
+    let phone = when(user("phone"), "NULLIF(phone, '')");
+    let banned_until = when(user("banned_until"), "banned_until");
+    let banned_until = iso(&format!(
+        "CASE WHEN {banned_until}::timestamptz > now() THEN {banned_until}::timestamptz END"
+    ));
+    let provider = when(user("raw_app_meta_data"), "raw_app_meta_data->>'provider'");
+    let (created, signed_in) = (iso("created_at"), iso("last_sign_in_at"));
+    format!(
+        "id, NULLIF(email, '') AS email, {phone} AS phone, {anonymous} AS anonymous,
+    {confirmed} AS confirmed, email_confirmed_at IS NOT NULL AS email_confirmed, {provider} AS provider, {created} AS created,
+    {signed_in} AS signed_in, {banned_until} AS banned_until, created_at"
+    )
+}
+
+pub(super) const USER_ITEM: &str = "\
+json_build_object('kind', 'user', 'name', COALESCE(email, phone, id::text),
+      'details', json_build_object(
+        'id', id::text, 'email', email, 'phone', phone, 'provider', provider,
+        'anonymous', anonymous::text, 'confirmed', confirmed::text,
+        'emailConfirmed', email_confirmed::text, 'createdAt', created,
+        'lastSignInAt', signed_in, 'bannedUntil', banned_until))";
+
 /// Counting reads all of these tables, so it is done only while their size is within `scan`; the
 /// newest users also come from an index, where the project has one.
 pub(super) fn sql(shape: &Shape, scan: Scan) -> String {
@@ -20,37 +69,24 @@ pub(super) fn sql(shape: &Shape, scan: Scan) -> String {
     let range = scan.sql(&tables);
     let restricted = restricted(&tables);
 
-    // A soft-deleted user keeps the row, with the email replaced.
-    let (live, owner_live, deleted) = if user("deleted_at") {
+    let live = live(shape);
+    let (owner_live, deleted) = if user("deleted_at") {
         (
-            "deleted_at IS NULL",
             "user_id NOT IN (SELECT id FROM auth.users WHERE deleted_at IS NOT NULL)",
             "count(*) FILTER (WHERE deleted_at IS NOT NULL)",
         )
     } else {
-        ("true", "true", "NULL::bigint")
+        ("true", "NULL::bigint")
     };
     let sessions = when(
         sessions,
         "(SELECT count(*) FROM auth.sessions HAVING (SELECT allowed FROM scan))",
     );
 
-    let anonymous = if user("is_anonymous") {
-        "is_anonymous"
-    } else {
-        "false"
-    };
-    let phone = when(user("phone"), "NULLIF(phone, '')");
-    let phone_confirmed = when(user("phone_confirmed_at"), "phone_confirmed_at");
-    let confirmed = format!("COALESCE(email_confirmed_at, {phone_confirmed}) IS NOT NULL");
+    let (anonymous, confirmed) = (anonymous(shape), confirmed(shape));
+    let columns = user_columns(shape);
     let bans_known = user("banned_until");
     let banned = when(user("banned_until"), "banned_until > now()");
-    let banned_until = when(user("banned_until"), "banned_until");
-    let banned_until = iso(&format!(
-        "CASE WHEN {banned_until}::timestamptz > now() THEN {banned_until}::timestamptz END"
-    ));
-    let provider = when(user("raw_app_meta_data"), "raw_app_meta_data->>'provider'");
-    let (created, signed_in) = (iso("created_at"), iso("last_sign_in_at"));
     let mfa = format!(
         "(SELECT count(DISTINCT user_id) FROM auth.mfa_factors
           WHERE status = 'verified' AND {owner_live} HAVING (SELECT allowed FROM scan))"
@@ -83,9 +119,7 @@ WITH scan AS MATERIALIZED ({range}), counted AS MATERIALIZED (
   FROM auth.users
   HAVING (SELECT allowed FROM scan)
 ), newest AS (
-  SELECT id, NULLIF(email, '') AS email, {phone} AS phone, {anonymous} AS anonymous,
-    {confirmed} AS confirmed, email_confirmed_at IS NOT NULL AS email_confirmed, {provider} AS provider, {created} AS created,
-    {signed_in} AS signed_in, {banned_until} AS banned_until, created_at
+  SELECT {columns}
   FROM auth.users
   WHERE created_at IS NOT NULL AND {live} AND (SELECT allowed OR EXISTS (
     SELECT 1 FROM pg_index i
@@ -114,12 +148,7 @@ SELECT json_build_object(
   ),
   'items', COALESCE((SELECT json_agg(item ORDER BY part, place) FROM (
     {providers}
-    SELECT json_build_object('kind', 'user', 'name', COALESCE(email, phone, id::text),
-      'details', json_build_object(
-        'id', id::text, 'email', email, 'phone', phone, 'provider', provider,
-        'anonymous', anonymous::text, 'confirmed', confirmed::text,
-        'emailConfirmed', email_confirmed::text, 'createdAt', created,
-        'lastSignInAt', signed_in, 'bannedUntil', banned_until)) AS item, 2 AS part,
+    SELECT {USER_ITEM} AS item, 2 AS part,
       row_number() OVER (ORDER BY created_at DESC, id) AS place
     FROM newest
   ) items), '[]')

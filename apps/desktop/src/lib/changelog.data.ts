@@ -27,6 +27,14 @@ export const UPCOMING: UpcomingEntry | null = {
     },
     {
       "kind": "new",
+      "text": "Find any user by email, phone or ID, not only the newest ones, and manage them the same way. The search shows up to 20 users. In a very large project, part of an email can take too long to look for; the app then says so, and the whole email, phone or ID is still found right away."
+    },
+    {
+      "kind": "new",
+      "text": "Take away the API's right to run a function that skips row level security, and update an extension when a newer version is available."
+    },
+    {
+      "kind": "new",
       "text": "From the performance findings you can create the index a foreign key is missing, drop an unused index, open a slow statement in a query tab, and stop a query that has been running too long. Stopping a query happens right after you confirm it."
     },
     {
