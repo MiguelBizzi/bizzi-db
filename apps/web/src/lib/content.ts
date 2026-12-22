@@ -15,7 +15,7 @@ export type Feature = {
 };
 
 export type Database = {
-  id: 'postgres' | 'mysql' | 'sqlserver';
+  id: 'postgres' | 'mysql' | 'sqlserver' | 'supabase';
   name: string;
   body: string;
   highlights: string[];
@@ -53,6 +53,16 @@ export function databases(t: T): Database[] {
         t('databases.sqlserver.highlight1'),
         t('databases.sqlserver.highlight2'),
         t('databases.sqlserver.highlight3'),
+      ],
+    },
+    {
+      id: 'supabase',
+      name: t('common.engines.supabase'),
+      body: t('databases.supabase.body'),
+      highlights: [
+        t('databases.supabase.highlight1'),
+        t('databases.supabase.highlight2'),
+        t('databases.supabase.highlight3'),
       ],
     },
   ];

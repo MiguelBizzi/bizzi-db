@@ -4,6 +4,22 @@ All notable changes to Bizzi DB are recorded here. The format follows [Keep a Ch
 
 New entries go under `## [Unreleased]`; the release process moves them under a version heading. Write for people who use the app, not for people who read commits. See [RELEASING.md](RELEASING.md).
 
+## [Unreleased] - Supabase
+
+Bizzi DB now has Supabase as its own database type, with your tables, row level security and project services in view.
+
+### New
+
+- Connect to Supabase by pasting a session pooler or direct connection string from your project dashboard. The transaction pooler (port 6543) is not supported: a pasted string is switched to the session pooler, and the app tells you why. A connection already saved as PostgreSQL stays that way until you change its database type.
+- Your own schemas come first in the sidebar and Supabase's are labeled. The structure of platform tables is locked, and tables such as stored file records are read-only, with the reason shown.
+- Row level security: public tables with it off are marked, and each table lists its policies. Turning it on or off and dropping a policy wait in Pending Changes. Start a new policy from a template with Cmd+Alt+R (Ctrl+Alt+R on Windows and Linux). New tables start with it on.
+- Project Overview (Cmd+Alt+P, or Ctrl+Alt+P) shows users and sessions, storage buckets, Realtime tables, security warnings and extensions. You can add or remove Realtime tables and turn on row level security from there.
+- Edge Functions, API keys and file uploads stay in the Supabase dashboard.
+
+### Fixed
+
+- A connection started from Connect New Database… in the connection switcher can now be tested and saved.
+
 ## [0.1.31] - 2026-12-21 - Portuguese and Spanish
 
 Use Bizzi DB and its website in Portuguese or Spanish.

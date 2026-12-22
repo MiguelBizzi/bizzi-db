@@ -2,6 +2,7 @@ import { Check } from 'lucide-react';
 import { MysqlLogo } from '../MysqlLogo';
 import { PostgresLogo } from '../PostgresLogo';
 import { SqlServerLogo } from '../SqlServerLogo';
+import { SupabaseLogo } from '../SupabaseLogo';
 import { useI18n } from '../../i18n';
 import { databases, sharedCapabilities, type Database } from '../../lib/content';
 
@@ -9,12 +10,14 @@ const LOGOS: Record<Database['id'], typeof PostgresLogo> = {
   postgres: PostgresLogo,
   mysql: MysqlLogo,
   sqlserver: SqlServerLogo,
+  supabase: SupabaseLogo,
 };
 
 const GLOW: Record<Database['id'], string> = {
   postgres: 'from-[#336791]/25',
   mysql: 'from-[#00758F]/25',
   sqlserver: 'from-[#CC2927]/25',
+  supabase: 'from-[#3ECF8E]/25',
 };
 
 export function Databases() {
@@ -34,7 +37,7 @@ export function Databases() {
           </p>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
           {databases(t).map((db) => {
             const Logo = LOGOS[db.id];
             return (

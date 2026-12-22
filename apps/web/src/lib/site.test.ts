@@ -122,8 +122,8 @@ describe('content', () => {
     expect(copy).toContain('tauri');
   });
 
-  test('lists PostgreSQL, MySQL, and SQL Server as supported databases', () => {
-    expect(DATABASES.map((db) => db.id)).toEqual(['postgres', 'mysql', 'sqlserver']);
+  test('lists PostgreSQL, MySQL, SQL Server, and Supabase as supported databases', () => {
+    expect(DATABASES.map((db) => db.id)).toEqual(['postgres', 'mysql', 'sqlserver', 'supabase']);
     for (const db of DATABASES) {
       expect(db.highlights.length).toBeGreaterThan(0);
     }

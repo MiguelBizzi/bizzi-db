@@ -1,6 +1,6 @@
 # Adding a database engine
 
-PostgreSQL, MySQL, and SQL Server are the pattern for a relational engine; MongoDB is the pattern for a document engine. Start with the next section. A relational engine is one crate, one dialect module with its `lib/ddl/<engine>/`, one registry entry on each side, one seed, and one live test file. It is finished when the contract tests pass and the parity spec says what you implemented and what you left out.
+PostgreSQL, MySQL, and SQL Server are the pattern for a relational engine; MongoDB is the pattern for a document engine; Supabase is the pattern for a hosted platform on an engine the app already speaks, which has [its own section](#adding-a-platform-on-an-existing-engine) at the end. Start with the next section. A relational engine is one crate, one dialect module with its `lib/ddl/<engine>/`, one registry entry on each side, one seed, and one live test file. It is finished when the contract tests pass and the parity spec says what you implemented and what you left out.
 
 ## Choosing a paradigm
 
@@ -57,3 +57,21 @@ The TypeScript side is the `DIALECTS` record in `packages/database`. `objectDdlF
 - A service in `docker-compose.yml` and idempotent scripts in `docker/<engine>/init`, documented in `docker/README.md`.
 - A step in `.github/workflows/test.yml` that boots the service, loads the seed (a GitHub service container does not mount `docker/<engine>/init`, so the job runs the scripts itself), and runs `cargo test -p db-<engine> -- --include-ignored`.
 - A spec under `docs/superpowers/specs/` with a capability table and a parity matrix. A missing feature needs a one-line reason.
+
+## Adding a platform on an existing engine
+
+A platform is a hosted product on top of an engine Bizzi DB already speaks. It gets its own entry in the connection form, and reuses that engine's adapter, splitter, DDL builders and column types underneath. `crates/supabase` and `packages/database/src/supabase.ts` are the reference. Wrap, never fork: if the platform needs a change in the base engine's code, make it generic there.
+
+1. **Variant and registry.** Add the `DatabaseDialect` variant in `crates/core/src/types.rs` and `packages/shared`, its `EngineSpec` in `crates/core/src/engines.rs`, and an `EngineKind::Relational` entry in `REGISTERED_ENGINES` with the new adapter and the base engine's `SqlDialect`. Add the label to the `DIALECTS` pattern in `lib/rustMessages.ts`, to `common.engines` in `packages/i18n`, and a logo to `EngineLogo`.
+2. **Wrapper crate.** `crates/<platform>` has an `Adapter` that calls the base adapter and a `Session` that holds the base `Box<dyn Session>`. Forward every method, including the ones the trait gives a default: a missing forward compiles and silently drops the feature. `introspect` sets `schema.dialect` and then adds what it learns through `execute`. A fact that cannot be read stays absent and never fails the load, and facts that can change without the catalog changing go into `schema_fingerprint`.
+3. **Endpoint rules.** `check` in `crates/supabase/src/endpoint.rs` refuses hosts, ports and users the platform cannot serve before anything is sent. Connect hints and timeouts live in the wrapper too. Messages the app writes are English in Rust and mapped in `lib/rustMessages.ts`.
+4. **Dialect metadata.** Build the `DialectMeta` by spreading the base one (`supabaseDialect(postgres)`), keeping its `family`, and override what differs. `hostSuffixes` makes a pasted connection string pick the platform over the plain engine with the same URI scheme. `endpointIssue` mirrors the Rust check for the form and the paste handler, because a saved profile never goes through the form. Register it in `DIALECTS` after the base engine, so that a plain URI scheme still resolves to the base one. `lib/ddl/registry.ts` looks builders up by `family`, so there is no new `lib/ddl` folder.
+5. **Platform facts are generic data.** Use the fields that exist: `managed` on tables and routines (structure locked, schema labeled and left out of "Your schemas"), `rowsReadOnly`, `rowSecurity` and `policies`. New Rust fields are optional and skipped when absent, so other engines' JSON does not change, and `packages/shared` mirrors them. Capability flags (`rowSecurity`, `publications`, `platformOverview`) decide which controls show. Shared UI reads fields and flags, never the engine name.
+6. **Project overview (optional).** Implement `Session::platform_overview` and set `platformOverview`. A section that cannot be read carries its own `error` and does not hide the others.
+
+Some of the shared UI still assumes Supabase. A second platform has to generalize these first:
+
+- `PlatformOverview.tsx` draws only the `auth`, `storage`, `realtime`, `security` and `extensions` sections, and `lib/platformOverview.ts` names the `supabase_realtime` publication.
+- The read-only reasons in `rowsReadOnlyReason` (`lib/schemaScope.ts`), the connection form's host hint and the transaction pooler and pooler user messages name Supabase.
+
+Sections 3 and 4 above still apply. The seed imitates the platform's schemas, roles and permissions on the base engine's image (`docker/supabase/init`), and the live tests include the base engine's `assert_session`. Tests against the real service are separate, opt-in (`cloud-tests` feature) and run only against a throwaway project.
