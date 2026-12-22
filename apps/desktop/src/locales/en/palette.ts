@@ -17,7 +17,7 @@ export const palette = {
     erd: 'Open Interactive Visual Schema ERD',
     platform: 'Open Project Overview',
     dashboard: 'Open Supabase Dashboard in Your Browser',
-    metrics: 'Database Health & Slow Query Analytics',
+    metrics: 'Database Metrics',
     pending: 'Review Pending Changes',
     activity: 'Open Real-Time Activity Audit Stream',
   },

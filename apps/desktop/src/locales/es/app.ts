@@ -16,7 +16,7 @@ export const app = {
     newTable: 'Nueva tabla',
     erd: 'ERD del esquema',
     platform: 'Resumen del proyecto',
-    metrics: 'Métricas de estado',
+    metrics: 'Métricas de la base de datos',
   },
   loading: 'Cargando el esquema de la base de datos…',
   connectingTo: 'Conectando a <name>{name}</name>',

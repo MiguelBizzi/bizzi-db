@@ -40,8 +40,8 @@ Bizzi DB is a PostgreSQL, MySQL, SQL Server, MongoDB, and Supabase client writte
 | **Schema diagram** | Explore tables and relationships in an interactive entity-relationship diagram. |
 | **Schema designer** | Add, edit, and delete columns from a visual table designer. |
 | **SQL editor** | Work in multiple tabs with query history and saved statements. Inspect query plans with EXPLAIN output. |
-| **Supabase** | The sidebar shows your own schemas by default and labels the platform's. Manage row level security and policies, and see Auth, Storage, Realtime, security, and extensions in the Project Overview. Edge Functions, API keys, and file uploads stay in the Supabase dashboard. |
-| **Metrics and activity** | See database metrics and a log of what you have run. |
+| **Supabase** | The sidebar shows your own schemas by default and labels the platform's. The Project Overview shows health, security, and performance, and lets you manage row level security, users, buckets, Realtime, scheduled jobs, API time limits, and extensions. Edge Functions, API keys, and file uploads stay in the Supabase dashboard, one click away. |
+| **Metrics and activity** | See open connections, total size, and which tables take the space, plus a log of what you have run. |
 | **Command palette** | Run actions from the keyboard. |
 | **Languages** | English, Portuguese, and Spanish, in the app and on the website. Pick one in Settings; until you do, it follows your system language. |
 | **Native on every platform** | Each platform gets its own menus, window controls, and shortcuts. Ctrl replaces Cmd on Windows and Linux. Export and diagram saves use your system's save dialog. |

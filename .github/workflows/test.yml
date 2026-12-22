@@ -329,9 +329,11 @@ jobs:
     needs: changes
     if: needs.changes.outputs.desktop == 'true'
     name: build (${{ matrix.os }})
-    runs-on: ${{ matrix.os }}
+    # GitHub's Apple silicon runners can stay unavailable for hours, and this check is required to merge. Intel ones are
+    # a separate pool; the job only compiles, so CARGO_BUILD_TARGET keeps it checking the Apple silicon build.
+    runs-on: ${{ matrix.os == 'macos-latest' && 'macos-15-intel' || matrix.os }}
     # A hung or slow build fails the job instead of spinning until GitHub's 6-hour limit.
-    timeout-minutes: 25
+    timeout-minutes: 40
     # bash -e on every OS: Windows defaults to PowerShell, which only reports the last command's exit code.
     defaults:
       run:
@@ -352,6 +354,10 @@ jobs:
         with:
           toolchain: stable
           components: clippy
+          targets: ${{ matrix.os == 'macos-latest' && 'aarch64-apple-darwin' || '' }}
+      - name: Compile for Apple silicon
+        if: runner.os == 'macOS'
+        run: echo 'CARGO_BUILD_TARGET=aarch64-apple-darwin' >> "$GITHUB_ENV"
       # Vendored OpenSSL for ssh2 on Windows is built with NASM and Strawberry Perl; under bash, Git's own perl
       # comes first on PATH and lacks the modules OpenSSL's Configure needs.
       - uses: ilammy/setup-nasm@72793074d3c8cdda771dba85f6deafe00623038b # v1

@@ -37,6 +37,7 @@ Bizzi DB now has Supabase as its own database type, with your tables, row level 
 - If applying changes fails after you have switched to another connection, the error now names the connection it came from and no longer shows up in the other one's Pending Changes.
 - Your saved tabs and unsaved query text are no longer erased when something fails to load as the app starts, for example a connection type this version does not know. Everything that can be read still opens, and the connection list shows the error with a Retry button. If the tabs themselves cannot be read, they are left untouched and the app tells you that new tabs are not being saved until a retry works.
 - On macOS and Linux, a MySQL connection to a remote server or through an SSH tunnel now always stays on the server you entered. Before, it could silently switch to a MySQL server running on your own computer if that one accepted the same user, password and database.
+- Database Metrics now shows only figures read from your database: active connections, total size, table count and storage by table. The queries per second and latency chart, cache hit ratio, connection limit, pool usage and "Healthy" status were placeholders, not measurements, and are gone. If you relied on them, check those values on your server.
 
 ## [0.1.31] - 2026-12-21 - Portuguese and Spanish
 

@@ -16,7 +16,7 @@ export const app = {
     newTable: 'Nova tabela',
     erd: 'ERD do schema',
     platform: 'Visão geral do projeto',
-    metrics: 'Métricas de saúde',
+    metrics: 'Métricas do banco de dados',
   },
   loading: 'Carregando o schema do banco de dados…',
   connectingTo: 'Conectando a <name>{name}</name>',

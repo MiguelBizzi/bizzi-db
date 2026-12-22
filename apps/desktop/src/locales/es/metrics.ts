@@ -2,22 +2,15 @@ import type { Translation } from '@db/i18n';
 import type { metrics as en } from '../en/metrics';
 
 export const metrics = {
-  title: 'Rendimiento de la base de datos y estado del almacenamiento',
-  realtime: 'Análisis en tiempo real de {name} ({dialect})',
-  status: '🟢 Estado: sin problemas',
-  throughput: 'Rendimiento (QPS)',
-  throughputTrend: '↑ +{percent} respecto a hace 1 h',
+  title: 'Métricas de la base de datos',
+  snapshot: 'Datos de {name} ({dialect}) de la última carga del esquema',
+  notReported: 'No informado',
   activeConnections: 'Conexiones activas',
-  poolUtilization: 'Uso del pool: 36%',
-  cacheHitRatio: 'Tasa de aciertos de caché',
-  bufferOptimal: 'Buffer pool óptimo',
   totalStorage: 'Almacenamiento total de la base de datos',
   tablesAndViews: {
     one: '{amount} tabla y vista',
     other: '{amount} tablas y vistas',
   },
-  trend: 'Consultas por segundo y latencia',
-  last30Minutes: 'Últimos 30 minutos',
   storage: {
     title: 'Distribución del almacenamiento',
     headline: {

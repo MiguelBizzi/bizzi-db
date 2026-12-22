@@ -13,7 +13,7 @@ export const app = {
     newTable: 'New Table Schema',
     erd: 'Schema ERD',
     platform: 'Project Overview',
-    metrics: 'Health Metrics',
+    metrics: 'Database Metrics',
   },
   loading: 'Loading database schema…',
   connectingTo: 'Connecting to <name>{name}</name>',
