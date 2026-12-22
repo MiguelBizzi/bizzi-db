@@ -208,7 +208,7 @@ export const platform = {
   },
   dashboard: {
     open: 'Abrir no Supabase',
-    openBucket: 'Abrir o bucket {name} no Supabase',
+    openBucket: 'Abrir no Supabase: bucket {name}',
     opensBrowser: 'abre no navegador',
     signIn: 'Abre supabase.com no navegador. É preciso ter entrado lá com uma conta que tenha acesso a este projeto.',
     pages: {
@@ -406,5 +406,9 @@ export const platform = {
     access:
       'Nada foi alterado: a role anon ou authenticated ainda conseguiria ler ou alterar {id}. Outra role pode ter dado o acesso.',
     execute: 'Nada foi alterado: a role anon ou authenticated ainda conseguiria executar {id}. Outra role pode ter dado o acesso.',
+    executeNone: 'Nada foi alterado: nem anon nem authenticated conseguiam executar {id}. O acesso pode já ter sido revogado.',
+    function: 'Nada foi alterado: a função {id} não foi encontrada. Ela pode não existir mais, ou seus argumentos podem ter mudado.',
+    extensionSame: 'Nada foi alterado: a extensão {id} já está instalada.',
+    extensionOther: 'Nada foi alterado: a atualização não levou a {id}.',
   },
 } as const;

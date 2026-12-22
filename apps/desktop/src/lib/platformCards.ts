@@ -181,6 +181,7 @@ export function securityFindings(section: PlatformSection) {
     functions: ofKind(section, 'definerFunction', (item) => ({
       ...identity(item),
       arguments: item.details.arguments,
+      inputTypes: item.details.inputTypes,
       signature: `${item.schema}.${item.name}(${item.details.arguments})`,
       roles: item.details.roles.split(', '),
       fixedSearchPath: item.details.fixedSearchPath === 'true',

@@ -31,6 +31,14 @@ const hostile = changeOf(
 );
 const limit = changeOf(timeoutStep({ name: 'anon', limitMs: 3000, inherited: false, fallbackMs: 8000 }, 12_000, ctx));
 
+const TYPED = {
+  schema: 'public',
+  name: 'bizzi typed',
+  arguments: 'a bizzi_kind, b integer[]',
+  inputTypes: 'extensions.bizzi_kind, pg_catalog._int4',
+  isProcedure: false,
+};
+
 const CHANGES: Record<string, string> = {
   ...NOTHING,
   bucket_hostile: hostile.sql,
@@ -51,24 +59,28 @@ const CHANGES: Record<string, string> = {
   bucket_update: ddl.updateBucket('mock-private', { isPublic: true, sizeLimit: null, mimeTypes: ['text/plain'] }),
   invoker: ddl.setSecurityInvoker({ schema: 'public', name: 'todo_titles' }),
   revoke: ddl.revokeApiAccess({ schema: 'public', name: 'bizzi "mv"' }),
-  search_path: ddl.emptySearchPath({ schema: 'public', name: 'count_users', arguments: '', isProcedure: false }),
+  search_path: ddl.emptySearchPath({ schema: 'public', name: 'count_users', arguments: '', inputTypes: '', isProcedure: false }),
   search_path_arguments: ddl.emptySearchPath({
     schema: 'public',
     name: 'bizzi_proc',
     arguments: 'IN a integer, IN b text',
+    inputTypes: 'pg_catalog.int4, pg_catalog.text',
     isProcedure: true,
   }),
-  revoke_execute: ddl.revokeExecute({ schema: 'public', name: 'count_users', arguments: '', isProcedure: false }),
+  revoke_execute: ddl.revokeExecute({ schema: 'public', name: 'count_users', arguments: '', inputTypes: '', isProcedure: false }),
   revoke_execute_arguments: ddl.revokeExecute({
     schema: 'public',
     name: 'bizzi_proc',
     arguments: 'IN a integer, IN b text',
+    inputTypes: 'pg_catalog.int4, pg_catalog.text',
     isProcedure: true,
   }),
+  revoke_execute_typed: ddl.revokeExecute(TYPED),
+  search_path_typed: ddl.emptySearchPath(TYPED),
   extension_create: ddl.createExtension('ltree', 'extensions'),
   extension_create_fixed: ddl.createExtension('uuid-ossp'),
   extension_drop: ddl.dropExtension('ltree'),
-  extension_update: ddl.updateExtension('ltree'),
+  extension_update: ddl.updateExtension('ltree', '1.3'),
   timeout: ddl.setStatementTimeout('anon', 12_000),
   timeout_ms: ddl.setStatementTimeout('anon', 1500),
   timeout_none: ddl.setStatementTimeout('anon', 0),
@@ -116,7 +128,7 @@ $change$;`);
 
   test('identifiers and literals are quoted', () => {
     expect(ddl.dropExtension('a"b')).toBe('DROP EXTENSION "a""b";');
-    expect(ddl.updateExtension('uuid-ossp')).toBe('ALTER EXTENSION "uuid-ossp" UPDATE;');
+    expect(ddl.updateExtension('uuid-ossp', "1'2")).toContain(`ALTER EXTENSION "uuid-ossp" UPDATE TO '1''2';`);
     expect(ddl.createExtension('uuid-ossp')).toBe('CREATE EXTENSION "uuid-ossp";');
     expect(ddl.deleteUser("x' OR true")).toContain("WHERE id = 'x'' OR true';");
   });

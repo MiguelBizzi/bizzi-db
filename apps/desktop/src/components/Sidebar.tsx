@@ -291,7 +291,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 aria-label={t('shell.sidebar.createAria')}
                 aria-haspopup="menu"
                 aria-expanded={createMenu != null}
-                onMouseDown={(event) => event.stopPropagation()}
+                data-menu-trigger
                 onClick={toggleCreateMenu}
                 className={`p-1 rounded-md hover:bg-accent text-primary border border-sidebar-border transition-colors ${
                   createMenu ? 'bg-accent' : 'bg-muted'
@@ -663,7 +663,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
             aria-label={t('shell.sidebar.createAria')}
             aria-haspopup="menu"
             aria-expanded={createMenu != null}
-            onMouseDown={(event) => event.stopPropagation()}
+            data-menu-trigger
             onClick={toggleCreateMenu}
             className={`${RAIL_BUTTON_CLASS} ${createMenu ? 'bg-accent' : ''}`}
           >

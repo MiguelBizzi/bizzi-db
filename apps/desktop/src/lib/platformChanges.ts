@@ -346,7 +346,7 @@ export function extensionUpdateStep(
   { name, newVersion }: { name: string; newVersion: string },
   ctx: ChangeContext,
 ): AccessStep {
-  return stage(extensionKey(name), ctx, (ddl) => ddl.updateExtension(name), {
+  return stage(extensionKey(name), ctx, (ddl) => ddl.updateExtension(name, newVersion), {
     objectKind: 'extension',
     action: 'alter',
     name,

@@ -1,9 +1,10 @@
-import type { ReactNode } from 'react';
+import type { KeyboardEvent as ReactKeyboardEvent, ReactNode } from 'react';
 import { AnimatePresence } from 'motion/react';
 import { Popover } from './Popover';
 import { useEffect, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
+import { createPortal, flushSync } from 'react-dom';
 import { ChevronRight } from 'lucide-react';
+import { menuKey } from '../../lib/menuKeys';
 
 export interface ContextMenuItem {
   id: string;
@@ -28,14 +29,48 @@ const PANEL =
   'min-w-44 bg-popover border border-border rounded-xl shadow-2xl p-1.5 text-xs text-popover-foreground';
 
 const ITEM =
-  'w-full flex items-center justify-between gap-3 px-2.5 py-1.5 rounded-lg text-left font-sans hover:bg-accent disabled:opacity-40 disabled:pointer-events-none disabled:hover:bg-transparent';
+  'w-full flex items-center justify-between gap-3 px-2.5 py-1.5 rounded-lg text-left font-sans hover:bg-accent focus-visible:outline-none focus-visible:bg-accent focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/60 disabled:opacity-40 disabled:pointer-events-none disabled:hover:bg-transparent';
 
 const ITEM_DEFAULT = 'text-foreground';
 const ITEM_DANGER = 'text-rose-400 hover:bg-rose-500/10';
 
+let lastInput: 'key' | 'pointer' = 'pointer';
+if (typeof window !== 'undefined') {
+  // Capturing, as components stop these events. WebKit does not focus a button that is clicked, so
+  // the focused element does not tell how a menu was opened.
+  window.addEventListener('keydown', () => (lastInput = 'key'), true);
+  window.addEventListener('pointerdown', () => (lastInput = 'pointer'), true);
+}
+
+function enabledItems(menu: Element): HTMLElement[] {
+  return [...menu.querySelectorAll<HTMLElement>('[role="menuitem"]:enabled')].filter(
+    (item) => item.closest('[role="menu"]') === menu,
+  );
+}
+
+/** The items' keyboard focus must not scroll the page: a scroll closes the menu. */
+const focus = (element: HTMLElement | null | undefined) => element?.focus({ preventScroll: true });
+
+/**
+ * Opened from the keyboard, it takes the focus and gives it back when it closes. Its button needs
+ * `data-menu-trigger` and `aria-expanded`, so that a click on it closes the menu instead of
+ * opening it again.
+ */
 export function ContextMenu({ x, y, items, onClose }: ContextMenuProps) {
   const ref = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState({ left: x, top: y });
+  const returnTo = useRef<HTMLElement>(null);
+
+  useEffect(() => {
+    const panel = ref.current;
+    if (!panel || lastInput !== 'key' || panel.contains(document.activeElement)) return;
+    returnTo.current = document.activeElement as HTMLElement | null;
+    focus(enabledItems(panel)[0] ?? panel);
+  }, []);
+
+  const releaseFocus = () => {
+    if (ref.current?.contains(document.activeElement)) focus(returnTo.current);
+  };
 
   useEffect(() => {
     const el = ref.current;
@@ -49,8 +84,14 @@ export function ContextMenu({ x, y, items, onClose }: ContextMenuProps) {
 
   useEffect(() => {
     const onPointer = (event: MouseEvent) => {
-      if (ref.current?.contains(event.target as Node)) return;
+      const target = event.target as Element;
+      if (ref.current?.contains(target)) return;
+      if (target.closest?.('[data-menu-trigger][aria-expanded="true"]')) return;
       onClose();
+    };
+    // A click without a mousedown: another menu's button, pressed with the keyboard.
+    const onKeyboardClick = (event: MouseEvent) => {
+      if (event.detail === 0) onPointer(event);
     };
     const onKey = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
@@ -58,33 +99,85 @@ export function ContextMenu({ x, y, items, onClose }: ContextMenuProps) {
         onClose();
       }
     };
-    const onScroll = () => onClose();
+    const onScroll = () => {
+      releaseFocus();
+      onClose();
+    };
     document.addEventListener('mousedown', onPointer);
+    document.addEventListener('click', onKeyboardClick, true);
     document.addEventListener('keydown', onKey);
     document.addEventListener('scroll', onScroll, true);
     return () => {
       document.removeEventListener('mousedown', onPointer);
+      document.removeEventListener('click', onKeyboardClick, true);
       document.removeEventListener('keydown', onKey);
       document.removeEventListener('scroll', onScroll, true);
     };
   }, [onClose]);
 
+  const onKeyDown = (event: ReactKeyboardEvent) => {
+    if (event.metaKey || event.ctrlKey || event.altKey) return;
+    // React passes the event on to the component that drew the menu, such as the grid.
+    event.stopPropagation();
+    const target = event.target as HTMLElement;
+    const menu = target.closest('[role="menu"]');
+    if (!menu) return;
+    const items = enabledItems(menu);
+    const index = items.indexOf(target);
+    const action = menuKey(event.key, {
+      index,
+      count: items.length,
+      hasSubmenu: items[index]?.getAttribute('aria-haspopup') === 'menu',
+      inSubmenu: menu !== ref.current,
+    });
+    if (action === undefined) return;
+    if (action === 'choose') {
+      // The button is pressed by the browser. A key held since the menu opened is not a choice.
+      if (event.repeat) event.preventDefault();
+      return;
+    }
+    event.preventDefault();
+    if (action === 'close') {
+      releaseFocus();
+      onClose();
+    } else if (action === 'submenu') {
+      if (target.getAttribute('aria-expanded') !== 'true') flushSync(() => target.click());
+      const submenu = target.parentElement?.querySelector('[role="menu"]');
+      focus(submenu && enabledItems(submenu)[0]);
+    } else if (action === 'back') {
+      const parent = menu.parentElement?.querySelector<HTMLElement>(':scope > [role="menuitem"]');
+      focus(parent);
+      parent?.click();
+    } else {
+      focus(items[action]);
+    }
+  };
+
+  const choose = (item: ContextMenuItem) => {
+    // First, as the item may move the focus itself.
+    releaseFocus();
+    item.onSelect?.();
+    onClose();
+  };
+
   return createPortal(
     <Popover
       ref={ref}
       role="menu"
-      className={`fixed z-[220] ${PANEL}`}
+      tabIndex={-1}
+      onKeyDown={onKeyDown}
+      className={`fixed z-[220] outline-none ${PANEL}`}
       style={{ left: pos.left, top: pos.top, transformOrigin: 'top left' }}
     >
       {items.map((item) => (
-        <MenuRow key={item.id} item={item} onClose={onClose} />
+        <MenuRow key={item.id} item={item} onChoose={choose} />
       ))}
     </Popover>,
     document.body
   );
 }
 
-function MenuRow({ item, onClose }: { item: ContextMenuItem; onClose: () => void }) {
+function MenuRow({ item, onChoose }: { item: ContextMenuItem; onChoose: (item: ContextMenuItem) => void }) {
   const [open, setOpen] = useState(false);
   const [flip, setFlip] = useState(false);
   const rowRef = useRef<HTMLDivElement>(null);
@@ -128,7 +221,11 @@ function MenuRow({ item, onClose }: { item: ContextMenuItem; onClose: () => void
         onMouseEnter={() => {
           if (!item.disabled) setOpen(true);
         }}
-        onMouseLeave={() => setOpen(false)}
+        onMouseLeave={() => {
+          // The keyboard is in the submenu, and would lose its place.
+          if (rowRef.current?.querySelector('[role="menu"]')?.contains(document.activeElement)) return;
+          setOpen(false);
+        }}
       >
         <button
           type="button"
@@ -153,7 +250,7 @@ function MenuRow({ item, onClose }: { item: ContextMenuItem; onClose: () => void
             }`}
           >
             {item.submenu.map((child) => (
-              <MenuRow key={child.id} item={child} onClose={onClose} />
+              <MenuRow key={child.id} item={child} onChoose={onChoose} />
             ))}
           </Popover>
         )}
@@ -169,9 +266,7 @@ function MenuRow({ item, onClose }: { item: ContextMenuItem; onClose: () => void
       disabled={item.disabled}
       className={itemClass}
       onClick={() => {
-        if (item.disabled) return;
-        item.onSelect?.();
-        onClose();
+        if (!item.disabled) onChoose(item);
       }}
     >
       {body}

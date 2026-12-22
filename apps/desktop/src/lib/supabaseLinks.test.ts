@@ -40,7 +40,10 @@ describe('dashboard links', () => {
   test('no page is in two cards, and the last card repeats only what it explains', () => {
     const listed = Object.values(CARD_PAGES).flat();
     expect(new Set(listed).size).toBe(listed.length);
-    expect(DASHBOARD_ONLY.length).toBeGreaterThan(0);
+    for (const { id, pages: explained } of DASHBOARD_ONLY) {
+      const repeated = explained.filter((page) => (listed as DashboardPage[]).includes(page));
+      expect(repeated.filter((page) => page !== id)).toEqual([]);
+    }
   });
 });
 
@@ -87,6 +90,9 @@ describe('the opener scope', () => {
       `${BASE}/x/..`,
       `${BASE}/..?a=1`,
       `${BASE}/..#a`,
+      `${BASE}/x/.. `,
+      `${BASE}/x/..\u0000`,
+      `${BASE}/x/..\u001f `,
       `${BASE}/%2e%2E/%2E./account`,
       `${BASE}\\..\\..\\account`,
       `${BASE}/.\t./.\n./account`,

@@ -10,6 +10,7 @@ const SOURCES = [
   'crates/core/src/engines.rs',
   'crates/storage/src/secrets.rs',
   'crates/supabase/src/endpoint.rs',
+  'crates/supabase/src/overview/find.rs',
   'crates/postgres/src/connect_error.rs',
   'crates/postgres/src/tls.rs',
   'apps/desktop/src-tauri/src/lib.rs',

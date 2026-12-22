@@ -1,4 +1,5 @@
 import type { PlatformSection } from '@db/shared';
+import { RUST_MESSAGES } from './rustMessages';
 
 export interface UserSearchState {
   term: string;
@@ -8,18 +9,19 @@ export interface UserSearchState {
   failure?: { cause: unknown };
 }
 
-/** Shows only the latest search. An empty term ends it, and repeating one keeps its users in sight. */
+const tookTooLong = (cause: unknown) => RUST_MESSAGES[String(cause)] === 'errors.rust.userSearchTooSlow';
+
+/** Shows only the latest search. */
 export function createUserSearch(
   fetchUsers: (connectionId: string, term: string) => Promise<PlatformSection>,
   emit: (state: UserSearchState | undefined) => void,
-): (connectionId: string, term: string) => Promise<void> {
+) {
   let latest = 0;
-  let shown: { connectionId: string; term: string; section: PlatformSection } | undefined;
-  return async (connectionId, text) => {
+  let asked: { connectionId: string; term: string; section?: PlatformSection; tooSlow?: boolean } | undefined;
+
+  const run = async (connectionId: string, term: string, kept?: PlatformSection) => {
     const search = ++latest;
-    const term = text.trim();
-    const kept = shown?.connectionId === connectionId && shown.term === term ? shown.section : undefined;
-    shown = undefined;
+    asked = term ? { connectionId, term } : undefined;
     if (!term) {
       emit(undefined);
       return;
@@ -28,10 +30,25 @@ export function createUserSearch(
     try {
       const section = await fetchUsers(connectionId, term);
       if (search !== latest) return;
-      shown = { connectionId, term, section };
+      asked = { connectionId, term, section };
       emit({ term, loading: false, section });
     } catch (cause) {
-      if (search === latest) emit({ term, loading: false, failure: { cause } });
+      if (search !== latest) return;
+      asked = { connectionId, term, tooSlow: tookTooLong(cause) };
+      emit({ term, loading: false, failure: { cause } });
     }
+  };
+
+  return {
+    /** An empty term ends the search. */
+    search: (connectionId: string, text: string) => run(connectionId, text.trim()),
+    /**
+     * Repeats the search, as the users may have changed, with the ones it found still in sight. One
+     * that took too long would again, so it is left to the user. Another connection ends it.
+     */
+    refresh: async (connectionId: string) => {
+      if (asked?.connectionId !== connectionId) return run(connectionId, '');
+      if (!asked.tooSlow) return run(connectionId, asked.term, asked.section);
+    },
   };
 }

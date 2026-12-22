@@ -1,7 +1,8 @@
 import { createContext, useContext, useState } from 'react';
 import { AnimatePresence } from 'motion/react';
 import { ExternalLink } from 'lucide-react';
-import { useI18n } from '../../i18n';
+import { useI18n, type T } from '../../i18n';
+import { shortcutLabel } from '../../lib/commands/shortcutLabel';
 import {
   bucketUrl,
   CARD_PAGES,
@@ -87,6 +88,20 @@ export function useUserLink(): (userId: string) => ContextMenuItem[] {
       : [];
 }
 
+export function dashboardItems(
+  pages: readonly DashboardPage[],
+  t: T,
+  onSelect: (page: DashboardPage) => void,
+): ContextMenuItem[] {
+  return pages.map((page) => ({
+    id: page,
+    label: t(`platform.dashboard.pages.${page}`),
+    hint: page === 'home' ? shortcutLabel('view.dashboard') : undefined,
+    icon: <OpensBrowser />,
+    onSelect: () => onSelect(page),
+  }));
+}
+
 /** The dashboard's pages about one card. */
 export function DashboardMenu({ card, title }: { card: string; title: string }) {
   const { t } = useI18n();
@@ -103,8 +118,7 @@ export function DashboardMenu({ card, title }: { card: string; title: string }) 
         aria-expanded={Boolean(menu)}
         aria-label={`${t('platform.dashboard.open')}: ${title}`}
         title={t('platform.dashboard.signIn')}
-        // The menu closes on any mousedown outside it, and this click would open it again.
-        onMouseDown={(event) => event.stopPropagation()}
+        data-menu-trigger
         onClick={(event) => {
           const { left, bottom } = event.currentTarget.getBoundingClientRect();
           setMenu(menu ? undefined : { x: left, y: bottom + 4 });
@@ -118,12 +132,7 @@ export function DashboardMenu({ card, title }: { card: string; title: string }) 
           <ContextMenu
             x={menu.x}
             y={menu.y}
-            items={pages.map((page) => ({
-              id: page,
-              label: t(`platform.dashboard.pages.${page}`),
-              icon: <OpensBrowser />,
-              onSelect: () => dashboard.open(dashboardUrl(dashboard.projectRef, page)),
-            }))}
+            items={dashboardItems(pages, t, (page) => dashboard.open(dashboardUrl(dashboard.projectRef, page)))}
             onClose={() => setMenu(undefined)}
           />
         )}

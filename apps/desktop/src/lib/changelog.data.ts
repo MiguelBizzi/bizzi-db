@@ -47,6 +47,10 @@ export const UPCOMING: UpcomingEntry | null = {
     },
     {
       "kind": "new",
+      "text": "Row and context menus work from the keyboard: the arrow keys move, Enter chooses and Escape goes back to where you were."
+    },
+    {
+      "kind": "new",
       "text": "File uploads stay in the Supabase dashboard."
     },
     {

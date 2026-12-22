@@ -360,6 +360,26 @@ async fn the_right_to_run_a_function_is_revoked_or_the_change_fails() {
         answer("postgres", overloads, "revoke_execute_arguments", left).await,
         "1"
     );
+    let refusal = |results: &[QueryExecutionResult]| error(results).expect("an error").to_string();
+    let missing = run(
+        "postgres",
+        "SELECT 1",
+        "revoke_execute_arguments",
+        "SELECT 1",
+    )
+    .await;
+    assert!(
+        refusal(&missing)
+            .contains("the function public.bizzi_proc(IN a integer, IN b text) was not found"),
+        "{missing:?}"
+    );
+    let revoked =
+        "REVOKE EXECUTE ON FUNCTION public.count_users() FROM PUBLIC, anon, authenticated";
+    let nothing = run("postgres", revoked, "revoke_execute", "SELECT 1").await;
+    assert!(
+        refusal(&nothing).contains("neither anon nor authenticated could run public.count_users()"),
+        "{nothing:?}"
+    );
     let others = "GRANT CREATE ON SCHEMA public TO supabase_admin; \
         CREATE PROCEDURE public.bizzi_proc(a int, b text) LANGUAGE sql AS 'SELECT 1'; \
         GRANT EXECUTE ON PROCEDURE public.bizzi_proc(int, text) TO postgres WITH GRANT OPTION; \
@@ -381,6 +401,36 @@ async fn the_right_to_run_a_function_is_revoked_or_the_change_fails() {
 
 #[tokio::test]
 #[ignore = "requires the Supabase seed (docker compose up -d --wait supabase)"]
+async fn a_function_is_found_whatever_the_search_path() {
+    // Without its schema, `bizzi_kind` would name the type of the other function in one of the paths.
+    let typed = "CREATE TYPE extensions.bizzi_kind AS ENUM ('a'); \
+        CREATE TYPE public.bizzi_kind AS ENUM ('a'); \
+        CREATE FUNCTION public.\"bizzi typed\"(a extensions.bizzi_kind, b int[]) RETURNS int \
+          LANGUAGE sql AS 'SELECT 1'; \
+        CREATE FUNCTION public.\"bizzi typed\"(a public.bizzi_kind, b int[]) RETURNS int \
+          LANGUAGE sql AS 'SELECT 1'";
+    for path in ["''", "public", "extensions, public"] {
+        let setup = format!("{typed}; SET LOCAL search_path = {path}");
+        for (name, changed) in [
+            (
+                "revoke_execute_typed",
+                "NOT has_function_privilege('anon', oid, 'EXECUTE')",
+            ),
+            ("search_path_typed", "proconfig IS NOT NULL"),
+        ] {
+            let check = format!(
+                "SELECT string_agg((SELECT typnamespace::regnamespace::text FROM pg_type t \
+                   WHERE t.oid = proargtypes[0]), ' ') \
+                 FROM pg_proc WHERE proname = 'bizzi typed' AND {changed}"
+            );
+            let schema = answer("supabase_admin", &setup, name, &check).await;
+            assert_eq!(schema, "extensions", "{name} with {path}");
+        }
+    }
+}
+
+#[tokio::test]
+#[ignore = "requires the Supabase seed (docker compose up -d --wait supabase)"]
 async fn an_extension_is_updated_to_its_newest_version() {
     let newest = "SELECT installed_version = default_version FROM pg_available_extensions WHERE name = 'ltree'";
     let old = "CREATE EXTENSION ltree SCHEMA extensions VERSION '1.1'";
@@ -391,6 +441,14 @@ async fn an_extension_is_updated_to_its_newest_version() {
     assert_eq!(
         answer("postgres", old, "extension_update", newest).await,
         "true"
+    );
+    let current = "CREATE EXTENSION ltree SCHEMA extensions VERSION '1.3'";
+    let results = run("postgres", current, "extension_update", "SELECT 1").await;
+    assert!(
+        error(&results)
+            .expect("an error")
+            .contains("the extension ltree 1.3 is already installed"),
+        "{results:?}"
     );
 }
 

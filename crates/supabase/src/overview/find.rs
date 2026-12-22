@@ -334,6 +334,29 @@ mod tests {
 
     #[tokio::test]
     #[ignore = "requires the Supabase seed (docker compose up -d --wait supabase)"]
+    async fn a_whole_email_is_found_whether_or_not_the_user_signs_in_through_sso() {
+        const INSTANCE: &str = "00000000-0000-0000-0000-000000000000";
+        let setup = format!(
+            "{HOSTED}; INSERT INTO pg_temp.users (id, email, instance_id, is_sso_user, is_anonymous, created_at) \
+             SELECT gen_random_uuid(), email, instance::uuid, sso, false, now() FROM (VALUES \
+               ('ana@bizzi.test', '{INSTANCE}', false), ('bia@bizzi.test', NULL, false), \
+               ('caio@bizzi.test', '{INSTANCE}', true), ('Davi@Bizzi.test', '{INSTANCE}', true), \
+               ('ana@bizzi.test.br', '{INSTANCE}', false)) mock (email, instance, sso)"
+        );
+        for (term, expected) in [
+            ("ANA@bizzi.test", "ana@bizzi.test"),
+            ("bia@bizzi.test", "bia@bizzi.test"),
+            ("caio@bizzi.test", "caio@bizzi.test"),
+            ("davi@bizzi.test", "Davi@Bizzi.test"),
+        ] {
+            let sql = sql(&Shape::full(), Match::Whole, &format!("'{term}'"), "''")
+                .replace("auth.users", "pg_temp.users");
+            assert_eq!(names(&after(&setup, &sql).await, "user"), [expected]);
+        }
+    }
+
+    #[tokio::test]
+    #[ignore = "requires the Supabase seed (docker compose up -d --wait supabase)"]
     async fn a_search_answers_through_the_reader() {
         let (reader, known) = (seed_reader("postgres"), KnownShape::default());
         for (term, expected) in [

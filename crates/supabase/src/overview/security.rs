@@ -26,6 +26,12 @@ WITH found AS (
   UNION ALL
   SELECT 'definerFunction', n.nspname, p.proname, json_build_object(
     'arguments', pg_get_function_identity_arguments(p.oid),
+    'inputTypes', array_to_string(ARRAY(
+      SELECT quote_ident(tn.nspname) || '.' || quote_ident(t.typname)
+      FROM unnest(p.proargtypes) WITH ORDINALITY input (type, place)
+      JOIN pg_type t ON t.oid = input.type
+      JOIN pg_namespace tn ON tn.oid = t.typnamespace
+      ORDER BY place), ', '),
     'procedure', (p.prokind = 'p')::text,
     'roles', callers.roles,
     'fixedSearchPath', EXISTS (
@@ -190,6 +196,7 @@ mod tests {
                 [
                     &item["name"],
                     &details["arguments"],
+                    &details["inputTypes"],
                     &details["roles"],
                     &details["fixedSearchPath"],
                     &details["procedure"],
@@ -203,6 +210,7 @@ mod tests {
                 [
                     "bizzi_signed_in",
                     "IN a integer, IN b text",
+                    "pg_catalog.int4, pg_catalog.text",
                     "authenticated",
                     "true",
                     "true"
@@ -210,11 +218,19 @@ mod tests {
                 [
                     "count_done_todos",
                     "owner_id bigint",
+                    "pg_catalog.int8",
                     "anon, authenticated",
                     "true",
                     "false"
                 ],
-                ["count_users", "", "anon, authenticated", "false", "false"],
+                [
+                    "count_users",
+                    "",
+                    "",
+                    "anon, authenticated",
+                    "false",
+                    "false"
+                ],
             ]
         );
         assert_eq!(metric(&data, "definerFunctions"), 3);

@@ -28,6 +28,11 @@ describe('menu command handler wiring', () => {
     expect(dead).toEqual([]);
   });
 
+  test('the dashboard command is enabled by the project the links go to', () => {
+    expect(HANDLER_FILES[0]).toMatch(/dashboardLink: Boolean\(dashboardRef\)/);
+    expect(HANDLER_FILES[0]).toMatch(/projectRef: dashboardRef\b/);
+  });
+
   test('the generated Go to Tab commands have a handler generator', () => {
     expect(tabCommands).toHaveLength(9);
     const generated = HANDLER_FILES[0].includes('view.tab.${');

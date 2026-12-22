@@ -192,7 +192,10 @@ export interface BucketSettings {
 }
 
 export interface RoutineRef extends TableRef {
+  /** As the server shows them, which leaves out the schemas in the `search_path` of the time. */
   arguments: string;
+  /** The types of the input arguments with their schemas, which name the same function anywhere. */
+  inputTypes: string;
   isProcedure: boolean;
 }
 
@@ -211,7 +214,7 @@ export interface PlatformDdl {
   revokeExecute(routine: RoutineRef): string;
   createExtension(name: string, schema?: string): string;
   dropExtension(name: string): string;
-  updateExtension(name: string): string;
+  updateExtension(name: string, version: string): string;
   setStatementTimeout(role: string, ms: number | null): string;
   setJobActive(jobId: string, active: boolean): string;
   cancelQuery(pid: number, startedAt: string): string;

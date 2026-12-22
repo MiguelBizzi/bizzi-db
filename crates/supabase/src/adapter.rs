@@ -52,8 +52,9 @@ async fn connect_within(
         probe(inner.as_ref())
             .await
             .map_err(|message| hinted(cfg, message))?;
-        let (reader, details) = (CatalogReader::new(cfg), CatalogReader::new(cfg));
-        Ok(Box::new(SupabaseSession::new(inner, reader, details)) as Box<dyn Session>)
+        let [reader, details, users] = std::array::from_fn(|_| CatalogReader::new(cfg));
+        let session = SupabaseSession::new(inner, reader, details, users);
+        Ok(Box::new(session) as Box<dyn Session>)
     })
     .await
 }

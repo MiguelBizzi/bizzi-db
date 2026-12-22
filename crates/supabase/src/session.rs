@@ -16,6 +16,9 @@ pub struct SupabaseSession {
     reader: CatalogReader,
     /// Apart from `reader`, whose reads take turns: a slow query here would hold them all back.
     details: CatalogReader,
+    /// Apart from `details`, as a search can read a large table until its time limit. Like the others,
+    /// it connects on its first read.
+    users: CatalogReader,
     shape: KnownShape,
     access: Mutex<AccessState>,
 }
@@ -41,11 +44,13 @@ impl SupabaseSession {
         inner: Box<dyn Session>,
         reader: CatalogReader,
         details: CatalogReader,
+        users: CatalogReader,
     ) -> Self {
         Self {
             inner,
             reader,
             details,
+            users,
             shape: KnownShape::default(),
             access: Mutex::default(),
         }
@@ -138,7 +143,7 @@ impl Session for SupabaseSession {
     }
 
     async fn platform_users(&self, term: &str) -> Result<PlatformSection, AdapterError> {
-        overview::find::users(&self.details, &self.shape, term).await
+        overview::find::users(&self.users, &self.shape, term).await
     }
 }
 
@@ -342,7 +347,7 @@ mod tests {
             tables,
             ..FakeSession::default()
         };
-        SupabaseSession::new(Box::new(pool), reader(reads), unread())
+        SupabaseSession::new(Box::new(pool), reader(reads), unread(), unread())
     }
 
     #[tokio::test]
@@ -477,7 +482,7 @@ mod tests {
             ..FakeSession::default()
         };
         let calls = fake.calls.clone();
-        let session = SupabaseSession::new(Box::new(fake), unread(), unread());
+        let session = SupabaseSession::new(Box::new(fake), unread(), unread(), unread());
         let filters = [TableFilter {
             column: "id".into(),
             operator: FilterOperator::Eq,
@@ -530,6 +535,7 @@ mod tests {
                 ..FakeSession::default()
             }),
             silent_reader(silent.local_addr().unwrap().port()),
+            unread(),
         );
         let overview = tokio::select! {
             biased;
@@ -541,6 +547,30 @@ mod tests {
             .sections
             .iter()
             .all(|section| section.error.is_none()));
+    }
+
+    #[tokio::test]
+    async fn a_user_search_does_not_wait_for_the_details() {
+        let silent = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let shape = json!({ "relations": [], "statementsLoaded": false });
+        let found = json!({
+            "metrics": [], "items": [{ "kind": "user", "name": "ana", "details": {} }]
+        });
+        let session = SupabaseSession::new(
+            Box::new(FakeSession::default()),
+            unread(),
+            silent_reader(silent.local_addr().unwrap().port()),
+            reader(FakeSession {
+                script: Mutex::new([Ok(row(shape)), Ok(row(found))].into()),
+                ..FakeSession::default()
+            }),
+        );
+        let found = tokio::select! {
+            biased;
+            _ = session.reader_for(PlatformGroup::Details).read("SELECT 1") => panic!("the details answered first"),
+            found = session.platform_users("ana") => found.unwrap(),
+        };
+        assert_eq!(found.items.len(), 1);
     }
 
     #[tokio::test]
@@ -560,6 +590,7 @@ mod tests {
             Box::new(FakeSession::default()),
             reader(reads),
             reader(details),
+            unread(),
         );
         for group in [PlatformGroup::Essentials, PlatformGroup::Details] {
             session.platform_overview(group).await.unwrap();

@@ -14,6 +14,10 @@ export const UNTOUCHED = {
   job: 'Nothing was changed: this role sees no job with the id {id} that it can change.',
   access: 'Nothing was changed: the anon or authenticated role could still read or change {id}.',
   execute: 'Nothing was changed: the anon or authenticated role could still run {id}.',
+  executeNone: 'Nothing was changed: neither anon nor authenticated could run {id}.',
+  function: 'Nothing was changed: the function {id} was not found.',
+  extensionSame: 'Nothing was changed: the extension {id} is already installed.',
+  extensionOther: 'Nothing was changed: the update did not lead to {id}.',
 } as const;
 
 /**
@@ -22,16 +26,18 @@ export const UNTOUCHED = {
  * the same transaction.
  */
 function orFail(statement: string, failed: string, what: keyof typeof UNTOUCHED, id: string): string {
+  return block([statement, failIf(failed, what, id)]);
+}
+
+function failIf(condition: string, what: keyof typeof UNTOUCHED, id: string): string {
   const message = quoteLiteral(UNTOUCHED[what].replace('{id}', () => id));
-  const body = `
-BEGIN
-  ${statement}
-  IF ${failed} THEN
+  return `IF ${condition} THEN
     RAISE EXCEPTION USING MESSAGE = ${message};
-  END IF;
-END
-`;
-  return `DO ${dollarQuote(body, 'change')};`;
+  END IF;`;
+}
+
+function block(steps: string[]): string {
+  return `DO ${dollarQuote(`\nBEGIN\n  ${steps.join('\n  ')}\nEND\n`, 'change')};`;
 }
 
 const updateUser = (id: string, change: string) =>
@@ -117,30 +123,27 @@ export function revokeApiAccess(table: TableRef): string {
   );
 }
 
-/** `arguments` is the server's own text for them. */
+const signature = (routine: RoutineRef) => `${qualify(routine)}(${routine.inputTypes})`;
+
 export function emptySearchPath(routine: RoutineRef): string {
   const kind = routine.isProcedure ? 'PROCEDURE' : 'FUNCTION';
-  return `ALTER ${kind} ${qualify(routine)}(${routine.arguments}) SET search_path = '';`;
+  return `ALTER ${kind} ${signature(routine)} SET search_path = '';`;
 }
 
-/**
- * Checked like `revokeApiAccess`. The function is looked up by the server's own text for its
- * arguments, which a cast to `regprocedure` does not accept, and one that is not found fails too.
- */
+/** Checked like `revokeApiAccess`. */
 export function revokeExecute(routine: RoutineRef): string {
-  const { schema, name, isProcedure } = routine;
-  const kind = isProcedure ? 'PROCEDURE' : 'FUNCTION';
-  return orFail(
-    `REVOKE EXECUTE ON ${kind} ${qualify(routine)}(${routine.arguments}) FROM PUBLIC, anon, authenticated;`,
-    `NOT EXISTS (
-    SELECT 1 FROM pg_proc
-    WHERE pronamespace = ${quoteLiteral(quoteIdent(schema))}::regnamespace AND proname = ${quoteLiteral(name)}
-      AND pg_get_function_identity_arguments(oid) = ${quoteLiteral(routine.arguments)}
-      AND NOT has_function_privilege('anon', oid, 'EXECUTE')
-      AND NOT has_function_privilege('authenticated', oid, 'EXECUTE'))`,
-    'execute',
-    `${schema}.${name}(${routine.arguments})`,
-  );
+  const kind = routine.isProcedure ? 'PROCEDURE' : 'FUNCTION';
+  const named = quoteLiteral(signature(routine));
+  const id = `${routine.schema}.${routine.name}(${routine.arguments})`;
+  const canRun = ['anon', 'authenticated']
+    .map((role) => `has_function_privilege('${role}', ${named}, 'EXECUTE')`)
+    .join('\n    OR ');
+  return block([
+    failIf(`to_regprocedure(${named}) IS NULL`, 'function', id),
+    failIf(`NOT (${canRun})`, 'executeNone', id),
+    `REVOKE EXECUTE ON ${kind} ${signature(routine)} FROM PUBLIC, anon, authenticated;`,
+    failIf(canRun, 'execute', id),
+  ]);
 }
 
 /** Without a schema the extension goes where its control file says. */
@@ -152,8 +155,16 @@ export function dropExtension(name: string): string {
   return `DROP EXTENSION ${quoteIdent(name)};`;
 }
 
-export function updateExtension(name: string): string {
-  return `ALTER EXTENSION ${quoteIdent(name)} UPDATE;`;
+/** The server only gives a notice when the extension is already at the version. */
+export function updateExtension(name: string, version: string): string {
+  const installed = `EXISTS (
+    SELECT 1 FROM pg_extension WHERE extname = ${quoteLiteral(name)} AND extversion = ${quoteLiteral(version)})`;
+  const id = `${name} ${version}`;
+  return block([
+    failIf(installed, 'extensionSame', id),
+    `ALTER EXTENSION ${quoteIdent(name)} UPDATE TO ${quoteLiteral(version)};`,
+    failIf(`NOT ${installed}`, 'extensionOther', id),
+  ]);
 }
 
 /**

@@ -400,9 +400,9 @@ async fn the_overview_reads_the_seeded_project() {
         items(security),
         [
             "definerFunction public.count_done_todos arguments=owner_id bigint,\
-             fixedSearchPath=true,procedure=false,roles=anon, authenticated",
+             fixedSearchPath=true,inputTypes=pg_catalog.int8,procedure=false,roles=anon, authenticated",
             "definerFunction public.count_users arguments=,\
-             fixedSearchPath=false,procedure=false,roles=anon, authenticated",
+             fixedSearchPath=false,inputTypes=,procedure=false,roles=anon, authenticated",
             "openTable public.open_notes ",
             "bypassView public.todo_titles ",
             "noPolicyTable public.users "
