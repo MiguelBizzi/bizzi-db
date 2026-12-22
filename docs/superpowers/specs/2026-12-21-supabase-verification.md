@@ -13,7 +13,7 @@ From the controller's full run at c8f4199, with all five database services up. C
 | `cargo fmt --check` | passed |
 | `cargo clippy --workspace --all-targets -- -D warnings` | passed |
 | `bun run lint` | passed, 7 of 7 |
-| Frontend tests | 2250 passed, 0 failed; 2258 after merging `main` at 190a570 |
+| Frontend tests | 2250 passed, 0 failed; 2258 after merging `main` at 190a570; 2259 at 9889a5f, where all 480 Rust tests also passed with every live database |
 | Rust tests including the live ones | 428 passed, 0 failed, 0 ignored |
 | `cargo test -p db-desktop` | 38 passed |
 
@@ -60,19 +60,19 @@ S is the seed on screen in the built app, C the cloud project. "Partly" names wh
 
 | # | Flow | S | C | Evidence |
 |---|---|---|---|---|
-| 1 | Paste each string from the Connect dialog | partly | not run | A pooler string on 6543 with the placeholder password was corrected to 5432 with an empty password (browser preview); a local string connected |
-| 2 | Test, save, connect, reconnect, restart, edit | partly | not run | Connect, save, quit and reopen with every tab restored, recovery after the server was stopped and started. Editing a saved profile not seen |
-| 3 | Password storage and logs | not run | n/a | Covered by existing storage and redaction tests |
-| 4 | SSH tunnel and SSL modes | not run | not run | The certificate and an SSH host are missing |
-| 5 | Sidebar scope, search, locks, disabled actions | passed | not run | Scope, labels, locks, disabled menus, View Structure, read-only rows with the reason |
-| 6 | Grid, 50,000 rows, foreign key sheet, copy | partly | not run | Browsing only |
-| 7 | Pending Changes | passed | not run | Stage, undo, approve, confirm, discard; changes staged on two connections stay apart |
-| 8 | Tables, columns, indexes, views, functions | partly | not run | Create and drop a table, create a view (`security_invoker` stored), edit a view (both options kept). Columns, indexes and functions not seen on Supabase |
-| 9 | Policies and row level security | passed | not run | Enable, template, drop, badge; checked in the database |
-| 10 | Overview | passed | not run | Counts, bucket filter, Realtime, row level security, materialized view, missing publication, limited user, server down and back |
-| 11 | SQL editor | partly | not run | Queries, and an open transaction left alone for 48 s of background checks, then rolled back |
-| 12 | Export, ERD, metrics, activity log | not run | n/a | The save window could not be driven by the test tool |
-| 13 | Command palette, menu, shortcut | partly | n/a | Menu and shortcuts; the palette not seen |
+| 1 | Paste each string from the Connect dialog | partly | partly | A pooler string on 6543 with the placeholder password was corrected to 5432 with an empty password (browser preview); a local string connected. The pooler string was used to connect to the cloud project |
+| 2 | Test, save, connect, reconnect, restart, edit | partly | passed | Connect, save, quit and reopen with every tab restored, recovery after the server was stopped and started. Editing a saved profile not seen. Cloud: test, save, connect, then edit the saved connection and reconnect without retyping the password |
+| 3 | Password storage and logs | not run | passed | Covered by existing storage and redaction tests. Cloud: the password is not in `workspace.sqlite`, nor in the test output; the data folder is 0700 and its files 0600 |
+| 4 | SSH tunnel and SSL modes | not run | partly | The certificate and an SSH host are missing. Cloud: SSL `Require` and `Enabled`. No SSH host was available |
+| 5 | Sidebar scope, search, locks, disabled actions | passed | partly | Scope, labels, locks, disabled menus, View Structure, read-only rows with the reason. Cloud: scope, the RLS badge, locked rows of `storage.objects` |
+| 6 | Grid, 50,000 rows, foreign key sheet, copy | partly | partly | Browsing only. Cloud: 50,000 rows, first and last page, sort, linked-row preview. Copy not seen |
+| 7 | Pending Changes | passed | passed | Stage, undo, approve, confirm, discard; changes staged on two connections stay apart. Cloud: a cell edit applied, checked in the database and put back |
+| 8 | Tables, columns, indexes, views, functions | partly | partly | Create and drop a table, create a view (`security_invoker` stored), edit a view (both options kept). Columns, indexes and functions not seen on Supabase. Cloud: an index and a column created and dropped. Functions not seen |
+| 9 | Policies and row level security | passed | partly | Enable, template, drop, badge; checked in the database. Cloud: both policies listed; a query as `authenticated` returned the same 72 rows as `psql` |
+| 10 | Overview | passed | passed | Counts, bucket filter, Realtime, row level security, materialized view, missing publication, limited user, server down and back. Cloud: figures match SQL, bucket filter, Open users |
+| 11 | SQL editor | partly | passed | Queries, and an open transaction left alone for 48 s of background checks, then rolled back. Cloud: single statement, and a four-statement script with a result per statement |
+| 12 | Export, ERD, metrics, activity log | not run | partly | The save window could not be driven by the test tool. Cloud: diagram and activity log seen. The metrics page shows hard-coded figures on every engine, also on `main` |
+| 13 | Command palette, menu, shortcut | passed | n/a | Menu, shortcuts and the palette entry (seen on the cloud connection) |
 | 14 | Languages, themes, narrow window | partly | n/a | Spanish; themes and a narrow window not seen |
 
 ## Step 6: edge cases

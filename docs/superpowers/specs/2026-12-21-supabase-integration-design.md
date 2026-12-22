@@ -56,7 +56,7 @@ Evidence: **screen** means seen in the built desktop app on the local seed, with
 | SSH tunnel | single host only | yes, PostgreSQL's code path | not run for Supabase |
 | TLS | yes | yes, on by default | unit; cloud with `Require` and with `Enabled`, which checks the server against Supabase's bundled root |
 | Browse, filter, sort, page | yes | yes, PostgreSQL's code path | screen for browsing; live |
-| Edit, insert, delete through Pending Changes | yes | yes; Auth and Storage rows are read-only | screen for policies, row level security, views and tables; live for rows |
+| Edit, insert, delete through Pending Changes | yes | yes; the records of stored files and of platform migrations are read-only | screen for policies, row level security, views and tables; live for rows |
 | Query editor | shell commands | SQL | screen |
 | Indexes | yes | yes, PostgreSQL's code path | live |
 | Structure editing | validation rules | table, view and function designers | screen for tables and views |
