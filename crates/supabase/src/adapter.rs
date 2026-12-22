@@ -90,12 +90,13 @@ mod tests {
     use std::time::Duration;
 
     use db_core::{Adapter, ConnectConfig, DatabaseDialect, SslMode};
+    use db_postgres::never_reached;
     use serde_json::json;
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
     use tokio::net::TcpListener;
 
     use super::{connect_within, probe, test_within, SupabaseAdapter, CONNECT_TIMEOUT};
-    use crate::endpoint::{never_reached, timed_out};
+    use crate::endpoint::timed_out;
     use crate::session::fake::FakeSession;
 
     // The empty label cannot resolve, so a lost refusal still reaches no server.
@@ -203,7 +204,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn the_driver_reads_the_same_for_a_refused_port_and_a_failed_lookup() {
+    async fn a_refused_port_and_a_failed_lookup_both_count_as_unreached() {
         let closed = {
             let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
             listener.local_addr().unwrap().port()
@@ -225,7 +226,7 @@ mod tests {
             let port = refusing_server(code, message).await;
             for error in errors(&local("127.0.0.1", port)).await {
                 assert!(!never_reached(&error), "{error}");
-                assert!(error.ends_with("db error"), "{error}");
+                assert_eq!(error, format!("FATAL {code}: {message}"));
                 assert!(!error.contains("s3cret-value"), "{error}");
             }
         }

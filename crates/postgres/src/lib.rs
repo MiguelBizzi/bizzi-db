@@ -1,3 +1,4 @@
+mod connect_error;
 mod error;
 mod filter;
 mod ident;
@@ -5,5 +6,6 @@ mod objects;
 mod session;
 mod values;
 
+pub use connect_error::never_reached;
 pub use ident::quote_ident;
 pub use session::PostgresAdapter;

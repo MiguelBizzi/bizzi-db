@@ -10,6 +10,7 @@ const SOURCES = [
   'crates/core/src/engines.rs',
   'crates/storage/src/secrets.rs',
   'crates/supabase/src/endpoint.rs',
+  'crates/postgres/src/connect_error.rs',
   'apps/desktop/src-tauri/src/lib.rs',
   'apps/desktop/src-tauri/src/ssh_tunnel.rs',
   'apps/desktop/src-tauri/src/crash_log.rs',
@@ -182,7 +183,7 @@ describe('localizeInvokeError', () => {
   });
 
   test('translates the IPv6 hint and leaves the driver message before it', () => {
-    const driver = 'Error occurred while creating a new object: error connecting to server.';
+    const driver = 'COPY failed.';
     const message = `${driver} This host may only be reachable over IPv6. If your network has no IPv6, use the session pooler string from Connect in your Supabase dashboard.`;
     expect(localizeInvokeError(message, translatorFor('en').t)).toBe(message);
     expect(localizeInvokeError(message, translatorFor('pt-BR').t)).toBe(
@@ -205,6 +206,22 @@ describe('localizeInvokeError', () => {
       expect(localizeInvokeError(timeout, t)).toBe(translated);
       expect(localizeInvokeError(hinted, t)).toBe(`${translated} ${t('errors.rust.ipv6Hint')}`);
     }
+  });
+
+  test('translates why a connection failed and keeps the driver cause', () => {
+    const unreached = 'Could not reach the server: Connection refused (os error 61)';
+    const tls = 'The TLS connection failed: server does not support TLS';
+    for (const message of [unreached, tls]) expect(localizeInvokeError(message, translatorFor('en').t)).toBe(message);
+    expect(localizeInvokeError(unreached, translatorFor('pt-BR').t)).toBe(
+      'Não foi possível acessar o servidor: Connection refused (os error 61)'
+    );
+    expect(localizeInvokeError(tls, translatorFor('es').t)).toBe('Falló la conexión TLS: server does not support TLS');
+    const { t } = translatorFor('es');
+    const hint =
+      'This host may only be reachable over IPv6. If your network has no IPv6, use the session pooler string from Connect in your Supabase dashboard.';
+    expect(localizeInvokeError(`${unreached}. ${hint}`, t)).toBe(
+      `No se pudo acceder al servidor: Connection refused (os error 61). ${t('errors.rust.ipv6Hint')}`
+    );
   });
 
   test('passes anything else through untouched', () => {

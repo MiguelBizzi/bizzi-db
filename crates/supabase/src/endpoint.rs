@@ -6,9 +6,6 @@ const POOLER_USER: &str =
 const IPV6_HINT: &str = "This host may only be reachable over IPv6. If your network has no IPv6, use the session pooler string from Connect in your Supabase dashboard.";
 
 const TIMED_OUT: &str = "The server did not answer within 15 seconds.";
-/// How tokio-postgres words a refused port, a failed DNS lookup and an OS connect timeout. It words
-/// an answer from the server as `db error`, and the pool drops the SQLSTATE.
-const UNREACHED: &str = "error connecting to server";
 
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) enum Endpoint {
@@ -43,13 +40,9 @@ pub(crate) fn check(host: &str, port: u16, user: &str) -> Result<(), String> {
     Ok(())
 }
 
-pub(crate) fn never_reached(message: &str) -> bool {
-    message.ends_with(UNREACHED)
-}
-
 /// An answer from the server, such as a wrong password, proves the host is reachable.
 pub(crate) fn with_hint(host: &str, message: String) -> String {
-    if never_reached(&message) {
+    if db_postgres::never_reached(&message) {
         on_direct_host(host, message)
     } else {
         message
@@ -132,8 +125,7 @@ mod tests {
     }
 
     const DIRECT: &str = "db.abc.supabase.co";
-    const UNREACHED: &str =
-        "Error occurred while creating a new object: error connecting to server";
+    const UNREACHED: &str = "Could not reach the server: Connection refused (os error 61)";
 
     #[test]
     fn a_direct_host_that_was_never_reached_mentions_ipv6() {
@@ -147,14 +139,12 @@ mod tests {
     #[test]
     fn an_answer_from_the_server_keeps_its_message() {
         let answers = [
-            // A wrong password or an unknown database, as the pool reports them.
-            "Error occurred while creating a new object: db error",
-            "password authentication failed for user \"postgres\"",
-            "database \"nope\" does not exist",
-            "Error occurred while creating a new object: authentication error",
-            "Error occurred while creating a new object: error performing TLS handshake",
-            "Error occurred while creating a new object: error communicating with the server",
-            "Error occurred while creating a new object: connection closed",
+            "FATAL 28P01: password authentication failed for user \"postgres\"",
+            "FATAL 3D000: database \"nope\" does not exist",
+            "authentication error: password missing",
+            "The TLS connection failed: server does not support TLS",
+            "error communicating with the server: Connection reset by peer",
+            "connection closed",
             "empty result",
         ];
         for message in answers {

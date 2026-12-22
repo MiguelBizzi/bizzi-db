@@ -1081,3 +1081,38 @@ async fn a_view_keeps_its_options_through_replace_and_recreate() {
     })
     .await;
 }
+
+#[tokio::test]
+#[ignore = "requires the Supabase seed (docker compose up -d --wait supabase)"]
+async fn a_refused_login_shows_the_server_message_and_sqlstate() {
+    let secret = "s3cret-value-never-shown";
+    let wrong_password = ConnectConfig {
+        password: secret.into(),
+        ..config()
+    };
+    let unknown_database = ConnectConfig {
+        database: "bizzi_no_such_database".into(),
+        ..config()
+    };
+    let cases = [
+        (
+            wrong_password,
+            format!(
+                "FATAL 28P01: password authentication failed for user \"{}\"",
+                config().user
+            ),
+        ),
+        (
+            unknown_database,
+            "FATAL 3D000: database \"bizzi_no_such_database\" does not exist".to_string(),
+        ),
+    ];
+    for (cfg, expected) in cases {
+        let connect = SupabaseAdapter.connect(&cfg).await.err().unwrap();
+        let test = SupabaseAdapter.test_connection(&cfg).await.unwrap_err();
+        for error in [connect, test] {
+            assert_eq!(error.to_string(), expected);
+            assert!(!format!("{error:?}").contains(secret));
+        }
+    }
+}

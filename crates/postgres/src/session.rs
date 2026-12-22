@@ -1,3 +1,4 @@
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Instant;
 
 use async_trait::async_trait;
@@ -7,12 +8,13 @@ use db_core::{
     Adapter, AdapterError, ConnectConfig, ConnectionStatus, DatabaseDialect, DatabaseSchema,
     QueryError, QueryErrorCategory, QueryExecutionResult, RoutineSource, Session, TableFilter,
 };
-use deadpool_postgres::{ManagerConfig, Pool, RecyclingMethod, Runtime};
+use deadpool_postgres::{ManagerConfig, Pool, PoolError, RecyclingMethod, Runtime};
 use native_tls::TlsConnector;
 use postgres_native_tls::MakeTlsConnector;
 use tokio_postgres::{config::SslMode, NoTls};
 use uuid::Uuid;
 
+use crate::connect_error::connect_failure;
 use crate::error::query_error_from;
 use crate::filter::where_clause;
 use crate::ident::qualify_table;
@@ -26,6 +28,18 @@ pub struct PostgresAdapter;
 
 pub struct PostgresSession {
     pool: Pool,
+    /// Set by the first connection. Failures after it keep the pool's own wording.
+    connected: AtomicBool,
+}
+
+impl PostgresAdapter {
+    /// A further pool for a server the app has already connected to.
+    pub fn side_session(&self, cfg: &ConnectConfig) -> Result<Box<dyn Session>, AdapterError> {
+        Ok(Box::new(PostgresSession {
+            pool: create_pool(cfg)?,
+            connected: AtomicBool::new(true),
+        }))
+    }
 }
 
 #[async_trait]
@@ -69,6 +83,7 @@ impl Adapter for PostgresAdapter {
     async fn connect(&self, cfg: &ConnectConfig) -> Result<Box<dyn Session>, AdapterError> {
         Ok(Box::new(PostgresSession {
             pool: create_pool(cfg)?,
+            connected: AtomicBool::new(false),
         }))
     }
 }
@@ -194,10 +209,16 @@ fn create_pool(cfg: &ConnectConfig) -> Result<Pool, AdapterError> {
 
 impl PostgresSession {
     async fn client(&self) -> Result<deadpool_postgres::Client, AdapterError> {
-        self.pool
-            .get()
-            .await
-            .map_err(|e| AdapterError::msg(e.to_string()))
+        match self.pool.get().await {
+            Ok(client) => {
+                self.connected.store(true, Ordering::Relaxed);
+                Ok(client)
+            }
+            Err(PoolError::Backend(e)) if !self.connected.load(Ordering::Relaxed) => {
+                Err(connect_failure(&e))
+            }
+            Err(e) => Err(AdapterError::msg(e.to_string())),
+        }
     }
 
     async fn query_one_i64(&self, sql: &str) -> Result<i64, AdapterError> {
@@ -834,9 +855,17 @@ async fn introspect(session: &PostgresSession) -> Result<DatabaseSchema, Adapter
 
 #[cfg(test)]
 mod tests {
-    use super::{on_delete_from_confdeltype, tokio_ssl_mode, SCHEMA_FINGERPRINT_SQL};
-    use db_core::SslMode as AppSslMode;
+    use std::sync::atomic::AtomicBool;
+
+    use db_core::{ConnectConfig, DatabaseDialect, SslMode as AppSslMode};
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    use tokio::net::TcpListener;
     use tokio_postgres::config::SslMode;
+
+    use super::{
+        create_pool, on_delete_from_confdeltype, tokio_ssl_mode, PostgresSession,
+        SCHEMA_FINGERPRINT_SQL,
+    };
 
     #[test]
     fn maps_confdeltype_codes() {
@@ -878,5 +907,46 @@ mod tests {
         assert!(!SCHEMA_FINGERPRINT_SQL.contains("reltuples"));
         assert!(!SCHEMA_FINGERPRINT_SQL.contains("pg_total_relation_size"));
         assert!(!SCHEMA_FINGERPRINT_SQL.contains("pg_database_size"));
+    }
+
+    #[tokio::test]
+    async fn a_new_connection_that_fails_later_keeps_the_pool_wording() {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let cfg = ConnectConfig {
+            dialect: DatabaseDialect::PostgreSQL,
+            host: "127.0.0.1".into(),
+            port: listener.local_addr().unwrap().port(),
+            database: "postgres".into(),
+            user: "postgres".into(),
+            password: "postgres".into(),
+            ssl_mode: AppSslMode::Disabled,
+            pool_size: 2,
+            params: Default::default(),
+        };
+        // Accepts one login, then stops listening.
+        let server = tokio::spawn(async move {
+            let (mut socket, _) = listener.accept().await.unwrap();
+            drop(listener);
+            let mut startup = [0; 512];
+            assert!(socket.read(&mut startup).await.unwrap() > 0);
+            // AuthenticationOk, then ReadyForQuery.
+            socket
+                .write_all(b"R\0\0\0\x08\0\0\0\0Z\0\0\0\x05I")
+                .await
+                .unwrap();
+            socket
+        });
+        let session = PostgresSession {
+            pool: create_pool(&cfg).unwrap(),
+            connected: AtomicBool::new(false),
+        };
+        let held = session.client().await.unwrap();
+        let _socket = server.await.unwrap();
+        let error = session.client().await.err().unwrap();
+        assert_eq!(
+            error.to_string(),
+            "Error occurred while creating a new object: error connecting to server"
+        );
+        drop(held);
     }
 }

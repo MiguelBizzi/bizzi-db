@@ -81,6 +81,8 @@ export const errors = {
     filterNeedsField: 'Un filtro necesita un nombre de campo.',
     connected: 'Conectado ({version})',
     connectTimeout: 'El servidor no respondió en 15 segundos.',
+    serverUnreachable: 'No se pudo acceder al servidor: {cause}',
+    tlsFailed: 'Falló la conexión TLS: {cause}',
     noProjectOverview: 'Esta base de datos no tiene un resumen del proyecto',
     ipv6Hint:
       'Es posible que este host solo sea accesible por IPv6. Si tu red no tiene IPv6, usa la cadena del pooler de sesión desde Connect en el panel de Supabase.',

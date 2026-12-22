@@ -1,6 +1,6 @@
 use std::time::Duration;
 
-use db_core::{Adapter, AdapterError, ConnectConfig, Session};
+use db_core::{AdapterError, ConnectConfig, Session};
 use db_postgres::PostgresAdapter;
 use serde_json::Value;
 use tokio::sync::Mutex;
@@ -36,7 +36,7 @@ impl CatalogReader {
         let mut slot = self.session.lock().await;
         let session = match slot.take() {
             Some(session) => session,
-            None => PostgresAdapter.connect(&self.cfg).await?,
+            None => PostgresAdapter.side_session(&self.cfg)?,
         };
         let result = tokio::time::timeout(self.timeout, query_json(session.as_ref(), sql)).await;
         match result {
@@ -203,6 +203,23 @@ pub(crate) mod tests {
             assert_eq!(result.unwrap_err().to_string(), timed_out("127.0.0.1"));
         }
         assert!(reader.session.lock().await.is_none());
+    }
+
+    #[tokio::test]
+    async fn a_connection_the_reader_cannot_open_keeps_the_pool_wording() {
+        let closed = {
+            let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+            listener.local_addr().unwrap().port()
+        };
+        let cfg = ConnectConfig {
+            ssl_mode: SslMode::Disabled,
+            ..config(closed, "postgres")
+        };
+        let error = CatalogReader::new(&cfg).read("SELECT 1").await.unwrap_err();
+        assert_eq!(
+            error.to_string(),
+            "Error occurred while creating a new object: error connecting to server"
+        );
     }
 
     #[tokio::test]

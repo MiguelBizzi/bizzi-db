@@ -72,6 +72,8 @@ export const RUST_MESSAGES: Record<string, RustKey> = {
     'lib.connection.poolerUser',
   [IPV6_HINT]: 'errors.rust.ipv6Hint',
   'The server did not answer within 15 seconds.': 'errors.rust.connectTimeout',
+  'Could not reach the server: {cause}': 'errors.rust.serverUnreachable',
+  'The TLS connection failed: {cause}': 'errors.rust.tlsFailed',
 };
 
 // The labels crates/core/src/engines.rs registers, plus the "Unknown" fallback; server text such as "COPY is not supported" is left alone.

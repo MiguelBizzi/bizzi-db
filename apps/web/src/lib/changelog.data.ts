@@ -44,6 +44,10 @@ export const UPCOMING: UpcomingEntry | null = {
     {
       "kind": "fixed",
       "text": "Row edits, row deletes and Empty or Drop table actions waiting in Pending Changes now stay with the connection you made them on. Before, switching to another database with a table of the same name could apply them there. They are back when you reopen the first connection, and deleting a connection discards them."
+    },
+    {
+      "kind": "fixed",
+      "text": "When a PostgreSQL or Supabase connection fails, you now see why, such as a wrong password, a database that does not exist or a server that cannot be reached, instead of \"db error\"."
     }
   ]
 };
