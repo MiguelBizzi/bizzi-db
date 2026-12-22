@@ -64,6 +64,10 @@ export const app = {
   pending: {
     discarded: 'Alteração descartada',
     discardedMany: { one: '{changes} alteração descartada', other: '{changes} alterações descartadas' },
+    discardedOnMove: {
+      one: '{changes} alteração preparada descartada: esta conexão agora aponta para outro banco de dados',
+      other: '{changes} alterações preparadas descartadas: esta conexão agora aponta para outro banco de dados',
+    },
   },
   staged: {
     deleteView: 'Excluir {noun} {name}',

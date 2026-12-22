@@ -6,7 +6,9 @@ use db_core::{
     QueryExecutionResult, RoutineSource, Session, SqlDialect, SslMode, TableFilter,
 };
 use mysql_async::prelude::*;
-use mysql_async::{OptsBuilder, Params, Pool, PoolConstraints, PoolOpts, Row, SslOpts, Value};
+use mysql_async::{
+    Opts, OptsBuilder, Params, Pool, PoolConstraints, PoolOpts, Row, SslOpts, Value,
+};
 use uuid::Uuid;
 
 use crate::error::{query_error_from_parts, MysqlErrorParts};
@@ -154,12 +156,20 @@ struct PageRequest {
 }
 
 fn create_pool(cfg: &ConnectConfig) -> Result<Pool, AdapterError> {
+    Ok(Pool::new(connection_opts(cfg)?))
+}
+
+fn connection_opts(cfg: &ConnectConfig) -> Result<Opts, AdapterError> {
     let max = usize::try_from(cfg.pool_size.max(1)).unwrap_or(1);
     let constraints =
         PoolConstraints::new(1, max).ok_or_else(|| AdapterError::msg("invalid pool size"))?;
-    let opts = OptsBuilder::default()
+    Ok(OptsBuilder::default()
         .ip_or_hostname(cfg.host.clone())
         .tcp_port(cfg.port)
+        // On by default outside Windows: after login the driver would reopen the
+        // server's `@@socket` path on this machine, without TLS, even when the
+        // server is remote. That can land on a different local MySQL.
+        .prefer_socket(false)
         .user(Some(cfg.user.clone()))
         .pass(Some(cfg.password.clone()))
         .db_name(if cfg.database.is_empty() {
@@ -168,8 +178,8 @@ fn create_pool(cfg: &ConnectConfig) -> Result<Pool, AdapterError> {
             Some(cfg.database.clone())
         })
         .ssl_opts(ssl_opts(cfg.ssl_mode))
-        .pool_opts(PoolOpts::default().with_constraints(constraints));
-    Ok(Pool::new(opts))
+        .pool_opts(PoolOpts::default().with_constraints(constraints))
+        .into())
 }
 
 pub fn ssl_opts(mode: SslMode) -> Option<SslOpts> {
@@ -440,6 +450,7 @@ fn _row_type_anchor(_row: Row) {}
 #[cfg(test)]
 mod tests {
     use super::*;
+    use db_core::DatabaseDialect;
 
     #[test]
     fn require_accepts_invalid_certs_and_disabled_skips_tls() {
@@ -449,5 +460,26 @@ mod tests {
         assert!(require.skip_domain_validation());
         let enabled = ssl_opts(SslMode::Enabled).unwrap();
         assert!(!enabled.accept_invalid_certs());
+    }
+
+    #[test]
+    fn connection_never_leaves_the_configured_host_for_a_local_socket() {
+        for host in ["db.example.com", "127.0.0.1", "localhost"] {
+            let opts = connection_opts(&ConnectConfig {
+                dialect: DatabaseDialect::MySQL,
+                host: host.into(),
+                port: 3306,
+                database: "shop".into(),
+                user: "root".into(),
+                password: "secret".into(),
+                ssl_mode: SslMode::Enabled,
+                pool_size: 2,
+                params: Default::default(),
+            })
+            .unwrap();
+            assert!(!opts.prefer_socket(), "{host}");
+            assert_eq!(opts.socket(), None, "{host}");
+            assert_eq!(opts.ip_or_hostname(), host);
+        }
     }
 }
