@@ -4,7 +4,7 @@ All notable changes to Bizzi DB are recorded here. The format follows [Keep a Ch
 
 New entries go under `## [Unreleased]`; the release process moves them under a version heading. Write for people who use the app, not for people who read commits. See [RELEASING.md](RELEASING.md).
 
-## [Unreleased] - Portuguese and Spanish
+## [0.1.31] - 2026-12-21 - Portuguese and Spanish
 
 ### New
 
