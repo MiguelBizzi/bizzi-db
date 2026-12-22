@@ -37,6 +37,7 @@ export const shell = {
     allDatabases: 'Todas las bases de datos',
     schema: 'Esquema',
     allSchemas: 'Todos los esquemas',
+    yourSchemas: 'Tus esquemas',
     all: 'Todos',
     loading: 'Cargando tablas y vistas',
     collections: 'Colecciones',

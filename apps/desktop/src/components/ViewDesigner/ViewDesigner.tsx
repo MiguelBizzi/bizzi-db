@@ -1,8 +1,8 @@
 import React, { useEffect, useMemo, useState } from "react";
-import { AlertTriangle, Check, Code, Eye, Trash2 } from "lucide-react";
+import { AlertTriangle, Check, Code, Eye, Lock, Trash2 } from "lucide-react";
 import { ErrorNotice } from "../ui/ErrorNotice";
 import type { DatabaseDialect, TableSchema } from "../../types";
-import { dialectModule } from "@db/database";
+import { dialectModule, engineMeta } from "@db/database";
 import { objectDdlFor } from "../../lib/ddl/registry";
 import { qualify } from "../../lib/dialectQuote";
 import { planScript, type ViewDraft } from "../../lib/ddl/types";
@@ -86,6 +86,7 @@ export const ViewDesigner: React.FC<ViewDesignerProps> = ({
   const ddl = objectDdlFor(dialect);
   const caps = dialectModule(dialect)?.capabilities;
   const creating = !view;
+  const platformOwned = Boolean(view?.managed);
   const initial = (): ViewDraft | null =>
     ddl ? (view ? ddl.viewDraftFrom(view) : ddl.emptyViewDraft(defaultSchema)) : null;
   const [draft, setDraft] = useTabFormState<ViewDraft | null>(tabId, "draft", initial);
@@ -130,7 +131,7 @@ export const ViewDesigner: React.FC<ViewDesignerProps> = ({
 
   const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
-    if (!plan || plan.statements.length === 0 || submitting || disabled) return;
+    if (!plan || plan.statements.length === 0 || submitting || disabled || platformOwned) return;
     const target = { schema: draft.schema.trim(), name: draft.name.trim() };
     if (view) {
       const toId = `${target.schema}.${target.name}`;
@@ -172,7 +173,7 @@ export const ViewDesigner: React.FC<ViewDesignerProps> = ({
     }
   };
 
-  const busy = disabled || submitting;
+  const busy = disabled || submitting || platformOwned;
   const canSubmit = Boolean(plan && plan.statements.length > 0) && !busy;
 
   return (
@@ -212,6 +213,7 @@ export const ViewDesigner: React.FC<ViewDesignerProps> = ({
                 <Code className="w-3.5 h-3.5" />
                 <span>{t("viewDesigner.query")}</span>
               </button>
+              {!platformOwned && (
               <button
                 type="button"
                 disabled={disabled}
@@ -221,8 +223,10 @@ export const ViewDesigner: React.FC<ViewDesignerProps> = ({
                 <Trash2 className="w-3.5 h-3.5" />
                 <span>{t("common.actions.delete")}</span>
               </button>
+              )}
             </>
           )}
+          {!platformOwned && (
           <button
             type="submit"
             disabled={!canSubmit}
@@ -237,8 +241,16 @@ export const ViewDesigner: React.FC<ViewDesignerProps> = ({
                   : t("viewDesigner.stageChanges")}
             </span>
           </button>
+          )}
         </div>
       </div>
+
+      {platformOwned && (
+        <div className="px-4 py-2 text-[11px] border-b border-border text-muted-foreground flex items-center gap-2">
+          <Lock className="w-3.5 h-3.5 shrink-0" />
+          <span>{t("schema.managedByPlatform", { engine: engineMeta(dialect)?.label ?? dialect })}</span>
+        </div>
+      )}
 
       {stagedChange && (
         <div className="px-4 py-2 text-[11px] font-mono border-b bg-amber-500/10 text-amber-300 border-amber-500/20 flex items-center justify-between gap-2">

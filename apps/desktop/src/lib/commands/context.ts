@@ -28,6 +28,8 @@ export interface CommandContext {
   collectionIndexesReadOnly: boolean;
   /** The focused collection grid's active column is an object that can expand, or a field inside an expanded one. */
   fieldExpandable: boolean;
+  /** The active tab shows a table whose structure the platform owns. */
+  structureLocked: boolean;
   capabilities: CommandCapabilities;
 }
 
@@ -48,6 +50,7 @@ export const EMPTY_CONTEXT: CommandContext = {
   collectionReadOnly: false,
   collectionIndexesReadOnly: false,
   fieldExpandable: false,
+  structureLocked: false,
   capabilities: { routines: true },
 };
 

@@ -6,6 +6,7 @@ export const schema = {
   staging: 'Preparando…',
   stageDelete: 'Preparar exclusão',
   typeToConfirm: 'Digite <code>{name}</code> para confirmar',
+  managedByPlatform: 'Gerenciado pelo {engine}. A estrutura não pode ser alterada aqui.',
   designer: {
     title: 'Schema — {name}',
     viewReadOnly: 'View · somente leitura',

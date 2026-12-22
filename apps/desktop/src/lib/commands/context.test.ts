@@ -66,6 +66,7 @@ describe('EMPTY_CONTEXT', () => {
       collectionReadOnly: false,
       collectionIndexesReadOnly: false,
       fieldExpandable: false,
+      structureLocked: false,
       capabilities: { routines: true },
     });
   });

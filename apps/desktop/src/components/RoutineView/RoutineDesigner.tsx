@@ -4,13 +4,14 @@ import {
   Check,
   Code,
   Copy,
+  Lock,
   Pencil,
   SquareFunction,
   Trash2,
   Workflow,
 } from "lucide-react";
 import { ErrorNotice } from "../ui/ErrorNotice";
-import { columnTypesFor, dialectMeta } from "@db/database";
+import { columnTypesFor, dialectMeta, engineMeta } from "@db/database";
 import type { DatabaseDialect, RoutineDefinition, RoutineSource } from "../../types";
 import { objectDdlFor } from "../../lib/ddl/registry";
 import { planScript, type RoutineDraft } from "../../lib/ddl/types";
@@ -90,6 +91,7 @@ export const RoutineDesigner: React.FC<RoutineDesignerProps> = ({
   const ddl = objectDdlFor(dialect);
   const caps = dialectMeta(dialect)?.objects.routines;
   const creating = !routine;
+  const platformOwned = Boolean(routine?.managed);
   const [viewTab, setViewTab] = useTabFormState<"overview" | "definition">(tabId, "viewTab", "overview");
   const [source, setSource] = useState<SourceState>({ status: "loading" });
   const [draft, setDraft] = useTabFormState<RoutineDraft | null>(tabId, "draft", () =>
@@ -121,7 +123,9 @@ export const RoutineDesigner: React.FC<RoutineDesignerProps> = ({
     };
   }, [routine, loadSource]);
 
-  const editable = Boolean(routine && !routine.hasSqlBody && source.status === "ready" && ddl);
+  const editable = Boolean(
+    routine && !platformOwned && !routine.hasSqlBody && source.status === "ready" && ddl,
+  );
   const startEditing = () => {
     if (!routine || !ddl || source.status !== "ready") return;
     setDraft(ddl.routineDraftFrom(routine, source.source.body));
@@ -295,7 +299,7 @@ export const RoutineDesigner: React.FC<RoutineDesignerProps> = ({
             </button>
           </>
         ) : (
-          routine && (
+          routine && !platformOwned && (
             <>
               <button
                 type="button"
@@ -330,6 +334,13 @@ export const RoutineDesigner: React.FC<RoutineDesignerProps> = ({
   return (
     <div className="flex-1 flex flex-col h-full bg-background overflow-hidden font-sans text-foreground">
       {header}
+
+      {platformOwned && (
+        <div className="px-4 py-2 text-[11px] border-b border-border text-muted-foreground flex items-center gap-2">
+          <Lock className="w-3.5 h-3.5 shrink-0" />
+          <span>{t("schema.managedByPlatform", { engine: engineMeta(dialect)?.label ?? dialect })}</span>
+        </div>
+      )}
 
       {stagedChange && (
         <div className="px-4 py-2 text-[11px] font-mono border-b bg-amber-500/10 text-amber-300 border-amber-500/20 flex items-center justify-between gap-2">

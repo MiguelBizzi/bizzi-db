@@ -13,6 +13,7 @@ import {
   Workflow,
   PanelLeftClose,
   PanelLeftOpen,
+  Lock,
 } from 'lucide-react';
 import { CollectionSchema, DatabaseSchema, RoutineDefinition, TableSchema } from '../types';
 import { engineMeta } from '@db/database';
@@ -24,6 +25,14 @@ import { createMenuItems } from './createMenu';
 import { useI18n } from '../i18n';
 import { tableStatParts } from '../lib/format';
 import { explorerListMode } from '../lib/explorerList';
+import {
+  inScope,
+  resolveSchemaScope,
+  schemaFromSelectValue,
+  schemaScopeOptions,
+  schemaSelectValue,
+  type SchemaScope,
+} from '../lib/schemaScope';
 import { Select } from './ui/Select';
 import { ContextMenu } from './ui/ContextMenu';
 import { EngineLogo } from './icons/EngineLogo';
@@ -115,7 +124,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
   const [searchTerm, setSearchTerm] = useState('');
   const [refreshingSchemas, setRefreshingSchemas] = useState(false);
   const [selectedTag, setSelectedTag] = useState<string>('ALL');
-  const [selectedSchema, setSelectedSchema] = useState<string>('ALL');
+  const [selectedScope, setSelectedScope] = useState<SchemaScope | null>(null);
+  const [selectedDatabase, setSelectedDatabase] = useState<string>('ALL');
   const [tagInputTable, setTagInputTable] = useState<string | null>(null);
   const [newTagText, setNewTagText] = useState('');
   const [menu, setMenu] = useState<{ x: number; y: number; table: TableSchema } | null>(
@@ -168,22 +178,22 @@ export const Sidebar: React.FC<SidebarProps> = ({
   const allTags = Array.from(
     new Set(currentDatabase.tables.flatMap((item) => item.tags))
   );
-  const allSchemas = Array.from(
-    new Set([...currentDatabase.tables.map((item) => item.schema), ...routines.map((r) => r.schema)])
-  );
+  const schemaObjects = [...currentDatabase.tables, ...routines];
+  const scope = resolveSchemaScope(selectedScope, schemaObjects);
+  const scopeOptions = schemaScopeOptions(schemaObjects, t, meta?.label ?? currentDatabase.dialect);
+  const schemaCount = new Set(schemaObjects.map((item) => item.schema)).size;
+  const hasManagedSchemas = schemaObjects.some((item) => item.managed);
 
   const filteredTables = currentDatabase.tables.filter((table) => {
     const matchesSearch = tableMatchesSearch(table.name, searchTerm);
     const matchesTag =
       selectedTag === 'ALL' || table.tags.includes(selectedTag);
-    const matchesSchema =
-      selectedSchema === 'ALL' || table.schema === selectedSchema;
-    return matchesSearch && matchesTag && matchesSchema;
+    return matchesSearch && matchesTag && inScope(scope, table);
   });
   const filteredCollections = isDocument
     ? filterCollections(currentDatabase.collections ?? [], {
         search: searchTerm,
-        database: selectedSchema,
+        database: selectedDatabase,
       })
     : [];
   const documentDatabases = isDocument ? collectionDatabases(currentDatabase) : [];
@@ -191,7 +201,10 @@ export const Sidebar: React.FC<SidebarProps> = ({
     refreshingSchemas,
     isDocument ? filteredCollections.length : filteredTables.length,
   );
-  const filteredRoutines = filterRoutines(routines, { search: searchTerm, schema: selectedSchema });
+  const filteredRoutines = filterRoutines(
+    routines.filter((routine) => inScope(scope, routine)),
+    { search: searchTerm, schema: 'ALL' },
+  );
 
   const handleAddTagSubmit = (e: React.FormEvent, tableName: string) => {
     e.preventDefault();
@@ -315,8 +328,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
         {isDocument && nouns && documentDatabases.length > 1 && (
           <Select
             size="sm"
-            value={selectedSchema}
-            onChange={setSelectedSchema}
+            value={selectedDatabase}
+            onChange={setSelectedDatabase}
             aria-label={t('shell.sidebar.database')}
             options={[
               { value: 'ALL', label: t('shell.sidebar.allDatabases') },
@@ -325,16 +338,13 @@ export const Sidebar: React.FC<SidebarProps> = ({
           />
         )}
 
-        {isRelational && allSchemas.length > 1 && (
+        {isRelational && (schemaCount > 1 || hasManagedSchemas) && (
           <Select
             size="sm"
-            value={selectedSchema}
-            onChange={setSelectedSchema}
+            value={schemaSelectValue(scope)}
+            onChange={(value) => setSelectedScope(schemaFromSelectValue(value))}
             aria-label={t('shell.sidebar.schema')}
-            options={[
-              { value: 'ALL', label: t('shell.sidebar.allSchemas') },
-              ...allSchemas.map((sch) => ({ value: sch, label: sch })),
-            ]}
+            options={scopeOptions}
           />
         )}
 
@@ -390,7 +400,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
           <CollectionList
             collections={filteredCollections}
             activeId={activeTableId}
-            showDatabase={selectedSchema === 'ALL' && documentDatabases.length > 1}
+            showDatabase={selectedDatabase === 'ALL' && documentDatabases.length > 1}
             disabled={currentDatabase.status !== 'connected'}
             handlers={collectionHandlers}
           />
@@ -427,6 +437,15 @@ export const Sidebar: React.FC<SidebarProps> = ({
                         <span className="font-mono text-xs font-medium truncate text-foreground">
                           {table.name}
                         </span>
+                        {table.managed && (
+                          <span
+                            className="shrink-0 text-muted-foreground"
+                            title={t('schema.managedByPlatform', { engine: meta?.label ?? currentDatabase.dialect })}
+                            aria-label={t('schema.managedByPlatform', { engine: meta?.label ?? currentDatabase.dialect })}
+                          >
+                            <Lock className="w-3 h-3" />
+                          </span>
+                        )}
                         {table.isView && (
                           <span className="text-[9px] px-1 py-0.2 rounded bg-amber-500/10 text-amber-400 border border-amber-500/30 uppercase font-bold">
                             {t('shell.sidebar.viewBadge')}
@@ -521,7 +540,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                           {[
                             routine.kind === 'procedure' ? t('shell.sidebar.procedureKind') : routine.returnType ?? '',
                             routine.language,
-                            selectedSchema === 'ALL' && allSchemas.length > 1 ? routine.schema : '',
+                            typeof scope === 'string' && schemaCount > 1 ? routine.schema : '',
                           ]
                             .filter(Boolean)
                             .join(' • ')}

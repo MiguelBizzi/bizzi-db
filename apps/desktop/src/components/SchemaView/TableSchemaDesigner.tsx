@@ -18,7 +18,7 @@ import {
 } from "lucide-react";
 import { tableStatParts } from "../../lib/format";
 import { tableDdlFor } from "../../lib/ddl/registry";
-import { dialectModule } from "@db/database";
+import { dialectModule, engineMeta } from "@db/database";
 import { objectDdlFor } from "../../lib/ddl/registry";
 import {
   describeIndex,
@@ -108,14 +108,15 @@ export const TableSchemaDesigner: React.FC<TableSchemaDesignerProps> = ({
     null,
   );
   const types = useMemo(() => columnTypesFor(dialect) ?? [], [dialect]);
-  const readOnly = Boolean(table.isView) || disabled || types.length === 0;
+  const platformOwned = Boolean(table.managed);
+  const readOnly = platformOwned || Boolean(table.isView) || disabled || types.length === 0;
   const columns = table.columns;
   const indexes = table.indexes;
   const objectDdl = objectDdlFor(dialect);
   const tableName = `${table.schema}.${table.name}`;
   // Indexes can be managed on tables and materialized views, but the schema
   // doesn't tell the two kinds of view apart, so views stay read-only here.
-  const indexesReadOnly = Boolean(table.isView) || disabled || !objectDdl;
+  const indexesReadOnly = platformOwned || Boolean(table.isView) || disabled || !objectDdl;
   const insights = useMemo(
     () =>
       indexInsights(table, {
@@ -166,7 +167,12 @@ export const TableSchemaDesigner: React.FC<TableSchemaDesignerProps> = ({
             </div>
           </div>
         </div>
-        {activeTab === "indexes" ? (
+        {platformOwned ? (
+          <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
+            <Lock className="w-3.5 h-3.5 shrink-0" />
+            <span>{t("schema.managedByPlatform", { engine: engineMeta(dialect)?.label ?? dialect })}</span>
+          </div>
+        ) : activeTab === "indexes" ? (
           <button
             type="button"
             disabled={indexesReadOnly}
@@ -273,6 +279,7 @@ export const TableSchemaDesigner: React.FC<TableSchemaDesignerProps> = ({
                         {column.defaultValue || "—"}
                       </td>
                       <td className="p-3 text-right">
+                        {!platformOwned && (
                         <div className="inline-flex items-center gap-1">
                           <button
                             type="button"
@@ -295,6 +302,7 @@ export const TableSchemaDesigner: React.FC<TableSchemaDesignerProps> = ({
                             </button>
                           )}
                         </div>
+                        )}
                       </td>
                     </tr>
                   ))}
@@ -411,7 +419,7 @@ export const TableSchemaDesigner: React.FC<TableSchemaDesignerProps> = ({
                                   >
                                     <Lock className="w-3.5 h-3.5" />
                                   </span>
-                                ) : (
+                                ) : platformOwned ? null : (
                                   <>
                                     <button
                                       type="button"

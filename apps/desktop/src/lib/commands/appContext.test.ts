@@ -59,4 +59,9 @@ describe('deriveCommandContext', () => {
     expect(deriveCommandContext({ ...base, paradigm: 'document' }).paradigm).toBe('document');
     expect(deriveCommandContext({ ...base, paradigm: 'relational' }).paradigm).toBe('relational');
   });
+
+  test('structureLocked passes through and is off by default', () => {
+    expect(deriveCommandContext(base).structureLocked).toBe(false);
+    expect(deriveCommandContext({ ...base, structureLocked: true }).structureLocked).toBe(true);
+  });
 });

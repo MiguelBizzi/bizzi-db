@@ -22,6 +22,7 @@ import {
   validateNewTable,
   type NewTableColumn,
 } from "../../lib/schemaChange";
+import { creatableSchemas } from "../../lib/schemaScope";
 import { Checkbox } from "../ui/Checkbox";
 import { Select } from "../ui/Select";
 import { ColumnDraftFields } from "./ColumnDraftFields";
@@ -95,7 +96,7 @@ const SqlTableDesigner: React.FC<SqlTableDesignerProps> = ({
   const { t } = useI18n();
   const types = useMemo(() => columnTypesFor(dialect) ?? [], [dialect]);
   const schemas = useMemo(() => {
-    const names = Array.from(new Set(tables.map((entry) => entry.schema)));
+    const names = creatableSchemas(tables);
     const fallback = dialectModule(dialect)?.defaultSchema ?? "public";
     if (fallback && !names.includes(fallback)) names.unshift(fallback);
     return names;

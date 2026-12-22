@@ -16,6 +16,7 @@ export interface AppContextInput {
   /** When false, New Function is disabled. Omitted means the engine has routines. */
   routines?: boolean;
   paradigm?: Paradigm;
+  structureLocked?: boolean;
 }
 
 /** The app-level part of the command context (pure). Local scopes and focus are merged later. */
@@ -30,6 +31,7 @@ export function deriveCommandContext(input: AppContextInput): CommandContext {
     pendingCount: input.pendingCount,
     connectionOpen: Boolean(input.currentDbId),
     paradigm: input.paradigm ?? null,
+    structureLocked: Boolean(input.structureLocked),
     modalOpen: Object.values(input.modals).some(Boolean),
     capabilities: { routines: input.routines !== false },
   };

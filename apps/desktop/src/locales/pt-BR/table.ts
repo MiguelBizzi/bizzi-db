@@ -70,6 +70,8 @@ export const table = {
   toolbar: {
     readOnlyResult: 'Este resultado é somente leitura',
     insertIntoView: 'Não é possível inserir em uma view',
+    storedFilesReadOnly: 'Excluir ou editar estas linhas não altera os arquivos armazenados. Use a Storage API ou o painel do Supabase.',
+    platformReadOnly: 'O Supabase não permite alterações nesta tabela.',
     loadingHint: 'Indisponível enquanto os dados da tabela carregam',
     filtersCount: 'Filtros ({count})',
     deleteCount: 'Excluir ({count})',

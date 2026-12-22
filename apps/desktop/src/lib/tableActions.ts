@@ -21,16 +21,18 @@ export function tableActionDescriptors(opts: {
   t: T;
   isView?: boolean;
   hideEdit?: boolean;
+  managed?: boolean;
 }): TableActionDescriptor[] {
   const isView = Boolean(opts.isView);
+  const managed = Boolean(opts.managed);
   const items: TableActionDescriptor[] = [
     { id: 'open', label: opts.t('menu.context.open') },
     { id: 'openSql', label: opts.t('menu.context.table.openSql') },
   ];
   if (!opts.hideEdit) {
     items.push(
-      { id: 'edit', label: opts.t(isView ? 'menu.context.table.editView' : 'menu.context.table.editTable') },
-      { id: 'newIndex', label: opts.t('menu.context.table.newIndex'), disabled: isView }
+      { id: 'edit', label: opts.t(isView ? 'menu.context.table.editView' : 'menu.context.table.editTable'), disabled: managed },
+      { id: 'newIndex', label: opts.t('menu.context.table.newIndex'), disabled: isView || managed }
     );
   }
   items.push(
@@ -42,13 +44,13 @@ export function tableActionDescriptors(opts: {
       id: 'empty',
       label: opts.t('menu.context.table.emptyTable'),
       danger: true,
-      disabled: isView,
+      disabled: isView || managed,
     },
     {
       id: 'delete',
       label: opts.t(isView ? 'menu.context.table.deleteView' : 'menu.context.table.deleteTable'),
       danger: true,
-      disabled: false,
+      disabled: managed,
     }
   );
   return items;

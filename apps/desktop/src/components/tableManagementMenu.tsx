@@ -40,6 +40,7 @@ export function tableManagementMenuItems(
     t,
     isView: table.isView,
     hideEdit: opts?.hideEdit,
+    managed: table.managed,
   }).map((item) => {
     if (item.separator) {
       return { id: item.id, label: '', separator: true };

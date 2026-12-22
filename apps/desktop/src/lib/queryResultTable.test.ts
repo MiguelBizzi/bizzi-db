@@ -218,3 +218,32 @@ describe('analyzeQueryResult read-only reasons', () => {
     );
   });
 });
+
+describe('analyzeQueryResult on tables whose rows are read-only', () => {
+  const objects = table('objects', [{ name: 'id', type: 'uuid', isPrimary: true }], {
+    id: 'storage.objects',
+    schema: 'storage',
+    managed: true,
+    rowsReadOnly: true,
+  });
+  const authUsers = table('users', [{ name: 'id', type: 'uuid', isPrimary: true }], {
+    id: 'auth.users',
+    schema: 'auth',
+    managed: true,
+  });
+
+  test('a SELECT on one cannot be edited and says why', () => {
+    const analysis = analyzeQueryResult(
+      { query: 'SELECT * FROM storage.objects', columns: ['id'] },
+      [objects],
+    );
+    expect(analysis.editable).toBe(false);
+    expect(analysis.sourceTable).toBeUndefined();
+    expect(analysis.readOnlyReason).toContain('does not change the stored files');
+  });
+
+  test('a managed table with writable rows stays editable', () => {
+    const analysis = analyzeQueryResult({ query: 'SELECT * FROM auth.users', columns: ['id'] }, [authUsers]);
+    expect(analysis.editable).toBe(true);
+  });
+});

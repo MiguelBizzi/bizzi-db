@@ -3,6 +3,7 @@ export const schema = {
   staging: 'Staging…',
   stageDelete: 'Stage delete',
   typeToConfirm: 'Type <code>{name}</code> to confirm',
+  managedByPlatform: 'Managed by {engine}. Its structure cannot be changed here.',
   designer: {
     title: 'Schema — {name}',
     viewReadOnly: 'View · read-only',

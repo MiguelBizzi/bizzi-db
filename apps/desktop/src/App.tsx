@@ -230,6 +230,11 @@ import { shouldConnectAfterSave } from "./lib/connectionForm";
 import { toast } from "./lib/toast";
 import { activeFilters } from "./lib/tableFilters";
 import { deriveCommandContext } from "./lib/commands/appContext";
+import {
+  creatableSchemas,
+  isStructureLocked,
+  rowsReadOnlyReason,
+} from "./lib/schemaScope";
 import { useAppMenu } from "./lib/commands/useAppMenu";
 import { useI18n } from "./i18n";
 import { buildMenuModel } from "./lib/commands/menuModel";
@@ -2465,6 +2470,8 @@ export default function App() {
             }
             matchCount={tableMatches[table.id]}
             isLoading={isLoading}
+            readOnly={table.rowsReadOnly}
+            readOnlyReason={rowsReadOnlyReason(table, t)}
             pendingModifications={pending}
             tables={currentDatabase.tables}
             onOpenTable={handleSelectTableData}
@@ -2724,12 +2731,10 @@ export default function App() {
             </div>
           );
         }
-        const schemas = Array.from(
-          new Set([
-            ...currentDatabase.tables.map((t) => t.schema),
-            ...routines.map((r) => r.schema),
-          ]),
-        ).sort();
+        const schemas = creatableSchemas([
+          ...currentDatabase.tables,
+          ...routines,
+        ]).sort();
         return (
           <RoutineDesigner
             key={tab.id}
@@ -2772,12 +2777,10 @@ export default function App() {
             </div>
           );
         }
-        const schemas = Array.from(
-          new Set([
-            ...currentDatabase.tables.map((t) => t.schema),
-            ...(currentDatabase.routines ?? []).map((r) => r.schema),
-          ]),
-        ).sort();
+        const schemas = creatableSchemas([
+          ...currentDatabase.tables,
+          ...(currentDatabase.routines ?? []),
+        ]).sort();
         return (
           <ViewDesigner
             key={tab.id}
@@ -2816,6 +2819,10 @@ export default function App() {
   };
 
   const paneTabCount = paneById(layout, activePaneId)?.tabIds.length ?? 0;
+  const structureLocked = isStructureLocked(
+    currentDatabase?.tables,
+    tabs.find((tab) => tab.id === activeTabId)?.tableId,
+  );
   const commandContext = useMemo(
     () =>
       deriveCommandContext({
@@ -2825,6 +2832,7 @@ export default function App() {
         pendingCount,
         paneTabCount,
         closedTabCount: closedTabs.length,
+        structureLocked,
         routines: dialectModule(currentDatabase?.dialect ?? "PostgreSQL")
           ?.capabilities.routines,
         paradigm: currentDatabase
@@ -2861,6 +2869,7 @@ export default function App() {
       routineToDrop,
       collectionActionConfirm,
       currentDatabase?.dialect,
+      structureLocked,
     ],
   );
 

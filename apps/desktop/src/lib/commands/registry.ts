@@ -70,6 +70,7 @@ export const COMMANDS: readonly Command[] = [
     accelerator: 'CmdOrCtrl+Shift+I',
     enabled: (ctx) =>
       ctx.connectionOpen &&
+      !ctx.structureLocked &&
       (ctx.activeTabType === 'table_data' ||
         ctx.activeTabType === 'schema_designer' ||
         (collectionActive(ctx) && !ctx.collectionIndexesReadOnly)),
