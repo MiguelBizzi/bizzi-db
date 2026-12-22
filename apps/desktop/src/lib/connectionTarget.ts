@@ -20,3 +20,11 @@ export function connectionTarget(profile: ConnectionProfile): string {
     params,
   ]);
 }
+
+/**
+ * A move of the open connection takes its schema off screen, which unmounts its tabs. They hand
+ * over their latest text as they go, and a failed load has no schema to show in their place.
+ */
+export function unloadedByMove({ moved, openId, id }: { moved: boolean; openId: string | null; id: string }): boolean {
+  return moved && openId === id;
+}

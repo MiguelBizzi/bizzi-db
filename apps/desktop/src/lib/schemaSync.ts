@@ -50,3 +50,18 @@ export function createSchemaSyncQueue(run: () => Promise<void>): () => Promise<v
 
   return enqueue;
 }
+
+/** An answer asked for before a connection moved describes a database it has since left. */
+export function createSchemaGuard() {
+  const moves = new Map<string, number>();
+  return {
+    forget(connectionId: string): void {
+      moves.set(connectionId, (moves.get(connectionId) ?? 0) + 1);
+    },
+    async ask<R>(connectionId: string, request: () => Promise<R>): Promise<{ answer: R; stale: boolean }> {
+      const before = moves.get(connectionId);
+      const answer = await request();
+      return { answer, stale: moves.get(connectionId) !== before };
+    },
+  };
+}

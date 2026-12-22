@@ -252,6 +252,7 @@ import {
   createSchemaSyncQueue,
   mergeExplorerTags,
   SCHEMA_CHECK_INTERVAL_MS,
+  createSchemaGuard,
 } from "./lib/schemaSync";
 import { shouldConnectAfterSave } from "./lib/connectionForm";
 import {
@@ -260,7 +261,7 @@ import {
   type StartupLoadError,
 } from "./lib/startupLoad";
 import { toast } from "./lib/toast";
-import { connectionTarget } from "./lib/connectionTarget";
+import { connectionTarget, unloadedByMove } from "./lib/connectionTarget";
 import { activeFilters } from "./lib/tableFilters";
 import { deriveCommandContext } from "./lib/commands/appContext";
 import {
@@ -638,6 +639,7 @@ export default function App() {
     }
   }, []);
 
+  const [schemaGuard] = useState(createSchemaGuard);
   const applySyncedSchema = useCallback((schema: DatabaseSchema) => {
     setDatabases((prev) => {
       const previous = prev.find((d) => d.id === schema.id);
@@ -648,32 +650,41 @@ export default function App() {
 
   const loadSchema = useCallback(
     async (connectionId: string) => {
-      const result = await schemaSync({
-        connectionId,
-        lastFingerprint: fingerprintByConnection.current[connectionId] ?? null,
-        force: true,
-      });
-      fingerprintByConnection.current[connectionId] = result.fingerprint;
+      const { answer: result, stale } = await schemaGuard.ask(connectionId, () =>
+        schemaSync({
+          connectionId,
+          lastFingerprint:
+            fingerprintByConnection.current[connectionId] ?? null,
+          force: true,
+        }),
+      );
       if (!result.schema) {
         throw new MessageError("app.errors.schemaEmpty");
       }
-      applySyncedSchema(result.schema);
+      if (!stale) {
+        fingerprintByConnection.current[connectionId] = result.fingerprint;
+        applySyncedSchema(result.schema);
+      }
       return result.schema;
     },
-    [applySyncedSchema],
+    [applySyncedSchema, schemaGuard],
   );
 
   const checkSchemaFreshness = useCallback(
     async (connectionId: string) => {
-      const result = await schemaSync({
-        connectionId,
-        lastFingerprint: fingerprintByConnection.current[connectionId] ?? null,
-        force: false,
-      });
+      const { answer: result, stale } = await schemaGuard.ask(connectionId, () =>
+        schemaSync({
+          connectionId,
+          lastFingerprint:
+            fingerprintByConnection.current[connectionId] ?? null,
+          force: false,
+        }),
+      );
+      if (stale) return;
       fingerprintByConnection.current[connectionId] = result.fingerprint;
       if (result.schema) applySyncedSchema(result.schema);
     },
-    [applySyncedSchema],
+    [applySyncedSchema, schemaGuard],
   );
 
   const enqueueSchemaCheck = useMemo(
@@ -2282,15 +2293,12 @@ export default function App() {
     );
   };
 
-  const forgetObjectForms = (id: string) => {
-    const open = [...tabs, ...(workspaceRef.current?.tabs ?? [])];
-    forgetTabFormState(savedObjectTabIds(open, id));
-    setDataEpoch((epoch) => epoch + 1);
-  };
-
   /** Staged changes and loaded rows came from the database the connection used to reach. */
   const forgetPreviousTarget = (id: string) => {
     overviewCache.forget([id]);
+    schemaGuard.forget(id);
+    delete fingerprintByConnection.current[id];
+    setDatabases((prev) => prev.filter((d) => d.id !== id));
     const discarded =
       countPendingChanges(pendingForConnection(pendingByConnection, id)) +
       schemaQueue.filter((change) => change.connectionId === id).length;
@@ -2307,7 +2315,9 @@ export default function App() {
       .map((tab) => tab.id);
     setSqlTabStates((prev) => pruneSqlTabState(prev, otherTabIds));
     setDocumentQueryStates((prev) => pruneSqlTabState(prev, otherTabIds));
-    forgetObjectForms(id);
+    const open = [...tabs, ...(workspaceRef.current?.tabs ?? [])];
+    forgetTabFormState(savedObjectTabIds(open, id));
+    setDataEpoch((epoch) => epoch + 1);
     if (discarded > 0)
       toast(
         t("app.pending.discardedOnMove", {
@@ -2324,6 +2334,7 @@ export default function App() {
       }
       setConnectingId(id);
       setConnectError(null);
+      let unloaded = false;
       try {
         if (currentDbId) {
           await connectionsDisconnect(currentDbId).catch(() => undefined);
@@ -2336,16 +2347,16 @@ export default function App() {
         const moved =
           previousTarget !== undefined && previousTarget !== target;
         if (moved) forgetPreviousTarget(id);
+        unloaded = unloadedByMove({ moved, openId: currentDbId, id });
         const schema = await loadSchema(id);
-        // A designer remounted above started from the old database's schema.
-        if (moved) forgetObjectForms(id);
         setCurrentDbId(schema.id);
         if (currentDbId && currentDbId !== id)
           overviewCache.forget([currentDbId]);
         if (options?.reconnect) setOverviewRevision((n) => n + 1);
         // Park the connection we are leaving, then restore the target's own workspace.
         let stored = workspaceRef.current ?? EMPTY_WORKSPACE;
-        if (currentDbId) {
+        // Unloaded tabs are already stored, newer than `tabs` in this closure.
+        if (currentDbId && !unloaded) {
           stored = mergeConnectionTabs(
             stored,
             currentDbId,
@@ -2384,6 +2395,10 @@ export default function App() {
         );
         setConnectError(message);
         if (currentDbId) toast.error(message);
+        if (unloaded) {
+          await connectionsDisconnect(id).catch(() => undefined);
+          setCurrentDbId(null);
+        }
       } finally {
         setConnectingId(null);
       }

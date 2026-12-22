@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import type { ConnectionProfile } from '../types';
-import { connectionTarget } from './connectionTarget';
+import { connectionTarget, unloadedByMove } from './connectionTarget';
 
 const staging: ConnectionProfile = {
   id: 'c1',
@@ -90,4 +90,16 @@ describe('connectionTarget on the Supabase shared pooler', () => {
       expect(to(from, { user: 'postgres.refb' })).toBe(connectionTarget(from));
     },
   );
+});
+
+describe('unloadedByMove', () => {
+  test('is true when the open connection reaches another database', () => {
+    expect(unloadedByMove({ moved: true, openId: 'c1', id: 'c1' })).toBe(true);
+  });
+
+  test('is false for a plain reconnect, or a move of a connection that is not open', () => {
+    expect(unloadedByMove({ moved: false, openId: 'c1', id: 'c1' })).toBe(false);
+    expect(unloadedByMove({ moved: true, openId: 'c2', id: 'c1' })).toBe(false);
+    expect(unloadedByMove({ moved: true, openId: null, id: 'c1' })).toBe(false);
+  });
 });
