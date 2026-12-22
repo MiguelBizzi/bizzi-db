@@ -4,6 +4,7 @@ export const platform = {
   loading: 'Carregando a visão geral do projeto…',
   refreshing: 'Atualizando…',
   loadFailed: 'Não foi possível carregar a visão geral do projeto',
+  retry: 'Tentar novamente',
   restricted: 'A segurança em nível de linha se aplica a esta role, então essas contagens podem estar incompletas.',
   stale: 'Os dados abaixo são do carregamento anterior.',
   stagedAdd: 'Será adicionada quando você aplicar',

@@ -165,7 +165,7 @@ fn sections(group: PlatformGroup) -> &'static [Section] {
     }
 }
 
-#[derive(Clone, Deserialize)]
+#[derive(Deserialize)]
 struct SectionData {
     metrics: Vec<PlatformMetric>,
     items: Vec<PlatformItem>,
@@ -206,37 +206,45 @@ async fn combined(
 }
 
 /// Gives each section its own time limit and error, in the order of `sections`.
+/// Stops at the first read without an answer: the next ones would each wait as long.
 async fn one_by_one(
     reader: &CatalogReader,
     sections: &[Section],
-) -> Vec<Result<SectionData, String>> {
+) -> Result<Vec<Result<SectionData, String>>, AdapterError> {
     let mut results = Vec::with_capacity(sections.len());
     for (_, sql) in sections {
         match read_as(reader, sql).await {
-            Err(error) if reader.got_no_answer(&error) => {
-                let error = error.to_string();
-                results.resize_with(sections.len(), || Err(error.clone()));
-                break;
-            }
+            Err(error) if reader.got_no_answer(&error) => return Err(error),
             result => results.push(result.map_err(|error| error.to_string())),
         }
     }
-    results
+    // A refused sign-in, for example, is not about any section.
+    if let Some(Err(first)) = results.first() {
+        if results
+            .iter()
+            .all(|result| result.as_ref().err() == Some(first))
+        {
+            return Err(AdapterError::msg(first.clone()));
+        }
+    }
+    Ok(results)
 }
 
-pub(crate) async fn read(reader: &CatalogReader, group: PlatformGroup) -> PlatformOverview {
+/// Fails as a whole when the server gives no answer, so that the caller can keep an earlier one.
+pub(crate) async fn read(
+    reader: &CatalogReader,
+    group: PlatformGroup,
+) -> Result<PlatformOverview, AdapterError> {
     let sections = sections(group);
     if sections.is_empty() {
-        return PlatformOverview {
+        return Ok(PlatformOverview {
             sections: Vec::new(),
-        };
+        });
     }
     let results = match combined(reader, sections).await {
         Ok(data) => data.into_iter().map(Ok).collect(),
-        Err(error) if reader.got_no_answer(&error) => {
-            vec![Err(error.to_string()); sections.len()]
-        }
-        Err(_) => one_by_one(reader, sections).await,
+        Err(error) if reader.got_no_answer(&error) => return Err(error),
+        Err(_) => one_by_one(reader, sections).await?,
     };
     let sections = sections
         .iter()
@@ -254,7 +262,7 @@ pub(crate) async fn read(reader: &CatalogReader, group: PlatformGroup) -> Platfo
             }
         })
         .collect();
-    PlatformOverview { sections }
+    Ok(PlatformOverview { sections })
 }
 
 #[cfg(test)]
@@ -280,8 +288,14 @@ mod tests {
     use crate::session::fake::{Answers, FakeSession};
     use crate::SupabaseAdapter;
 
+    async fn try_read(reader: &CatalogReader) -> Result<PlatformOverview, String> {
+        super::read(reader, PlatformGroup::Essentials)
+            .await
+            .map_err(|error| error.to_string())
+    }
+
     async fn read(reader: &CatalogReader) -> PlatformOverview {
-        super::read(reader, PlatformGroup::Essentials).await
+        try_read(reader).await.expect("overview")
     }
 
     fn answer(key: &str) -> Result<Value, String> {
@@ -371,20 +385,16 @@ mod tests {
     async fn an_unreachable_server_is_not_asked_again_for_each_section() {
         let fake = scripted([Err(UNREACHED.into())]);
         let calls = fake.calls.clone();
-        let sections = read(&reader(fake)).await.sections;
-        assert_eq!(ids(&sections), ORDER);
-        assert_eq!(errors(&sections), [Some(UNREACHED); 5]);
+        assert_eq!(try_read(&reader(fake)).await, Err(UNREACHED.into()));
         assert_eq!(calls.lock().unwrap().len(), 1);
     }
 
     #[tokio::test]
-    async fn a_server_lost_between_sections_stops_the_remaining_reads() {
+    async fn a_server_lost_between_sections_fails_the_overview_at_once() {
         let [auth, ..] = each_section();
         let fake = scripted([Err(TIMED_OUT.into()), auth, Err(UNREACHED.into())]);
         let calls = fake.calls.clone();
-        let sections = read(&reader(fake)).await.sections;
-        let lost = Some(UNREACHED);
-        assert_eq!(errors(&sections), [None, lost, lost, lost, lost]);
+        assert_eq!(try_read(&reader(fake)).await, Err(UNREACHED.into()));
         assert_eq!(calls.lock().unwrap().len(), 3);
     }
 
@@ -401,12 +411,9 @@ mod tests {
                 counter.fetch_add(1, Ordering::SeqCst);
             }
         });
-        let sections = read(&silent).await.sections;
+        let overview = try_read(&silent).await;
         server.abort();
-        assert_eq!(
-            errors(&sections),
-            [Some(timed_out("127.0.0.1").as_str()); 5]
-        );
+        assert_eq!(overview, Err(timed_out("127.0.0.1")));
         assert_eq!(accepted.load(Ordering::SeqCst), 1);
     }
 
@@ -446,6 +453,13 @@ mod tests {
             );
             assert_eq!(section.items[0].name, key);
         }
+    }
+
+    #[tokio::test]
+    async fn an_error_shared_by_every_section_fails_the_overview() {
+        const REFUSED: &str = "FATAL 53300: sorry, too many clients already";
+        let fake = scripted((0..6).map(|_| Err(REFUSED.into())));
+        assert_eq!(try_read(&reader(fake)).await, Err(REFUSED.into()));
     }
 
     #[tokio::test]
@@ -615,7 +629,7 @@ mod tests {
     async fn the_combined_statement_answers_as_the_separate_ones_do() {
         let reader = seed_reader("postgres");
         let together = combined(&reader, ESSENTIALS).await.expect("combined");
-        let apart = one_by_one(&reader, ESSENTIALS).await;
+        let apart = one_by_one(&reader, ESSENTIALS).await.expect("apart");
         assert_eq!(together.len(), apart.len());
         for (together, apart) in together.into_iter().zip(apart) {
             let apart = apart.expect("a section");

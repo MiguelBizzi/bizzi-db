@@ -19,6 +19,7 @@ import {
   cachedOverview,
   createOverviewLoader,
   findTable,
+  isCurrent,
   isRestricted,
   isStale,
   metricValue,
@@ -81,8 +82,7 @@ export function PlatformOverviewTab({
   const { essentials } = current.groups;
   const status = overviewStatus(current);
   const { tables, dialect } = database;
-  // Blocked while loading: an applied change would still look unapplied and could be staged again.
-  const disabled = database.status !== 'connected' || essentials.loading;
+  const disabled = database.status !== 'connected' || !isCurrent(essentials);
 
   const run = (step: AccessStep) => {
     if (step.kind === 'stage') onStage(step.change);
@@ -420,13 +420,18 @@ export function PlatformOverviewTab({
           return (
             <Fragment key={group}>
               {failure && (
-                <ErrorNotice
-                  className={`${NOTICE} xl:col-span-2 font-sans`}
-                  message={invokeErrorMessage(failure.cause, t('platform.loadFailed'), t)}
-                />
-              )}
-              {isStale(current.groups[group]) && (
-                <p className="xl:col-span-2 text-amber-400">{t('platform.stale')}</p>
+                <div className={`${NOTICE} xl:col-span-2 space-y-2`}>
+                  <div role="alert" className="space-y-1">
+                    <ErrorNotice
+                      className="font-sans"
+                      message={invokeErrorMessage(failure.cause, t('platform.loadFailed'), t)}
+                    />
+                    {isStale(current.groups[group]) && <p className="text-amber-400">{t('platform.stale')}</p>}
+                  </div>
+                  <button type="button" className={ACTION} onClick={() => void load(database.id)}>
+                    {t('platform.retry')}
+                  </button>
+                </div>
               )}
               {cards.map(({ id, title, icon, body }) => {
                 const section = overview && overviewSection(overview, id);

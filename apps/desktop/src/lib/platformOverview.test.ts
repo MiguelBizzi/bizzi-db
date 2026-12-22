@@ -11,6 +11,7 @@ import {
   cachedOverview,
   createOverviewCache,
   createOverviewLoader,
+  isCurrent,
   isRestricted,
   isStale,
   findTable,
@@ -294,6 +295,13 @@ describe('overview state', () => {
     expect(isStale({ overview, loading: true })).toBe(false);
   });
 
+  test('is current only once the latest read has answered', () => {
+    expect(isCurrent({ overview, loading: false })).toBe(true);
+    expect(isCurrent({ overview, loading: true })).toBe(false);
+    expect(isCurrent({ overview, failure, loading: false })).toBe(false);
+    expect(isCurrent({ failure, loading: false })).toBe(false);
+  });
+
   test('is refreshing only when what is on screen is being read again', () => {
     const waiting = { loading: true };
     const filled = { overview, loading: false };
@@ -349,6 +357,38 @@ describe('createOverviewLoader', () => {
     pending.essentials[1].reject('gone');
     await settled();
     expect(essentials()).toEqual({ overview: first, failure: { cause: 'gone' }, loading: false });
+  });
+
+  test('an unreachable server leaves the last answer cached, and a retry replaces it', async () => {
+    const unreached = 'Could not reach the server: Connection refused (os error 61)';
+    const { cache, pending, load, essentials } = harness();
+    void load('a');
+    pending.essentials[0].reject(unreached);
+    await settled();
+    expect(essentials()).toEqual({ failure: { cause: unreached }, loading: false });
+
+    void load('a');
+    expect(essentials()).toEqual({ loading: true });
+    pending.essentials[1].resolve(first);
+    await settled();
+    void load('a');
+    pending.essentials[2].reject(unreached);
+    await settled();
+    expect(essentials()).toEqual({ overview: first, failure: { cause: unreached }, loading: false });
+    expect(cachedOverview(cache, 'a').groups.essentials.overview).toBe(first);
+  });
+
+  test('an answer with one unreadable section is the new answer', async () => {
+    const { cache, pending, load, essentials } = harness();
+    void load('a');
+    pending.essentials[0].resolve(first);
+    await settled();
+    const partly = overviewOf(section('auth', { error: 'permission denied for schema auth' }), section('storage'));
+    void load('a');
+    pending.essentials[1].resolve(partly);
+    await settled();
+    expect(essentials()).toEqual({ overview: partly, loading: false });
+    expect(cachedOverview(cache, 'a').groups.essentials.overview).toBe(partly);
   });
 
   test('a rejection with no value still counts as a failure', async () => {

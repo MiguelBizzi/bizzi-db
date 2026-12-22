@@ -192,6 +192,11 @@ export function isStale(group: GroupState): boolean {
   return Boolean(group.failure && group.overview);
 }
 
+/** Only then can a change be staged: one already applied would still look unapplied before that. */
+export function isCurrent(group: GroupState): boolean {
+  return Boolean(group.overview && !group.failure && !group.loading);
+}
+
 export function overviewStatus({ groups }: OverviewState): 'loading' | 'refreshing' | undefined {
   const loading = Object.values(groups).filter((group) => group.loading);
   if (loading.length === 0) return undefined;

@@ -49,6 +49,13 @@ impl SupabaseSession {
         }
     }
 
+    fn reader_for(&self, group: PlatformGroup) -> &CatalogReader {
+        match group {
+            PlatformGroup::Essentials => &self.reader,
+            PlatformGroup::Details => &self.details,
+        }
+    }
+
     fn access(&self) -> MutexGuard<'_, AccessState> {
         self.access.lock().unwrap_or_else(PoisonError::into_inner)
     }
@@ -125,11 +132,7 @@ impl Session for SupabaseSession {
         &self,
         group: PlatformGroup,
     ) -> Result<PlatformOverview, AdapterError> {
-        let reader = match group {
-            PlatformGroup::Essentials => &self.reader,
-            PlatformGroup::Details => &self.details,
-        };
-        Ok(overview::read(reader, group).await)
+        overview::read(self.reader_for(group), group).await
     }
 }
 
@@ -503,7 +506,7 @@ mod tests {
         );
         let overview = tokio::select! {
             biased;
-            _ = session.details.read("SELECT 1") => panic!("the details answered first"),
+            _ = session.reader_for(PlatformGroup::Details).read("SELECT 1") => panic!("the details answered first"),
             overview = session.platform_overview(PlatformGroup::Essentials) => overview.unwrap(),
         };
         assert_eq!(overview.sections.len(), 5);

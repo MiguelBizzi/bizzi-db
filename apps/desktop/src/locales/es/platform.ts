@@ -4,6 +4,7 @@ export const platform = {
   loading: 'Cargando el resumen del proyecto…',
   refreshing: 'Actualizando…',
   loadFailed: 'No se pudo cargar el resumen del proyecto',
+  retry: 'Reintentar',
   restricted: 'La seguridad a nivel de fila se aplica a este rol, así que estos conteos pueden estar incompletos.',
   stale: 'Los datos de abajo son de la carga anterior.',
   stagedAdd: 'Se agregará cuando apliques',

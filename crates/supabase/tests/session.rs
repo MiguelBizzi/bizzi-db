@@ -968,12 +968,10 @@ async fn a_role_with_one_connection_connects_and_reads_access_as_unknown() {
             assert_eq!(table.policies, None, "{}", table.id);
         }
         session.schema_fingerprint().await.expect("fingerprint");
-        let sections = session
+        session
             .platform_overview(PlatformGroup::Essentials)
             .await
-            .unwrap()
-            .sections;
-        assert!(sections.iter().all(|section| section.error.is_some()));
+            .expect_err("no connection is left for the overview");
         assert_eq!(cell(session.as_ref(), "SELECT 1 AS one").await, 1);
     })
     .await;
@@ -1204,19 +1202,15 @@ async fn the_overview_says_why_a_lost_server_cannot_be_reached() {
     serving.abort();
     let _ = serving.await;
     tokio::time::sleep(Duration::from_millis(200)).await;
-    let sections = session
+    let error = session
         .platform_overview(PlatformGroup::Essentials)
         .await
-        .unwrap()
-        .sections;
-    assert_eq!(sections.len(), 5);
-    for section in sections {
-        let error = section.error.expect("a section of a lost server");
-        assert!(
-            error.starts_with("Could not reach the server: Connection refused"),
-            "{error}"
-        );
-    }
+        .unwrap_err()
+        .to_string();
+    assert!(
+        error.starts_with("Could not reach the server: Connection refused"),
+        "{error}"
+    );
 }
 
 /// Forwards to the seed, holding each chunk for `one_way`, and counts round trips: the times the
