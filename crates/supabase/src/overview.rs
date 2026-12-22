@@ -59,13 +59,25 @@ SELECT json_build_object(
   ), '[]')
 )::text AS json";
 
-/// `direct` marks the tables added by name, the only ones `DROP TABLE` accepts: the view also lists
-/// tables published through their schema or their partitioned parent.
+/// `direct` marks the tables added by name, the only ones `DROP TABLE` accepts. The view also lists
+/// tables published through their schema or partitioned parent, and unless the publication publishes
+/// via the partition root it lists a parent added by name only as its partitions.
 const REALTIME_SQL: &str = "\
+WITH direct AS (
+  SELECT n.nspname AS schemaname, c.relname AS tablename
+  FROM pg_publication_rel r
+  JOIN pg_publication p ON p.oid = r.prpubid
+  JOIN pg_class c ON c.oid = r.prrelid
+  JOIN pg_namespace n ON n.oid = c.relnamespace
+  WHERE p.pubname = 'supabase_realtime'
+), listed AS (
+  SELECT schemaname, tablename FROM pg_publication_tables WHERE pubname = 'supabase_realtime'
+  UNION
+  SELECT schemaname, tablename FROM direct
+)
 SELECT json_build_object(
   'metrics', json_build_array(
-    json_build_object('key', 'published', 'value',
-      (SELECT count(*) FROM pg_publication_tables WHERE pubname = 'supabase_realtime')),
+    json_build_object('key', 'published', 'value', (SELECT count(*) FROM listed)),
     json_build_object('key', 'allTables', 'value',
       (SELECT count(*) FROM pg_publication WHERE pubname = 'supabase_realtime' AND puballtables)),
     json_build_object('key', 'exists', 'value',
@@ -73,18 +85,13 @@ SELECT json_build_object(
   ),
   'items', COALESCE((
     SELECT json_agg(json_build_object(
-      'kind', 'publishedTable', 'schema', t.schemaname, 'name', t.tablename,
+      'kind', 'publishedTable', 'schema', l.schemaname, 'name', l.tablename,
       'details', json_build_object('direct', (EXISTS (
-        SELECT 1
-        FROM pg_publication_rel r
-        JOIN pg_publication p ON p.oid = r.prpubid
-        JOIN pg_class c ON c.oid = r.prrelid
-        JOIN pg_namespace n ON n.oid = c.relnamespace
-        WHERE p.pubname = t.pubname AND n.nspname = t.schemaname AND c.relname = t.tablename
+        SELECT 1 FROM direct d
+        WHERE d.schemaname = l.schemaname AND d.tablename = l.tablename
       ))::text)
-    ) ORDER BY t.schemaname, t.tablename)
-    FROM pg_publication_tables t
-    WHERE t.pubname = 'supabase_realtime'
+    ) ORDER BY l.schemaname, l.tablename)
+    FROM listed l
   ), '[]')
 )::text AS json";
 
@@ -446,6 +453,7 @@ mod tests {
             published,
             [
                 ("through_schema", Some("false")),
+                ("bizzi_parent", Some("true")),
                 ("bizzi_part", Some("false")),
                 ("todos", Some("true"))
             ]
@@ -467,6 +475,36 @@ mod tests {
             assert_eq!(metric(&limited, rows), 0);
             let owner = after("SELECT 1", sql).await;
             assert_eq!(metric(&owner, "restricted"), 0, "{rows}");
+        }
+    }
+
+    #[tokio::test]
+    #[ignore = "requires the Supabase seed (docker compose up -d --wait supabase)"]
+    async fn a_partitioned_table_added_by_name_is_listed_once() {
+        const SETUP: &str = "\
+            CREATE TABLE public.bizzi_parent (id int) PARTITION BY RANGE (id); \
+            CREATE TABLE public.bizzi_part PARTITION OF public.bizzi_parent \
+              FOR VALUES FROM (0) TO (10); \
+            CREATE TABLE public.bizzi_unpublished (id int) PARTITION BY RANGE (id); \
+            ALTER PUBLICATION supabase_realtime ADD TABLE public.bizzi_parent";
+        const VIA_ROOT: &str =
+            "ALTER PUBLICATION supabase_realtime SET (publish_via_partition_root = true)";
+        for (setup, expected) in [
+            (
+                SETUP.to_string(),
+                &["bizzi_parent", "bizzi_part", "todos"][..],
+            ),
+            (format!("{SETUP}; {VIA_ROOT}"), &["bizzi_parent", "todos"]),
+        ] {
+            let data = after(&setup, REALTIME_SQL).await;
+            let names: Vec<_> = data["items"]
+                .as_array()
+                .expect("items")
+                .iter()
+                .map(|item| item["name"].as_str().expect("name"))
+                .collect();
+            assert_eq!(names, expected);
+            assert_eq!(metric(&data, "published"), expected.len() as i64);
         }
     }
 }
