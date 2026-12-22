@@ -1,3 +1,5 @@
+use std::sync::{Mutex, PoisonError};
+
 use async_trait::async_trait;
 use db_core::{
     AdapterError, DatabaseDialect, DatabaseSchema, QueryExecutionResult, RoutineSource, Session,
@@ -9,6 +11,8 @@ use crate::catalog::{self, AccessFacts, ACCESS_FINGERPRINT_SQL, ACCESS_SQL};
 
 pub struct SupabaseSession {
     inner: Box<dyn Session>,
+    /// Stands in when the access query fails, so the fingerprint does not move.
+    last_access: Mutex<Option<String>>,
 }
 
 /// `sql` returns one row with one `text` column of JSON.
@@ -49,7 +53,10 @@ async fn access_facts(session: &dyn Session) -> Result<AccessFacts, AdapterError
 
 impl SupabaseSession {
     pub(crate) fn new(inner: Box<dyn Session>) -> Self {
-        Self { inner }
+        Self {
+            inner,
+            last_access: Mutex::default(),
+        }
     }
 }
 
@@ -68,12 +75,18 @@ impl Session for SupabaseSession {
 
     async fn schema_fingerprint(&self) -> Result<String, AdapterError> {
         let inner = self.inner.schema_fingerprint().await?;
-        Ok(
-            match query_json(self.inner.as_ref(), ACCESS_FINGERPRINT_SQL).await {
-                Ok(Value::String(access)) => format!("{inner}:{access}"),
-                _ => inner,
-            },
-        )
+        let read = query_json(self.inner.as_ref(), ACCESS_FINGERPRINT_SQL).await;
+        let mut last = self
+            .last_access
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        if let Ok(Value::String(access)) = read {
+            *last = Some(access);
+        }
+        Ok(match last.as_deref() {
+            Some(access) => format!("{inner}:{access}"),
+            None => inner,
+        })
     }
 
     async fn execute(
@@ -114,6 +127,7 @@ impl Session for SupabaseSession {
 
 #[cfg(test)]
 pub(crate) mod fake {
+    use std::collections::VecDeque;
     use std::sync::{Arc, Mutex};
 
     use async_trait::async_trait;
@@ -130,6 +144,8 @@ pub(crate) mod fake {
     #[derive(Default)]
     pub(crate) struct FakeSession {
         pub(crate) answers: Answers,
+        /// Consumed one per `execute`, ahead of `answers`.
+        pub(crate) script: Mutex<VecDeque<Result<Value, String>>>,
         pub(crate) tables: Vec<TableSchema>,
         pub(crate) calls: Arc<Mutex<Vec<String>>>,
     }
@@ -206,6 +222,9 @@ pub(crate) mod fake {
             page_size: Option<i64>,
         ) -> Result<Vec<QueryExecutionResult>, AdapterError> {
             self.record(format!("execute {sql} {page_size:?}"));
+            if let Some(answer) = self.script.lock().unwrap().pop_front() {
+                return Ok(vec![result(sql, answer)]);
+            }
             self.answers
                 .iter()
                 .find(|(needle, _)| sql.contains(needle))
@@ -255,6 +274,8 @@ pub(crate) mod fake {
 
 #[cfg(test)]
 mod tests {
+    use std::sync::Mutex;
+
     use db_core::{
         Adapter, ConnectConfig, DatabaseDialect, FilterOperator, Session, SslMode, TableFilter,
     };
@@ -384,6 +405,24 @@ mod tests {
             ..FakeSession::default()
         }));
         assert_eq!(session.schema_fingerprint().await.unwrap(), "abc");
+    }
+
+    #[tokio::test]
+    async fn a_failed_access_hash_reuses_the_last_one() {
+        let session = SupabaseSession::new(Box::new(FakeSession {
+            script: Mutex::new(
+                [
+                    Ok(row(json!("one"))),
+                    Err("canceling statement".into()),
+                    Ok(row(json!("two"))),
+                ]
+                .into(),
+            ),
+            ..FakeSession::default()
+        }));
+        for expected in ["abc:one", "abc:one", "abc:two"] {
+            assert_eq!(session.schema_fingerprint().await.unwrap(), expected);
+        }
     }
 
     #[tokio::test]

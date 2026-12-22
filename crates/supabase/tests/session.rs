@@ -48,6 +48,13 @@ async fn run(session: &dyn Session, sql: &str) -> QueryExecutionResult {
     session.execute(sql, None).await.expect("execute").remove(0)
 }
 
+/// For writes the server should refuse: one that succeeds anyway is rolled back.
+async fn rolled_back(session: &dyn Session, sql: &str) -> QueryExecutionResult {
+    let script = format!("BEGIN; {sql}; ROLLBACK;");
+    let mut results = session.execute(&script, None).await.expect("execute");
+    results.swap_remove(1)
+}
+
 async fn ddl(session: &dyn Session, sql: &str) {
     let result = run(session, sql).await;
     assert_eq!(result.error, None, "{sql}");
@@ -206,7 +213,7 @@ async fn fingerprint_changes_with_rls_policy_and_publication() {
 async fn postgres_cannot_alter_auth_users() {
     let _guard = CATALOG.lock().await;
     let session = connect().await;
-    let result = run(
+    let result = rolled_back(
         session.as_ref(),
         "ALTER TABLE auth.users ADD COLUMN bizzi_probe int",
     )
@@ -230,7 +237,7 @@ async fn the_seed_refuses_the_writes_the_platform_refuses() {
         "DELETE FROM storage.buckets",
         "INSERT INTO storage.migrations (id, name, hash) VALUES (1, 'x', 'x')",
     ] {
-        let result = run(session.as_ref(), sql).await;
+        let result = rolled_back(session.as_ref(), sql).await;
         assert_eq!(
             result.error_info.map(|info| info.category),
             Some(QueryErrorCategory::Permission),
