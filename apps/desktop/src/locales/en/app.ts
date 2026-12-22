@@ -55,6 +55,10 @@ export const app = {
   pending: {
     discarded: 'Change discarded',
     discardedMany: { one: 'Discarded {changes} change', other: 'Discarded {changes} changes' },
+    discardedOnMove: {
+      one: 'Discarded {changes} staged change: this connection now points to another database',
+      other: 'Discarded {changes} staged changes: this connection now points to another database',
+    },
   },
   staged: {
     deleteView: 'Delete {noun} {name}',

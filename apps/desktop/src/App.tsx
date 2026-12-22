@@ -242,6 +242,7 @@ import {
   type StartupLoadError,
 } from "./lib/startupLoad";
 import { toast } from "./lib/toast";
+import { connectionTarget } from "./lib/connectionTarget";
 import { activeFilters } from "./lib/tableFilters";
 import { deriveCommandContext } from "./lib/commands/appContext";
 import { useAppMenu } from "./lib/commands/useAppMenu";
@@ -457,6 +458,10 @@ export default function App() {
   /** Latest load per table, so a slow earlier response can't overwrite a newer one. */
   const tableLoadSeq = useRef<Record<string, number>>({});
   const fingerprintByConnection = useRef<Record<string, string>>({});
+  /** The database each connection last reached; editing a profile keeps its id. */
+  const targetByConnection = useRef<Record<string, string>>({});
+  /** Bumped when a connection reaches another database, so open grids drop their old rows. */
+  const [dataEpoch, setDataEpoch] = useState(0);
   const currentDbIdRef = useRef<string | null>(null);
   const [tableLoading, setTableLoading] = useState<Record<string, boolean>>({});
 
@@ -2197,6 +2202,30 @@ export default function App() {
     );
   };
 
+  /** Staged changes and loaded rows came from the database the connection used to reach. */
+  const forgetPreviousTarget = (id: string) => {
+    const discarded =
+      countPendingChanges(pendingForConnection(pendingByConnection, id)) +
+      schemaQueue.filter((change) => change.connectionId === id).length;
+    dropStagedChanges([id]);
+    for (const [tableId, fetched] of Object.entries(tableFetchRef.current)) {
+      if (fetched.connectionId === id) delete tableFetchRef.current[tableId];
+    }
+    const otherTabIds = [...tabs, ...(workspaceRef.current?.tabs ?? [])]
+      .filter((tab) => tab.databaseId !== id)
+      .map((tab) => tab.id);
+    setSqlTabStates((prev) => pruneSqlTabState(prev, otherTabIds));
+    setDocumentQueryStates((prev) => pruneSqlTabState(prev, otherTabIds));
+    setDataEpoch((epoch) => epoch + 1);
+    if (discarded > 0)
+      toast(
+        t("app.pending.discardedOnMove", {
+          count: discarded,
+          changes: String(discarded),
+        }),
+      );
+  };
+
   const handleOpenConnection = useCallback(
     async (id: string, options?: { reconnect?: boolean }) => {
       if (currentDbId === id && !options?.reconnect) {
@@ -2208,7 +2237,13 @@ export default function App() {
         if (currentDbId) {
           await connectionsDisconnect(currentDbId).catch(() => undefined);
         }
-        await connectionsConnect(id);
+        // Compared on connect, not on save: until then the open session still
+        // reaches the old database and its changes can be applied there.
+        const target = connectionTarget(await connectionsConnect(id));
+        const previousTarget = targetByConnection.current[id];
+        targetByConnection.current[id] = target;
+        if (previousTarget !== undefined && previousTarget !== target)
+          forgetPreviousTarget(id);
         const schema = await loadSchema(id);
         setCurrentDbId(schema.id);
         // Park the connection we are leaving, then restore the target's own workspace.
@@ -2256,7 +2291,16 @@ export default function App() {
         setConnectingId(null);
       }
     },
-    [activeTabId, currentDbId, loadSchema, refreshHistory, tabs],
+    [
+      activeTabId,
+      currentDbId,
+      loadSchema,
+      pendingByConnection,
+      refreshHistory,
+      schemaQueue,
+      t,
+      tabs,
+    ],
   );
 
   const handleBackToConnections = useCallback(async () => {
@@ -2487,7 +2531,7 @@ export default function App() {
         }
         return (
           <CollectionView
-            key={tab.id}
+            key={`${tab.id}:${dataEpoch}`}
             connectionId={currentDatabase.id}
             dialect={currentDatabase.dialect}
             collection={collection}
@@ -2523,7 +2567,7 @@ export default function App() {
         const isLoading = Boolean(tableLoading[table.id]) || !cachedPage;
         return (
           <TableDataGrid
-            key={tab.id}
+            key={`${tab.id}:${dataEpoch}`}
             registerMenuScope
             isFocusedPane={tab.id === activeTabId}
             table={table}

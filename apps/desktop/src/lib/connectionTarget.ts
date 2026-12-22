@@ -1,0 +1,18 @@
+import type { ConnectionProfile } from '../types';
+
+/**
+ * Which database a profile reaches. Two profiles with the same target can share
+ * staged changes and loaded rows; credentials, TLS and labels don't matter to that.
+ */
+export function connectionTarget(profile: ConnectionProfile): string {
+  const params = Object.entries(profile.params ?? {}).sort(([a], [b]) => (a < b ? -1 : 1));
+  return JSON.stringify([
+    profile.dialect,
+    profile.host,
+    profile.port,
+    profile.database,
+    // The database host is resolved from the SSH server, so the same address can be another machine.
+    profile.sshEnabled ? [profile.sshHost, profile.sshPort] : null,
+    params,
+  ]);
+}
