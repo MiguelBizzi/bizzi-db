@@ -2,6 +2,7 @@ export type DatabaseDialect =
   | 'PostgreSQL'
   | 'MySQL'
   | 'SQLServer'
+  | 'Supabase'
   | 'MongoDB'
   | 'SQLite'
   | 'ClickHouse'

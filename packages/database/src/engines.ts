@@ -18,6 +18,8 @@ export interface EngineNouns {
   records: string;
 }
 
+export type EndpointIssue = 'transactionPooler' | 'poolerUser';
+
 export interface EngineMeta {
   id: DatabaseDialect;
   label: string;
@@ -35,6 +37,13 @@ export interface EngineMeta {
   connectionParams: ConnectionParamSpec[];
   /** Boolean param that, when 'true', hides the port field (SRV records carry the port). */
   portHiddenBy?: string;
+  /** Hosts under these domains belong to this engine rather than the one its URI scheme names. */
+  hostSuffixes?: string[];
+  /** Host a new connection starts with. */
+  defaultHost?: string;
+  defaultPoolSize?: number;
+  /** Why the server behind an endpoint would reject or misbehave with this connection. */
+  endpointIssue?: (endpoint: { host: string; port: number; user: string }) => EndpointIssue | null;
   nouns: EngineNouns;
 }
 

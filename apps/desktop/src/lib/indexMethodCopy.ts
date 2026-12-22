@@ -1,14 +1,15 @@
+import { dialectMeta, type SqlFamily } from '@db/database';
 import type { MessageKey } from '@db/i18n';
 import type { DatabaseDialect } from '@db/shared';
 import type { DesktopMessages } from '../locales';
 import { tEn, type T } from '../i18n';
 
 type Key = MessageKey<DesktopMessages>;
-type KeysByDialect = Partial<Record<DatabaseDialect, Record<string, Key>>>;
+type KeysByFamily = Partial<Record<SqlFamily, Record<string, Key>>>;
 
 // The engine metadata in @db/database holds English only, so each description and hint is looked
-// up here by engine and id and falls back to the English the metadata carries.
-const METHOD_DESCRIPTIONS: KeysByDialect = {
+// up here by SQL family and id and falls back to the English the metadata carries.
+const METHOD_DESCRIPTIONS: KeysByFamily = {
   PostgreSQL: {
     btree: 'schema.methods.postgres.btree',
     hash: 'schema.methods.postgres.hash',
@@ -31,7 +32,7 @@ const METHOD_DESCRIPTIONS: KeysByDialect = {
   },
 };
 
-const STORAGE_PARAM_HINTS: KeysByDialect = {
+const STORAGE_PARAM_HINTS: KeysByFamily = {
   PostgreSQL: {
     fillfactor: 'schema.storageParams.fillfactorPage',
     deduplicate_items: 'schema.storageParams.deduplicateItems',
@@ -49,17 +50,22 @@ const STORAGE_PARAM_HINTS: KeysByDialect = {
   },
 };
 
-const ONLINE_BUILD_HINTS: Partial<Record<DatabaseDialect, Key>> = {
+const ONLINE_BUILD_HINTS: Partial<Record<SqlFamily, Key>> = {
   MySQL: 'schema.onlineBuild.mysql',
   SQLServer: 'schema.onlineBuild.sqlserver',
 };
+
+function lookup<V>(map: Partial<Record<SqlFamily, V>>, dialect: DatabaseDialect): V | undefined {
+  const family = dialectMeta(dialect)?.family;
+  return family && map[family];
+}
 
 export function methodDescription(
   method: { id: string; description: string },
   dialect: DatabaseDialect,
   t: T = tEn
 ): string {
-  const key = METHOD_DESCRIPTIONS[dialect]?.[method.id];
+  const key = lookup(METHOD_DESCRIPTIONS, dialect)?.[method.id];
   return key ? t(key) : method.description;
 }
 
@@ -68,7 +74,7 @@ export function storageParamHint(
   dialect: DatabaseDialect,
   t: T = tEn
 ): string {
-  const key = STORAGE_PARAM_HINTS[dialect]?.[spec.name];
+  const key = lookup(STORAGE_PARAM_HINTS, dialect)?.[spec.name];
   return key ? t(key) : spec.hint;
 }
 
@@ -77,7 +83,7 @@ export function onlineBuildHint(
   dialect: DatabaseDialect,
   t: T = tEn
 ): string {
-  const key = ONLINE_BUILD_HINTS[dialect];
+  const key = lookup(ONLINE_BUILD_HINTS, dialect);
   if (key && caps.onlineBuildHint) return t(key);
   return caps.onlineBuildHint ?? t('schema.indexDrawer.onlineBuildHint');
 }

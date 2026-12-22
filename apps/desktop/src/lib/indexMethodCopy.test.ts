@@ -3,7 +3,7 @@ import { DIALECTS } from '@db/database';
 import { translatorFor } from '../i18n';
 import { methodDescription, onlineBuildHint, storageParamHint } from './indexMethodCopy';
 
-const DIALECT_IDS = ['PostgreSQL', 'MySQL', 'SQLServer'] as const;
+const DIALECT_IDS = ['PostgreSQL', 'MySQL', 'SQLServer', 'Supabase'] as const;
 const pt = translatorFor('pt-BR').t;
 
 describe('engine copy lookups', () => {

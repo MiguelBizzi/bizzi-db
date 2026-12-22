@@ -64,7 +64,7 @@ export const RUST_MESSAGES: Record<string, RustKey> = {
 };
 
 // The labels crates/core/src/engines.rs registers, plus the "Unknown" fallback; server text such as "COPY is not supported" is left alone.
-const DIALECTS = 'PostgreSQL|MySQL|SQL Server|SQLite|ClickHouse|DuckDB|MongoDB|Unknown';
+const DIALECTS = 'PostgreSQL|MySQL|SQL Server|SQLite|ClickHouse|DuckDB|MongoDB|Supabase|Unknown';
 const OPTION_NAMES = 'srv|directConnection|authSource|authMechanism|replicaSet|readPreference|hosts';
 
 // What each placeholder of a Rust template may capture. `{}` is the dialect label.

@@ -23,7 +23,7 @@ function stripComments(text: string): string {
 }
 
 const ENGINE_COMPARE =
-  /(?:===|!==)\s*['"](?:PostgreSQL|MySQL|SQLServer|MongoDB)['"]|['"](?:PostgreSQL|MySQL|SQLServer|MongoDB)['"]\s*(?:===|!==)/;
+  /(?:===|!==)\s*['"](?:PostgreSQL|MySQL|SQLServer|Supabase|MongoDB)['"]|['"](?:PostgreSQL|MySQL|SQLServer|Supabase|MongoDB)['"]\s*(?:===|!==)/;
 
 describe('dialect boundary', () => {
   test('shared UI does not import the PostgreSQL module', () => {

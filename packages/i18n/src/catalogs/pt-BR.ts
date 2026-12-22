@@ -7,6 +7,7 @@ export const commonPtBR = {
     mysql: 'MySQL',
     sqlserver: 'SQL Server',
     mongodb: 'MongoDB',
+    supabase: 'Supabase',
   },
   terms: {
     table: 'Tabela',

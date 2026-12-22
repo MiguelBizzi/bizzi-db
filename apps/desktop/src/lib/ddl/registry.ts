@@ -1,3 +1,4 @@
+import { dialectMeta, type SqlFamily } from '@db/database';
 import type { DatabaseDialect, TableSchema } from '../../types';
 import { buildInsertSql, type InsertFieldState } from '../insertRow';
 import * as mysqlIndexes from './mysql/indexDdl';
@@ -121,20 +122,20 @@ const SQLSERVER: ObjectDdl = {
   dropView: sqlServerViews.dropView,
 };
 
-const OBJECT_DDL: Partial<Record<DatabaseDialect, ObjectDdl>> = {
+const OBJECT_DDL: Record<SqlFamily, ObjectDdl> = {
   PostgreSQL: POSTGRES,
   MySQL: MYSQL,
   SQLServer: SQLSERVER,
 };
 
-const TABLE_DDL: Partial<Record<DatabaseDialect, TableDdl>> = {
+const TABLE_DDL: Record<SqlFamily, TableDdl> = {
   PostgreSQL: POSTGRES_TABLES,
   MySQL: MYSQL_TABLES,
   SQLServer: SQLSERVER_TABLES,
 };
 
 const INSERT_SQL: Partial<
-  Record<DatabaseDialect, (table: TableSchema, fields: Record<string, InsertFieldState>) => string>
+  Record<SqlFamily, (table: TableSchema, fields: Record<string, InsertFieldState>) => string>
 > = {
   SQLServer: buildSqlServerInsertSql,
 };
@@ -144,13 +145,17 @@ export function insertSqlFor(
   fields: Record<string, InsertFieldState>,
   dialect: DatabaseDialect,
 ): string {
-  return INSERT_SQL[dialect]?.(table, fields) ?? buildInsertSql(table, fields, dialect);
+  const family = dialectMeta(dialect)?.family;
+  const insert = family && INSERT_SQL[family];
+  return insert?.(table, fields) ?? buildInsertSql(table, fields, dialect);
 }
 
 export function objectDdlFor(dialect: DatabaseDialect): ObjectDdl | undefined {
-  return OBJECT_DDL[dialect];
+  const family = dialectMeta(dialect)?.family;
+  return family && OBJECT_DDL[family];
 }
 
 export function tableDdlFor(dialect: DatabaseDialect): TableDdl | undefined {
-  return TABLE_DDL[dialect];
+  const family = dialectMeta(dialect)?.family;
+  return family && TABLE_DDL[family];
 }

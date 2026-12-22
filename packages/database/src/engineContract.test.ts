@@ -19,6 +19,9 @@ const CAPABILITY_FLAGS: (keyof EngineCapabilities)[] = [
   'bracketIdents',
   'batchSeparator',
   'identityColumns',
+  'rowSecurity',
+  'publications',
+  'platformOverview',
 ];
 
 describe('engine contract', () => {

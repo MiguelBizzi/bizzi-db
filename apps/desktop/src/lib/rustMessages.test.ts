@@ -121,6 +121,12 @@ describe('localizeInvokeError', () => {
     );
   });
 
+  test('recognises every engine label Rust registers', () => {
+    expect(localizeInvokeError('Supabase is not supported', translatorFor('pt-BR').t)).toBe(
+      'Supabase não é suportado'
+    );
+  });
+
   test('leaves driver text that only resembles a template untouched', () => {
     const { t } = translatorFor('es');
     for (const message of ['COPY is not supported', 'TLS is not supported', 'feature is not supported']) {
