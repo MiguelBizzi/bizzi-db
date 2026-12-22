@@ -149,6 +149,7 @@ export const platform = {
     notReadable: 'La extensión pg_stat_statements está instalada, pero no se puede leer aquí.',
     cutStatement: 'Solo está disponible el comienzo de este texto.',
     expandStatement: 'Mostrar texto completo',
+    statementText: 'Texto de la instrucción',
     collapseStatement: 'Mostrar menos',
     tablesSkipped: {
       one: '{amount} tabla está bloqueada por otra sesión, así que se omiten su tamaño, sus claves y sus índices.',

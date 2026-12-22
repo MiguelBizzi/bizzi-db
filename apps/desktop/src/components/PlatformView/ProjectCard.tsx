@@ -64,11 +64,7 @@ export function ProjectCard({ section, address }: { section?: PlatformSection; a
               view &&
               (view.cacheHitRatio === undefined
                 ? '—'
-                : // Rounded down, so that 100% means every block.
-                  format.number(Math.floor(view.cacheHitRatio * 1000) / 1000, {
-                    style: 'percent',
-                    maximumFractionDigits: 1,
-                  })),
+                : format.number(view.cacheHitRatio, { style: 'percent', maximumFractionDigits: 1 })),
             warning: view?.cacheHitLow ? t('platform.project.lowCache') : undefined,
           },
         ]}

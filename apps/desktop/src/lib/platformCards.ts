@@ -109,7 +109,8 @@ export function projectView(section: PlatformSection) {
   const maxConnections = metricValue(section, 'maxConnections');
   const hit = metricValue(section, 'blocksHit') ?? 0;
   const blocks = hit + (metricValue(section, 'blocksRead') ?? 0);
-  const cacheHitRatio = blocks > 0 ? hit / blocks : undefined;
+  // Rounded down, so that 100% means every block, and judged as it is shown.
+  const cacheHitRatio = blocks > 0 ? Math.floor((hit * 1000) / blocks) / 1000 : undefined;
   return {
     version: server?.split(' ')[0],
     bytes: metricValue(section, 'databaseBytes'),

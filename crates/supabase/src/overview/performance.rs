@@ -28,7 +28,8 @@ locked AS MATERIALIZED (
 )";
 
 /// Whether the index `i` finds the rows of the foreign key `k`: its first columns are the key's, in
-/// any order, and it leaves out at most the rows without a value in one of them.
+/// any order, and it leaves out at most the rows without a value in one of them. PostgreSQL writes
+/// such a predicate as `(a IS NOT NULL)` or `((a IS NOT NULL) AND (b IS NOT NULL))`.
 const SERVES: &str = "\
 i.indisvalid AND i.indnkeyatts >= cardinality(k.conkey)
         AND (i.indkey::int2[])[0:cardinality(k.conkey) - 1] @> k.conkey
@@ -39,8 +40,8 @@ i.indisvalid AND i.indnkeyatts >= cardinality(k.conkey)
         AND CASE
           WHEN i.indpred IS NULL THEN true
           WHEN i.indrelid IN (SELECT oid FROM skipped) THEN false
-          ELSE pg_get_expr(i.indpred, i.indrelid) IN (
-            SELECT format('(%I IS NOT NULL)', a.attname) FROM pg_attribute a
+          ELSE string_to_array(btrim(pg_get_expr(i.indpred, i.indrelid), '()'), ') AND (') <@ ARRAY(
+            SELECT format('%I IS NOT NULL', a.attname) FROM pg_attribute a
             WHERE a.attrelid = i.indrelid AND a.attnum = ANY (k.conkey))
         END";
 
@@ -50,7 +51,8 @@ SELECT d.objid FROM pg_depend d
 
 /// The server keeps one byte less than this setting, and up to three less so as not to split a
 /// character.
-const CUT_AT: &str = "pg_size_bytes(current_setting('track_activity_query_size')) - 5";
+const CUT_AT: &str =
+    "(SELECT setting::int - 5 FROM pg_settings WHERE name = 'track_activity_query_size')";
 
 /// Every table's files are measured, as only their size on disk is exact.
 const LARGEST: &str = "\
@@ -70,7 +72,8 @@ const LARGEST: &str = "\
   ) largest
   WHERE bytes IS NOT NULL";
 
-/// A partition's keys come from its parent.
+/// A partition's keys come from its parent. Another session's temporary tables are its own business,
+/// and reading one that is locked would wait for it.
 fn unindexed(schemas: &str) -> String {
     format!(
         "\
@@ -85,7 +88,7 @@ fn unindexed(schemas: &str) -> String {
   JOIN pg_namespace n ON n.oid = c.relnamespace
   JOIN pg_class f ON f.oid = k.confrelid
   JOIN pg_namespace fn ON fn.oid = f.relnamespace
-  WHERE k.contype = 'f' AND k.conparentid = 0 AND n.nspname NOT IN ({schemas})
+  WHERE k.contype = 'f' AND k.conparentid = 0 AND c.relpersistence <> 't' AND n.nspname NOT IN ({schemas})
     AND c.oid NOT IN (SELECT oid FROM skipped) AND c.oid NOT IN ({OWNED_BY_EXTENSION})
     AND NOT EXISTS (
       SELECT 1 FROM pg_index i WHERE i.indrelid = k.conrelid AND {SERVES})"
@@ -106,7 +109,8 @@ fn unused(schemas: &str) -> String {
   JOIN pg_index i ON i.indexrelid = s.indexrelid
   JOIN pg_class c ON c.oid = s.indexrelid
   WHERE s.idx_scan = 0 AND NOT i.indisunique AND NOT i.indisprimary AND NOT i.indisexclusion
-    AND NOT i.indisreplident AND i.indisvalid AND NOT c.relispartition AND s.schemaname NOT IN ({schemas})
+    AND NOT i.indisreplident AND i.indisvalid AND NOT c.relispartition AND c.relpersistence <> 't'
+    AND s.schemaname NOT IN ({schemas})
     AND i.indrelid NOT IN (SELECT oid FROM skipped) AND i.indrelid NOT IN ({OWNED_BY_EXTENSION})"
     )
 }
@@ -462,6 +466,42 @@ mod tests {
                 "bizzi_pair"
             ]
         );
+    }
+
+    #[tokio::test]
+    #[ignore = "requires the Supabase seed (docker compose up -d --wait supabase)"]
+    async fn an_index_that_leaves_out_only_rows_without_the_key_serves_it() {
+        let table = |name: &str, predicate: &str| {
+            format!(
+                "CREATE TABLE public.bizzi_{name} (a int, b int, other int, \
+                   FOREIGN KEY (a, b) REFERENCES public.bizzi_pair_target (a, b)); \
+                 CREATE INDEX ON public.bizzi_{name} (a, b) WHERE {predicate};"
+            )
+        };
+        let setup = [
+            "CREATE TABLE public.bizzi_pair_target (a int, b int, PRIMARY KEY (a, b));".into(),
+            table("both", "a IS NOT NULL AND b IS NOT NULL"),
+            table("either", "a IS NOT NULL OR b IS NOT NULL"),
+            table("other", "a IS NOT NULL AND other IS NOT NULL"),
+        ]
+        .concat();
+        assert_eq!(
+            ours(&read(&setup).await, "unindexedForeignKey"),
+            ["bizzi_either", "bizzi_other"]
+        );
+    }
+
+    #[tokio::test]
+    #[ignore = "requires the Supabase seed (docker compose up -d --wait supabase)"]
+    async fn temporary_tables_are_not_reported() {
+        let data = read(
+            "CREATE TEMP TABLE bizzi_target (id int PRIMARY KEY); \
+             CREATE TEMP TABLE bizzi_temp (target int REFERENCES bizzi_target, note text); \
+             CREATE INDEX bizzi_temp_note ON bizzi_temp (note)",
+        )
+        .await;
+        assert!(ours(&data, "unindexedForeignKey").is_empty());
+        assert!(ours(&data, "unusedIndex").is_empty());
     }
 
     #[tokio::test]

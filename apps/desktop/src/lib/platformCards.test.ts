@@ -188,6 +188,14 @@ describe('projectView', () => {
     expect(low(900, 100)).toBe(false);
   });
 
+  test('the cache hit ratio is rounded down to what the page shows, and judged as shown', () => {
+    const view = (blocksHit: number) =>
+      projectView(section('project', { blocksHit, blocksRead: 1_000_000 - blocksHit }));
+    expect(view(999_999).cacheHitRatio).toBe(0.999);
+    expect(view(990_400)).toMatchObject({ cacheHitRatio: 0.99, cacheHitLow: false });
+    expect(view(989_999)).toMatchObject({ cacheHitRatio: 0.989, cacheHitLow: true });
+  });
+
   test('digits that are no date give no date', () => {
     const view = projectView(section('project', {}, [item('migration', '99999999999999')]));
     expect(view.migration?.at).toBeUndefined();

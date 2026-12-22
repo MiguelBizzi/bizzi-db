@@ -149,6 +149,7 @@ export const platform = {
     notReadable: 'pg_stat_statements is installed, but it cannot be read here.',
     cutStatement: 'Only the beginning of this text is available.',
     expandStatement: 'Show full text',
+    statementText: 'Statement text',
     collapseStatement: 'Show less',
     tablesSkipped: {
       one: '{amount} table is locked by another session, so its size, keys and indexes are left out.',

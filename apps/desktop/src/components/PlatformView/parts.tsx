@@ -175,12 +175,12 @@ export function Statement({ text, cut }: { text: string | undefined; cut: boolea
   const { t } = useI18n();
   const code = useRef<HTMLElement>(null);
   const [open, setOpen] = useState(false);
-  const [clipped, setClipped] = useState(false);
+  const [overflows, setOverflows] = useState(false);
 
   useLayoutEffect(() => {
     const element = code.current;
-    if (!element || open) return;
-    const measure = () => setClipped(element.scrollHeight > element.clientHeight);
+    if (!element) return;
+    const measure = () => setOverflows(element.scrollHeight > element.clientHeight);
     measure();
     const observer = new ResizeObserver(measure);
     observer.observe(element);
@@ -196,7 +196,7 @@ export function Statement({ text, cut }: { text: string | undefined; cut: boolea
     <span className="block space-y-1 font-normal">
       <code
         ref={code}
-        tabIndex={open ? 0 : undefined}
+        {...(open && overflows && { tabIndex: 0, role: 'region', 'aria-label': t('platform.performance.statementText') })}
         className={`whitespace-pre-wrap ${open ? 'block max-h-80 overflow-y-auto' : 'line-clamp-3'}`}
       >
         {text}
@@ -204,7 +204,7 @@ export function Statement({ text, cut }: { text: string | undefined; cut: boolea
       {cut && (
         <span className="block text-[10px] text-muted-foreground">{t('platform.performance.cutStatement')}</span>
       )}
-      {(open || clipped) && (
+      {(open || overflows) && (
         <button type="button" className={ACTION} aria-expanded={open} onClick={() => setOpen(!open)}>
           {t(open ? 'platform.performance.collapseStatement' : 'platform.performance.expandStatement')}
         </button>
