@@ -12,6 +12,7 @@ import {
 import { formatIndexSize } from '../../lib/indexInsights';
 import { invokeErrorMessage } from '../../lib/invokeError';
 import {
+  sectionError,
   REALTIME_PUBLICATION,
   bucketFilter,
   bucketsOf,
@@ -396,7 +397,7 @@ export function PlatformOverviewTab({
                   </p>
                 )}
                 {section.error !== undefined ? (
-                  <ErrorNotice className={NOTICE} message={section.error} />
+                  <ErrorNotice className={NOTICE} message={sectionError(section.error, t)} />
                 ) : (
                   body(section)
                 )}

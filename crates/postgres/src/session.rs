@@ -32,17 +32,6 @@ pub struct PostgresSession {
     connected: AtomicBool,
 }
 
-impl PostgresAdapter {
-    /// Differs from `connect` in one thing only: its connection errors keep the wording used
-    /// after connecting. It is for a further pool on a server the app has already reached.
-    pub fn side_session(&self, cfg: &ConnectConfig) -> Result<Box<dyn Session>, AdapterError> {
-        Ok(Box::new(PostgresSession {
-            pool: create_pool(cfg)?,
-            connected: AtomicBool::new(true),
-        }))
-    }
-}
-
 #[async_trait]
 impl Adapter for PostgresAdapter {
     async fn test_connection(&self, cfg: &ConnectConfig) -> Result<(u64, String), AdapterError> {

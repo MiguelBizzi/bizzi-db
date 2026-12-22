@@ -1,12 +1,15 @@
 use std::time::Duration;
 
-use db_core::{AdapterError, ConnectConfig, Session};
+use db_core::{Adapter, AdapterError, ConnectConfig, Session};
 use db_postgres::PostgresAdapter;
 use serde_json::Value;
 use tokio::sync::Mutex;
 
 use crate::adapter::CONNECT_TIMEOUT;
 use crate::endpoint;
+
+/// How the pool words a new connection that fails, once it has opened one before.
+const POOL_COULD_NOT_CONNECT: &str = "Error occurred while creating a new object: ";
 
 /// Runs the catalog reads on a connection of its own. The session's pool also holds the
 /// connections the SQL editor uses, and a `COMMIT` or `ROLLBACK` there would end a transaction the
@@ -34,11 +37,21 @@ impl CatalogReader {
     /// `sql` returns one row with one `text` column of JSON.
     pub(crate) async fn read(&self, sql: &str) -> Result<Value, AdapterError> {
         let mut slot = self.session.lock().await;
-        let session = match slot.take() {
-            Some(session) => session,
-            None => PostgresAdapter.side_session(&self.cfg)?,
+        let (mut session, reused) = match slot.take() {
+            Some(session) => (session, true),
+            None => (PostgresAdapter.connect(&self.cfg).await?, false),
         };
-        let result = tokio::time::timeout(self.timeout, query_json(session.as_ref(), sql)).await;
+        let read = async {
+            match query_json(session.as_ref(), sql).await {
+                // Only a pool that has never connected says why it cannot.
+                Err(error) if reused && error.to_string().starts_with(POOL_COULD_NOT_CONNECT) => {
+                    session = PostgresAdapter.connect(&self.cfg).await?;
+                    query_json(session.as_ref(), sql).await
+                }
+                result => result,
+            }
+        };
+        let result = tokio::time::timeout(self.timeout, read).await;
         match result {
             Ok(result) => {
                 *slot = Some(session);
@@ -93,8 +106,9 @@ fn read_only(sql: &str) -> String {
 pub(crate) mod tests {
     use std::time::Duration;
 
-    use db_core::{ConnectConfig, DatabaseDialect, SslMode};
+    use db_core::{AdapterError, ConnectConfig, DatabaseDialect, SslMode};
     use serde_json::json;
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
     use tokio::net::TcpListener;
     use tokio::sync::Mutex;
 
@@ -205,21 +219,53 @@ pub(crate) mod tests {
         assert!(reader.session.lock().await.is_none());
     }
 
+    fn assert_unreached(error: &AdapterError) {
+        let text = error.to_string();
+        assert!(
+            text.starts_with("Could not reach the server: Connection refused"),
+            "{text}"
+        );
+        assert!(!format!("{error:?}").contains("s3cret-value"), "{error:?}");
+    }
+
+    fn unencrypted(port: u16) -> ConnectConfig {
+        ConnectConfig {
+            ssl_mode: SslMode::Disabled,
+            password: "s3cret-value".into(),
+            ..config(port, "postgres")
+        }
+    }
+
     #[tokio::test]
-    async fn a_connection_the_reader_cannot_open_keeps_the_pool_wording() {
+    async fn a_server_that_cannot_be_reached_says_so() {
         let closed = {
             let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
             listener.local_addr().unwrap().port()
         };
-        let cfg = ConnectConfig {
-            ssl_mode: SslMode::Disabled,
-            ..config(closed, "postgres")
-        };
-        let error = CatalogReader::new(&cfg).read("SELECT 1").await.unwrap_err();
-        assert_eq!(
-            error.to_string(),
-            "Error occurred while creating a new object: error connecting to server"
-        );
+        let reader = CatalogReader::new(&unencrypted(closed));
+        assert_unreached(&reader.read("SELECT 1").await.unwrap_err());
+    }
+
+    #[tokio::test]
+    async fn a_server_lost_after_the_first_connection_says_so_too() {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let reader = CatalogReader::new(&unencrypted(listener.local_addr().unwrap().port()));
+        // Accepts one login, then closes it and stops listening.
+        tokio::spawn(async move {
+            let (mut socket, _) = listener.accept().await.unwrap();
+            drop(listener);
+            let mut startup = [0; 512];
+            assert!(socket.read(&mut startup).await.unwrap() > 0);
+            // AuthenticationOk, then ReadyForQuery.
+            socket
+                .write_all(b"R\0\0\0\x08\0\0\0\0Z\0\0\0\x05I")
+                .await
+                .unwrap();
+        });
+        reader.read("SELECT 1").await.unwrap_err();
+        for _ in 0..2 {
+            assert_unreached(&reader.read("SELECT 1").await.unwrap_err());
+        }
     }
 
     #[tokio::test]

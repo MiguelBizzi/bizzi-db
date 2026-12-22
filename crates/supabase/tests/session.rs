@@ -1116,3 +1116,49 @@ async fn a_refused_login_shows_the_server_message_and_sqlstate() {
         }
     }
 }
+
+/// Forwards to the seed until it is aborted, which also cuts the connections it carries.
+async fn proxy(cfg: &ConnectConfig) -> (u16, tokio::task::JoinHandle<()>) {
+    let target = format!("{}:{}", cfg.host, cfg.port);
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let serving = tokio::spawn(async move {
+        let mut open = tokio::task::JoinSet::new();
+        while let Ok((mut client, _)) = listener.accept().await {
+            let target = target.clone();
+            open.spawn(async move {
+                let mut server = tokio::net::TcpStream::connect(target).await.unwrap();
+                let _ = tokio::io::copy_bidirectional(&mut client, &mut server).await;
+            });
+        }
+    });
+    (port, serving)
+}
+
+#[tokio::test]
+#[ignore = "requires the Supabase seed (docker compose up -d --wait supabase)"]
+async fn the_overview_says_why_a_lost_server_cannot_be_reached() {
+    let _guard = CATALOG.lock().await;
+    let (port, serving) = proxy(&config()).await;
+    let session = connect_as(&ConnectConfig {
+        host: "127.0.0.1".into(),
+        port,
+        ..config()
+    })
+    .await;
+    let sections = session.platform_overview().await.unwrap().sections;
+    assert!(sections.iter().all(|section| section.error.is_none()));
+
+    serving.abort();
+    let _ = serving.await;
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    let sections = session.platform_overview().await.unwrap().sections;
+    assert_eq!(sections.len(), 5);
+    for section in sections {
+        let error = section.error.expect("a section of a lost server");
+        assert!(
+            error.starts_with("Could not reach the server: Connection refused"),
+            "{error}"
+        );
+    }
+}

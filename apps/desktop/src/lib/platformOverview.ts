@@ -1,6 +1,8 @@
 import type { PlatformOverview, PlatformSection } from '@db/shared';
+import type { T } from '../i18n';
 import type { DatabaseDialect, FilterClause, TableSchema } from '../types';
 import { accessDdlFor } from './ddl/registry';
+import { localizeInvokeError } from './rustMessages';
 import { publicationKey, type StagedSchemaChange } from './schemaQueue';
 
 export const REALTIME_PUBLICATION = 'supabase_realtime';
@@ -9,6 +11,11 @@ export type OverviewTarget = Pick<TableSchema, 'id' | 'schema' | 'name'>;
 
 export function overviewSection(overview: PlatformOverview, id: string): PlatformSection | undefined {
   return overview.sections.find((section) => section.id === id);
+}
+
+/** A section's error is a message the app wrote or one from the server, which stays as it came. */
+export function sectionError(error: string, t: T): string {
+  return localizeInvokeError(error, t);
 }
 
 export function metricValue(section: PlatformSection, key: string): number | undefined {

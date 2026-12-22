@@ -1,10 +1,11 @@
 import { describe, expect, test } from 'bun:test';
 import type { PlatformItem, PlatformOverview, PlatformSection } from '@db/shared';
-import { tEn } from '../i18n';
+import { tEn, translatorFor } from '../i18n';
 import type { TableSchema } from '../types';
 import { enableRowSecurityStep, publicationStep } from './accessChanges';
 import {
   REALTIME_PUBLICATION,
+  sectionError,
   bucketFilter,
   bucketsOf,
   createOverviewLoader,
@@ -355,5 +356,15 @@ describe('createOverviewLoader', () => {
     pending[0].reject('late');
     await older;
     expect(last()).toEqual({ connectionId: 'a', overview: second, loading: false });
+  });
+});
+
+describe('sectionError', () => {
+  test('translates a message the app wrote and keeps the server’s own', () => {
+    const { t } = translatorFor('pt-BR');
+    expect(sectionError('Could not reach the server: Connection refused (os error 61)', t)).toBe(
+      'Não foi possível acessar o servidor: Connection refused (os error 61)'
+    );
+    expect(sectionError('permission denied for schema auth', t)).toBe('permission denied for schema auth');
   });
 });
