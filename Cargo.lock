@@ -1180,10 +1180,13 @@ dependencies = [
  "native-tls",
  "postgres-native-tls",
  "postgres-protocol",
+ "rustls",
  "serde_json",
  "tokio",
  "tokio-postgres",
+ "tokio-rustls",
  "uuid",
+ "webpki-roots",
 ]
 
 [[package]]

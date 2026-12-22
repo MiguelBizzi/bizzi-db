@@ -6,6 +6,7 @@ mod objects;
 mod session;
 mod tls;
 mod values;
+mod verified;
 
 pub use connect_error::never_reached;
 pub use ident::quote_ident;

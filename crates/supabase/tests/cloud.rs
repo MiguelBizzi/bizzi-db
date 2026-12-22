@@ -354,6 +354,10 @@ async fn the_bundled_root_verifies_the_pooler() {
         ssl_mode: SslMode::Enabled,
         ..config()
     };
+    SupabaseAdapter
+        .test_connection(&cfg)
+        .await
+        .expect("a verified test connection");
     let session = SupabaseAdapter
         .connect(&cfg)
         .await

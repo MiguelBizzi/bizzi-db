@@ -26,6 +26,7 @@ keyring = "=2.3.3"
 native-tls = "=0.2.18"
 postgres-native-tls = "=0.5.3"
 postgres-protocol = "=0.6.12"
+rustls = { version = "=0.23.46", default-features = false, features = ["ring", "std", "tls12"] }
 rusqlite = { version = "=0.41.1", features = ["bundled"] }
 serde = { version = "=1.0.229", features = ["derive"] }
 serde_json = "=1.0.157"
@@ -36,5 +37,7 @@ futures-util = "=0.3.34"
 mongodb = "=3.10.1"
 sha2 = "=0.10.8"
 tiberius = { version = "=0.12.3", default-features = false, features = ["tds73", "native-tls", "chrono"] }
+tokio-rustls = { version = "=0.26.6", default-features = false, features = ["ring", "tls12"] }
 tokio-postgres = { version = "=0.7.18", features = ["with-chrono-0_4", "with-serde_json-1", "with-uuid-1"] }
+webpki-roots = "=1.0.10"
 uuid = { version = "=1.28.0", features = ["v4", "serde"] }

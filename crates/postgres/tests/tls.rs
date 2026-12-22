@@ -5,6 +5,7 @@ use std::io::{Read, Write};
 use std::net::TcpListener;
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::time::Duration;
 
 use db_core::{ConnectConfig, DatabaseDialect, SslMode};
 use db_postgres::PostgresAdapter;
@@ -15,7 +16,6 @@ const REACHED: &str = "FATAL 28000: reached after the handshake";
 struct Certificates {
     dir: PathBuf,
     root: Vec<u8>,
-    server: Identity,
 }
 
 impl Drop for Certificates {
@@ -37,80 +37,143 @@ fn openssl(dir: &Path, args: &[&str]) {
     );
 }
 
-/// macOS refuses a server certificate without a SAN and the serverAuth usage, or one valid for more
-/// than 825 days.
-fn certificates(test: &str) -> Certificates {
-    let dir = std::env::temp_dir().join(format!("bizzi-tls-{test}-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
-    let request = "[req]\nprompt = no\ndistinguished_name = name\n";
-    std::fs::write(
-        dir.join("root.cnf"),
-        format!(
-            "{request}x509_extensions = ca\n[name]\nCN = Bizzi Test Root\n\
-             [ca]\nbasicConstraints = critical, CA:TRUE\nkeyUsage = critical, keyCertSign\n\
-             subjectKeyIdentifier = hash\n"
-        ),
-    )
-    .unwrap();
-    std::fs::write(
-        dir.join("server.cnf"),
-        format!("{request}[name]\nCN = localhost\n"),
-    )
-    .unwrap();
-    std::fs::write(
-        dir.join("server.ext"),
-        "basicConstraints = CA:FALSE\nkeyUsage = critical, digitalSignature, keyEncipherment\n\
-         extendedKeyUsage = serverAuth\nsubjectAltName = DNS:localhost\n\
-         authorityKeyIdentifier = keyid\n",
-    )
-    .unwrap();
-    let key = ["-newkey", "rsa:2048", "-nodes", "-sha256"];
+const REQUEST: &str = "[req]\nprompt = no\ndistinguished_name = name\n";
+const KEY: [&str; 4] = ["-newkey", "rsa:2048", "-nodes", "-sha256"];
+
+impl Certificates {
+    /// A root, and an intermediate under it that signs the server certificates, as Supabase's does.
+    fn new(test: &str) -> Self {
+        let dir = std::env::temp_dir().join(format!("bizzi-tls-{test}-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let ca = "basicConstraints = critical, CA:TRUE\nkeyUsage = critical, keyCertSign\n\
+                  subjectKeyIdentifier = hash\n";
+        write(
+            &dir,
+            "root.cnf",
+            &format!(
+                "{REQUEST}x509_extensions = ca\n[name]\nCN = Bizzi Test Root {test}\n[ca]\n{ca}"
+            ),
+        );
+        write(&dir, "intermediate.ext", ca);
+        openssl(
+            &dir,
+            &[
+                &["req", "-x509", "-days", "3650", "-config", "root.cnf"][..],
+                &KEY,
+                &["-keyout", "root.key", "-out", "root.pem"],
+            ]
+            .concat(),
+        );
+        request(&dir, "intermediate", &format!("Bizzi Test CA {test}"));
+        sign(&dir, "intermediate", "root", "3650", "intermediate.ext");
+        // No extendedKeyUsage, like the certificate of Supabase's pooler.
+        write(
+            &dir,
+            "server.ext",
+            "basicConstraints = CA:FALSE\nsubjectAltName = DNS:localhost\n\
+             authorityKeyIdentifier = keyid\n",
+        );
+        request(&dir, "server", "localhost");
+        let root = std::fs::read(dir.join("root.pem")).unwrap();
+        Certificates { dir, root }
+    }
+
+    /// Valid for five years, longer than Apple's policy allows.
+    fn server(&self) -> Identity {
+        sign(&self.dir, "server", "intermediate", "1825", "server.ext");
+        self.identity()
+    }
+
+    fn expired_server(&self) -> Identity {
+        write(
+            &self.dir,
+            "expired.cnf",
+            "[ca]\ndefault_ca = issuer\n[issuer]\ndatabase = index.txt\nnew_certs_dir = .\n\
+             serial = serial\ndefault_md = sha256\npolicy = any\n[any]\ncommonName = supplied\n",
+        );
+        write(&self.dir, "index.txt", "");
+        write(&self.dir, "serial", "03\n");
+        openssl(
+            &self.dir,
+            &[
+                "ca",
+                "-batch",
+                "-notext",
+                "-config",
+                "expired.cnf",
+                "-startdate",
+                "20200101000000Z",
+                "-enddate",
+                "20210101000000Z",
+                "-cert",
+                "intermediate.pem",
+                "-keyfile",
+                "intermediate.key",
+                "-extfile",
+                "server.ext",
+                "-in",
+                "server.csr",
+                "-out",
+                "server.pem",
+            ],
+        );
+        self.identity()
+    }
+
+    /// The server sends its certificate and the intermediate, never the root.
+    fn identity(&self) -> Identity {
+        let read = |name: &str| std::fs::read(self.dir.join(name)).unwrap();
+        let chain = [read("server.pem"), read("intermediate.pem")].concat();
+        Identity::from_pkcs8(&chain, &read("server.key")).unwrap()
+    }
+}
+
+fn write(dir: &Path, name: &str, contents: &str) {
+    std::fs::write(dir.join(name), contents).unwrap();
+}
+
+fn request(dir: &Path, name: &str, common_name: &str) {
+    let config = format!("{name}.cnf");
+    write(
+        dir,
+        &config,
+        &format!("{REQUEST}[name]\nCN = {common_name}\n"),
+    );
+    let (key, csr) = (format!("{name}.key"), format!("{name}.csr"));
     openssl(
-        &dir,
+        dir,
         &[
-            &["req", "-x509", "-days", "30", "-config", "root.cnf"][..],
-            &key,
-            &["-keyout", "root.key", "-out", "root.pem"],
+            &["req", "-new", "-config", &config][..],
+            &KEY,
+            &["-keyout", &key, "-out", &csr],
         ]
         .concat(),
     );
+}
+
+fn sign(dir: &Path, name: &str, issuer: &str, days: &str, extensions: &str) {
     openssl(
-        &dir,
-        &[
-            &["req", "-new", "-config", "server.cnf"][..],
-            &key,
-            &["-keyout", "server.key", "-out", "server.csr"],
-        ]
-        .concat(),
-    );
-    openssl(
-        &dir,
+        dir,
         &[
             "x509",
             "-req",
             "-sha256",
             "-days",
-            "30",
+            days,
             "-in",
-            "server.csr",
+            &format!("{name}.csr"),
             "-CA",
-            "root.pem",
+            &format!("{issuer}.pem"),
             "-CAkey",
-            "root.key",
+            &format!("{issuer}.key"),
             "-set_serial",
             "2",
             "-extfile",
-            "server.ext",
+            extensions,
             "-out",
-            "server.pem",
+            &format!("{name}.pem"),
         ],
     );
-    let read = |name: &str| std::fs::read(dir.join(name)).unwrap();
-    Certificates {
-        root: read("root.pem"),
-        server: Identity::from_pkcs8(&read("server.pem"), &read("server.key")).unwrap(),
-        dir,
-    }
 }
 
 /// Accepts the SSL request, then refuses the login, so a client that trusts the certificate reads
@@ -122,6 +185,9 @@ fn serve(identity: Identity) -> u16 {
     std::thread::spawn(move || {
         for socket in listener.incoming() {
             let mut socket = socket.unwrap();
+            let limit = Some(Duration::from_secs(5));
+            socket.set_read_timeout(limit).unwrap();
+            socket.set_write_timeout(limit).unwrap();
             let mut ssl_request = [0; 8];
             if socket.read_exact(&mut ssl_request).is_err() || socket.write_all(b"S").is_err() {
                 continue;
@@ -171,46 +237,73 @@ async fn failures(cfg: &ConnectConfig, roots: &[&[u8]]) -> [String; 2] {
     [test.to_string(), connect.to_string()]
 }
 
-fn assert_tls_failed(errors: [String; 2]) {
+fn assert_tls_failed(errors: [String; 2], reason: &str) {
     for error in errors {
         assert!(error.starts_with("The TLS connection failed: "), "{error}");
+        assert!(error.contains(reason), "{error}");
     }
 }
 
 #[tokio::test]
 async fn an_extra_root_verifies_a_server_the_system_does_not_trust() {
-    let certs = certificates("trusted");
-    let cfg = config("localhost", serve(certs.server.clone()), SslMode::Enabled);
+    let certs = Certificates::new("trusted");
+    let cfg = config("localhost", serve(certs.server()), SslMode::Enabled);
     assert_eq!(failures(&cfg, &[&certs.root]).await, [REACHED, REACHED]);
-    assert_tls_failed(failures(&cfg, &[]).await);
+    assert_tls_failed(failures(&cfg, &[]).await, "");
 }
 
 #[tokio::test]
 async fn an_extra_root_does_not_excuse_a_wrong_host_name() {
-    let certs = certificates("hostname");
-    let cfg = config("127.0.0.1", serve(certs.server.clone()), SslMode::Enabled);
-    assert_tls_failed(failures(&cfg, &[&certs.root]).await);
+    let certs = Certificates::new("hostname");
+    let cfg = config("127.0.0.1", serve(certs.server()), SslMode::Enabled);
+    assert_tls_failed(
+        failures(&cfg, &[&certs.root]).await,
+        "certificate not valid for name",
+    );
+}
+
+#[tokio::test]
+async fn an_extra_root_does_not_excuse_an_expired_certificate() {
+    let certs = Certificates::new("expired");
+    let cfg = config("localhost", serve(certs.expired_server()), SslMode::Enabled);
+    assert_tls_failed(failures(&cfg, &[&certs.root]).await, "expired");
+}
+
+#[tokio::test]
+async fn an_extra_root_does_not_vouch_for_another_root() {
+    let certs = Certificates::new("signer");
+    let other = Certificates::new("other");
+    let cfg = config("localhost", serve(other.server()), SslMode::Enabled);
+    assert_tls_failed(failures(&cfg, &[&certs.root]).await, "UnknownIssuer");
 }
 
 #[tokio::test]
 async fn require_still_accepts_an_untrusted_certificate() {
-    let certs = certificates("require");
-    let cfg = config("127.0.0.1", serve(certs.server.clone()), SslMode::Require);
-    assert_eq!(failures(&cfg, &[]).await, [REACHED, REACHED]);
+    let certs = Certificates::new("require");
+    let other = Certificates::new("require-other");
+    let cfg = config("127.0.0.1", serve(other.server()), SslMode::Require);
+    for roots in [&[][..], &[certs.root.as_slice()]] {
+        assert_eq!(failures(&cfg, roots).await, [REACHED, REACHED]);
+    }
 }
 
 #[tokio::test]
 async fn a_root_that_is_not_a_certificate_is_an_error() {
-    let cfg = config("localhost", 1, SslMode::Enabled);
-    let error = PostgresAdapter
-        .connect_with_roots(&cfg, &[b"not a certificate"])
-        .await
-        .err()
-        .expect("refused");
-    assert!(
-        error
-            .to_string()
-            .starts_with("Could not read a trusted root certificate: "),
-        "{error}"
-    );
+    let truncated: &[u8] = b"-----BEGIN CERTIFICATE-----\nAAAA\n-----END CERTIFICATE-----\n";
+    for ssl_mode in [SslMode::Require, SslMode::Enabled] {
+        for root in [&b"not a certificate"[..], truncated] {
+            let cfg = config("localhost", 1, ssl_mode);
+            let error = PostgresAdapter
+                .connect_with_roots(&cfg, &[root])
+                .await
+                .err()
+                .expect("refused");
+            assert!(
+                error
+                    .to_string()
+                    .starts_with("Could not read a trusted root certificate: "),
+                "{error}"
+            );
+        }
+    }
 }

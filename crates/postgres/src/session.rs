@@ -22,6 +22,7 @@ use crate::objects::{
 };
 use crate::tls::tls_connector;
 use crate::values::{collect_simple, first_count};
+use crate::verified::VerifiedTls;
 
 pub struct PostgresAdapter;
 
@@ -192,7 +193,10 @@ fn create_pool(cfg: &ConnectConfig, extra_roots_pem: &[&[u8]]) -> Result<Pool, A
         recycling_method: RecyclingMethod::Fast,
     };
     let size = clamp_pool_size(cfg.pool_size) as usize;
-    let manager = if cfg.ssl_mode.uses_tls() {
+    let manager = if cfg.ssl_mode == db_core::SslMode::Enabled && !extra_roots_pem.is_empty() {
+        let tls = VerifiedTls::new(extra_roots_pem)?;
+        deadpool_postgres::Manager::from_config(pg_config(cfg), tls, manager_cfg)
+    } else if cfg.ssl_mode.uses_tls() {
         let tls = tls_connector(cfg.ssl_mode, extra_roots_pem)?;
         deadpool_postgres::Manager::from_config(pg_config(cfg), tls, manager_cfg)
     } else {

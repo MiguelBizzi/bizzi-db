@@ -23,7 +23,7 @@ export const UPCOMING: UpcomingEntry | null = {
     },
     {
       "kind": "new",
-      "text": "SSL mode Enabled checks that you are talking to your Supabase server, using Supabase's root certificate, which comes with the app. New connections to a remote server still start on Require, which encrypts without checking."
+      "text": "SSL mode Enabled checks that you are talking to your Supabase server, using Supabase's root certificate, which comes with the app. It does not work together with an SSH tunnel. New connections to a remote server still start on Require, which encrypts without checking."
     },
     {
       "kind": "new",
