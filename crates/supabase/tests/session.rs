@@ -441,16 +441,19 @@ async fn backend_pid(session: &dyn Session) -> i64 {
 
 /// Stands in for a lost connection: ends the backend `pid`, once `when` holds for it.
 async fn terminate(killer: &dyn Session, pid: i64, when: &str) {
-    let sql = format!(
-        "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE pid = {pid} AND {when}"
-    );
+    terminate_where(killer, &format!("pid = {pid} AND {when}")).await;
+}
+
+/// Waits for a backend to match `condition`, then ends it.
+async fn terminate_where(killer: &dyn Session, condition: &str) {
+    let sql = format!("SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE {condition}");
     for _ in 0..200 {
         if !run(killer, &sql).await.rows.expect("rows").is_empty() {
             return;
         }
         tokio::time::sleep(Duration::from_millis(20)).await;
     }
-    panic!("backend {pid} never matched: {when}");
+    panic!("no backend matched: {condition}");
 }
 
 /// The backend that serves the catalog reads of the session whose own backend is `user_pid`.
@@ -528,7 +531,7 @@ async fn the_overview_recovers_from_a_lost_connection() {
     let sections = session.platform_overview().await.unwrap().sections;
     assert!(sections.iter().all(|section| section.error.is_none()));
 
-    // A lock holds the Auth section open long enough to cut it off.
+    // A lock holds the combined read, and then the Auth section's own, long enough to cut each off.
     let locker = one_connection().await;
     ddl(locker.as_ref(), "BEGIN").await;
     ddl(
@@ -537,12 +540,25 @@ async fn the_overview_recovers_from_a_lost_connection() {
     )
     .await;
     let pid = catalog_pid(killer.as_ref(), user_pid).await;
-    let (overview, ()) = tokio::join!(
-        session.platform_overview(),
-        terminate(killer.as_ref(), pid, "wait_event_type = 'Lock'")
-    );
+    let cut_both = async {
+        let combined = "query LIKE '%json_build_object(''auth'', %'";
+        terminate(
+            killer.as_ref(),
+            pid,
+            &format!("wait_event_type = 'Lock' AND {combined}"),
+        )
+        .await;
+        let alone = format!(
+            "pid <> {pid} AND wait_event_type = 'Lock' AND query LIKE '%json_build_object(%' \
+             AND NOT {combined}"
+        );
+        terminate_where(killer.as_ref(), &alone).await;
+    };
+    let (overview, ()) = tokio::join!(session.platform_overview(), cut_both);
     ddl(locker.as_ref(), "ROLLBACK").await;
     let sections = overview.unwrap().sections;
+    let auth = section(&sections, "auth").error.as_deref().expect("auth");
+    assert!(!auth.contains("lock timeout"), "{auth}");
     let failed: Vec<_> = sections
         .iter()
         .filter(|section| section.error.is_some())
