@@ -399,9 +399,10 @@ async fn the_overview_reads_the_seeded_project() {
     assert_eq!(
         items(security),
         [
-            "definerFunction public.count_done_todos arguments=owner_id bigint,\
+            "definerFunction public.count_done_todos argumentTypes=IN pg_catalog.int8,\
+             arguments=owner_id bigint,\
              fixedSearchPath=true,inputTypes=pg_catalog.int8,procedure=false,roles=anon, authenticated",
-            "definerFunction public.count_users arguments=,\
+            "definerFunction public.count_users argumentTypes=,arguments=,\
              fixedSearchPath=false,inputTypes=,procedure=false,roles=anon, authenticated",
             "openTable public.open_notes ",
             "bypassView public.todo_titles ",

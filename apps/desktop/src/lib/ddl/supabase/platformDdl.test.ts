@@ -36,7 +36,23 @@ const TYPED = {
   name: 'bizzi typed',
   arguments: 'a bizzi_kind, b integer[]',
   inputTypes: 'extensions.bizzi_kind, pg_catalog._int4',
+  argumentTypes: 'IN extensions.bizzi_kind, IN pg_catalog._int4',
   isProcedure: false,
+};
+
+const WITH_OUT = {
+  schema: 'public',
+  name: 'bizzi_out',
+  arguments: 'IN a integer, OUT b text',
+  inputTypes: 'pg_catalog.int4',
+  argumentTypes: 'IN pg_catalog.int4, OUT pg_catalog.text',
+  isProcedure: true,
+};
+const WITHOUT_OUT = {
+  ...WITH_OUT,
+  arguments: 'IN a integer, IN b text',
+  inputTypes: 'pg_catalog.int4, pg_catalog.text',
+  argumentTypes: 'IN pg_catalog.int4, IN pg_catalog.text',
 };
 
 const CHANGES: Record<string, string> = {
@@ -59,24 +75,30 @@ const CHANGES: Record<string, string> = {
   bucket_update: ddl.updateBucket('mock-private', { isPublic: true, sizeLimit: null, mimeTypes: ['text/plain'] }),
   invoker: ddl.setSecurityInvoker({ schema: 'public', name: 'todo_titles' }),
   revoke: ddl.revokeApiAccess({ schema: 'public', name: 'bizzi "mv"' }),
-  search_path: ddl.emptySearchPath({ schema: 'public', name: 'count_users', arguments: '', inputTypes: '', isProcedure: false }),
+  search_path: ddl.emptySearchPath({ schema: 'public', name: 'count_users', arguments: '', inputTypes: '', argumentTypes: '', isProcedure: false }),
   search_path_arguments: ddl.emptySearchPath({
     schema: 'public',
     name: 'bizzi_proc',
     arguments: 'IN a integer, IN b text',
     inputTypes: 'pg_catalog.int4, pg_catalog.text',
+    argumentTypes: 'IN pg_catalog.int4, IN pg_catalog.text',
     isProcedure: true,
   }),
-  revoke_execute: ddl.revokeExecute({ schema: 'public', name: 'count_users', arguments: '', inputTypes: '', isProcedure: false }),
+  revoke_execute: ddl.revokeExecute({ schema: 'public', name: 'count_users', arguments: '', inputTypes: '', argumentTypes: '', isProcedure: false }),
   revoke_execute_arguments: ddl.revokeExecute({
     schema: 'public',
     name: 'bizzi_proc',
     arguments: 'IN a integer, IN b text',
     inputTypes: 'pg_catalog.int4, pg_catalog.text',
+    argumentTypes: 'IN pg_catalog.int4, IN pg_catalog.text',
     isProcedure: true,
   }),
   revoke_execute_typed: ddl.revokeExecute(TYPED),
   search_path_typed: ddl.emptySearchPath(TYPED),
+  revoke_execute_out: ddl.revokeExecute(WITH_OUT),
+  revoke_execute_without_out: ddl.revokeExecute(WITHOUT_OUT),
+  search_path_out: ddl.emptySearchPath(WITH_OUT),
+  search_path_without_out: ddl.emptySearchPath(WITHOUT_OUT),
   extension_create: ddl.createExtension('ltree', 'extensions'),
   extension_create_fixed: ddl.createExtension('uuid-ossp'),
   extension_drop: ddl.dropExtension('ltree'),

@@ -193,7 +193,7 @@ describe('security changes', () => {
     const revoked = (kind: 'materializedView' | 'foreignTable') => changeOf(revokeStep({ ...view, kind }, ctx));
     expect(revoked('materializedView').objectKind).toBe('view');
     expect(revoked('foreignTable').objectKind).toBe('table');
-    const routine = { ...view, arguments: 'a int', inputTypes: '', signature: 'public.titles(a int)', isProcedure: true };
+    const routine = { ...view, arguments: 'a int', inputTypes: '', argumentTypes: '', signature: 'public.titles(a int)', isProcedure: true };
     const revokedRun = changeOf(revokeExecuteStep(routine, ctx));
     expect(revokedRun).toMatchObject({ key: 'execute:["public","titles","a int"]', objectKind: 'procedure', action: 'alter' });
     expect(revokedRun.warnings.join()).toContain('error');
@@ -208,7 +208,7 @@ describe('security changes', () => {
   test('names that join to the same text have different keys', () => {
     const [one, other] = [{ schema: 'a.b', name: 'c' }, { schema: 'a', name: 'b.c' }];
     const keysOf = (ref: typeof one) => {
-      const routine = { ...ref, arguments: '', inputTypes: '', signature: 'a.b.c()', isProcedure: false };
+      const routine = { ...ref, arguments: '', inputTypes: '', argumentTypes: '', signature: 'a.b.c()', isProcedure: false };
       return [
         invokerStep(ref, ctx),
         revokeStep({ ...ref, kind: 'materializedView' }, ctx),
@@ -220,7 +220,7 @@ describe('security changes', () => {
   });
 
   test('taking the PUBLIC grant away can reach service_role', () => {
-    const routine = { schema: 'public', name: 'f', arguments: '', inputTypes: '', signature: 'public.f()', isProcedure: false };
+    const routine = { schema: 'public', name: 'f', arguments: '', inputTypes: '', argumentTypes: '', signature: 'public.f()', isProcedure: false };
     for (const step of [revokeStep({ ...routine, kind: 'materializedView' }, ctx), revokeExecuteStep(routine, ctx)]) {
       expect(changeOf(step).warnings).toEqual([expect.stringContaining('service_role')]);
     }

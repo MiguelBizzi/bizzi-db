@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { menuKey } from './menuKeys';
+import { heldChoice, menuKey, staysInMenu } from './menuKeys';
 
 const at = (index: number, more: Partial<Parameters<typeof menuKey>[1]> = {}) => ({
   index,
@@ -44,5 +44,34 @@ describe('menuKey', () => {
 
   test('other keys are left alone', () => {
     expect(menuKey('a', at(0))).toBeUndefined();
+  });
+});
+
+describe('staysInMenu', () => {
+  test('the keys of the menu and other plain keys do not reach what is under it', () => {
+    for (const key of ['ArrowDown', 'Enter', 'Escape', 'a', 'Delete']) expect(staysInMenu(key)).toBe(true);
+  });
+
+  test('the window still gets the function and browser keys', () => {
+    for (const key of ['F3', 'F5', 'F11', 'BrowserRefresh', 'BrowserBack']) expect(staysInMenu(key)).toBe(false);
+  });
+});
+
+describe('heldChoice', () => {
+  const enter = (repeat: boolean) => ({ key: 'Enter', repeat });
+
+  test('an Enter held since the choice is ignored until it is pressed again', () => {
+    const held = heldChoice();
+    expect(held.ignores(enter(false))).toBe(false);
+    held.chosen();
+    expect([held.ignores(enter(true)), held.ignores(enter(true))]).toEqual([true, true]);
+    expect(held.ignores(enter(false))).toBe(false);
+    expect(held.ignores(enter(true))).toBe(false);
+  });
+
+  test('other keys can be held after a choice', () => {
+    const held = heldChoice();
+    held.chosen();
+    expect(held.ignores({ key: 'ArrowDown', repeat: true })).toBe(false);
   });
 });

@@ -183,6 +183,7 @@ export function securityFindings(section: PlatformSection) {
       ...identity(item),
       arguments: item.details.arguments,
       inputTypes: item.details.inputTypes,
+      argumentTypes: item.details.argumentTypes,
       signature: `${item.schema}.${item.name}(${item.details.arguments})`,
       roles: item.details.roles.split(', '),
       fixedSearchPath: item.details.fixedSearchPath === 'true',

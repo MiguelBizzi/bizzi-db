@@ -32,6 +32,16 @@ WITH found AS (
       JOIN pg_type t ON t.oid = input.type
       JOIN pg_namespace tn ON tn.oid = t.typnamespace
       ORDER BY place), ', '),
+    'argumentTypes', array_to_string(ARRAY(
+      SELECT CASE input.mode WHEN 'o' THEN 'OUT ' WHEN 'b' THEN 'INOUT '
+          WHEN 'v' THEN 'VARIADIC ' ELSE 'IN ' END
+        || quote_ident(tn.nspname) || '.' || quote_ident(t.typname)
+      FROM unnest(COALESCE(p.proallargtypes, p.proargtypes::oid[]), p.proargmodes)
+        WITH ORDINALITY input (type, mode, place)
+      JOIN pg_type t ON t.oid = input.type
+      JOIN pg_namespace tn ON tn.oid = t.typnamespace
+      WHERE input.mode IS DISTINCT FROM 't'
+      ORDER BY place), ', '),
     'procedure', (p.prokind = 'p')::text,
     'roles', callers.roles,
     'fixedSearchPath', EXISTS (
@@ -182,8 +192,8 @@ mod tests {
             "CREATE FUNCTION public.bizzi_private() RETURNS int LANGUAGE sql SECURITY DEFINER \
                AS 'SELECT 1'; \
              REVOKE EXECUTE ON FUNCTION public.bizzi_private() FROM PUBLIC; \
-             CREATE PROCEDURE public.bizzi_signed_in(a int, b text) LANGUAGE sql SECURITY DEFINER \
-               SET search_path = '' AS 'SELECT 1'; \
+             CREATE PROCEDURE public.bizzi_signed_in(a int, INOUT b text, OUT c \"char\") \
+               LANGUAGE sql SECURITY DEFINER SET search_path = '' AS 'SELECT b, NULL::\"char\"'; \
              REVOKE EXECUTE ON PROCEDURE public.bizzi_signed_in(int, text) FROM PUBLIC; \
              GRANT EXECUTE ON PROCEDURE public.bizzi_signed_in(int, text) TO authenticated",
             SQL,
@@ -197,6 +207,7 @@ mod tests {
                     &item["name"],
                     &details["arguments"],
                     &details["inputTypes"],
+                    &details["argumentTypes"],
                     &details["roles"],
                     &details["fixedSearchPath"],
                     &details["procedure"],
@@ -209,8 +220,9 @@ mod tests {
             [
                 [
                     "bizzi_signed_in",
-                    "IN a integer, IN b text",
+                    "IN a integer, INOUT b text, OUT c \"char\"",
                     "pg_catalog.int4, pg_catalog.text",
+                    "IN pg_catalog.int4, INOUT pg_catalog.text, OUT pg_catalog.\"char\"",
                     "authenticated",
                     "true",
                     "true"
@@ -219,12 +231,14 @@ mod tests {
                     "count_done_todos",
                     "owner_id bigint",
                     "pg_catalog.int8",
+                    "IN pg_catalog.int8",
                     "anon, authenticated",
                     "true",
                     "false"
                 ],
                 [
                     "count_users",
+                    "",
                     "",
                     "",
                     "anon, authenticated",

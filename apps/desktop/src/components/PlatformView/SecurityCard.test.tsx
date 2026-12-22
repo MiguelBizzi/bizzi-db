@@ -19,7 +19,7 @@ const section = {
     item('openTable', 'notes'),
     item('bypassView', 'titles'),
     item('materializedView', 'totals'),
-    item('definerFunction', 'f', { arguments: '', inputTypes: '', roles: 'anon', fixedSearchPath: 'false' }),
+    item('definerFunction', 'f', { arguments: '', inputTypes: '', argumentTypes: '', roles: 'anon', fixedSearchPath: 'false' }),
     item('noPolicyTable', 'notes'),
   ],
 };

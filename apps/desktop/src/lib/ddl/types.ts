@@ -196,6 +196,8 @@ export interface RoutineRef extends TableRef {
   arguments: string;
   /** The types of the input arguments with their schemas, which name the same function anywhere. */
   inputTypes: string;
+  /** Every argument's mode and type. A procedure can differ from another only in an OUT argument. */
+  argumentTypes: string;
   isProcedure: boolean;
 }
 

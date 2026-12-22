@@ -431,6 +431,33 @@ async fn a_function_is_found_whatever_the_search_path() {
 
 #[tokio::test]
 #[ignore = "requires the Supabase seed (docker compose up -d --wait supabase)"]
+async fn a_procedure_is_told_from_one_that_differs_in_an_out_argument() {
+    let setup = "CREATE PROCEDURE public.bizzi_out(IN a int, OUT b text) \
+          LANGUAGE sql AS 'SELECT ''x'''; \
+        CREATE PROCEDURE public.bizzi_out(IN a int, IN b text) LANGUAGE sql AS 'SELECT 1'";
+    for (change, changed) in [
+        (
+            "revoke_execute",
+            "NOT has_function_privilege('anon', oid, 'EXECUTE')",
+        ),
+        ("search_path", "proconfig IS NOT NULL"),
+    ] {
+        let check = format!(
+            "SELECT string_agg(pg_get_function_identity_arguments(oid), '; ') \
+             FROM pg_proc WHERE proname = 'bizzi_out' AND {changed}"
+        );
+        for (name, arguments) in [
+            ("out", "IN a integer, OUT b text"),
+            ("without_out", "IN a integer, IN b text"),
+        ] {
+            let found = answer("supabase_admin", setup, &format!("{change}_{name}"), &check).await;
+            assert_eq!(found, arguments, "{change}");
+        }
+    }
+}
+
+#[tokio::test]
+#[ignore = "requires the Supabase seed (docker compose up -d --wait supabase)"]
 async fn an_extension_is_updated_to_its_newest_version() {
     let newest = "SELECT installed_version = default_version FROM pg_available_extensions WHERE name = 'ltree'";
     let old = "CREATE EXTENSION ltree SCHEMA extensions VERSION '1.1'";

@@ -1,10 +1,10 @@
 import type { KeyboardEvent as ReactKeyboardEvent, ReactNode } from 'react';
-import { AnimatePresence } from 'motion/react';
+import { AnimatePresence, useIsPresent } from 'motion/react';
 import { Popover } from './Popover';
 import { useEffect, useRef, useState } from 'react';
 import { createPortal, flushSync } from 'react-dom';
 import { ChevronRight } from 'lucide-react';
-import { menuKey } from '../../lib/menuKeys';
+import { heldChoice, menuKey, staysInMenu } from '../../lib/menuKeys';
 
 export interface ContextMenuItem {
   id: string;
@@ -34,11 +34,21 @@ const ITEM =
 const ITEM_DEFAULT = 'text-foreground';
 const ITEM_DANGER = 'text-rose-400 hover:bg-rose-500/10';
 
+const held = heldChoice();
 let lastInput: 'key' | 'pointer' = 'pointer';
 if (typeof window !== 'undefined') {
   // Capturing, as components stop these events. WebKit does not focus a button that is clicked, so
   // the focused element does not tell how a menu was opened.
-  window.addEventListener('keydown', () => (lastInput = 'key'), true);
+  window.addEventListener(
+    'keydown',
+    (event) => {
+      lastInput = 'key';
+      if (!held.ignores(event)) return;
+      event.preventDefault();
+      event.stopPropagation();
+    },
+    true,
+  );
   window.addEventListener('pointerdown', () => (lastInput = 'pointer'), true);
 }
 
@@ -60,13 +70,15 @@ export function ContextMenu({ x, y, items, onClose }: ContextMenuProps) {
   const ref = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState({ left: x, top: y });
   const returnTo = useRef<HTMLElement>(null);
+  const isPresent = useIsPresent();
 
   useEffect(() => {
     const panel = ref.current;
-    if (!panel || lastInput !== 'key' || panel.contains(document.activeElement)) return;
+    if (!isPresent || !panel || lastInput !== 'key' || panel.contains(document.activeElement)) return;
     returnTo.current = document.activeElement as HTMLElement | null;
     focus(enabledItems(panel)[0] ?? panel);
-  }, []);
+    // Opened again while it eases out, the menu is the same one.
+  }, [isPresent]);
 
   const releaseFocus = () => {
     if (ref.current?.contains(document.activeElement)) focus(returnTo.current);
@@ -118,7 +130,7 @@ export function ContextMenu({ x, y, items, onClose }: ContextMenuProps) {
   const onKeyDown = (event: ReactKeyboardEvent) => {
     if (event.metaKey || event.ctrlKey || event.altKey) return;
     // React passes the event on to the component that drew the menu, such as the grid.
-    event.stopPropagation();
+    if (staysInMenu(event.key)) event.stopPropagation();
     const target = event.target as HTMLElement;
     const menu = target.closest('[role="menu"]');
     if (!menu) return;
@@ -154,6 +166,7 @@ export function ContextMenu({ x, y, items, onClose }: ContextMenuProps) {
   };
 
   const choose = (item: ContextMenuItem) => {
+    held.chosen();
     // First, as the item may move the focus itself.
     releaseFocus();
     item.onSelect?.();

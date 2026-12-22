@@ -28,3 +28,25 @@ export function menuKey(
       return undefined;
   }
 }
+
+/**
+ * Whether a key pressed without Ctrl, Alt or Cmd is kept from what is under the menu. The window needs
+ * the function and browser keys: it stops the ones that would reload the webview.
+ */
+export function staysInMenu(key: string): boolean {
+  return !/^(F\d+|Browser\w+)$/.test(key);
+}
+
+/** Choosing an item moves the focus while Enter is still down, and its repeats would press what has it now. */
+export function heldChoice() {
+  let held = false;
+  return {
+    chosen() {
+      held = true;
+    },
+    ignores({ key, repeat }: { key: string; repeat: boolean }): boolean {
+      if (!repeat) held = false;
+      return held && key === 'Enter';
+    },
+  };
+}

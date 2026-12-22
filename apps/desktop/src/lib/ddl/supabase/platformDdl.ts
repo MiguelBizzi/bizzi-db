@@ -123,17 +123,17 @@ export function revokeApiAccess(table: TableRef): string {
   );
 }
 
-const signature = (routine: RoutineRef) => `${qualify(routine)}(${routine.inputTypes})`;
+const statementTarget = (routine: RoutineRef) =>
+  `${routine.isProcedure ? 'PROCEDURE' : 'FUNCTION'} ${qualify(routine)}(${routine.argumentTypes})`;
 
 export function emptySearchPath(routine: RoutineRef): string {
-  const kind = routine.isProcedure ? 'PROCEDURE' : 'FUNCTION';
-  return `ALTER ${kind} ${signature(routine)} SET search_path = '';`;
+  return `ALTER ${statementTarget(routine)} SET search_path = '';`;
 }
 
 /** Checked like `revokeApiAccess`. */
 export function revokeExecute(routine: RoutineRef): string {
-  const kind = routine.isProcedure ? 'PROCEDURE' : 'FUNCTION';
-  const named = quoteLiteral(signature(routine));
+  // These functions take no argument modes.
+  const named = quoteLiteral(`${qualify(routine)}(${routine.inputTypes})`);
   const id = `${routine.schema}.${routine.name}(${routine.arguments})`;
   const canRun = ['anon', 'authenticated']
     .map((role) => `has_function_privilege('${role}', ${named}, 'EXECUTE')`)
@@ -141,7 +141,7 @@ export function revokeExecute(routine: RoutineRef): string {
   return block([
     failIf(`to_regprocedure(${named}) IS NULL`, 'function', id),
     failIf(`NOT (${canRun})`, 'executeNone', id),
-    `REVOKE EXECUTE ON ${kind} ${signature(routine)} FROM PUBLIC, anon, authenticated;`,
+    `REVOKE EXECUTE ON ${statementTarget(routine)} FROM PUBLIC, anon, authenticated;`,
     failIf(canRun, 'execute', id),
   ]);
 }
