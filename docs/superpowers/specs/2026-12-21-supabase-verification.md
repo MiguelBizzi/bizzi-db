@@ -146,7 +146,7 @@ The steps above were run on earlier builds. These cover the overview as it was r
 
 | Check | Commit | Result |
 |---|---|---|
-| Cloud tests on the real project | 32bbf5b | 10 of 10 passed; the password does not appear in the logs |
+| Cloud tests on the real project | 32bbf5b, again at d496dde | 10 of 10 passed both times; the password does not appear in the logs |
 | Changes the app generates, run on the real project and rolled back | 32bbf5b | 34 run: 28 worked, and the 6 that must fail did so with a clear message. The project's state was identical before and after |
 | Rust tests with all live engines | 4e6d249 | 540 passed |
 | Desktop frontend tests | 4e6d249 | 2261 passed |
@@ -154,7 +154,19 @@ The steps above were run on earlier builds. These cover the overview as it was r
 
 Not run on the real project: scripts that contain their own `COMMIT`, which cannot be rolled back, and the bucket name with hostile characters. Both ran on the local seed only.
 
-**Tasks 18 to 21 have not been checked on screen in the built app yet.** They were seen only in a browser with a mocked backend.
+### On screen in the built app, on the real project
+
+| Check | Commit | Result |
+|---|---|---|
+| Every card of the overview | 4e6d249 | seen |
+| User search | 4e6d249 | works |
+| A ban, an API time limit and a new bucket, applied together | 4e6d249 | confirmed in the database, then undone |
+| Dashboard links, opened in a browser | 4e6d249 | two led to the wrong page (the advisors and the server size) and were fixed in 1d9a9d3. API keys, JWT, S3 and function secrets were not opened |
+| Arrow keys in a menu opened with the mouse | d496dde | work |
+| A message while Pending Changes is open | d496dde | stays above the drawer's buttons |
+| A staged change, after switching to a connection with a table of the same name | d496dde | stays with its own connection |
+
+Not checked on screen yet: the loading skeleton, moving a connection to another database, and everything changed after d496dde.
 
 ## Known open items
 
