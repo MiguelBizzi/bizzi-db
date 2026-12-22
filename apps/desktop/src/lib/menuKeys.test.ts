@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { heldChoice, menuKey, staysInMenu } from './menuKeys';
+import { heldChoice, menuEntry, menuKey, staysInMenu } from './menuKeys';
 
 const at = (index: number, more: Partial<Parameters<typeof menuKey>[1]> = {}) => ({
   index,
@@ -44,6 +44,24 @@ describe('menuKey', () => {
 
   test('other keys are left alone', () => {
     expect(menuKey('a', at(0))).toBeUndefined();
+  });
+});
+
+describe('menuEntry', () => {
+  const plain = { altKey: false, ctrlKey: false, metaKey: false };
+
+  test('the arrows, Home and End take the focus into a menu opened with the mouse', () => {
+    expect(['ArrowDown', 'Home'].map((key) => menuEntry({ ...plain, key }))).toEqual(['first', 'first']);
+    expect(['ArrowUp', 'End'].map((key) => menuEntry({ ...plain, key }))).toEqual(['last', 'last']);
+  });
+
+  test('other keys and shortcuts go where they went', () => {
+    for (const key of ['Escape', 'Tab', 'Enter', ' ', 'ArrowLeft', 'ArrowRight', 'a', 'F5']) {
+      expect(menuEntry({ ...plain, key })).toBeUndefined();
+    }
+    for (const modifier of ['altKey', 'ctrlKey', 'metaKey']) {
+      expect(menuEntry({ ...plain, key: 'ArrowDown', [modifier]: true })).toBeUndefined();
+    }
   });
 });
 

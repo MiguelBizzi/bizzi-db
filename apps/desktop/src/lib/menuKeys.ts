@@ -30,6 +30,22 @@ export function menuKey(
 }
 
 /**
+ * The end of a menu that a key moves the focus to when the menu was opened with the mouse, which leaves
+ * the focus outside. Without it these keys would scroll the page, and a scroll closes the menu.
+ */
+export function menuEntry({
+  key,
+  altKey,
+  ctrlKey,
+  metaKey,
+}: Pick<KeyboardEvent, 'key' | 'altKey' | 'ctrlKey' | 'metaKey'>): 'first' | 'last' | undefined {
+  if (altKey || ctrlKey || metaKey) return undefined;
+  if (key === 'ArrowDown' || key === 'Home') return 'first';
+  if (key === 'ArrowUp' || key === 'End') return 'last';
+  return undefined;
+}
+
+/**
  * Whether a key pressed without Ctrl, Alt or Cmd is kept from what is under the menu. The window needs
  * the function and browser keys: it stops the ones that would reload the webview.
  */

@@ -4,7 +4,7 @@ import { Popover } from './Popover';
 import { useEffect, useRef, useState } from 'react';
 import { createPortal, flushSync } from 'react-dom';
 import { ChevronRight } from 'lucide-react';
-import { heldChoice, menuKey, staysInMenu } from '../../lib/menuKeys';
+import { heldChoice, menuEntry, menuKey, staysInMenu } from '../../lib/menuKeys';
 
 export interface ContextMenuItem {
   id: string;
@@ -62,7 +62,8 @@ function enabledItems(menu: Element): HTMLElement[] {
 const focus = (element: HTMLElement | null | undefined) => element?.focus({ preventScroll: true });
 
 /**
- * Opened from the keyboard, it takes the focus and gives it back when it closes. Its button needs
+ * It takes the focus when it is opened from the keyboard, or at the first arrow key after the mouse
+ * opened it, and gives it back when it closes. Its button needs
  * `data-menu-trigger` and `aria-expanded`, so that a click on it closes the menu instead of
  * opening it again.
  */
@@ -78,6 +79,22 @@ export function ContextMenu({ x, y, items, onClose }: ContextMenuProps) {
     returnTo.current = document.activeElement as HTMLElement | null;
     focus(enabledItems(panel)[0] ?? panel);
     // Opened again while it eases out, the menu is the same one.
+  }, [isPresent]);
+
+  useEffect(() => {
+    if (!isPresent) return;
+    const onEntry = (event: KeyboardEvent) => {
+      const panel = ref.current;
+      const end = menuEntry(event);
+      if (!end || !panel || panel.contains(document.activeElement)) return;
+      event.preventDefault();
+      event.stopPropagation();
+      returnTo.current = document.activeElement as HTMLElement | null;
+      focus(enabledItems(panel).at(end === 'first' ? 0 : -1) ?? panel);
+    };
+    // Capturing, so that a text field or the grid that has the focus does not get the key.
+    window.addEventListener('keydown', onEntry, true);
+    return () => window.removeEventListener('keydown', onEntry, true);
   }, [isPresent]);
 
   const releaseFocus = () => {
