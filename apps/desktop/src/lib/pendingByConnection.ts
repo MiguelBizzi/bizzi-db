@@ -36,3 +36,14 @@ export function dropConnectionsPending(
 export function hasAnyPending(all: PendingByConnection): boolean {
   return Object.values(all).some((pending) => Object.values(pending).some(hasPending));
 }
+
+/** An apply can fail after the user has left its connection; the drawer then shows another one's changes. */
+export function applyErrorNotice(
+  appliedOn: { id: string; name: string },
+  openConnectionId: string | null,
+  message: string,
+): { surface: 'drawer' | 'toast'; message: string } {
+  return appliedOn.id === openConnectionId
+    ? { surface: 'drawer', message }
+    : { surface: 'toast', message: `${appliedOn.name}: ${message}` };
+}

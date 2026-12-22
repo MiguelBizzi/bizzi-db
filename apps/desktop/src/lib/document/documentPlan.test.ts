@@ -301,6 +301,31 @@ describe('remainingAfterApply', () => {
   });
 });
 
+describe('documents edited while their apply is running', () => {
+  const original = doc(['_id', oid(1)], ['name', str('Ada')], ['age', int('1')]);
+  const sent: PendingModifications = {
+    ...emptyPending(),
+    updates: [update('name', str('Ada'), str('Grace'))],
+    documentOriginals: { [idText]: original },
+  };
+  const ref: PendingChangeRef = { kind: 'update', tableId: 'shop.users', rowId: idText };
+
+  test('the later edit stays, guarded by the document as the apply left it', () => {
+    const late = update('age', int('1'), int('2'));
+    const current = { ...sent, updates: [...sent.updates, late] };
+    const { pending: next } = remainingAfterApply(current, [ref], [{ ok: true }], undefined, sent);
+    expect(next.updates).toEqual([late]);
+    expect(next.documentOriginals).toEqual({
+      [idText]: doc(['_id', oid(1)], ['name', str('Grace')], ['age', int('1')]),
+    });
+  });
+
+  test('a failed op keeps the original guard', () => {
+    const current = { ...sent, updates: [...sent.updates, update('age', int('1'), int('2'))] };
+    expect(remainingAfterApply(current, [ref], [{ ok: false, error: 'x' }], undefined, sent).pending).toEqual(current);
+  });
+});
+
 describe('remainingAfterApply localized', () => {
   test('failures read in the reader locale', () => {
     const refs = [{ kind: 'update' as const, tableId: 'shop.users', rowId: '1' }];

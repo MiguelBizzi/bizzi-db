@@ -72,14 +72,15 @@ export async function runDocumentApply(
         nsOf(collection),
         planned.map((item) => item.op),
       );
-      effects.stage(bundle.tableId, (current) => remainingAfterApply(current, refs, results).pending);
+      const sent = effects.pending(bundle.tableId);
+      effects.stage(bundle.tableId, (current) => remainingAfterApply(current, refs, results, t, sent).pending);
       const succeeded = results.filter((result) => result.ok).length;
       applied += succeeded;
       if (succeeded > 0) touched.push(bundle.tableId);
       if (planned.some((item, i) => item.op.kind === 'drop' && results[i]?.ok)) {
         dropped.push(collection);
       }
-      failure = remainingAfterApply(effects.pending(bundle.tableId), refs, results, t).failure;
+      failure = remainingAfterApply(sent, refs, results, t).failure;
       if (failure) break;
     }
   } catch (error) {
