@@ -143,7 +143,7 @@ export function PlatformOverviewTab({
     },
     {
       id: 'auth',
-      column: 'left',
+      column: 'right',
       group: 'essentials',
       title: SERVICE.auth,
       icon: <Users className="w-4 h-4 text-primary" />,
