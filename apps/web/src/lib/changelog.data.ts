@@ -7,7 +7,7 @@ export const UPCOMING: UpcomingEntry | null = {
   "changes": [
     {
       "kind": "new",
-      "text": "Bizzi DB and its website are now available in Portuguese (Brazil) and Spanish. Pick a language in Settings; it follows your system language until you do."
+      "text": "Bizzi DB and its website are now available in Portuguese and Spanish. Pick a language in Settings; it follows your system language until you do."
     }
   ]
 };
@@ -22,79 +22,47 @@ export const CHANGELOG: ChangelogEntry[] = [
     "changes": [
       {
         "kind": "new",
-        "text": "Connect to MongoDB servers. Paste a `mongodb://` or `mongodb+srv://` connection string, or fill in the form with an auth database, replica set, additional hosts, read preference and SRV lookup. The string from Atlas's Connect → Drivers pastes as it is: `retryWrites`, `retryReads`, `w` and `appName` are ignored and listed under the field. Username and password are optional for servers without authentication; a username needs a password."
+        "text": "Connect to MongoDB with a `mongodb://` or `mongodb+srv://` connection string or the form, including Atlas and SSH tunnels."
       },
       {
         "kind": "new",
-        "text": "Browse a MongoDB collection in the same grid as a SQL table, one column per field, or switch to JSON. Filter with the table filter bar (`age > 30 AND address.city = 'Lisbon'`), with suggestions for fields, including nested ones; turn on Advanced to filter with shell syntax such as `{ age: { $gt: 30 } }` instead. `ObjectId(…)`, `ISODate(…)`, `NumberInt(…)`, `NumberLong(…)`, `NumberDecimal(…)` and `UUID(…)` in the filter bar are read as those types, also inside `IN (…)` lists, and a malformed one shows an error. Sort by clicking a column header, search the page, and hide columns as in a table. Open Fields to see which fields a sample of documents has, how often, and with which types, and click a field there to add it to the filter bar as `field = `, ready for a value. Views and time-series collections open read-only."
+        "text": "Browse collections in the grid or as JSON, filter and sort them, and expand nested objects into columns."
       },
       {
         "kind": "new",
-        "text": "Edit MongoDB documents the way you edit table rows. Double-click a value (or select it and press Enter) to change it; an object or array opens as a document in shell notation. Use Set as → NULL or Remove field from the right-click menu, and delete selected rows. Edits and deletes wait in Pending Changes until you approve or discard them, and the Query view there shows each one as a shell command such as `db.users.replaceOne(…)`. Edit Document… (⌘⌥E or Ctrl+Alt+E) opens the whole document as text in shell notation, such as `ObjectId(\"…\")` and `ISODate(\"…\")`, and stages its changes the same way. Insert Document… (⌘I or Ctrl+I) opens the Add Document form, laid out like a table's Add Row form, with a type for each field and Add field for fields no document has yet, and inserts right away; Clone Row… in a row's right-click menu opens it filled in from that document as the grid shows it, staged edits included, without its `_id`. If someone else changed a document after you staged an edit to it, applying stops there and keeps that edit staged, and the changes before it are applied; discard that edit and make it again on the reloaded document. Review Pending Changes (⌘⇧P or Ctrl+Shift+P) opens the drawer on MongoDB connections too."
+        "text": "Edit, insert, clone and delete documents. Edits and deletes wait in Pending Changes until you approve them."
       },
       {
         "kind": "new",
-        "text": "MongoDB's JSON view now shows documents in shell notation (`ObjectId(\"…\")`, `ISODate(\"…\")`, `NumberLong(\"…\")`), and Copy Document (⌘⌥C or Ctrl+Alt+C, or the right-click menu) copies the selected document in that notation. Text copied this way, including `BinData(…)`, `NaN` and `Infinity`, pastes back into Edit Document, Insert Document as JSON and a query tab."
+        "text": "Run shell commands in a query tab, with autocomplete and highlighting."
       },
       {
         "kind": "new",
-        "text": "Run MongoDB shell commands in a query tab (⌘T on a MongoDB connection). ⌘↵ or Ctrl+Enter runs the statement under the cursor, ⌘⇧↵ or Ctrl+Shift+Enter runs the whole script, and a selection runs exactly the selected text. Pick the database to run against, complete collection names, methods, fields and operators as you type, and export any result as a JSON array. Errors link to the position in the script."
+        "text": "Create and drop collections, and manage indexes and validation rules."
       },
       {
         "kind": "new",
-        "text": "The MongoDB query tab and the Advanced filter color operators such as `$gt`, `db`, methods and helpers such as `ObjectId(…)`. Suggestions show each field's types, each method's arguments and what each operator does, and snippets such as `find({})` put the cursor inside the braces. The Advanced filter also suggests fields and operators as you type."
+        "text": "Export a collection as JSON, NDJSON or CSV."
       },
       {
         "kind": "new",
-        "text": "Create MongoDB collections. New Collection… (⌘⇧N or Ctrl+Shift+N) creates a collection in an existing or new database and opens it, and the sidebar updates right away. It uses the same designer as New Table: add fields with a type and a required flag to give the collection validation rules. MongoDB then logs a warning for documents that break them, or rejects those documents if you check Reject documents that break these rules."
-      },
-      {
-        "kind": "new",
-        "text": "See and change a MongoDB collection's structure. Edit Collection in the sidebar's right-click menu opens its Structure view, laid out like a table's schema: Fields lists the fields a sample of documents has, with the types seen and how often each field is present; Validation rules edits the field types, required fields and the reject option from New Collection, or shows other rules as text you can edit as JSON; Indexes lists the collection's indexes. New Index… (⌘⇧I or Ctrl+Shift+I) opens the same kind of drawer as for a table, with keys (ascending, descending, text, 2dsphere or hashed), unique, sparse, hidden, expiry (TTL) and partial filter, and creates the index right away. Deleting an index and changing validation rules wait in Pending Changes, shown as shell commands such as `db.users.dropIndex(\"email_1\")`, until you approve them. The `_id_` index cannot be deleted. Empty Collection… and Drop Collection… in the sidebar's right-click menu wait in Pending Changes the same way, and applying a drop also discards the other changes staged for that collection."
-      },
-      {
-        "kind": "new",
-        "text": "Export a MongoDB collection as a JSON array, NDJSON, or CSV, with relaxed or canonical Extended JSON so numbers, dates and ids round-trip."
-      },
-      {
-        "kind": "new",
-        "text": "Connect through an SSH tunnel to a single MongoDB host, and use SCRAM-SHA-1 or SCRAM-SHA-256 authentication. Kerberos, LDAP, X.509, AWS IAM and OIDC are not supported yet."
-      },
-      {
-        "kind": "new",
-        "text": "The MongoDB grid now shows the start of an object or array in its cell, such as `{ street: \"10 Main Street\", city: \"Lisbon\", … }`, instead of `{ 4 fields }`, and shows text in string columns without quotes."
-      },
-      {
-        "kind": "new",
-        "text": "Expand a MongoDB object field into columns. Right-click its header or a cell and choose Expand Field, or select a cell in it and press ⌘⌥X (Ctrl+Alt+X), and `address` becomes `address.street`, `address.city` and so on, which sort, hide, filter and edit like any column. The same shortcut, or Collapse in the menu, puts the field back; edits you staged in its columns stay in Pending Changes. Changing the whole field after editing its columns replaces those edits, and a notice says how many."
-      },
-      {
-        "kind": "new",
-        "text": "MongoDB's Advanced filter now has its own full-width row and, when you turn it on with an empty filter, starts with the filter bar's conditions written as a query, so the same documents stay on screen. Turning Advanced off brings the filter bar's conditions back. Copy Query as mongosh (⌘⌥Y or Ctrl+Alt+Y, or the copy button beside Advanced) copies the current filter as a `db.getCollection(\"…\").find(…)` command that pastes into mongosh, and the filter bar's error for `OR` now points to Advanced for `$or`."
-      },
-      {
-        "kind": "new",
-        "text": "Insert a MongoDB document by writing or pasting it as text. Insert Document as JSON… (⌘⌥J or Ctrl+Alt+J), or Write as JSON in the Add Document form, opens a document editor where shell syntax such as `ObjectId(\"…\")` and `ISODate(\"…\")` works. Values already typed in the form carry over; an untouched form from Clone Row… starts from that document without its `_id`. Insert adds the document right away, and a mistake in the text is shown with its line and column while the editor stays open."
+        "text": "Kerberos, LDAP, X.509, AWS IAM and OIDC sign-in are not supported yet."
       },
       {
         "kind": "better",
-        "text": "Find in the SQL editor is now a floating panel with a live match counter, previous and next buttons, match case, whole word and regular expression toggles, and a replace row."
+        "text": "Find in the SQL editor is now a floating panel with a match counter, search options and a replace row."
       },
       {
         "kind": "fixed",
-        "text": "The empty connection list no longer mentions only PostgreSQL and MySQL."
+        "text": "The close button in the What's New sheet now works."
       },
       {
         "kind": "fixed",
-        "text": "The JSON value editor no longer spell-checks or autocorrects what you type."
+        "text": "After you change a table's columns, an open table no longer keeps hidden columns, sorts, filters or selections for columns that are gone."
       },
       {
         "kind": "fixed",
-        "text": "The close button in the What's New sheet now closes it when clicked."
-      },
-      {
-        "kind": "fixed",
-        "text": "After you change a table's columns, an open table now drops hidden columns, sorts, filters and selected cells that point at columns that no longer exist, instead of keeping them."
+        "text": "The empty connection list no longer mentions only PostgreSQL and MySQL, and the JSON value editor no longer autocorrects what you type."
       }
     ]
   },
