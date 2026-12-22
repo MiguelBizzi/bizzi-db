@@ -9,11 +9,9 @@ export function resolveReferencedTable(
   fk: NonNullable<ColumnDefinition['foreignKey']>
 ): TableSchema | undefined {
   const byName = tables.filter((table) => table.name === fk.targetTable);
-  if (fk.targetSchema) {
-    const exact = byName.find((table) => table.schema === fk.targetSchema);
-    if (exact) return exact;
-  }
-  return byName.find((table) => table.schema === source.schema) ?? byName[0];
+  if (fk.targetSchema) return byName.find((table) => table.schema === fk.targetSchema);
+  const sameSchema = byName.find((table) => table.schema === source.schema);
+  return sameSchema ?? (byName.length === 1 ? byName[0] : undefined);
 }
 
 export function rowKeyValue(row: Record<string, unknown>, targetColumn: string): string {

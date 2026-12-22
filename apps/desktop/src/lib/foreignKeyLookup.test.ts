@@ -64,6 +64,18 @@ describe('resolveReferencedTable', () => {
     ).toBe('billing.users');
   });
 
+  test('never picks a same-named table from another schema', () => {
+    const orders = table('orders');
+    const others = [
+      table('users', { id: 'auth.users', schema: 'auth' }),
+      table('users', { id: 'billing.users', schema: 'billing' }),
+    ];
+    const fk = { targetTable: 'users', targetColumn: 'id' };
+    expect(resolveReferencedTable(others, orders, { ...fk, targetSchema: 'public' })).toBeUndefined();
+    expect(resolveReferencedTable(others, orders, fk)).toBeUndefined();
+    expect(resolveReferencedTable(others.slice(1), orders, fk)?.id).toBe('billing.users');
+  });
+
   test('returns undefined when the target table is missing', () => {
     expect(
       resolveReferencedTable([table('orders')], table('orders'), {

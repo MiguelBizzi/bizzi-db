@@ -113,6 +113,7 @@ import {
   type RoutineTarget,
 } from "./lib/routineTabs";
 import { tabObjectKind } from "./lib/tabIcon";
+import { tabTable } from "./lib/tabTable";
 import {
   closableCollectionTabIds,
   newQueryTabType,
@@ -852,12 +853,7 @@ export default function App() {
       return;
     }
     if (!tab || tab.type !== "table_data" || !currentDatabase) return;
-    const table = currentDatabase.tables.find(
-      (t) =>
-        t.id === tab.tableId ||
-        t.name === tab.tableName ||
-        t.name === tab.title,
-    );
+    const table = tabTable(currentDatabase.tables, tab);
     if (!table) return;
     if ((tableLoadInflight.current[table.id] ?? 0) > 0) return;
     void refreshTableRows(table);
@@ -901,21 +897,10 @@ export default function App() {
     return () => window.clearTimeout(timeout);
   }, [pendingStatus]);
 
-  const findTable = (
-    tableId?: string,
-    tableName?: string,
-  ): TableSchema | undefined => {
-    if (!currentDatabase) return undefined;
-    if (tableId) {
-      const found = currentDatabase.tables.find((t) => t.id === tableId);
-      if (found) return found;
-    }
-    if (tableName) {
-      const found = currentDatabase.tables.find((t) => t.name === tableName);
-      if (found) return found;
-    }
-    return undefined;
-  };
+  const findTable = (tableId?: string): TableSchema | undefined =>
+    tableId
+      ? currentDatabase?.tables.find((t) => t.id === tableId)
+      : undefined;
 
   const paneTab = (paneId: string, tabId: string) => {
     const pane = paneById(layout, paneId);
@@ -1471,7 +1456,7 @@ export default function App() {
       const collectionExists = (id?: string) =>
         Boolean(id && currentDatabase.collections?.some((c) => c.id === id));
       if (tab.type === "table_data") {
-        return Boolean(tab.tableId && tableIds.has(tab.tableId));
+        return Boolean(tabTable(currentDatabase.tables, tab));
       }
       if (tab.type === "schema_designer") {
         return Boolean(
@@ -2472,7 +2457,7 @@ export default function App() {
         );
       }
       case "table_data": {
-        const table = findTable(tab.tableId, tab.title);
+        const table = tabTable(currentDatabase.tables, tab);
         if (!table) {
           return (
             <div className="flex-1 flex items-center justify-center text-muted-foreground text-sm">
