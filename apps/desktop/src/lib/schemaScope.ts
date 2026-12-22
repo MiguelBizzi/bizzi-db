@@ -33,6 +33,16 @@ export function creatableSchemas(objects: Scoped[]): string[] {
   return uniqueSchemas(objects).filter((schema) => !managed.has(schema));
 }
 
+/** A platform database can hold none of the user's objects yet, and its default schema must still be offered. */
+export function designerSchemas(objects: Scoped[], defaultSchema: string): string[] {
+  const own = creatableSchemas(objects);
+  return own.length === 0 && hasManaged(objects) && defaultSchema ? [defaultSchema] : own;
+}
+
+export function hasNoOwnTables(scope: SchemaScope, tables: Scoped[], search: string): boolean {
+  return scope === 'USER' && search === '' && !tables.some((table) => inScope(scope, table));
+}
+
 export function schemaSelectValue(scope: SchemaScope): string {
   return typeof scope === 'string' ? scope : SCHEMA_PREFIX + scope.schema;
 }

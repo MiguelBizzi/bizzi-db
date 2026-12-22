@@ -19,6 +19,13 @@ export function defaultQuerySql(
   return `${pagedSql(dialect, `SELECT * FROM ${qualifyTableSql(table.schema, table.name, dialect)}`, 50, 0)};`;
 }
 
+export function newQuerySql(
+  tables: { schema: string; name: string; managed?: boolean }[],
+  dialect: DatabaseDialect,
+): string {
+  return defaultQuerySql(tables.find((table) => !table.managed), dialect);
+}
+
 export function nextUntitledQueryTitle(existingTitles: string[], t: T = tEn): string {
   const used = new Set(existingTitles);
   const first = t('lib.query.untitled');

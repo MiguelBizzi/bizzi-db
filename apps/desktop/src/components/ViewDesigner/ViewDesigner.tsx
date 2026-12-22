@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from "react";
-import { AlertTriangle, Check, Code, Eye, Lock, Trash2 } from "lucide-react";
+import { AlertTriangle, Check, Code, Eye, Trash2 } from "lucide-react";
 import { ErrorNotice } from "../ui/ErrorNotice";
+import { ReadOnlyNotice } from "../ui/ReadOnlyNotice";
 import type { DatabaseDialect, TableSchema } from "../../types";
 import { dialectModule, engineMeta } from "@db/database";
 import { objectDdlFor } from "../../lib/ddl/registry";
@@ -246,10 +247,7 @@ export const ViewDesigner: React.FC<ViewDesignerProps> = ({
       </div>
 
       {platformOwned && (
-        <div className="px-4 py-2 text-[11px] border-b border-border text-muted-foreground flex items-center gap-2">
-          <Lock className="w-3.5 h-3.5 shrink-0" />
-          <span>{t("schema.managedByPlatform", { engine: engineMeta(dialect)?.label ?? dialect })}</span>
-        </div>
+        <ReadOnlyNotice message={t("schema.managedByPlatform", { engine: engineMeta(dialect)?.label ?? dialect })} />
       )}
 
       {stagedChange && (

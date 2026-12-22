@@ -207,7 +207,7 @@ import {
 } from "./lib/tabPaneActions";
 import { popReopenable, pushClosed, type ClosedTab } from "./lib/closedTabs";
 import { adjacentTabId, nthTabId } from "./lib/tabNavigation";
-import { defaultQuerySql, nextUntitledQueryTitle } from "./lib/sqlQuery";
+import { defaultQuerySql, newQuerySql, nextUntitledQueryTitle } from "./lib/sqlQuery";
 import { QUERY_PAGE_SIZE } from "./lib/queryPaging";
 import {
   emptySqlTabState,
@@ -231,7 +231,7 @@ import { toast } from "./lib/toast";
 import { activeFilters } from "./lib/tableFilters";
 import { deriveCommandContext } from "./lib/commands/appContext";
 import {
-  creatableSchemas,
+  designerSchemas,
   isStructureLocked,
   rowsReadOnlyReason,
 } from "./lib/schemaScope";
@@ -1223,7 +1223,7 @@ export default function App() {
         initialSql ||
         (type === "document_query"
           ? (documentEngine(currentDatabase.dialect)?.emptyEditorText ?? "")
-          : defaultQuerySql(currentDatabase.tables[0], currentDatabase.dialect)),
+          : newQuerySql(currentDatabase.tables, currentDatabase.dialect)),
     });
   };
 
@@ -2731,10 +2731,10 @@ export default function App() {
             </div>
           );
         }
-        const schemas = creatableSchemas([
-          ...currentDatabase.tables,
-          ...routines,
-        ]).sort();
+        const schemas = designerSchemas(
+          [...currentDatabase.tables, ...routines],
+          dialectModule(currentDatabase.dialect)?.defaultSchema ?? "",
+        ).sort();
         return (
           <RoutineDesigner
             key={tab.id}
@@ -2777,10 +2777,10 @@ export default function App() {
             </div>
           );
         }
-        const schemas = creatableSchemas([
-          ...currentDatabase.tables,
-          ...(currentDatabase.routines ?? []),
-        ]).sort();
+        const schemas = designerSchemas(
+          [...currentDatabase.tables, ...(currentDatabase.routines ?? [])],
+          dialectModule(currentDatabase.dialect)?.defaultSchema ?? "",
+        ).sort();
         return (
           <ViewDesigner
             key={tab.id}

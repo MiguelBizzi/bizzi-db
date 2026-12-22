@@ -45,6 +45,7 @@ export const shell = {
     emptyCollectionsSearch: 'No collections matching "{search}"',
     emptyCollections: 'No collections',
     emptyTablesSearch: 'No tables matching "{search}"',
+    emptyUserSchemas: 'No tables in your schemas yet.',
     functions: 'Functions',
     createFunction: 'Create New Function',
     createFunctionAria: 'Create new function',

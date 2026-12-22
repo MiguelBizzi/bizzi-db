@@ -2,6 +2,8 @@ import { describe, expect, test } from 'bun:test';
 import { tEn, translatorFor } from '../i18n';
 import {
   creatableSchemas,
+  designerSchemas,
+  hasNoOwnTables,
   inScope,
   isStructureLocked,
   resolveSchemaScope,
@@ -114,5 +116,36 @@ describe('rowsReadOnlyReason', () => {
       'Supabase does not allow changes to this table.',
     );
     expect(rowsReadOnlyReason(rows('storage', 'migrations'), translatorFor('es').t)).toBeTruthy();
+  });
+});
+
+describe('designerSchemas', () => {
+  const platformOnly = [{ schema: 'auth', managed: true }, { schema: 'storage', managed: true }];
+
+  test('offers the default schema when every object belongs to the platform', () => {
+    expect(designerSchemas(platformOnly, 'public')).toEqual(['public']);
+  });
+
+  test('otherwise offers the schemas the user can create in', () => {
+    expect(designerSchemas([...platformOnly, { schema: 'app' }], 'public')).toEqual(['app']);
+  });
+
+  test('adds nothing to a connection without managed objects', () => {
+    expect(designerSchemas([], 'dbo')).toEqual([]);
+    expect(designerSchemas(pg, 'public')).toEqual(['public', 'sales']);
+  });
+});
+
+describe('hasNoOwnTables', () => {
+  test('is true for an unsearched "Your schemas" list with nothing in it', () => {
+    expect(hasNoOwnTables('USER', [sb[1]], '')).toBe(true);
+    expect(hasNoOwnTables('USER', [], '')).toBe(true);
+  });
+
+  test('is false when a search, another scope or a table explains the list', () => {
+    expect(hasNoOwnTables('USER', [sb[1]], 'todo')).toBe(false);
+    expect(hasNoOwnTables('ALL', [], '')).toBe(false);
+    expect(hasNoOwnTables({ schema: 'public' }, [], '')).toBe(false);
+    expect(hasNoOwnTables('USER', sb, '')).toBe(false);
   });
 });

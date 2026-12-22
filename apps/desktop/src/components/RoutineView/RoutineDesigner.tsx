@@ -4,13 +4,13 @@ import {
   Check,
   Code,
   Copy,
-  Lock,
   Pencil,
   SquareFunction,
   Trash2,
   Workflow,
 } from "lucide-react";
 import { ErrorNotice } from "../ui/ErrorNotice";
+import { ReadOnlyNotice } from "../ui/ReadOnlyNotice";
 import { columnTypesFor, dialectMeta, engineMeta } from "@db/database";
 import type { DatabaseDialect, RoutineDefinition, RoutineSource } from "../../types";
 import { objectDdlFor } from "../../lib/ddl/registry";
@@ -336,10 +336,7 @@ export const RoutineDesigner: React.FC<RoutineDesignerProps> = ({
       {header}
 
       {platformOwned && (
-        <div className="px-4 py-2 text-[11px] border-b border-border text-muted-foreground flex items-center gap-2">
-          <Lock className="w-3.5 h-3.5 shrink-0" />
-          <span>{t("schema.managedByPlatform", { engine: engineMeta(dialect)?.label ?? dialect })}</span>
-        </div>
+        <ReadOnlyNotice message={t("schema.managedByPlatform", { engine: engineMeta(dialect)?.label ?? dialect })} />
       )}
 
       {stagedChange && (

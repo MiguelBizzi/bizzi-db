@@ -48,6 +48,7 @@ export const shell = {
     emptyCollectionsSearch: 'No hay colecciones que coincidan con "{search}"',
     emptyCollections: 'No hay colecciones',
     emptyTablesSearch: 'No hay tablas que coincidan con "{search}"',
+    emptyUserSchemas: 'Aún no hay tablas en tus esquemas.',
     functions: 'Funciones',
     createFunction: 'Crear nueva función',
     createFunctionAria: 'Crear nueva función',

@@ -26,6 +26,7 @@ import { useI18n } from '../i18n';
 import { tableStatParts } from '../lib/format';
 import { explorerListMode } from '../lib/explorerList';
 import {
+  hasNoOwnTables,
   inScope,
   resolveSchemaScope,
   schemaFromSelectValue,
@@ -477,7 +478,9 @@ export const Sidebar: React.FC<SidebarProps> = ({
               ? searchTerm
                 ? t('shell.sidebar.emptyCollectionsSearch', { search: searchTerm })
                 : t('shell.sidebar.emptyCollections')
-              : t('shell.sidebar.emptyTablesSearch', { search: searchTerm })}
+              : hasNoOwnTables(scope, currentDatabase.tables, searchTerm)
+                ? t('shell.sidebar.emptyUserSchemas')
+                : t('shell.sidebar.emptyTablesSearch', { search: searchTerm })}
           </div>
         )}
 
