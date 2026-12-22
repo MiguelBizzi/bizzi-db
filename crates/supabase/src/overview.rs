@@ -1,9 +1,7 @@
-use db_core::{
-    AdapterError, PlatformItem, PlatformMetric, PlatformOverview, PlatformSection, Session,
-};
+use db_core::{AdapterError, PlatformItem, PlatformMetric, PlatformOverview, PlatformSection};
 use serde::Deserialize;
 
-use crate::session::query_json;
+use crate::reader::CatalogReader;
 
 const AUTH_SQL: &str = "\
 SELECT json_build_object(
@@ -149,16 +147,15 @@ struct SectionData {
     items: Vec<PlatformItem>,
 }
 
-async fn section_data(session: &dyn Session, sql: &str) -> Result<SectionData, AdapterError> {
-    let value = query_json(session, sql).await?;
+async fn section_data(reader: &CatalogReader, sql: &str) -> Result<SectionData, AdapterError> {
+    let value = reader.read(sql).await?;
     serde_json::from_value(value).map_err(|error| AdapterError::msg(error.to_string()))
 }
 
-/// Sections run one after another, so the page holds a single connection.
-pub(crate) async fn read(session: &dyn Session) -> PlatformOverview {
+pub(crate) async fn read(reader: &CatalogReader) -> PlatformOverview {
     let mut sections = Vec::with_capacity(SECTIONS.len());
     for (id, sql) in SECTIONS {
-        let (error, metrics, items) = match section_data(session, sql).await {
+        let (error, metrics, items) = match section_data(reader, sql).await {
             Ok(data) => (None, data.metrics, data.items),
             Err(error) => (Some(error.to_string()), Vec::new(), Vec::new()),
         };
@@ -180,6 +177,7 @@ mod tests {
     use serde_json::{json, Value};
 
     use super::{read, AUTH_SQL, REALTIME_SQL, SECURITY_SQL, STORAGE_SQL};
+    use crate::reader::tests::reader;
     use crate::session::fake::{Answers, FakeSession};
     use crate::SupabaseAdapter;
 
@@ -213,7 +211,7 @@ mod tests {
             answers: answers(Err("permission denied for schema auth".into())),
             ..FakeSession::default()
         };
-        let sections = read(&fake).await.sections;
+        let sections = read(&reader(fake)).await.sections;
         assert_eq!(ids(&sections), ORDER);
         assert_eq!(
             sections[0].error.as_deref(),
@@ -239,7 +237,7 @@ mod tests {
 
     #[tokio::test]
     async fn every_section_is_listed_when_none_can_be_read() {
-        let sections = read(&FakeSession::default()).await.sections;
+        let sections = read(&reader(FakeSession::default())).await.sections;
         assert_eq!(ids(&sections), ORDER);
         assert!(sections.iter().all(|section| section.error.is_some()));
     }

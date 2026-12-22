@@ -6,10 +6,11 @@ use db_core::{Adapter, AdapterError, ConnectConfig, Session};
 use db_postgres::PostgresAdapter;
 
 use crate::endpoint;
+use crate::reader::CatalogReader;
 use crate::session::SupabaseSession;
 
 /// The pool sets no limit, so a server that never replies would leave Connect waiting for good.
-const CONNECT_TIMEOUT: Duration = Duration::from_secs(15);
+pub(crate) const CONNECT_TIMEOUT: Duration = Duration::from_secs(15);
 
 pub struct SupabaseAdapter;
 
@@ -48,7 +49,7 @@ async fn connect_within(
         probe(inner.as_ref())
             .await
             .map_err(|message| hinted(cfg, message))?;
-        Ok(Box::new(SupabaseSession::new(inner)) as Box<dyn Session>)
+        Ok(Box::new(SupabaseSession::new(inner, CatalogReader::new(cfg))) as Box<dyn Session>)
     })
     .await
 }

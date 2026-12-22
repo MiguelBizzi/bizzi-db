@@ -253,7 +253,7 @@ pub struct PolicyDefinition {
 ```
 
   - `catalog.rs`: `pub(crate) const MANAGED_SCHEMAS: &[&str]`, `pub(crate) fn mark_managed(schema: &mut DatabaseSchema)`, `pub(crate) fn apply_access(schema: &mut DatabaseSchema, facts: AccessFacts)`
-  - `session.rs`: `pub(crate) async fn query_json(session: &dyn Session, sql: &str) -> Result<serde_json::Value, AdapterError>`. `sql` returns one row with one `text` column of JSON. It runs as `BEGIN READ ONLY; SET LOCAL statement_timeout = '5s'; <sql>; COMMIT;` and turns a result's `error` into `Err`.
+  - `session.rs`: `pub(crate) async fn query_json(session: &dyn Session, sql: &str) -> Result<serde_json::Value, AdapterError>`. `sql` returns one row with one `text` column of JSON. It runs as `BEGIN READ ONLY; SET LOCAL statement_timeout = '5s'; <sql>; COMMIT;` and turns a result's `error` into `Err`. Correction from the final review: these reads run on a separate connection (`reader.rs`), never on the pool the SQL editor uses, because the `COMMIT` there would end a transaction the user left open.
 
 - [ ] **Step 1: Create the seed.** Service `supabase`, `postgres:17-alpine`, `127.0.0.1:${SUPABASE_PORT:-5434}`, `POSTGRES_USER: supabase_admin`, password `postgres`, database `postgres`.
   - Roles: `postgres` (login, password `postgres`, `CREATEROLE BYPASSRLS`, **not** superuser, as on the platform), `anon`, `authenticated`, `service_role`, and `limited` / `limited` with access to `public` only.

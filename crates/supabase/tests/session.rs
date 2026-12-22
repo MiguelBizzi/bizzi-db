@@ -445,12 +445,30 @@ async fn terminate(killer: &dyn Session, pid: i64, when: &str) {
     panic!("backend {pid} never matched: {when}");
 }
 
-async fn one_connection() -> Box<dyn Session> {
+/// The backend that serves the catalog reads of the session whose own backend is `user_pid`.
+async fn catalog_pid(killer: &dyn Session, user_pid: i64) -> i64 {
+    cell(
+        killer,
+        &format!(
+            "SELECT pid FROM pg_stat_activity WHERE query = 'COMMIT' AND backend_start > \
+             (SELECT backend_start FROM pg_stat_activity WHERE pid = {user_pid})"
+        ),
+    )
+    .await
+    .as_i64()
+    .expect("pid")
+}
+
+async fn with_pool(pool_size: u32) -> Box<dyn Session> {
     connect_as(&ConnectConfig {
-        pool_size: 1,
+        pool_size,
         ..config()
     })
     .await
+}
+
+async fn one_connection() -> Box<dyn Session> {
+    with_pool(1).await
 }
 
 const SLEEPING: &str = "state = 'active' AND query LIKE '%pg_sleep%'";
@@ -494,7 +512,9 @@ async fn the_overview_recovers_from_a_lost_connection() {
     let _guard = CATALOG.lock().await;
     let (session, killer) = (one_connection().await, connect().await);
 
-    let pid = backend_pid(session.as_ref()).await;
+    let user_pid = backend_pid(session.as_ref()).await;
+    session.schema_fingerprint().await.expect("fingerprint");
+    let pid = catalog_pid(killer.as_ref(), user_pid).await;
     terminate(killer.as_ref(), pid, "state = 'idle'").await;
     tokio::time::sleep(Duration::from_millis(200)).await;
     let sections = session.platform_overview().await.unwrap().sections;
@@ -508,7 +528,7 @@ async fn the_overview_recovers_from_a_lost_connection() {
         "LOCK TABLE auth.users IN ACCESS EXCLUSIVE MODE",
     )
     .await;
-    let pid = backend_pid(session.as_ref()).await;
+    let pid = catalog_pid(killer.as_ref(), user_pid).await;
     let (overview, ()) = tokio::join!(
         session.platform_overview(),
         terminate(killer.as_ref(), pid, "wait_event_type = 'Lock'")
@@ -521,6 +541,7 @@ async fn the_overview_recovers_from_a_lost_connection() {
         .map(|section| section.id.as_str())
         .collect();
     assert_eq!(failed, ["auth"]);
+    assert_eq!(backend_pid(session.as_ref()).await, user_pid);
 }
 
 #[tokio::test]
@@ -784,4 +805,207 @@ async fn odd_identifiers_types_and_policies_are_read_back() {
         );
     })
     .await;
+}
+
+/// What the app reads by itself while the user works.
+async fn background_reads(session: &dyn Session) {
+    session.schema_fingerprint().await.expect("fingerprint");
+    let schema = session.introspect().await.expect("introspect");
+    assert_eq!(table(&schema, "public.todos").row_security, Some(true));
+    let sections = session
+        .platform_overview()
+        .await
+        .expect("overview")
+        .sections;
+    assert!(sections.iter().all(|section| section.error.is_none()));
+}
+
+const FIRST_NOTE: &str = "SELECT body FROM public.open_notes WHERE id = 1";
+const EDIT_FIRST_NOTE: &str =
+    "UPDATE public.open_notes SET body = 'bizzi open transaction' WHERE id = 1";
+
+#[tokio::test]
+#[ignore = "requires the Supabase seed (docker compose up -d --wait supabase)"]
+async fn background_reads_leave_an_open_transaction_to_the_user() {
+    let _guard = CATALOG.lock().await;
+    let outside = connect().await;
+    let outside = outside.as_ref();
+    let begin_and_edit = format!("BEGIN; {EDIT_FIRST_NOTE}");
+    for pool_size in [1, 4] {
+        for (opening, ending) in [
+            (vec![begin_and_edit.as_str()], "ROLLBACK"),
+            (vec!["BEGIN", EDIT_FIRST_NOTE], "ROLLBACK"),
+            (vec![begin_and_edit.as_str()], "COMMIT"),
+        ] {
+            let session = with_pool(pool_size).await;
+            let session = session.as_ref();
+            for sql in &opening {
+                let results = session.execute(sql, None).await.expect("execute");
+                assert!(results.iter().all(|result| result.error.is_none()));
+                background_reads(session).await;
+            }
+            let during = cell(outside, FIRST_NOTE).await;
+            let mine = cell(session, FIRST_NOTE).await;
+            ddl(session, ending).await;
+            let after = cell(outside, FIRST_NOTE).await;
+            ddl(
+                outside,
+                "UPDATE public.open_notes SET body = 'Mock note' WHERE id = 1",
+            )
+            .await;
+
+            let case = format!("pool of {pool_size}, {opening:?}, {ending}");
+            assert_eq!(during, "Mock note", "{case}: committed too early");
+            assert_eq!(mine, "bizzi open transaction", "{case}: lost");
+            let expected = if ending == "COMMIT" {
+                "bizzi open transaction"
+            } else {
+                "Mock note"
+            };
+            assert_eq!(after, expected, "{case}");
+        }
+    }
+}
+
+#[tokio::test]
+#[ignore = "requires the Supabase seed (docker compose up -d --wait supabase)"]
+async fn a_failed_overview_read_leaves_an_open_transaction_to_the_user() {
+    let _guard = CATALOG.lock().await;
+    for pool_size in [1, 4] {
+        let session = connect_as(&ConnectConfig {
+            user: "limited".into(),
+            password: "limited".into(),
+            pool_size,
+            ..config()
+        })
+        .await;
+        let session = session.as_ref();
+        let results = session
+            .execute(
+                "BEGIN; CREATE TEMP TABLE bizzi_draft AS SELECT 7 AS one",
+                None,
+            )
+            .await
+            .expect("execute");
+        assert!(results.iter().all(|result| result.error.is_none()));
+        let sections = session.platform_overview().await.unwrap().sections;
+        assert!(section(&sections, "auth").error.is_some());
+        assert_eq!(cell(session, "SELECT one FROM bizzi_draft").await, 7);
+        ddl(session, "ROLLBACK").await;
+    }
+}
+
+#[tokio::test]
+#[ignore = "requires the Supabase seed (docker compose up -d --wait supabase)"]
+async fn a_role_with_one_connection_connects_and_reads_access_as_unknown() {
+    let _guard = CATALOG.lock().await;
+    let admin = connect_as(&admin_config()).await;
+    let role = format!("bizzi_single_{}", std::process::id());
+    let drop_role = format!("DROP ROLE IF EXISTS {role}");
+    ddl(admin.as_ref(), &drop_role).await;
+    ddl(
+        admin.as_ref(),
+        &format!("CREATE ROLE {role} LOGIN PASSWORD 'single' CONNECTION LIMIT 1"),
+    )
+    .await;
+    let cfg = ConnectConfig {
+        user: role,
+        password: "single".into(),
+        pool_size: 1,
+        ..config()
+    };
+    let outcome = tokio::spawn(async move {
+        let session = connect_as(&cfg).await;
+        let schema = session.introspect().await.expect("introspect");
+        assert!(!schema.tables.is_empty());
+        for table in &schema.tables {
+            assert_eq!(table.row_security, None, "{}", table.id);
+            assert_eq!(table.policies, None, "{}", table.id);
+        }
+        session.schema_fingerprint().await.expect("fingerprint");
+        let sections = session.platform_overview().await.unwrap().sections;
+        assert!(sections.iter().all(|section| section.error.is_some()));
+        assert_eq!(cell(session.as_ref(), "SELECT 1 AS one").await, 1);
+    })
+    .await;
+    ddl(
+        admin.as_ref(),
+        &format!(
+            "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE usename LIKE 'bizzi_single_{}'",
+            std::process::id()
+        ),
+    )
+    .await;
+    ddl(admin.as_ref(), &drop_role).await;
+    outcome.expect("one connection is enough to work");
+}
+
+#[tokio::test]
+#[ignore = "requires the Supabase seed (docker compose up -d --wait supabase)"]
+async fn the_catalog_connection_opens_on_first_use_and_closes_with_the_session() {
+    let _guard = CATALOG.lock().await;
+    let (session, watcher) = (one_connection().await, connect().await);
+    let watcher = watcher.as_ref();
+    let user_pid = backend_pid(session.as_ref()).await;
+    let opened = format!(
+        "SELECT count(*) FROM pg_stat_activity WHERE query = 'COMMIT' AND backend_start > \
+         (SELECT backend_start FROM pg_stat_activity WHERE pid = {user_pid})"
+    );
+    assert_eq!(cell(watcher, &opened).await, 0);
+    session.introspect().await.expect("introspect");
+    session.platform_overview().await.expect("overview");
+    let pid = catalog_pid(watcher, user_pid).await;
+    assert_ne!(pid, user_pid);
+
+    drop(session);
+    let left = format!("SELECT count(*) FROM pg_stat_activity WHERE pid IN ({pid}, {user_pid})");
+    for _ in 0..100 {
+        if cell(watcher, &left).await == 0 {
+            return;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    panic!("the session left a connection open");
+}
+
+#[tokio::test]
+#[ignore = "requires the Supabase seed (docker compose up -d --wait supabase)"]
+async fn an_altered_table_waiting_for_its_commit_does_not_stall_the_catalog_reads() {
+    let _guard = CATALOG.lock().await;
+    let session = one_connection().await;
+    let session = session.as_ref();
+    ddl(session, "BEGIN").await;
+    ddl(
+        session,
+        "ALTER TABLE public.todos ADD COLUMN bizzi_probe int",
+    )
+    .await;
+    let reads = async { tokio::join!(session.introspect(), session.schema_fingerprint()) };
+    let reads = tokio::time::timeout(Duration::from_secs(10), reads).await;
+    ddl(session, "ROLLBACK").await;
+    let (schema, fingerprint) = reads.expect("a time limit");
+    let schema = schema.expect("introspect");
+    assert_eq!(table(&schema, "public.todos").row_security, None);
+    fingerprint.expect("fingerprint");
+    let schema = session.introspect().await.expect("introspect");
+    assert_eq!(table(&schema, "public.todos").row_security, Some(true));
+}
+
+#[tokio::test]
+#[ignore = "requires the Supabase seed (docker compose up -d --wait supabase)"]
+async fn a_locked_table_fails_only_its_section() {
+    let _guard = CATALOG.lock().await;
+    let (session, locker) = (one_connection().await, one_connection().await);
+    ddl(locker.as_ref(), "BEGIN").await;
+    ddl(
+        locker.as_ref(),
+        "LOCK TABLE auth.users IN ACCESS EXCLUSIVE MODE",
+    )
+    .await;
+    let overview = tokio::time::timeout(Duration::from_secs(10), session.platform_overview()).await;
+    ddl(locker.as_ref(), "ROLLBACK").await;
+    let sections = overview.expect("a time limit").unwrap().sections;
+    let error = section(&sections, "auth").error.as_deref().expect("auth");
+    assert!(error.contains("lock timeout"), "{error}");
+    assert_eq!(section(&sections, "extensions").error, None);
 }

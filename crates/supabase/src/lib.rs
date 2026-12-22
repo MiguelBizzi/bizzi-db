@@ -2,6 +2,7 @@ mod adapter;
 mod catalog;
 mod endpoint;
 mod overview;
+mod reader;
 mod session;
 
 pub use adapter::SupabaseAdapter;
