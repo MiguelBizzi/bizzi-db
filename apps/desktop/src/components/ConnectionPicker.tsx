@@ -30,6 +30,7 @@ import {
   connectionPointerUpKind,
   shouldActivateConnectionDrag,
 } from '../lib/connectionDrag';
+import type { StartupLoadError } from '../lib/startupLoad';
 
 interface ConnectionPickerProps {
   ready: boolean;
@@ -37,7 +38,9 @@ interface ConnectionPickerProps {
   folders: ConnectionFolder[];
   connectingId: string | null;
   connectError: string | null;
-  loadError: string | null;
+  loadError: StartupLoadError | null;
+  retryingLoad: boolean;
+  onRetryLoad: () => void;
   onSelect: (id: string) => void;
   onDelete: (id: string) => void;
   onEdit: (profile: ConnectionProfile) => void;
@@ -110,6 +113,8 @@ export const ConnectionPicker: React.FC<ConnectionPickerProps> = ({
   connectingId,
   connectError,
   loadError,
+  retryingLoad,
+  onRetryLoad,
   onSelect,
   onDelete,
   onEdit,
@@ -443,10 +448,31 @@ export const ConnectionPicker: React.FC<ConnectionPickerProps> = ({
           </div>
         </div>
 
-        {(loadError || connectError) && (
+        {loadError && (
+          <div
+            role="alert"
+            className="mb-4 flex items-start gap-2 rounded-xl border border-destructive/30 bg-destructive/10 text-destructive px-3 py-2.5 text-sm"
+          >
+            <ShieldAlert className="w-4 h-4 mt-0.5 shrink-0" />
+            <div className="flex-1 min-w-0 space-y-1">
+              <p className="break-words">{loadError.message}</p>
+              {loadError.tabsNotSaved && <p>{t('shell.picker.tabsNotSaved')}</p>}
+            </div>
+            <button
+              type="button"
+              onClick={onRetryLoad}
+              disabled={busy || retryingLoad}
+              className="shrink-0 px-2 py-1 rounded-lg text-xs font-semibold hover:bg-destructive/15 disabled:opacity-50"
+            >
+              {t('shell.picker.retry')}
+            </button>
+          </div>
+        )}
+
+        {connectError && (
           <div className="mb-4 flex items-start gap-2 rounded-xl border border-destructive/30 bg-destructive/10 text-destructive px-3 py-2.5 text-sm">
             <ShieldAlert className="w-4 h-4 mt-0.5 shrink-0" />
-            <span>{connectError || loadError}</span>
+            <span>{connectError}</span>
           </div>
         )}
 

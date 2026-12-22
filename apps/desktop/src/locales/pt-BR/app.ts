@@ -29,6 +29,8 @@ export const app = {
   },
   errors: {
     workspaceLoadFailed: 'Não foi possível carregar o espaço de trabalho',
+    tabsNotSaved:
+      'As abas que você abrir agora não serão salvas. Volte para suas conexões e escolha Tentar novamente.',
     schemaEmpty: 'A atualização do schema não retornou nenhum schema',
     noConnection: 'Nenhuma conexão aberta.',
     reconnect: 'Reconecte a um banco de dados para aplicar as alterações.',

@@ -9,6 +9,7 @@ New entries go under `## [Unreleased]`; the release process moves them under a v
 ### Fixed
 
 - Row edits, row deletes and Empty or Drop table actions waiting in Pending Changes now stay with the connection you made them on. Before, switching to another database with a table of the same name could apply them there. They are back when you reopen the first connection, and deleting a connection discards them.
+- Your saved tabs and unsaved query text are no longer erased when something fails to load as the app starts, for example a connection type this version does not know. Everything that can be read still opens, and the connection list shows the error with a Retry button. If the tabs themselves cannot be read, they are left untouched and the app tells you that new tabs are not being saved until a retry works.
 
 ## [0.1.31] - 2026-12-21 - Portuguese and Spanish
 

@@ -91,6 +91,9 @@ export const shell = {
     renameFolder: 'Renombrar carpeta',
     deleteFolder: 'Eliminar carpeta',
     dropHere: 'Suelta las conexiones aquí',
+    tabsNotSaved:
+      'No se pudieron cargar tus pestañas guardadas y no se han modificado. Hasta que un reintento funcione, las pestañas que abras no se guardarán.',
+    retry: 'Reintentar',
   },
   emptyState: {
     title: 'Aún no hay nada abierto',

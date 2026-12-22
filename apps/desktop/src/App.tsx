@@ -236,6 +236,11 @@ import {
   SCHEMA_CHECK_INTERVAL_MS,
 } from "./lib/schemaSync";
 import { shouldConnectAfterSave } from "./lib/connectionForm";
+import {
+  createWorkspaceGuard,
+  loadStartup,
+  type StartupLoadError,
+} from "./lib/startupLoad";
 import { toast } from "./lib/toast";
 import { activeFilters } from "./lib/tableFilters";
 import { deriveCommandContext } from "./lib/commands/appContext";
@@ -340,7 +345,8 @@ export default function App() {
     {},
   );
   const [bootstrapped, setBootstrapped] = useState(false);
-  const [loadError, setLoadError] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState<StartupLoadError | null>(null);
+  const [isRetryingLoad, setIsRetryingLoad] = useState(false);
   const [connectingId, setConnectingId] = useState<string | null>(null);
   const [connectError, setConnectError] = useState<string | null>(null);
 
@@ -433,7 +439,7 @@ export default function App() {
     action: "truncate" | "drop";
   } | null>(null);
 
-  const skipWorkspaceSave = useRef(true);
+  const workspaceGuard = useRef(createWorkspaceGuard(workspaceSave));
   const workspaceRef = useRef<WorkspaceState | null>(null);
   /** Page each table's rows were last fetched for, so a reopened tab can reuse them. */
   const tableFetchRef = useRef<
@@ -633,49 +639,60 @@ export default function App() {
     [checkSchemaFreshness],
   );
 
+  const loadSavedState = useCallback(async (isCancelled: () => boolean) => {
+    const { values, errors } = await loadStartup({
+      workspace: workspaceLoad,
+      connections: connectionsList,
+      folders: foldersList,
+      savedQueries: savedQueriesList,
+      history: historyList,
+      settings: settingsGet,
+    });
+    if (isCancelled()) return;
+    const guard = workspaceGuard.current;
+    if (values.workspace) {
+      workspaceRef.current =
+        guard.adopt(values.workspace, workspaceRef.current) ??
+        workspaceRef.current;
+    }
+    if (values.connections) setProfiles(values.connections);
+    if (values.folders) setFolders(values.folders);
+    if (values.savedQueries) setSavedQueries(values.savedQueries);
+    if (values.history) setActivityLogs(values.history);
+    if (values.settings) setAppSettings(values.settings);
+
+    const fallback = tRef.current("app.errors.workspaceLoadFailed");
+    const failures = Object.values(errors);
+    const failed = failures.length > 0 || !guard.loaded;
+    setLoadError(
+      failed
+        ? {
+            message: invokeErrorMessage(
+              errors.workspace ?? failures[0],
+              fallback,
+              tRef.current,
+            ),
+            tabsNotSaved: !guard.loaded,
+          }
+        : null,
+    );
+  }, []);
+
   useEffect(() => {
     let cancelled = false;
-    (async () => {
-      try {
-        const [listed, listedFolders, workspace, saved, logs, settings] =
-          await Promise.all([
-            connectionsList(),
-            foldersList(),
-            workspaceLoad(),
-            savedQueriesList(),
-            historyList(),
-            settingsGet(),
-          ]);
-        if (cancelled) return;
-        workspaceRef.current = workspace;
-        setProfiles(listed);
-        setFolders(listedFolders);
-        setSavedQueries(saved);
-        setActivityLogs(logs);
-        setAppSettings(settings);
-        setCurrentDbId(null);
-        setTabs([]);
-        setLayout(singlePane([], "", ROOT_PANE_ID));
-        setFocusedPaneId(ROOT_PANE_ID);
-      } catch (e: unknown) {
-        setLoadError(
-          invokeErrorMessage(
-            e,
-            tRef.current("app.errors.workspaceLoadFailed"),
-            tRef.current,
-          ),
-        );
-      } finally {
-        if (!cancelled) {
-          setBootstrapped(true);
-          skipWorkspaceSave.current = false;
-        }
-      }
-    })();
+    void loadSavedState(() => cancelled).then(() => {
+      if (!cancelled) setBootstrapped(true);
+    });
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [loadSavedState]);
+
+  const retryLoad = async () => {
+    setIsRetryingLoad(true);
+    await loadSavedState(() => false);
+    setIsRetryingLoad(false);
+  };
 
   const downloadAppUpdate = useCallback(async (update: Update) => {
     try {
@@ -823,7 +840,7 @@ export default function App() {
   }, [bootstrapped]);
 
   useEffect(() => {
-    if (!bootstrapped || skipWorkspaceSave.current) return;
+    if (!bootstrapped) return;
     const stored = workspaceRef.current ?? EMPTY_WORKSPACE;
     const next: WorkspaceState = currentDbId
       ? {
@@ -838,8 +855,10 @@ export default function App() {
         }
       : { ...stored, currentConnectionId: null };
     workspaceRef.current = next;
+    // Scheduled now, this save could run after a retry and replace the tabs it recovered.
+    if (!workspaceGuard.current.loaded) return;
     const handle = window.setTimeout(() => {
-      workspaceSave(next).catch(() => undefined);
+      workspaceGuard.current.save(next).catch(() => undefined);
     }, 400);
     return () => window.clearTimeout(handle);
   }, [bootstrapped, tabs, activeTabId, currentDbId, layout, focusedPaneId]);
@@ -2221,6 +2240,9 @@ export default function App() {
           ),
         );
         setFocusedPaneId(ROOT_PANE_ID);
+        if (!workspaceGuard.current.loaded) {
+          toast.error(tRef.current("app.errors.tabsNotSaved"));
+        }
         await refreshHistory();
       } catch (e: unknown) {
         const message = invokeErrorMessage(
@@ -2273,7 +2295,7 @@ export default function App() {
             ),
           ),
         );
-        workspaceSave(next).catch(() => undefined);
+        workspaceGuard.current.save(next).catch(() => undefined);
       }
       if (currentDbId === id) {
         setCurrentDbId(null);
@@ -3071,6 +3093,10 @@ export default function App() {
             connectingId={connectingId}
             connectError={connectError}
             loadError={loadError}
+            retryingLoad={isRetryingLoad}
+            onRetryLoad={() => {
+              void retryLoad();
+            }}
             onSelect={(id) => {
               void handleOpenConnection(id);
             }}
