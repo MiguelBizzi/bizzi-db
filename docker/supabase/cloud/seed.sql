@@ -2,8 +2,8 @@
 begin;
 
 -- The cloud tests refuse to run unless this row equals the project ref they were given. Put that
--- ref in place of YOUR-PROJECT-REF below; the check makes an unedited run fail and change nothing.
-create table public.bizzi_test_marker (ref text primary key check (ref <> 'YOUR-PROJECT-REF'));
+-- ref in place of YOUR-PROJECT-REF; the check makes an unedited run fail and change nothing.
+create table public.bizzi_test_marker (ref text primary key check (ref ~ '^[a-z]{20}$'));
 alter table public.bizzi_test_marker enable row level security;
 insert into public.bizzi_test_marker values ('YOUR-PROJECT-REF');
 

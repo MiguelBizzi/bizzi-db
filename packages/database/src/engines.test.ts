@@ -47,7 +47,6 @@ describe('engine registry', () => {
       expect(DIALECTS[id].family).toBe(id);
       expect(DIALECTS[id].capabilities).toMatchObject({
         rowSecurity: false,
-        publications: false,
         platformOverview: false,
       });
     }
@@ -61,7 +60,6 @@ describe('engine registry', () => {
     expect(Supabase.capabilities).toEqual({
       ...PostgreSQL.capabilities,
       rowSecurity: true,
-      publications: true,
       platformOverview: true,
     });
     expect(Supabase.defaultSsl).toBe(true);

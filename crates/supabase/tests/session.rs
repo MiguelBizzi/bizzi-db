@@ -335,7 +335,10 @@ async fn the_overview_reads_the_seeded_project() {
     assert_eq!(items(realtime), ["publishedTable public.todos direct=true"]);
 
     let security = section(&sections, "security");
-    assert_eq!(metrics(security), [("openTables", 1), ("bypassViews", 1)]);
+    assert_eq!(
+        metrics(security),
+        [("openTables", 1), ("bypassViews", 1), ("unprotected", 0)]
+    );
     assert_eq!(
         items(security),
         [
@@ -661,7 +664,7 @@ async fn a_database_without_platform_schemas_loads_beside_one_that_has_them() {
         );
         assert_eq!(
             metrics(section(&sections, "security")),
-            [("openTables", 0), ("bypassViews", 0)]
+            [("openTables", 0), ("bypassViews", 0), ("unprotected", 0)]
         );
         assert_eq!(section(&sections, "extensions").error, None);
 

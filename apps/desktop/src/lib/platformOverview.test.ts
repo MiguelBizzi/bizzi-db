@@ -186,6 +186,8 @@ describe('securityView', () => {
       item('openTable', 'todos', 'public'),
       item('openTable', 'ghost', 'public'),
       item('bypassView', 'titles', 'public'),
+      item('materializedView', 'totals', 'public'),
+      item('foreignTable', 'remote', 'public'),
     ],
   });
 
@@ -196,6 +198,10 @@ describe('securityView', () => {
       ['ghost', undefined, false],
     ]);
     expect(shown.bypassViews.map((entry) => entry.name)).toEqual(['titles']);
+    expect(shown.unprotected).toEqual([
+      { schema: 'public', name: 'totals', kind: 'materializedView' },
+      { schema: 'public', name: 'remote', kind: 'foreignTable' },
+    ]);
   });
 
   test('takes the staged state from the change, whatever the cached schema says', () => {

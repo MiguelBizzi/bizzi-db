@@ -51,7 +51,13 @@ export const platform = {
     openTablesNote: 'Rows can be reached by querying these tables directly.',
     bypassViews: 'Views in public that bypass row level security',
     bypassHint: 'Recreate it with security_invoker = true to apply the caller\'s policies.',
-    empty: 'No open tables or bypassing views found in the public schema.',
+    unprotected: 'Readable without row level security in public',
+    unprotectedNote:
+      'Row level security cannot cover these. The anon or authenticated role can read every row, so revoke its access or move them to another schema.',
+    materializedView: 'Materialized view',
+    foreignTable: 'Foreign table',
+    empty:
+      'No open tables, bypassing views or exposed materialized views and foreign tables found in the public schema.',
     enable: 'Enable RLS',
     enableLabel: 'Enable row level security on {name}',
   },

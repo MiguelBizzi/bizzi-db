@@ -26,8 +26,20 @@ export const UPCOMING: UpcomingEntry | null = {
       "text": "Edge Functions, API keys and file uploads stay in the Supabase dashboard."
     },
     {
+      "kind": "new",
+      "text": "Once you save a Supabase connection, do not go back to version 0.1.31 or earlier on the same computer. Those versions cannot load your saved connections, and opening one clears your open tabs, including query text you had not saved. The connections come back when you return to this version or a newer one."
+    },
+    {
       "kind": "fixed",
       "text": "A connection started from Connect New Database… in the connection switcher can now be tested and saved."
+    },
+    {
+      "kind": "fixed",
+      "text": "When two schemas have a table with the same name, a table tab no longer opens, refreshes or edits the one from the other schema. If its own table is gone, the tab says so."
+    },
+    {
+      "kind": "fixed",
+      "text": "Following a foreign key no longer lands on a table with the same name in another schema."
     }
   ]
 };

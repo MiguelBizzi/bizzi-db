@@ -240,8 +240,8 @@ export function PlatformOverviewTab({
   };
 
   const security = (section: PlatformSection) => {
-    const { openTables, bypassViews } = securityView(tables, section, stagedChanges, dialect);
-    if (openTables.length === 0 && bypassViews.length === 0) {
+    const { openTables, bypassViews, unprotected } = securityView(tables, section, stagedChanges, dialect);
+    if (openTables.length === 0 && bypassViews.length === 0 && unprotected.length === 0) {
       return <Empty>{t('platform.security.empty')}</Empty>;
     }
     return (
@@ -287,6 +287,17 @@ export function PlatformOverviewTab({
             <Rows>
               {bypassViews.map(({ schema, name }) => (
                 <Row key={`${schema}.${name}`} name={`${schema}.${name}`} detail={t('platform.security.bypassHint')} />
+              ))}
+            </Rows>
+          </>
+        )}
+        {unprotected.length > 0 && (
+          <>
+            <Subheading>{t('platform.security.unprotected')}</Subheading>
+            <p className="text-muted-foreground">{t('platform.security.unprotectedNote')}</p>
+            <Rows>
+              {unprotected.map(({ schema, name, kind }) => (
+                <Row key={`${schema}.${name}`} name={`${schema}.${name}`} detail={t(`platform.security.${kind}`)} />
               ))}
             </Rows>
           </>

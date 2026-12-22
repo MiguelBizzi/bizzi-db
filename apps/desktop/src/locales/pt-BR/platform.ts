@@ -51,7 +51,13 @@ export const platform = {
     openTablesNote: 'Dá para chegar às linhas consultando essas tabelas diretamente.',
     bypassViews: 'Views de public que ignoram a segurança em nível de linha',
     bypassHint: 'Recrie com security_invoker = true para aplicar as políticas de quem consulta.',
-    empty: 'Nenhuma tabela aberta nem view que ignore foi encontrada no schema public.',
+    unprotected: 'Legíveis sem segurança em nível de linha em public',
+    unprotectedNote:
+      'A segurança em nível de linha não cobre estes objetos. O papel anon ou authenticated pode ler todas as linhas, então revogue o acesso ou mova os objetos para outro schema.',
+    materializedView: 'View materializada',
+    foreignTable: 'Tabela externa',
+    empty:
+      'Nenhuma tabela aberta, view que ignore a segurança, view materializada ou tabela externa exposta foi encontrada no schema public.',
     enable: 'Ativar RLS',
     enableLabel: 'Ativar a segurança em nível de linha em {name}',
   },

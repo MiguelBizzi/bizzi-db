@@ -102,12 +102,19 @@ export interface OpenTableRow {
   warnings: string[];
 }
 
+/** What row level security cannot cover, listed because the API's roles can read it. */
+export interface UnprotectedRow {
+  schema: string;
+  name: string;
+  kind: 'materializedView' | 'foreignTable';
+}
+
 export function securityView(
   tables: TableSchema[],
   section: PlatformSection,
   stagedChanges: StagedSchemaChange[],
   dialect: DatabaseDialect,
-): { openTables: OpenTableRow[]; bypassViews: { schema: string; name: string }[] } {
+): { openTables: OpenTableRow[]; bypassViews: { schema: string; name: string }[]; unprotected: UnprotectedRow[] } {
   const openTables = section.items
     .filter((item) => item.kind === 'openTable')
     .map((item): OpenTableRow => {
@@ -126,7 +133,10 @@ export function securityView(
   const bypassViews = section.items
     .filter((item) => item.kind === 'bypassView')
     .map((item) => ({ schema: item.schema ?? '', name: item.name }));
-  return { openTables, bypassViews };
+  const unprotected = section.items.flatMap(({ kind, schema = '', name }): UnprotectedRow[] =>
+    kind === 'materializedView' || kind === 'foreignTable' ? [{ schema, name, kind }] : [],
+  );
+  return { openTables, bypassViews, unprotected };
 }
 
 export interface Bucket {

@@ -63,8 +63,6 @@ export interface EngineCapabilities {
   identityColumns: boolean;
   /** Row level security and policies can be managed per table. */
   rowSecurity: boolean;
-  /** Tables can be added to and removed from publications. */
-  publications: boolean;
   /** The engine reports a project overview. */
   platformOverview: boolean;
 }
@@ -231,7 +229,6 @@ const NATIVE_DIALECTS: Record<SqlFamily, DialectMeta> = {
       batchSeparator: false,
       identityColumns: false,
       rowSecurity: false,
-      publications: false,
       platformOverview: false,
     },
   },
@@ -288,7 +285,6 @@ const NATIVE_DIALECTS: Record<SqlFamily, DialectMeta> = {
       batchSeparator: false,
       identityColumns: false,
       rowSecurity: false,
-      publications: false,
       platformOverview: false,
     },
   },
@@ -365,7 +361,6 @@ const NATIVE_DIALECTS: Record<SqlFamily, DialectMeta> = {
       batchSeparator: true,
       identityColumns: true,
       rowSecurity: false,
-      publications: false,
       platformOverview: false,
     },
   },

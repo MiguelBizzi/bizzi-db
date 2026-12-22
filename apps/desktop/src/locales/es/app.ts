@@ -54,6 +54,10 @@ export const app = {
     tableSchemaCopied: 'Esquema de la tabla copiado',
     staged: 'Preparado: {title}. Revísalo en Cambios pendientes.',
     stagedUpdated: 'Cambio preparado actualizado: {title}. Revísalo en Cambios pendientes.',
+    accessChangesRemoved: {
+      one: 'También se quitó {changes} cambio de acceso preparado para {name}.',
+      other: 'También se quitaron {changes} cambios de acceso preparados para {name}.',
+    },
   },
   pending: {
     discarded: 'Cambio descartado',

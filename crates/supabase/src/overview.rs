@@ -93,9 +93,12 @@ SELECT json_build_object(
   ), '[]')
 )::text AS json";
 
+/// PostgreSQL has no row security for a materialized view or a foreign table, so one is reported when
+/// a role the project's API uses can read it.
 const SECURITY_SQL: &str = "\
 WITH found AS (
-  SELECT CASE c.relkind WHEN 'v' THEN 'bypassView' ELSE 'openTable' END AS kind,
+  SELECT CASE c.relkind WHEN 'v' THEN 'bypassView' WHEN 'm' THEN 'materializedView'
+      WHEN 'f' THEN 'foreignTable' ELSE 'openTable' END AS kind,
     n.nspname AS schema, c.relname AS name
   FROM pg_class c
   JOIN pg_namespace n ON n.oid = c.relnamespace
@@ -107,6 +110,10 @@ WITH found AS (
     OR (c.relkind = 'v' AND NOT EXISTS (
       SELECT 1 FROM pg_options_to_table(c.reloptions)
       WHERE option_name = 'security_invoker' AND option_value::boolean))
+    OR (c.relkind IN ('m', 'f') AND EXISTS (
+      SELECT 1 FROM pg_roles r
+      WHERE r.rolname IN ('anon', 'authenticated')
+        AND has_any_column_privilege(r.oid, c.oid, 'SELECT')))
   )
 )
 SELECT json_build_object(
@@ -114,7 +121,9 @@ SELECT json_build_object(
     json_build_object('key', 'openTables', 'value',
       count(*) FILTER (WHERE kind = 'openTable')),
     json_build_object('key', 'bypassViews', 'value',
-      count(*) FILTER (WHERE kind = 'bypassView'))
+      count(*) FILTER (WHERE kind = 'bypassView')),
+    json_build_object('key', 'unprotected', 'value',
+      count(*) FILTER (WHERE kind IN ('materializedView', 'foreignTable')))
   ),
   'items', COALESCE(json_agg(json_build_object(
     'kind', kind, 'schema', schema, 'name', name, 'details', json_build_object()
@@ -354,6 +363,47 @@ mod tests {
             .map(|item| item["name"].as_str().unwrap())
             .collect();
         assert_eq!(views, ["bizzi_off", "todo_titles"]);
+    }
+
+    #[tokio::test]
+    #[ignore = "requires the Supabase seed (docker compose up -d --wait supabase)"]
+    async fn relations_that_cannot_have_row_security_are_reported_when_the_api_reads_them() {
+        const FOREIGN: &str = "CREATE FOREIGN DATA WRAPPER bizzi_w; \
+            CREATE SERVER bizzi_s FOREIGN DATA WRAPPER bizzi_w; \
+            CREATE FOREIGN TABLE public.bizzi_foreign (one int) SERVER bizzi_s; \
+            GRANT SELECT ON public.bizzi_foreign TO authenticated; \
+            CREATE FOREIGN TABLE public.bizzi_foreign_private (one int) SERVER bizzi_s";
+        let data = after_as(
+            "supabase_admin",
+            &format!(
+                "{FOREIGN}; \
+                 CREATE MATERIALIZED VIEW public.bizzi_mv AS SELECT 1 AS one; \
+                 GRANT SELECT (one) ON public.bizzi_mv TO anon; \
+                 CREATE MATERIALIZED VIEW public.bizzi_mv_private AS SELECT 1 AS one"
+            ),
+            SECURITY_SQL,
+        )
+        .await;
+        let found: Vec<_> = data["items"]
+            .as_array()
+            .expect("items")
+            .iter()
+            .map(|item| {
+                (
+                    item["kind"].as_str().unwrap(),
+                    item["name"].as_str().unwrap(),
+                )
+            })
+            .filter(|(_, name)| name.starts_with("bizzi_"))
+            .collect();
+        assert_eq!(
+            found,
+            [
+                ("foreignTable", "bizzi_foreign"),
+                ("materializedView", "bizzi_mv")
+            ]
+        );
+        assert_eq!(metric(&data, "unprotected"), 2);
     }
 
     #[test]

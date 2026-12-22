@@ -1303,9 +1303,23 @@ export default function App() {
       [table.id]: stageTableAction(prev[table.id] || emptyPending(), action),
     }));
     if (action === "drop" && currentDatabase) {
+      const removed =
+        schemaQueue.length -
+        withoutAccessChanges(schemaQueue, currentDatabase.id, table.id).length;
       setSchemaQueue((prev) =>
         withoutAccessChanges(prev, currentDatabase.id, table.id),
       );
+      if (removed > 0) {
+        toast(
+          t("app.toast.accessChangesRemoved", {
+            count: removed,
+            changes: String(removed),
+            name: `${table.schema}.${table.name}`,
+          }),
+          "default",
+          5000,
+        );
+      }
     }
     setTableActionConfirm(null);
     openPendingChanges();

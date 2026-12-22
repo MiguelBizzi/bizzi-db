@@ -1,4 +1,4 @@
-use std::sync::{Mutex, PoisonError};
+use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use async_trait::async_trait;
 use db_core::{
@@ -14,8 +14,18 @@ use crate::reader::CatalogReader;
 pub struct SupabaseSession {
     inner: Box<dyn Session>,
     reader: CatalogReader,
-    /// Stands in when the access query fails, so the fingerprint does not move.
-    last_access: Mutex<Option<String>>,
+    access: Mutex<AccessState>,
+}
+
+#[derive(Default)]
+struct AccessState {
+    /// Stands in when the hash cannot be read, so the fingerprint does not move.
+    last_hash: Option<String>,
+    /// The loaded schema has no access facts.
+    missing: bool,
+    /// Part of the fingerprint, so that raising it reloads a schema without access facts. It never
+    /// goes back down, or the reload that fills them in would be followed by another.
+    retries: u32,
 }
 
 async fn access_facts(reader: &CatalogReader) -> Result<AccessFacts, AdapterError> {
@@ -28,8 +38,12 @@ impl SupabaseSession {
         Self {
             inner,
             reader,
-            last_access: Mutex::default(),
+            access: Mutex::default(),
         }
+    }
+
+    fn access(&self) -> MutexGuard<'_, AccessState> {
+        self.access.lock().unwrap_or_else(PoisonError::into_inner)
     }
 }
 
@@ -40,7 +54,9 @@ impl Session for SupabaseSession {
         schema.dialect = DatabaseDialect::Supabase;
         catalog::mark_managed(&mut schema);
         // A failed read leaves row security unknown; the schema still loads.
-        if let Ok(facts) = access_facts(&self.reader).await {
+        let facts = access_facts(&self.reader).await.ok();
+        self.access().missing = facts.is_none();
+        if let Some(facts) = facts {
             catalog::apply_access(&mut schema, facts);
         }
         Ok(schema)
@@ -49,16 +65,17 @@ impl Session for SupabaseSession {
     async fn schema_fingerprint(&self) -> Result<String, AdapterError> {
         let inner = self.inner.schema_fingerprint().await?;
         let read = self.reader.read(ACCESS_FINGERPRINT_SQL).await;
-        let mut last = self
-            .last_access
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner);
-        if let Ok(Value::String(access)) = read {
-            *last = Some(access);
+        let mut state = self.access();
+        if let Ok(Value::String(hash)) = read {
+            state.last_hash = Some(hash);
+            if std::mem::take(&mut state.missing) {
+                state.retries += 1;
+            }
         }
-        Ok(match last.as_deref() {
-            Some(access) => format!("{inner}:{access}"),
-            None => inner,
+        Ok(match (state.last_hash.as_deref(), state.retries) {
+            (Some(hash), 0) => format!("{inner}:{hash}"),
+            (Some(hash), retries) => format!("{inner}:{hash}:{retries}"),
+            (None, _) => inner,
         })
     }
 
@@ -353,6 +370,43 @@ mod tests {
         for expected in ["abc:one", "abc:one", "abc:two"] {
             assert_eq!(session.schema_fingerprint().await.unwrap(), expected);
         }
+    }
+
+    #[tokio::test]
+    async fn a_failed_access_query_is_retried_by_the_next_check() {
+        let facts = json!({ "tables": [], "policies": [], "views": [] });
+        let hash = || Ok(row(json!("one")));
+        let failed = || Err("canceling statement".to_string());
+        let session = session(
+            Vec::new(),
+            FakeSession {
+                script: Mutex::new(
+                    [
+                        hash(),
+                        failed(),
+                        // Nothing to gain from a reload while the hash fails too.
+                        failed(),
+                        hash(),
+                        failed(),
+                        hash(),
+                        Ok(row(facts)),
+                        hash(),
+                    ]
+                    .into(),
+                ),
+                ..FakeSession::default()
+            },
+        );
+        let first = session.schema_fingerprint().await.unwrap();
+        session.introspect().await.unwrap();
+        assert_eq!(session.schema_fingerprint().await.unwrap(), first);
+        let second = session.schema_fingerprint().await.unwrap();
+        assert_ne!(second, first);
+        session.introspect().await.unwrap();
+        let third = session.schema_fingerprint().await.unwrap();
+        assert_ne!(third, second);
+        session.introspect().await.unwrap();
+        assert_eq!(session.schema_fingerprint().await.unwrap(), third);
     }
 
     #[tokio::test]

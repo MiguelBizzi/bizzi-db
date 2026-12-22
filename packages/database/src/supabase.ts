@@ -25,7 +25,6 @@ export function supabaseDialect(postgres: DialectMeta): DialectMeta {
     capabilities: {
       ...postgres.capabilities,
       rowSecurity: true,
-      publications: true,
       platformOverview: true,
     },
   };

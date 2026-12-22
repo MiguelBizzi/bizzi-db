@@ -51,7 +51,13 @@ export const platform = {
     openTablesNote: 'Se puede llegar a las filas consultando estas tablas directamente.',
     bypassViews: 'Vistas de public que omiten la seguridad a nivel de fila',
     bypassHint: 'Vuelve a crearla con security_invoker = true para aplicar las políticas de quien consulta.',
-    empty: 'No se encontraron tablas abiertas ni vistas que la omitan en el esquema public.',
+    unprotected: 'Legibles sin seguridad a nivel de fila en public',
+    unprotectedNote:
+      'La seguridad a nivel de fila no cubre estos objetos. El rol anon o authenticated puede leer todas las filas, así que revoca su acceso o muévelos a otro esquema.',
+    materializedView: 'Vista materializada',
+    foreignTable: 'Tabla externa',
+    empty:
+      'No se encontraron tablas abiertas, vistas que omitan la seguridad ni vistas materializadas o tablas externas expuestas en el esquema public.',
     enable: 'Activar RLS',
     enableLabel: 'Activar la seguridad a nivel de fila en {name}',
   },

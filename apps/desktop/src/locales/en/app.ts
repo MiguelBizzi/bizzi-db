@@ -51,6 +51,10 @@ export const app = {
     tableSchemaCopied: 'Table schema copied',
     staged: 'Staged: {title}. Review it in Pending Changes.',
     stagedUpdated: 'Updated staged change: {title}. Review it in Pending Changes.',
+    accessChangesRemoved: {
+      one: 'Also removed {changes} staged access change for {name}.',
+      other: 'Also removed {changes} staged access changes for {name}.',
+    },
   },
   pending: {
     discarded: 'Change discarded',

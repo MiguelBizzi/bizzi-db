@@ -20,7 +20,6 @@ const CAPABILITY_FLAGS: (keyof EngineCapabilities)[] = [
   'batchSeparator',
   'identityColumns',
   'rowSecurity',
-  'publications',
   'platformOverview',
 ];
 

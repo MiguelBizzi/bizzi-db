@@ -15,10 +15,13 @@ Bizzi DB now has Supabase as its own database type, with your tables, row level 
 - Row level security: public tables with it off are marked, and each table lists its policies. Turning it on or off and dropping a policy wait in Pending Changes. Start a new policy from a template with Cmd+Alt+R (Ctrl+Alt+R on Windows and Linux). New tables start with it on.
 - Project Overview (Cmd+Alt+P, or Ctrl+Alt+P) shows users and sessions, storage buckets, Realtime tables, security warnings and extensions. You can add or remove Realtime tables and turn on row level security from there, and those changes wait in Pending Changes too.
 - Edge Functions, API keys and file uploads stay in the Supabase dashboard.
+- Once you save a Supabase connection, do not go back to version 0.1.31 or earlier on the same computer. Those versions cannot load your saved connections, and opening one clears your open tabs, including query text you had not saved. The connections come back when you return to this version or a newer one.
 
 ### Fixed
 
 - A connection started from Connect New Database… in the connection switcher can now be tested and saved.
+- When two schemas have a table with the same name, a table tab no longer opens, refreshes or edits the one from the other schema. If its own table is gone, the tab says so.
+- Following a foreign key no longer lands on a table with the same name in another schema.
 
 ## [0.1.31] - 2026-12-21 - Portuguese and Spanish
 
