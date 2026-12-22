@@ -216,14 +216,22 @@ pub(crate) mod fake {
             page_size: Option<i64>,
         ) -> Result<Vec<QueryExecutionResult>, AdapterError> {
             self.record(format!("execute {sql} {page_size:?}"));
-            if let Some(answer) = self.script.lock().unwrap().pop_front() {
-                return Ok(vec![result(sql, answer)]);
+            let scripted = self.script.lock().unwrap().pop_front();
+            let answer = scripted.or_else(|| {
+                self.answers
+                    .iter()
+                    .find(|(needle, _)| sql.contains(needle))
+                    .map(|(_, answer)| answer.clone())
+            });
+            let answer = answer.ok_or_else(|| AdapterError::msg(format!("no answer for {sql}")))?;
+            let mut results = Vec::new();
+            // The server returns a row for the limits too, ahead of the answer's.
+            if answer.is_ok() && sql.contains("set_config") {
+                let limits = serde_json::json!([{ "set_config": "1s" }]);
+                results.push(result(sql, Ok(limits)));
             }
-            self.answers
-                .iter()
-                .find(|(needle, _)| sql.contains(needle))
-                .map(|(_, answer)| vec![result(sql, answer.clone())])
-                .ok_or_else(|| AdapterError::msg(format!("no answer for {sql}")))
+            results.push(result(sql, answer));
+            Ok(results)
         }
 
         async fn query_page(

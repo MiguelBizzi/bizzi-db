@@ -1,4 +1,7 @@
+use std::collections::HashMap;
+
 use db_core::{AdapterError, PlatformItem, PlatformMetric, PlatformOverview, PlatformSection};
+use serde::de::DeserializeOwned;
 use serde::Deserialize;
 
 use crate::reader::CatalogReader;
@@ -156,37 +159,96 @@ struct SectionData {
     items: Vec<PlatformItem>,
 }
 
-async fn section_data(reader: &CatalogReader, sql: &str) -> Result<SectionData, AdapterError> {
+/// Every section in one statement, keyed by id: a read for each costs about five times the round
+/// trips.
+fn combined_sql() -> String {
+    let sections = SECTIONS
+        .map(|(id, sql)| format!("'{id}', ({sql})::json"))
+        .join(", ");
+    format!("SELECT json_build_object({sections})::text AS json")
+}
+
+async fn read_as<T: DeserializeOwned>(
+    reader: &CatalogReader,
+    sql: &str,
+) -> Result<T, AdapterError> {
     let value = reader.read(sql).await?;
     serde_json::from_value(value).map_err(|error| AdapterError::msg(error.to_string()))
 }
 
-pub(crate) async fn read(reader: &CatalogReader) -> PlatformOverview {
-    let mut sections = Vec::with_capacity(SECTIONS.len());
-    for (id, sql) in SECTIONS {
-        let (error, metrics, items) = match section_data(reader, sql).await {
-            Ok(data) => (None, data.metrics, data.items),
-            Err(error) => (Some(error.to_string()), Vec::new(), Vec::new()),
-        };
-        sections.push(PlatformSection {
-            id: id.into(),
-            error,
-            metrics,
-            items,
-        });
+/// In the order of `SECTIONS`.
+async fn combined(reader: &CatalogReader) -> Result<Vec<SectionData>, AdapterError> {
+    let mut data: HashMap<String, SectionData> = read_as(reader, &combined_sql()).await?;
+    SECTIONS
+        .iter()
+        .map(|(id, _)| {
+            data.remove(*id)
+                .ok_or_else(|| AdapterError::msg(format!("no {id} section")))
+        })
+        .collect()
+}
+
+/// Gives each section its own time limit and error, in the order of `SECTIONS`.
+async fn one_by_one(reader: &CatalogReader) -> Vec<Result<SectionData, String>> {
+    let mut results = Vec::with_capacity(SECTIONS.len());
+    for (_, sql) in SECTIONS {
+        match read_as(reader, sql).await {
+            Err(error) if reader.got_no_answer(&error) => {
+                let error = error.to_string();
+                results.resize_with(SECTIONS.len(), || Err(error.clone()));
+                break;
+            }
+            result => results.push(result.map_err(|error| error.to_string())),
+        }
     }
+    results
+}
+
+pub(crate) async fn read(reader: &CatalogReader) -> PlatformOverview {
+    let results = match combined(reader).await {
+        Ok(data) => data.into_iter().map(Ok).collect(),
+        Err(error) if reader.got_no_answer(&error) => {
+            SECTIONS.map(|_| Err(error.to_string())).into()
+        }
+        Err(_) => one_by_one(reader).await,
+    };
+    let sections = SECTIONS
+        .iter()
+        .zip(results)
+        .map(|((id, _), result)| {
+            let (error, metrics, items) = match result {
+                Ok(data) => (None, data.metrics, data.items),
+                Err(error) => (Some(error), Vec::new(), Vec::new()),
+            };
+            PlatformSection {
+                id: (*id).into(),
+                error,
+                metrics,
+                items,
+            }
+        })
+        .collect();
     PlatformOverview { sections }
 }
 
 #[cfg(test)]
 mod tests {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::sync::{Arc, Mutex};
+
     use db_core::{
         Adapter, ConnectConfig, DatabaseDialect, PlatformMetric, PlatformSection, SslMode,
     };
     use serde_json::{json, Value};
 
-    use super::{read, AUTH_SQL, REALTIME_SQL, SECURITY_SQL, STORAGE_SQL};
-    use crate::reader::tests::reader;
+    use tokio::net::TcpListener;
+
+    use super::{
+        combined, one_by_one, read, AUTH_SQL, EXTENSIONS_SQL, REALTIME_SQL, SECURITY_SQL,
+        STORAGE_SQL,
+    };
+    use crate::endpoint::timed_out;
+    use crate::reader::tests::{reader, seed_reader, silent_reader};
     use crate::session::fake::{Answers, FakeSession};
     use crate::SupabaseAdapter;
 
@@ -208,6 +270,114 @@ mod tests {
         ]
     }
 
+    const TIMED_OUT: &str = "canceling statement due to statement timeout";
+    const UNREACHED: &str = "Could not reach the server: Connection refused (os error 61)";
+
+    fn combined_answer() -> Result<Value, String> {
+        let data: serde_json::Map<String, Value> = ORDER
+            .iter()
+            .map(|id| {
+                let section = json!({ "metrics": [{ "key": id, "value": 1 }], "items": [] });
+                (id.to_string(), section)
+            })
+            .collect();
+        Ok(json!([{ "json": Value::Object(data).to_string() }]))
+    }
+
+    fn each_section() -> [Result<Value, String>; 5] {
+        ["users", "buckets", "published", "openTables", "installed"].map(answer)
+    }
+
+    fn scripted(script: impl IntoIterator<Item = Result<Value, String>>) -> FakeSession {
+        FakeSession {
+            script: Mutex::new(script.into_iter().collect()),
+            ..FakeSession::default()
+        }
+    }
+
+    fn errors(sections: &[PlatformSection]) -> Vec<Option<&str>> {
+        sections
+            .iter()
+            .map(|section| section.error.as_deref())
+            .collect()
+    }
+
+    #[tokio::test]
+    async fn a_healthy_overview_takes_one_read() {
+        let fake = scripted([combined_answer()]);
+        let calls = fake.calls.clone();
+        let sections = read(&reader(fake)).await.sections;
+        assert_eq!(ids(&sections), ORDER);
+        assert_eq!(errors(&sections), [None; 5]);
+        for (section, id) in sections.iter().zip(ORDER) {
+            assert_eq!(section.metrics[0].key, id);
+        }
+        let calls = calls.lock().unwrap();
+        assert_eq!(calls.len(), 1);
+        for sql in [
+            AUTH_SQL,
+            STORAGE_SQL,
+            REALTIME_SQL,
+            SECURITY_SQL,
+            EXTENSIONS_SQL,
+        ] {
+            assert!(calls[0].contains(sql), "{sql}");
+        }
+    }
+
+    #[tokio::test]
+    async fn a_combined_read_that_times_out_on_the_server_is_read_section_by_section() {
+        let fake = scripted(std::iter::once(Err(TIMED_OUT.into())).chain(each_section()));
+        let calls = fake.calls.clone();
+        let sections = read(&reader(fake)).await.sections;
+        assert_eq!(errors(&sections), [None; 5]);
+        assert_eq!(sections[4].items[0].name, "installed");
+        assert_eq!(calls.lock().unwrap().len(), 6);
+    }
+
+    #[tokio::test]
+    async fn an_unreachable_server_is_not_asked_again_for_each_section() {
+        let fake = scripted([Err(UNREACHED.into())]);
+        let calls = fake.calls.clone();
+        let sections = read(&reader(fake)).await.sections;
+        assert_eq!(ids(&sections), ORDER);
+        assert_eq!(errors(&sections), [Some(UNREACHED); 5]);
+        assert_eq!(calls.lock().unwrap().len(), 1);
+    }
+
+    #[tokio::test]
+    async fn a_server_lost_between_sections_stops_the_remaining_reads() {
+        let [auth, ..] = each_section();
+        let fake = scripted([Err(TIMED_OUT.into()), auth, Err(UNREACHED.into())]);
+        let calls = fake.calls.clone();
+        let sections = read(&reader(fake)).await.sections;
+        let lost = Some(UNREACHED);
+        assert_eq!(errors(&sections), [None, lost, lost, lost, lost]);
+        assert_eq!(calls.lock().unwrap().len(), 3);
+    }
+
+    #[tokio::test]
+    async fn a_silent_server_is_waited_for_once() {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let silent = silent_reader(listener.local_addr().unwrap().port());
+        let accepted = Arc::new(AtomicUsize::new(0));
+        let counter = accepted.clone();
+        let server = tokio::spawn(async move {
+            let mut held = Vec::new();
+            loop {
+                held.push(listener.accept().await.unwrap());
+                counter.fetch_add(1, Ordering::SeqCst);
+            }
+        });
+        let sections = read(&silent).await.sections;
+        server.abort();
+        assert_eq!(
+            errors(&sections),
+            [Some(timed_out("127.0.0.1").as_str()); 5]
+        );
+        assert_eq!(accepted.load(Ordering::SeqCst), 1);
+    }
+
     fn ids(sections: &[PlatformSection]) -> Vec<&str> {
         sections.iter().map(|section| section.id.as_str()).collect()
     }
@@ -220,7 +390,9 @@ mod tests {
             answers: answers(Err("permission denied for schema auth".into())),
             ..FakeSession::default()
         };
+        let calls = fake.calls.clone();
         let sections = read(&reader(fake)).await.sections;
+        assert_eq!(calls.lock().unwrap().len(), 6);
         assert_eq!(ids(&sections), ORDER);
         assert_eq!(
             sections[0].error.as_deref(),
@@ -404,6 +576,20 @@ mod tests {
             ]
         );
         assert_eq!(metric(&data, "unprotected"), 2);
+    }
+
+    #[tokio::test]
+    #[ignore = "requires the Supabase seed (docker compose up -d --wait supabase)"]
+    async fn the_combined_statement_answers_as_the_separate_ones_do() {
+        let reader = seed_reader("postgres");
+        let together = combined(&reader).await.expect("combined");
+        let apart = one_by_one(&reader).await;
+        assert_eq!(together.len(), apart.len());
+        for (together, apart) in together.into_iter().zip(apart) {
+            let apart = apart.expect("a section");
+            assert_eq!(together.metrics, apart.metrics);
+            assert_eq!(together.items, apart.items);
+        }
     }
 
     #[test]
