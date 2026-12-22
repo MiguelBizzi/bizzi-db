@@ -25,6 +25,7 @@ import {
   connectionModalCopy,
   applyDialectDefaults,
   defaultConnectionForm,
+  endpointIssueField,
   firstTabWithErrors,
   credentialsRequired,
   passwordRequiredFor,
@@ -36,6 +37,7 @@ import {
 import {
   applyParsedConnection,
   parseConnectionString,
+  type ConnectionNotice,
 } from "../../lib/connectionString";
 import { currentPlatform } from "../../lib/commands/shortcutLabel";
 import { secretStoreName } from "../../lib/platformCopy";
@@ -148,6 +150,7 @@ const ConnectionModalBody: React.FC<ConnectionModalProps> = ({
   const [connectionString, setConnectionString] = useState("");
   const [parseError, setParseError] = useState<string | null>(null);
   const [ignoredOptions, setIgnoredOptions] = useState<string[]>([]);
+  const [notices, setNotices] = useState<ConnectionNotice[]>([]);
   const [tab, setTab] = useState<ConnectionModalTab>("connection");
   const [isTesting, setIsTesting] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
@@ -164,6 +167,7 @@ const ConnectionModalBody: React.FC<ConnectionModalProps> = ({
     setConnectionString("");
     setParseError(null);
     setIgnoredOptions([]);
+    setNotices([]);
     setTab("connection");
     setTouched({});
     setAttempted(false);
@@ -200,8 +204,9 @@ const ConnectionModalBody: React.FC<ConnectionModalProps> = ({
     form.environment,
     t,
   );
+  const endpointField = endpointIssueField(form);
   const showError = (field: ConnectionFormField) =>
-    (touched[field] || attempted) && errors[field];
+    (touched[field] || attempted || field === endpointField) && errors[field];
   const markTouched = (field: ConnectionFormField) =>
     setTouched((current) => ({ ...current, [field]: true }));
   const patchForm = (patch: Partial<ConnectionFormValues>) =>
@@ -213,15 +218,18 @@ const ConnectionModalBody: React.FC<ConnectionModalProps> = ({
     if (!result.ok) {
       setParseError(result.error);
       setIgnoredOptions([]);
+      setNotices([]);
       return;
     }
     if (result.empty) {
       setParseError(null);
       setIgnoredOptions([]);
+      setNotices([]);
       return;
     }
     setParseError(null);
     setIgnoredOptions(result.ignoredOptions ?? []);
+    setNotices(result.notices ?? []);
     setForm((current) => applyParsedConnection(current, result.value));
   };
 
@@ -351,6 +359,12 @@ const ConnectionModalBody: React.FC<ConnectionModalProps> = ({
                       {t("connection.string.ignoredOptions", { options: ignoredOptions.join(", ") })}
                     </p>
                   )}
+                  {!parseError &&
+                    notices.map((notice) => (
+                      <p key={notice} className="field-message text-[10px] text-muted-foreground">
+                        {t(`connection.string.${notice}`)}
+                      </p>
+                    ))}
                 </div>
 
                 <div className="flex items-center gap-3">
@@ -483,6 +497,10 @@ const ConnectionModalBody: React.FC<ConnectionModalProps> = ({
                     </div>
                   )}
                 </div>
+
+                {meta?.hostSuffixes && (
+                  <p className="text-[10px] text-muted-foreground">{t("connection.hostHint")}</p>
+                )}
 
                 <div className="grid grid-cols-2 gap-3">
                   <div className="space-y-1.5">

@@ -23,12 +23,17 @@ export const connection = {
     placeholder: 'Paste your connection string here...',
     ignoredOptions: 'Ignored options: {options}',
     orManual: 'or fill in manually',
+    sessionPooler:
+      "Port 6543 is Supabase's transaction pooler, which does not support prepared statements. Bizzi DB will use the session pooler on port 5432.",
+    passwordPlaceholder: 'Replace the placeholder with your database password.',
   },
   engine: 'Database Engine',
   name: 'Connection Display Name',
   folder: 'Folder',
   ungrouped: 'Ungrouped',
   host: 'Host / Endpoint',
+  hostHint:
+    'Copy the string from Connect in your Supabase dashboard. Use the session pooler if your network has no IPv6.',
   port: 'Port',
   databaseName: 'Database Name',
   databaseOptional: 'optional, sets the default schema',

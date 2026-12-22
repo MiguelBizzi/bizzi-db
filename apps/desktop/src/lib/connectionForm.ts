@@ -1,4 +1,4 @@
-import { engineMeta, type EngineModule } from '@db/database';
+import { engineMeta, type EndpointIssue, type EngineModule } from '@db/database';
 import { tEn, type T } from '../i18n';
 import type {
   ConnectionProfile,
@@ -123,6 +123,26 @@ export function connectionFormFromProfile(
   };
 }
 
+const ENDPOINT_ISSUE_FIELDS = {
+  transactionPooler: 'port',
+  poolerUser: 'username',
+} as const satisfies Record<EndpointIssue, ConnectionFormField>;
+
+function endpointIssueOf(values: ConnectionFormValues): EndpointIssue | null {
+  const issue = engineMeta(values.dialect)?.endpointIssue?.({
+    host: values.host.trim(),
+    port: values.port,
+    user: values.username.trim(),
+  });
+  return issue ?? null;
+}
+
+/** A pasted string can cause this without the field ever being touched. */
+export function endpointIssueField(values: ConnectionFormValues): ConnectionFormField | null {
+  const issue = endpointIssueOf(values);
+  return issue ? ENDPOINT_ISSUE_FIELDS[issue] : null;
+}
+
 export function connectionFormErrors(
   values: ConnectionFormValues,
   options: ConnectionFormErrorOptions,
@@ -163,7 +183,25 @@ export function connectionFormErrors(
       next.sshKeyPath = t('connection.errors.sshKeyPathRequired');
     }
   }
+  const issue = endpointIssueOf(values);
+  if (issue) {
+    next[ENDPOINT_ISSUE_FIELDS[issue]] ??= t(`lib.connection.${issue}`);
+  }
   return next;
+}
+
+function newConnectionName(meta: EngineModule): string {
+  return meta.defaultHost === '' ? meta.label : `Local ${meta.label}`;
+}
+
+function newConnectionSsl(meta: EngineModule, host: string): SslMode {
+  if (host) return defaultSslForHost(host);
+  return meta.defaultSsl ? 'require' : 'disabled';
+}
+
+/** A value still at the previous engine's default follows the new engine. */
+function swap<V>(current: V, from: V, to: V): V {
+  return current === from ? to : current;
 }
 
 /** Switching engine replaces host defaults the user has not edited. */
@@ -173,18 +211,19 @@ export function applyDialectDefaults(
 ): ConnectionFormValues {
   const next = engineMeta(dialect);
   const previous = engineMeta(values.dialect);
-  if (!next || dialect === values.dialect) return { ...values, dialect };
-  const untouched = (current: string, fallback: string | undefined) =>
-    fallback !== undefined && current === fallback;
+  if (!next || !previous || dialect === values.dialect) return { ...values, dialect };
+  const { host: localHost, poolSize } = defaultConnectionForm();
+  const host = swap(values.host, previous.defaultHost ?? localHost, next.defaultHost ?? localHost);
   return {
     ...values,
     dialect,
-    port: values.port === previous?.defaultPort ? next.defaultPort : values.port,
-    username: untouched(values.username, previous?.defaultUser) ? next.defaultUser : values.username,
-    databaseName: untouched(values.databaseName, previous?.defaultDatabase)
-      ? next.defaultDatabase
-      : values.databaseName,
-    name: values.name === `Local ${previous?.label}` ? `Local ${next.label}` : values.name,
+    host,
+    sslMode: swap(values.sslMode, newConnectionSsl(previous, values.host), newConnectionSsl(next, host)),
+    port: swap(values.port, previous.defaultPort, next.defaultPort),
+    username: swap(values.username, previous.defaultUser, next.defaultUser),
+    databaseName: swap(values.databaseName, previous.defaultDatabase, next.defaultDatabase),
+    poolSize: swap(values.poolSize, previous.defaultPoolSize ?? poolSize, next.defaultPoolSize ?? poolSize),
+    name: swap(values.name, newConnectionName(previous), newConnectionName(next)),
     params: {},
   };
 }

@@ -13,6 +13,7 @@ import {
   applyDialectDefaults,
   credentialsRequired,
   passwordRequiredFor,
+  endpointIssueField,
 } from './connectionForm';
 import { engineMeta } from '@db/database';
 import { translatorFor } from '../i18n';
@@ -491,5 +492,65 @@ describe('connectionFormErrors in another language', () => {
       t,
     );
     expect(errors.host).toBe('Ingresa el host');
+  });
+});
+
+describe('Supabase connection form', () => {
+  const options = { passwordRequired: false, keychainEnabled: false };
+  const pooler = {
+    ...defaultConnectionForm(),
+    dialect: 'Supabase' as const,
+    host: 'aws-0-eu-west-1.pooler.supabase.com',
+    username: 'postgres.abc',
+  };
+
+  test('switching to Supabase and back swaps the untouched defaults', () => {
+    const supabase = applyDialectDefaults(defaultConnectionForm(), 'Supabase');
+    expect(supabase).toMatchObject({ host: '', sslMode: 'require', poolSize: 4, name: 'Supabase' });
+    expect(applyDialectDefaults(supabase, 'PostgreSQL')).toEqual(defaultConnectionForm());
+  });
+
+  test('keeps what the user typed across both switches', () => {
+    const typed = {
+      ...defaultConnectionForm(),
+      host: 'db.abc.supabase.co',
+      sslMode: 'enabled' as const,
+      poolSize: 12,
+      name: 'Prod',
+    };
+    const there = applyDialectDefaults(typed, 'Supabase');
+    expect(there).toMatchObject({ host: typed.host, sslMode: 'enabled', poolSize: 12, name: 'Prod' });
+    expect(applyDialectDefaults(there, 'PostgreSQL')).toEqual(typed);
+  });
+
+  test('switching between local engines leaves host, SSL and pool size', () => {
+    const next = applyDialectDefaults(defaultConnectionForm(), 'MySQL');
+    expect(next).toMatchObject({ host: '127.0.0.1', sslMode: 'disabled', poolSize: 8 });
+  });
+
+  test("flags the shared pooler's transaction port", () => {
+    const errors = connectionFormErrors({ ...pooler, port: 6543 }, options);
+    expect(errors.port).toBe(
+      "Use port 5432. The shared pooler's transaction mode (6543) does not support prepared statements.",
+    );
+    expect(endpointIssueField({ ...pooler, port: 6543 })).toBe('port');
+  });
+
+  test('flags a pooler username without a project ref', () => {
+    const errors = connectionFormErrors({ ...pooler, username: 'postgres' }, options);
+    expect(errors.username).toBe(
+      'The shared pooler needs the project ref in the username, such as postgres.abcdefghijkl.',
+    );
+    expect(endpointIssueField({ ...pooler, username: 'postgres' })).toBe('username');
+  });
+
+  test('an empty username stays a required field', () => {
+    expect(connectionFormErrors({ ...pooler, username: '' }, options).username).toBe('Required');
+  });
+
+  test('a good pooler endpoint and other engines have no endpoint issue', () => {
+    expect(connectionFormErrors(pooler, options)).toEqual({});
+    expect(endpointIssueField(pooler)).toBeNull();
+    expect(endpointIssueField({ ...pooler, dialect: 'PostgreSQL', port: 6543 })).toBeNull();
   });
 });

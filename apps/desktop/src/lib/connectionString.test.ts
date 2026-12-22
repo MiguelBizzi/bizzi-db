@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { defaultConnectionForm } from './connectionForm';
+import { applyDialectDefaults, defaultConnectionForm } from './connectionForm';
 import {
   applyParsedConnection,
   parseConnectionString,
@@ -413,5 +413,100 @@ describe('parseConnectionString localized', () => {
     expect(parseConnectionString('sqlite://x', translatorFor('es').t)).toMatchObject({
       error: expect.stringContaining('SQLite todavía no es compatible'),
     });
+  });
+});
+
+function parsedOk(uri: string) {
+  const result = parseConnectionString(uri);
+  if (!result.ok || result.empty) throw new Error('expected a parse');
+  return result;
+}
+
+describe('parseConnectionString for Supabase hosts', () => {
+  test('a direct connection is Supabase over TLS with no notices', () => {
+    const result = parsedOk('postgresql://postgres:pw@db.abc.supabase.co:5432/postgres');
+    expect(result.value).toMatchObject({ dialect: 'Supabase', port: 5432, sslMode: 'require', password: 'pw' });
+    expect(result).not.toHaveProperty('notices');
+  });
+
+  test("the shared pooler's transaction port becomes the session port", () => {
+    const result = parsedOk('postgresql://postgres.abc:pw@aws-0-eu-west-1.pooler.supabase.com:6543/postgres');
+    expect(result.value).toMatchObject({ dialect: 'Supabase', port: 5432, username: 'postgres.abc' });
+    expect(result.notices).toEqual(['sessionPooler']);
+  });
+
+  test('the dedicated pooler keeps port 6543', () => {
+    const result = parsedOk('postgresql://postgres:pw@db.abc.supabase.co:6543/postgres');
+    expect(result.value).toMatchObject({ dialect: 'Supabase', port: 6543 });
+    expect(result).not.toHaveProperty('notices');
+  });
+
+  test('a dashboard placeholder leaves the password empty', () => {
+    for (const placeholder of [
+      '[YOUR-PASSWORD]',
+      '[YOUR-DATABASE-PASSWORD]',
+      '%5BYOUR-PASSWORD%5D',
+      '%5BYOUR-DATABASE-PASSWORD%5D',
+    ]) {
+      for (const uri of [
+        `postgresql://postgres:${placeholder}@db.abc.supabase.co:5432/postgres`,
+        `jdbc:postgresql://db.abc.supabase.co:5432/postgres?user=postgres&password=${placeholder}`,
+      ]) {
+        const result = parsedOk(uri);
+        expect(result.value.password).toBe('');
+        expect(result.notices).toEqual(['passwordPlaceholder']);
+      }
+    }
+  });
+
+  test('both notices can apply to one string', () => {
+    const result = parsedOk(
+      'postgresql://postgres.abc:[YOUR-PASSWORD]@aws-0-eu-west-1.pooler.supabase.com:6543/postgres',
+    );
+    expect(result.notices).toEqual(['sessionPooler', 'passwordPlaceholder']);
+  });
+
+  test('notices never carry the password', () => {
+    const result = parsedOk('postgresql://postgres.abc:hunter2@aws-0-eu-west-1.pooler.supabase.com:6543/postgres');
+    expect(JSON.stringify(result.notices)).not.toContain('hunter2');
+  });
+
+  test('matches hosts regardless of case', () => {
+    expect(parsedOk('postgresql://u:p@DB.ABC.Supabase.CO/db').value.dialect).toBe('Supabase');
+    expect(parsedOk('postgresql://u:p@supabase.com/db').value.dialect).toBe('Supabase');
+  });
+
+  test('leaves look-alike hosts and other schemes alone', () => {
+    expect(parsedOk('postgresql://u:p@notsupabase.co/db').value.dialect).toBe('PostgreSQL');
+    expect(parsedOk('postgresql://u:p@supabase.co.evil.com/db').value.dialect).toBe('PostgreSQL');
+    expect(parsedOk('mysql://u:p@db.abc.supabase.co/x').value.dialect).toBe('MySQL');
+  });
+
+  test('keeps a placeholder-looking password on other hosts', () => {
+    const result = parsedOk('postgresql://u:[YOUR-PASSWORD]@db.example.com/app');
+    expect(result.value.password).toBe('[YOUR-PASSWORD]');
+    expect(result).not.toHaveProperty('notices');
+  });
+});
+
+describe('applyParsedConnection with Supabase', () => {
+  const local = 'postgresql://postgres:postgres@127.0.0.1:54322/postgres';
+
+  test('a local stack pasted with Supabase selected stays Supabase, without TLS', () => {
+    const form = applyDialectDefaults(defaultConnectionForm(), 'Supabase');
+    const next = applyParsedConnection(form, parsedOk(local).value);
+    expect(next).toMatchObject({ dialect: 'Supabase', sslMode: 'disabled', port: 54322, poolSize: 4 });
+  });
+
+  test('the same string with MySQL selected becomes PostgreSQL', () => {
+    const form = applyDialectDefaults(defaultConnectionForm(), 'MySQL');
+    expect(applyParsedConnection(form, parsedOk(local).value).dialect).toBe('PostgreSQL');
+  });
+
+  test('a pasted Supabase string takes the Supabase pool size unless the user set one', () => {
+    const value = parsedOk('postgresql://postgres:pw@db.abc.supabase.co/postgres').value;
+    expect(applyParsedConnection(defaultConnectionForm(), value).poolSize).toBe(4);
+    expect(applyParsedConnection({ ...defaultConnectionForm(), poolSize: 12 }, value).poolSize).toBe(12);
+    expect(applyParsedConnection(defaultConnectionForm(), value).name).toBe('postgres @ db.abc.supabase.co');
   });
 });
