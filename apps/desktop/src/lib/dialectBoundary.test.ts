@@ -62,7 +62,7 @@ describe('dialect boundary', () => {
   test('shared code does not look up a platform by name', () => {
     const offenders = files(root)
       .filter((path) => PLATFORM_KEY.test(stripComments(readFileSync(path, 'utf8'))))
-      .map((path) => relative(root, path));
+      .map((path) => relative(root, path).replaceAll('\\', '/'));
     expect(offenders).toEqual(PLATFORM_KEY_ALLOWED);
   });
 
