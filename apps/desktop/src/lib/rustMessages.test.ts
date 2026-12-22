@@ -9,6 +9,7 @@ const SOURCES = [
   'crates/core/src/profiles.rs',
   'crates/core/src/engines.rs',
   'crates/storage/src/secrets.rs',
+  'crates/supabase/src/endpoint.rs',
   'apps/desktop/src-tauri/src/lib.rs',
   'apps/desktop/src-tauri/src/ssh_tunnel.rs',
   'apps/desktop/src-tauri/src/crash_log.rs',
@@ -158,6 +159,37 @@ describe('localizeInvokeError', () => {
     );
     expect(localizeInvokeError('SSH connect failed: refused', translatorFor('es').t)).toBe(
       'Falló la conexión SSH: refused'
+    );
+  });
+
+  test('translates the refusals of the shared pooler', () => {
+    const port = "Use port 5432. The shared pooler's transaction mode (6543) does not support prepared statements.";
+    const user = 'The shared pooler needs the project ref in the username, such as postgres.abcdefghijkl.';
+    for (const message of [port, user]) expect(localizeInvokeError(message, translatorFor('en').t)).toBe(message);
+    expect(localizeInvokeError(port, translatorFor('pt-BR').t)).toBe(
+      'Use a porta 5432. O modo de transação do pooler compartilhado (6543) não suporta prepared statements.'
+    );
+    expect(localizeInvokeError(user, translatorFor('es').t)).toBe(
+      'El pooler compartido necesita la referencia del proyecto en el nombre de usuario, como postgres.abcdefghijkl.'
+    );
+  });
+
+  test('translates a message whose digits are only an example', () => {
+    const { t } = translatorFor('pt-BR');
+    expect(localizeInvokeError('SRV needs a host name without a port, such as cluster0.example.net', t)).toBe(
+      t('errors.rust.srvHostNoPort')
+    );
+  });
+
+  test('translates the IPv6 hint and leaves the driver message before it', () => {
+    const driver = 'db error: FATAL: the database system is starting up\nDETAIL: not yet accepting connections.';
+    const message = `${driver} This host may only be reachable over IPv6. If your network has no IPv6, use the session pooler string from Connect in your Supabase dashboard.`;
+    expect(localizeInvokeError(message, translatorFor('en').t)).toBe(message);
+    expect(localizeInvokeError(message, translatorFor('pt-BR').t)).toBe(
+      `${driver} Este host pode ser acessível somente por IPv6. Se a sua rede não tiver IPv6, use a string do pooler de sessão em Connect, no painel do Supabase.`
+    );
+    expect(localizeInvokeError(message, translatorFor('es').t)).toBe(
+      `${driver} Es posible que este host solo sea accesible por IPv6. Si tu red no tiene IPv6, usa la cadena del pooler de sesión desde Connect en el panel de Supabase.`
     );
   });
 

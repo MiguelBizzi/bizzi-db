@@ -80,5 +80,7 @@ export const errors = {
     noDatabaseSelected: 'Nenhum banco de dados selecionado. Execute use <database> primeiro.',
     filterNeedsField: 'Um filtro precisa de um nome de campo.',
     connected: 'Conectado ({version})',
+    ipv6Hint:
+      'Este host pode ser acessível somente por IPv6. Se a sua rede não tiver IPv6, use a string do pooler de sessão em Connect, no painel do Supabase.',
   },
 } satisfies Translation<typeof en>;

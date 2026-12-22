@@ -63,7 +63,7 @@ impl Session for SupabaseSession {
 }
 
 #[cfg(test)]
-mod fake {
+pub(crate) mod fake {
     use std::sync::{Arc, Mutex};
 
     use async_trait::async_trait;

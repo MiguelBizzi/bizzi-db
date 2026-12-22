@@ -4,6 +4,10 @@ import { tEn, type T } from '../i18n';
 
 type RustKey = MessageKey<DesktopMessages>;
 
+// Rust appends this to a driver message, which stays as the driver wrote it.
+const IPV6_HINT =
+  'This host may only be reachable over IPv6. If your network has no IPv6, use the session pooler string from Connect in your Supabase dashboard.';
+
 // Each key is the message exactly as the Rust source writes it, `{}` or `{name}` placeholders included.
 export const RUST_MESSAGES: Record<string, RustKey> = {
   'Folder name is required': 'errors.rust.folderNameRequired',
@@ -61,6 +65,11 @@ export const RUST_MESSAGES: Record<string, RustKey> = {
   'No database is selected. Run use <database> first.': 'errors.rust.noDatabaseSelected',
   'A filter needs a field name.': 'errors.rust.filterNeedsField',
   'Connected ({version})': 'errors.rust.connected',
+  "Use port 5432. The shared pooler's transaction mode (6543) does not support prepared statements.":
+    'lib.connection.transactionPooler',
+  'The shared pooler needs the project ref in the username, such as postgres.abcdefghijkl.':
+    'lib.connection.poolerUser',
+  [IPV6_HINT]: 'errors.rust.ipv6Hint',
 };
 
 // The labels crates/core/src/engines.rs registers, plus the "Unknown" fallback; server text such as "COPY is not supported" is left alone.
@@ -109,7 +118,9 @@ const NUMERIC_PATTERNS: readonly Pattern[] = [
 ];
 
 const EXACT = new Map(
-  Object.entries(RUST_MESSAGES).filter(([message]) => !message.includes('{') && !/\d/.test(message))
+  Object.entries(RUST_MESSAGES).filter(
+    ([message]) => !message.includes('{') && !NUMERIC_PATTERNS.some(({ expression }) => expression.test(message))
+  )
 );
 
 const TEMPLATES: readonly Pattern[] = [
@@ -123,6 +134,10 @@ const TEMPLATES: readonly Pattern[] = [
 export function localizeInvokeError(message: string, t: T = tEn): string {
   const exact = EXACT.get(message);
   if (exact) return t(exact);
+  if (message.endsWith(` ${IPV6_HINT}`)) {
+    const driver = message.slice(0, -IPV6_HINT.length);
+    return `${driver}${t('errors.rust.ipv6Hint')}`;
+  }
   for (const { expression, key, params } of TEMPLATES) {
     const match = expression.exec(message);
     if (match) {

@@ -74,5 +74,7 @@ export const errors = {
     noDatabaseSelected: 'No database is selected. Run use <database> first.',
     filterNeedsField: 'A filter needs a field name.',
     connected: 'Connected ({version})',
+    ipv6Hint:
+      'This host may only be reachable over IPv6. If your network has no IPv6, use the session pooler string from Connect in your Supabase dashboard.',
   },
 } as const;
