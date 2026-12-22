@@ -539,6 +539,69 @@ Runs on the finished branch, on the Docker seed first and then on the real proje
 
 ---
 
+### Task 18: A Project Overview that opens at once
+
+**Goal:** a repeat visit shows content immediately, a first visit on a 175 ms link shows the first cards in under one second once connected, and nothing jumps when data arrives.
+
+**Files:** `crates/supabase/src/{reader,overview,session}.rs`, `crates/core` and `crates/postgres` (additive only), `packages/{core,shared}`, `apps/desktop/src-tauri/src/lib.rs`, `apps/desktop/src/lib/platformOverview.ts`, `components/PlatformView/`.
+
+- [ ] **Fewer round trips.** A warm read takes at most 3 round trips including the pool's health check (about 8 today). Send the transaction start and limits, then the query, through the simple query protocol and pipeline them. A limit set inside the same message as the query does not apply to it, so they must be separate messages. Keep BEGIN READ ONLY, 5 s statement and 1 s lock limits, the 15 s no-answer limit, the reader's own connection, and the rollback after an error. The simple protocol reports the real error, so remove the 25P02 explanation if nothing else needs it.
+- [ ] **Two groups, shown as they arrive.** `platform_overview` takes a group: `essentials` (project, auth, storage, realtime, security, extensions) and `details` (performance, api, jobs, vault; empty until Task 19). Each group is one statement with the present per-section fallback. A slow or failed `details` never delays or hides `essentials`.
+- [ ] **Remember the last answer.** Keep the latest overview per connection in memory outside the component, so coming back to the tab shows it at once with "Refreshing" while a new read runs. Clear it in `forgetPreviousTarget`, on disconnect and when a connection is deleted. Never write it to disk. Buttons stay disabled until the fresh answer is in, as now.
+- [ ] **Skeleton.** Replace the "Loading" line with skeleton cards in the final layout: same grid, headings visible, blocks where numbers and rows go. Follow the skeleton style already in the app, respect `prefers-reduced-motion`, one `role="status"` with the loading text for screen readers, blocks `aria-hidden`. Each group has its own skeleton.
+- [ ] Tests first: round trips counted against a local proxy or statement log, limits really apply, a restricted role gets each section's own error, group independence, cache clearing, a slow old answer never replaces a new one.
+- [ ] Commit: `perf(supabase): open the project overview at once`
+
+### Task 19: The information worth seeing
+
+**Goal:** the page answers "is my project healthy, safe and close to a limit?" without opening the dashboard. Reads only.
+
+**Files:** `crates/supabase/src/overview.rs` (split into `overview/` by section when it helps), `docker/` Supabase seed, `platformOverview.ts`, `components/PlatformView/` (one component file per card), locales.
+
+- [ ] **Project** (new, first, full width): project ref, region from the pooler host when known, PostgreSQL version, database size, connections used of `max_connections`, cache hit ratio since the statistics were reset (labelled so), server start time, latest migration.
+- [ ] **Auth:** add new users in 7 and 30 days, unconfirmed, banned, users with a verified MFA factor, users per sign-in provider, and the 8 newest users (email or phone or "anonymous", provider, created, last sign-in, confirmed and banned badges).
+- [ ] **Storage:** size per bucket, last upload, and the number of policies on `storage.objects`.
+- [ ] **Security:** add tables with row security on but no policy (nobody but privileged roles can read them), and `SECURITY DEFINER` functions in `public` that `anon` or `authenticated` can run, marking those without a fixed `search_path`. Group findings by severity with a count on the card.
+- [ ] **Extensions:** also the available ones, with version and comment, behind a search field.
+- [ ] **Performance** (new): 5 largest tables, foreign keys without an index, indexes never used since the statistics were reset (not unique or primary), 5 statements with the most total time from `pg_stat_statements` when installed (its schema varies), and queries running longer than 30 s.
+- [ ] **API** (new): statement timeout per API role (`anon`, `authenticated`, `service_role`), and the schemas the API exposes when the role setting names them; otherwise say it is set in the dashboard.
+- [ ] **Scheduled jobs** (new, when `pg_cron` is installed): name, schedule, active, last run and result.
+- [ ] **Vault** (new): number and names of secrets only. Never read `vault.decrypted_secrets`, and never select a secret or `encrypted_password`.
+- [ ] Older projects and restricted roles lack some tables and columns: a missing optional object hides that part, it does not fail the card. Counts state when row security limits them, as now.
+- [ ] Every figure has a test against the seed. No figure is estimated without saying so.
+- [ ] Commit: `feat(supabase): show project health, performance and API settings in the overview`
+
+### Task 20: Change it from the overview
+
+**Goal:** what the database can change is changed here, through Pending Changes, with the SQL visible before it runs. Every action below was tried on a real project as `postgres` and rolled back.
+
+**Files:** new `apps/desktop/src/lib/platformChanges.ts` with tests, `lib/ddl/` for Supabase, `schemaQueue.ts` kinds, `components/PlatformView/`, `lib/commands/`, `App.tsx`, locales.
+
+- [ ] **Users:** confirm email, ban for a chosen time and unban (`banned_until`), sign out everywhere (delete `auth.sessions`), delete. Match on `id` only. Warn that a token already issued keeps working until it expires, and that deleting removes the rows that cascade. Delete asks for the email or id to be typed.
+- [ ] **Buckets:** create (name, public, size limit, allowed types) and edit public, size limit and allowed types. Warn when a bucket becomes public. Deleting is refused by the database, so it is a dashboard button (Task 21).
+- [ ] **Security:** `security_invoker = true` on a view (PostgreSQL 15+), revoke API access on a materialized view or foreign table, add a policy to a table that has none (opens the existing template), set an empty `search_path` on a function only with a warning that unqualified names in its body stop resolving.
+- [ ] **Extensions:** enable (schema `extensions` unless the control file fixes one) and disable, without CASCADE, so PostgreSQL refuses when something depends on it.
+- [ ] **Performance:** create the index for a foreign key through the existing New Index form, prefilled; drop an unused index through the existing drop; open a slow statement in a new SQL tab; stop a long query with `pg_cancel_backend` after a confirmation.
+- [ ] **API:** statement timeout per API role, with the note that new connections pick it up.
+- [ ] **Jobs:** pause and resume with `cron.alter_job`.
+- [ ] Identifiers are quoted and literals escaped by the existing helpers. A change already applied shows as applied after the reload, and staging the current value withdraws the change. An UPDATE or DELETE that touches no row is reported, not shown as applied.
+- [ ] Commands with menu item and shortcut per `.claude/rules/menu-and-shortcuts.md`: New Storage Bucket…, and Open Supabase Dashboard (Task 21).
+- [ ] No action for: secrets and API keys (they would pass through SQL history), Auth provider settings, Edge Functions, backups, compute. Those are links.
+- [ ] Commit: `feat(supabase): manage users, buckets, extensions and API limits from the overview`
+
+### Task 21: Links that land on the right dashboard page
+
+**Goal:** what Bizzi DB cannot do is one click away, already on the right project.
+
+**Files:** `packages/database/src/supabase.ts` (project ref from the user or the direct host), new `apps/desktop/src/lib/supabaseLinks.ts` with tests, `src-tauri/capabilities/default.json`, `components/PlatformView/`.
+
+- [ ] The ref comes from `<role>.<ref>` on the shared pooler or `db.<ref>.supabase.co`, must match `^[a-z0-9]{20}$`, and is never guessed. With no ref (local or self-hosted) the buttons are hidden.
+- [ ] Base `https://supabase.com/dashboard/project/<ref>`. Paths, read from a real dashboard on 2026-12-22: project home (empty path); Auth `/auth/users`, `/auth/providers`, `/auth/url-configuration`, `/auth/templates`, `/auth/rate-limits`, `/auth/mfa`, `/auth/hooks`; Storage `/storage/files`, `/storage/files/settings`, `/storage/files/policies`, `/storage/s3`; Realtime `/realtime/inspector`, `/realtime/settings`; Security `/advisors/health`, `/database/roles`; Performance `/observability`, `/logs`, `/compute`; API `/integrations/data_api/overview`, `/settings/api-keys`, `/settings/jwt`; Vault `/integrations/vault/overview`; Edge Functions `/functions`, `/functions/secrets`; Project `/settings/general`, `/settings/addons`, `/database/settings`, `/database/backups/scheduled`, `/database/migrations`.
+- [ ] Links that name an object (a bucket, a user) are `/storage/files/buckets/<bucket id>` and `/auth/users?show=<user id>`, with the id percent-encoded.
+- [ ] Each card has a small "Open in Supabase" menu with only its own pages; an "Only in the dashboard" card holds Edge Functions, API keys, backups and compute, one line each on why.
+- [ ] Opener permission: allow `https://supabase.com/dashboard/project/*` only. A test checks every built link against it.
+- [ ] Commit: `feat(supabase): link the overview to the matching dashboard pages`
+
 ## Spec Coverage
 
 | Requirement | Tasks |
