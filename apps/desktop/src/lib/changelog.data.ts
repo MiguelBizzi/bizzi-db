@@ -40,6 +40,10 @@ export const UPCOMING: UpcomingEntry | null = {
     {
       "kind": "fixed",
       "text": "Following a foreign key no longer lands on a table with the same name in another schema."
+    },
+    {
+      "kind": "fixed",
+      "text": "Row edits, row deletes and Empty or Drop table actions waiting in Pending Changes now stay with the connection you made them on. Before, switching to another database with a table of the same name could apply them there. They are back when you reopen the first connection, and deleting a connection discards them."
     }
   ]
 };

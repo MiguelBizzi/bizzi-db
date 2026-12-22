@@ -22,6 +22,7 @@ Bizzi DB now has Supabase as its own database type, with your tables, row level 
 - A connection started from Connect New Database… in the connection switcher can now be tested and saved.
 - When two schemas have a table with the same name, a table tab no longer opens, refreshes or edits the one from the other schema. If its own table is gone, the tab says so.
 - Following a foreign key no longer lands on a table with the same name in another schema.
+- Row edits, row deletes and Empty or Drop table actions waiting in Pending Changes now stay with the connection you made them on. Before, switching to another database with a table of the same name could apply them there. They are back when you reopen the first connection, and deleting a connection discards them.
 
 ## [0.1.31] - 2026-12-21 - Portuguese and Spanish
 

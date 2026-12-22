@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import {
   applyAllScripts,
+  dropConnectionsSchemaChanges,
   policyChangeKey,
   publicationKey,
   rowSecurityKey,
@@ -187,4 +188,9 @@ describe('two connections with the same table', () => {
     expect(removeSchemaChange(queue, 'rls:public.todos', 'a')).toEqual([rls('b')]);
     expect(removeSchemaChange(queue, 'rls:public.todos', 'c')).toEqual(queue);
   });
+});
+
+test('deleting connections drops their staged schema changes only', () => {
+  const queue = ['a', 'b', 'c'].map((connectionId) => change({ connectionId }));
+  expect(dropConnectionsSchemaChanges(queue, ['a', 'b'])).toEqual([queue[2]]);
 });
