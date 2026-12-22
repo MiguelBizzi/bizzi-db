@@ -2,7 +2,7 @@ export const databases = {
   kicker: 'Supported databases',
   title: 'One workspace, every engine you run',
   intro:
-    'Pick PostgreSQL, MySQL, SQL Server, or Supabase when you add a connection. The grid, SQL editor, ERD, and schema designer work the same on all four.',
+    'PostgreSQL, MySQL, SQL Server, and Supabase share one workspace: the grid, SQL editor, ERD, and schema designer work the same on all four.',
   allEngines: 'All engines',
   postgres: {
     body: 'A native tokio-postgres adapter. Browse schemas, edit rows, and run SQL against local or remote servers.',
@@ -23,7 +23,7 @@ export const databases = {
     highlight3: 'Paste sqlserver:// or mssql:// to fill the form',
   },
   supabase: {
-    body: 'Its own database type, built on the PostgreSQL adapter. Your schemas come first and the platform’s are labeled. Edge Functions, API keys, and file uploads stay in the Supabase dashboard.',
+    body: 'Its own database type, built on the PostgreSQL adapter. The sidebar shows your own schemas by default and labels the platform’s. Edge Functions, API keys, and file uploads stay in the Supabase dashboard.',
     highlight1: 'Paste a session pooler or direct connection string',
     highlight2: 'Row level security and policies, reviewed before they apply',
     highlight3: 'Project Overview for Auth, Storage, Realtime, and security',

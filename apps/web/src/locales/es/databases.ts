@@ -5,7 +5,7 @@ export const databases = {
   kicker: 'Bases de datos compatibles',
   title: 'Un solo espacio de trabajo para cada motor que usas',
   intro:
-    'Elige PostgreSQL, MySQL, SQL Server o Supabase al agregar una conexión. La cuadrícula, el editor SQL, el ERD y el diseñador de esquema funcionan igual en los cuatro.',
+    'PostgreSQL, MySQL, SQL Server y Supabase comparten un mismo espacio de trabajo: la cuadrícula, el editor SQL, el ERD y el diseñador de esquema funcionan igual en los cuatro.',
   allEngines: 'Todos los motores',
   postgres: {
     body: 'Un adaptador nativo con tokio-postgres. Explora esquemas, edita filas y ejecuta SQL en servidores locales o remotos.',
@@ -26,7 +26,7 @@ export const databases = {
     highlight3: 'Pega sqlserver:// o mssql:// para completar el formulario',
   },
   supabase: {
-    body: 'Un tipo de base de datos propio, construido sobre el adaptador de PostgreSQL. Tus esquemas aparecen primero y los de la plataforma vienen etiquetados. Edge Functions, claves de API y subida de archivos siguen en el panel de Supabase.',
+    body: 'Un tipo de base de datos propio, construido sobre el adaptador de PostgreSQL. La barra lateral muestra tus esquemas por defecto y etiqueta los de la plataforma. Edge Functions, claves de API y subida de archivos siguen en el panel de Supabase.',
     highlight1: 'Pega una cadena del pooler de sesión o de conexión directa',
     highlight2: 'Seguridad a nivel de fila y políticas, revisadas antes de aplicar',
     highlight3: 'Resumen del proyecto con Auth, Storage, Realtime y seguridad',

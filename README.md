@@ -40,7 +40,7 @@ Bizzi DB is a PostgreSQL, MySQL, SQL Server, MongoDB, and Supabase client writte
 | **Schema diagram** | Explore tables and relationships in an interactive entity-relationship diagram. |
 | **Schema designer** | Add, edit, and delete columns from a visual table designer. |
 | **SQL editor** | Work in multiple tabs with query history and saved statements. Inspect query plans with EXPLAIN output. |
-| **Supabase** | Your schemas come first and the platform's are labeled. Manage row level security and policies, and see Auth, Storage, Realtime, security, and extensions in the Project Overview. Edge Functions, API keys, and file uploads stay in the Supabase dashboard. |
+| **Supabase** | The sidebar shows your own schemas by default and labels the platform's. Manage row level security and policies, and see Auth, Storage, Realtime, security, and extensions in the Project Overview. Edge Functions, API keys, and file uploads stay in the Supabase dashboard. |
 | **Metrics and activity** | See database metrics and a log of what you have run. |
 | **Command palette** | Run actions from the keyboard. |
 | **Languages** | English, Portuguese, and Spanish, in the app and on the website. Pick one in Settings; until you do, it follows your system language. |
@@ -62,7 +62,7 @@ The first install is always manual. After that, Bizzi DB updates itself from the
 
 ## Start querying
 
-1. Open Bizzi DB and add a connection. Pick PostgreSQL, MySQL, SQL Server, MongoDB, or Supabase (or paste a connection string), then the host, port, database, and user. For Supabase, copy the session pooler or direct string from **Connect** in your dashboard; the transaction pooler on port 6543 is not supported. The database can be left blank for MySQL; it only sets the default schema. Turn on SSL for remote servers.
+1. Open Bizzi DB and add a connection. Pick PostgreSQL, MySQL, SQL Server, MongoDB, or Supabase (or paste a connection string), then the host, port, database, and user. For Supabase, copy the session pooler or direct string from **Connect** in your dashboard; the shared pooler's transaction mode (`*.pooler.supabase.com` on port 6543) is not supported, while the dedicated pooler on `db.<ref>.supabase.co:6543` is accepted. The database can be left blank for MySQL; it only sets the default schema. Turn on SSL for remote servers.
 2. Pick a table in the sidebar to browse its data, or open the SQL editor to write a query.
 3. Review pending changes before you apply them.
 

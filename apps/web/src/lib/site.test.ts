@@ -122,6 +122,13 @@ describe('content', () => {
     expect(copy).toContain('tauri');
   });
 
+  test('answers which databases are supported with every engine', () => {
+    const answer = faq(t)[0]?.a ?? '';
+    for (const engine of ['PostgreSQL', 'MySQL', 'SQL Server', 'MongoDB', 'Supabase']) {
+      expect(answer).toContain(engine);
+    }
+  });
+
   test('lists PostgreSQL, MySQL, SQL Server, and Supabase as supported databases', () => {
     expect(DATABASES.map((db) => db.id)).toEqual(['postgres', 'mysql', 'sqlserver', 'supabase']);
     for (const db of DATABASES) {

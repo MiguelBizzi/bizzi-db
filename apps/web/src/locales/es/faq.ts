@@ -5,7 +5,7 @@ export const faq = {
   title: 'Preguntas frecuentes',
   databases: {
     q: '¿Qué bases de datos admite Bizzi DB?',
-    a: 'PostgreSQL, MySQL y SQL Server (2017 o posterior, inicio de sesión SQL). Cada uno tiene su propio adaptador nativo en Rust, y los tres comparten la misma cuadrícula, el mismo editor SQL, el ERD y el diseñador de esquema. Elige el motor al agregar una conexión.',
+    a: 'PostgreSQL, MySQL, SQL Server (2017 o posterior, inicio de sesión SQL), MongoDB y Supabase. Cada uno funciona con un adaptador nativo en Rust, y el de Supabase se construye sobre el de PostgreSQL. Las bases de datos SQL comparten la cuadrícula, el editor SQL, el ERD y el diseñador de esquema; MongoDB abre las colecciones en la misma cuadrícula y acepta comandos del shell en la pestaña de consulta. Elige el motor al agregar una conexión.',
   },
   passwords: {
     q: '¿Dónde se guardan las contraseñas de las conexiones?',

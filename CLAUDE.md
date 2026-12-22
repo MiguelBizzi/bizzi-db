@@ -93,7 +93,7 @@ Run `bun run test` before you consider a change done. Run `bun run test:all` whe
 
 ## Quirks
 
-- `SslMode::Require` is TLS that accepts invalid certificates. `Enabled` verifies. `Disabled` is plain TCP. Both engines share this. `SECURITY.md` is the threat model; where it disagrees with `SslMode`, follow the code.
+- `SslMode::Require` is TLS that accepts invalid certificates. `Enabled` verifies. `Disabled` is plain TCP. Every engine shares this. `SECURITY.md` is the threat model; where it disagrees with `SslMode`, follow the code.
 - CodeMirror and Lezer packages must resolve to one copy. A second copy throws when the editor mounts or drops syntax colors. Root `package.json` `overrides` pin them. Do not bump one package past the pin.
 - MySQL's database field may be empty; the sidebar then lists every user database. PostgreSQL requires a database name. MySQL DDL commits implicitly.
 - Linux and Windows show the menu as a popup. Do not attach a native menu bar there. Linux Quit is the `app.quit` command.

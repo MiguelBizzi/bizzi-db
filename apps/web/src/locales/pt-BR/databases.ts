@@ -5,7 +5,7 @@ export const databases = {
   kicker: 'Bancos de dados compatíveis',
   title: 'Um só espaço de trabalho, todos os bancos que você usa',
   intro:
-    'Escolha PostgreSQL, MySQL, SQL Server ou Supabase ao adicionar uma conexão. A grade, o editor SQL, o ERD e o designer de schema funcionam do mesmo jeito nos quatro.',
+    'PostgreSQL, MySQL, SQL Server e Supabase dividem o mesmo espaço de trabalho: a grade, o editor SQL, o ERD e o designer de schema funcionam do mesmo jeito nos quatro.',
   allEngines: 'Todos os bancos',
   postgres: {
     body: 'Um adaptador nativo com tokio-postgres. Navegue pelos schemas, edite linhas e execute SQL em servidores locais ou remotos.',
@@ -26,7 +26,7 @@ export const databases = {
     highlight3: 'Cole sqlserver:// ou mssql:// para preencher o formulário',
   },
   supabase: {
-    body: 'Um tipo de banco próprio, construído sobre o adaptador do PostgreSQL. Os seus schemas aparecem primeiro e os da plataforma vêm identificados. Edge Functions, chaves de API e envio de arquivos continuam no painel do Supabase.',
+    body: 'Um tipo de banco próprio, construído sobre o adaptador do PostgreSQL. A barra lateral mostra os seus schemas por padrão e identifica os da plataforma. Edge Functions, chaves de API e envio de arquivos continuam no painel do Supabase.',
     highlight1: 'Cole uma string do pooler de sessão ou de conexão direta',
     highlight2: 'Segurança em nível de linha e políticas, revisadas antes de aplicar',
     highlight3: 'Visão geral do projeto com Auth, Storage, Realtime e segurança',

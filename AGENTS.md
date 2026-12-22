@@ -12,7 +12,7 @@ Read this file before changing code. The same constraints are enforced by `.clau
 - Local persistence: `db-storage` (rusqlite + keyring).
 - Shared TS packages: `@db/shared` (DTOs), `@db/database` (dialect modules), `@db/core` (IPC wrappers), `@db/storage` (saved-query IPC), `@db/i18n` (localization: English, Brazilian Portuguese, Spanish).
 - Marketing site: `apps/web`. It is not the product.
-- Tooling: Bun 1.3 workspaces, Turborepo, Rust 1.88, Cargo workspace. Versions in the root `package.json`, `[workspace.package]` in `Cargo.toml`, and `apps/desktop/src-tauri/tauri.conf.json` move together (currently 0.1.27).
+- Tooling: Bun 1.3 workspaces, Turborepo, Rust 1.88, Cargo workspace. Versions in the root `package.json`, `[workspace.package]` in `Cargo.toml`, and `apps/desktop/src-tauri/tauri.conf.json` move together (currently 0.1.31).
 - Tests: `bun test` for TypeScript, `cargo test` for Rust. No Cypress, Playwright, or Tauri window drivers.
 
 ## Directory map
@@ -133,7 +133,7 @@ Platform menu differences live in `lib/commands/platformAdapter.ts` and `menuHos
 - Do not add Tauri shell, fs, or http plugins. The updater and `allow-restart` are the existing exception.
 - Unix app-data dir is `0700`, `workspace.sqlite` is `0600`.
 - Do not log SQL that may contain secrets.
-- `SslMode::Require` is TLS that accepts invalid certificates. `SslMode::Enabled` verifies. `Disabled` is plain TCP. This is deliberate and shared by both engines. Do not "fix" Require into verification.
+- `SslMode::Require` is TLS that accepts invalid certificates. `SslMode::Enabled` verifies. `Disabled` is plain TCP. This is deliberate and shared by every engine. Do not "fix" Require into verification.
 - Query history stores full statement text locally. That is the product.
 
 `SECURITY.md` is the threat model. Where it disagrees with `SslMode`, the code wins.

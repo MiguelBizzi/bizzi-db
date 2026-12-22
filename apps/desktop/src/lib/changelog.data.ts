@@ -7,11 +7,11 @@ export const UPCOMING: UpcomingEntry | null = {
   "changes": [
     {
       "kind": "new",
-      "text": "Connect to Supabase by pasting a session pooler or direct connection string from your project dashboard. The transaction pooler (port 6543) is not supported: a pasted string is switched to the session pooler, and the app tells you why. A connection already saved as PostgreSQL stays that way until you change its database type."
+      "text": "Connect to Supabase by pasting a session pooler or direct connection string from your project dashboard. The shared pooler's transaction mode (an address ending in pooler.supabase.com, on port 6543) is not supported: if you paste it, the app switches you to the session pooler and tells you why. The dedicated pooler, on port 6543 of your project's own address, is still accepted. A connection already saved as PostgreSQL stays that way until you change its database type."
     },
     {
       "kind": "new",
-      "text": "Your own schemas come first in the sidebar and Supabase's are labeled. The structure of platform tables is locked, and tables such as stored file records are read-only, with the reason shown."
+      "text": "The sidebar shows your own schemas by default, and Supabase's are labeled. The structure of platform tables is locked, and tables such as stored file records are read-only, with the reason shown."
     },
     {
       "kind": "new",
@@ -19,7 +19,7 @@ export const UPCOMING: UpcomingEntry | null = {
     },
     {
       "kind": "new",
-      "text": "Project Overview (Cmd+Alt+P, or Ctrl+Alt+P) shows users and sessions, storage buckets, Realtime tables, security warnings and extensions. You can add or remove Realtime tables and turn on row level security from there."
+      "text": "Project Overview (Cmd+Alt+P, or Ctrl+Alt+P) shows users and sessions, storage buckets, Realtime tables, security warnings and extensions. You can add or remove Realtime tables and turn on row level security from there, and those changes wait in Pending Changes too."
     },
     {
       "kind": "new",
