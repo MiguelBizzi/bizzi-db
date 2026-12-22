@@ -19,9 +19,15 @@ export function findTable(tables: TableSchema[], schema: string, name: string): 
   return tables.find((table) => table.schema === schema && table.name === name);
 }
 
+/** The role reads this section under row level security, so it may not see every row. */
+export function isRestricted(section: PlatformSection): boolean {
+  return metricValue(section, 'restricted') === 1;
+}
+
 export function publishableTables(tables: TableSchema[], overview: PlatformOverview): TableSchema[] {
   const realtime = overviewSection(overview, 'realtime');
-  if (!realtime || realtime.error !== undefined || metricValue(realtime, 'allTables') === 1) return [];
+  if (!realtime || realtime.error !== undefined) return [];
+  if (metricValue(realtime, 'exists') === 0 || metricValue(realtime, 'allTables') === 1) return [];
   return tables.filter(
     (table) =>
       !table.isView &&
@@ -36,6 +42,8 @@ export interface PublishedRow {
   /** What a publication change is staged against, whether or not the table is in the loaded schema. */
   target: OverviewTarget;
   published: boolean;
+  /** False for a table published through its schema or parent, which cannot be dropped by name. */
+  removable: boolean;
   staged?: 'add' | 'remove';
 }
 
@@ -43,8 +51,11 @@ export function realtimeView(
   tables: TableSchema[],
   overview: PlatformOverview,
   stagedChanges: StagedSchemaChange[],
-): { allTables: boolean; rows: PublishedRow[]; addable: TableSchema[] } {
+): { missing: boolean; allTables: boolean; rows: PublishedRow[]; addable: TableSchema[] } {
   const section = overviewSection(overview, 'realtime');
+  if (section && metricValue(section, 'exists') === 0) {
+    return { missing: true, allTables: false, rows: [], addable: [] };
+  }
   const staged = new Map(stagedChanges.map((change) => [change.key, change]));
   const target = (schema: string, name: string): OverviewTarget =>
     findTable(tables, schema, name) ?? { id: `${schema}.${name}`, schema, name };
@@ -57,6 +68,7 @@ export function realtimeView(
       name: table.name,
       target: table,
       published: true,
+      removable: item.details.direct === 'true',
       staged: stagedFor(table)?.action === 'drop' ? 'remove' : undefined,
     };
   });
@@ -68,10 +80,12 @@ export function realtimeView(
       name: change.name,
       target: target(change.schema, change.name),
       published: false,
+      removable: true,
       staged: 'add',
     });
   }
   return {
+    missing: false,
     allTables: Boolean(section && metricValue(section, 'allTables') === 1),
     rows,
     addable: publishableTables(tables, overview).filter((table) => !stagedFor(table)),

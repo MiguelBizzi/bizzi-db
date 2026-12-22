@@ -8,6 +8,7 @@ import {
   bucketFilter,
   bucketsOf,
   createOverviewLoader,
+  isRestricted,
   findTable,
   metricValue,
   overviewSection,
@@ -48,9 +49,19 @@ const item = (kind: string, name: string, schema?: string, details: Record<strin
 
 const realtime = (allTables: number, ...names: string[]) =>
   section('realtime', {
-    metrics: [{ key: 'allTables', value: allTables }],
-    items: names.map((name) => item('publishedTable', name, 'public')),
+    metrics: [
+      { key: 'allTables', value: allTables },
+      { key: 'exists', value: 1 },
+    ],
+    items: names.map((name) => item('publishedTable', name, 'public', { direct: 'true' })),
   });
+
+const noPublication = section('realtime', {
+  metrics: [
+    { key: 'allTables', value: 0 },
+    { key: 'exists', value: 0 },
+  ],
+});
 
 const overviewOf = (...sections: PlatformSection[]): PlatformOverview => ({ sections });
 
@@ -76,6 +87,10 @@ describe('publishableTables', () => {
 
   test('offers nothing when the publication includes every table', () => {
     expect(publishableTables(tables, overviewOf(realtime(1)))).toEqual([]);
+  });
+
+  test('offers nothing when the publication does not exist', () => {
+    expect(publishableTables(tables, overviewOf(noPublication))).toEqual([]);
   });
 
   test('offers nothing when the publication could not be read', () => {
@@ -138,6 +153,22 @@ describe('realtimeView', () => {
   test('a published table outside the loaded schema can still be removed', () => {
     const [row] = realtimeView([], overviewOf(realtime(0, 'ghost')), []).rows;
     expect(row.target).toEqual({ id: 'public.ghost', schema: 'public', name: 'ghost' });
+  });
+
+  test('a table included without being added by name cannot be removed', () => {
+    const section = realtime(0, 'todos');
+    section.items.push(item('publishedTable', 'posts', 'public', { direct: 'false' }));
+    const rows = realtimeView(tables, overviewOf(section), []).rows;
+    expect(rows.map((row) => [row.name, row.removable])).toEqual([
+      ['todos', true],
+      ['posts', false],
+    ]);
+  });
+
+  test('reports a missing publication and lists nothing, staged additions included', () => {
+    const shown = realtimeView(tables, overviewOf(noPublication), [staged(posts, true)]);
+    expect(shown).toEqual({ missing: true, allTables: false, rows: [], addable: [] });
+    expect(realtimeView(tables, overviewOf(realtime(0)), []).missing).toBe(false);
   });
 
   test('has no rows to change when every table is included', () => {
@@ -223,6 +254,14 @@ describe('overview lookups', () => {
       value: 'f1',
       enabled: true,
     });
+  });
+});
+
+describe('overview state', () => {
+  test('reads whether a section was counted under row level security', () => {
+    expect(isRestricted(section('auth', { metrics: [{ key: 'restricted', value: 1 }] }))).toBe(true);
+    expect(isRestricted(section('auth', { metrics: [{ key: 'restricted', value: 0 }] }))).toBe(false);
+    expect(isRestricted(section('extensions'))).toBe(false);
   });
 });
 

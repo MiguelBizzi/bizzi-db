@@ -12,6 +12,7 @@ import {
   bucketsOf,
   createOverviewLoader,
   findTable,
+  isRestricted,
   metricValue,
   overviewSection,
   realtimeView,
@@ -157,32 +158,38 @@ export function PlatformOverviewTab({
     );
   };
 
-  const publishedAction = (row: PublishedRow) => (
-    <button
-      type="button"
-      className={ACTION}
-      disabled={disabled}
-      aria-label={row.staged ? undefined : t('platform.realtime.removeLabel', { name: row.name })}
-      onClick={() =>
-        run(
-          publicationStep(
-            row.target,
-            REALTIME_PUBLICATION,
-            row.staged ? row.published : false,
-            row.published,
-            dialect,
-            t,
-          ),
-        )
-      }
-    >
-      {row.staged ? t('platform.undo') : t('platform.realtime.remove')}
-    </button>
-  );
+  const publishedAction = (row: PublishedRow) => {
+    if (!row.removable && !row.staged) return undefined;
+    return (
+      <button
+        type="button"
+        className={ACTION}
+        disabled={disabled}
+        aria-label={row.staged ? undefined : t('platform.realtime.removeLabel', { name: row.name })}
+        onClick={() =>
+          run(
+            publicationStep(
+              row.target,
+              REALTIME_PUBLICATION,
+              row.staged ? row.published : false,
+              row.published,
+              dialect,
+              t,
+            ),
+          )
+        }
+      >
+        {row.staged ? t('platform.undo') : t('platform.realtime.remove')}
+      </button>
+    );
+  };
 
   const realtime = () => {
     if (!overview) return null;
-    const { allTables, rows, addable } = realtimeView(tables, overview, stagedChanges);
+    const { missing, allTables, rows, addable } = realtimeView(tables, overview, stagedChanges);
+    if (missing) {
+      return <Empty>{t('platform.realtime.noPublication', { publication: REALTIME_PUBLICATION })}</Empty>;
+    }
     if (allTables) return <Empty>{t('platform.realtime.everyTable')}</Empty>;
     return (
       <>
@@ -195,6 +202,7 @@ export function PlatformOverviewTab({
               <Row
                 key={`${row.schema}.${row.name}`}
                 name={`${row.schema}.${row.name}`}
+                detail={row.removable ? undefined : t('platform.realtime.inherited')}
                 badge={
                   row.staged && (
                     <span className={PENDING}>
@@ -361,6 +369,12 @@ export function PlatformOverviewTab({
                   {icon}
                   {title}
                 </h2>
+                {isRestricted(section) && (
+                  <p className="flex items-start gap-1.5 text-amber-400">
+                    <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+                    {t('platform.restricted')}
+                  </p>
+                )}
                 {section.error !== undefined ? (
                   <ErrorNotice className={NOTICE} message={section.error} />
                 ) : (

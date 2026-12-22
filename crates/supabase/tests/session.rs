@@ -298,6 +298,7 @@ async fn the_overview_reads_the_seeded_project() {
     );
     assert_eq!(auth_metrics[3], ("sessions", 0));
     assert_eq!(auth_metrics[4].0, "signedInLast7Days");
+    assert_eq!(auth_metrics[5], ("restricted", 0));
     assert!(auth.items.is_empty());
 
     let storage = section(&sections, "storage");
@@ -307,7 +308,8 @@ async fn the_overview_reads_the_seeded_project() {
             ("buckets", 2),
             ("publicBuckets", 1),
             ("objects", 3),
-            ("totalBytes", 600)
+            ("totalBytes", 600),
+            ("restricted", 0)
         ]
     );
     assert_eq!(
@@ -319,8 +321,11 @@ async fn the_overview_reads_the_seeded_project() {
     );
 
     let realtime = section(&sections, "realtime");
-    assert_eq!(metrics(realtime), [("published", 1), ("allTables", 0)]);
-    assert_eq!(items(realtime), ["publishedTable public.todos "]);
+    assert_eq!(
+        metrics(realtime),
+        [("published", 1), ("allTables", 0), ("exists", 1)]
+    );
+    assert_eq!(items(realtime), ["publishedTable public.todos direct=true"]);
 
     let security = section(&sections, "security");
     assert_eq!(metrics(security), [("openTables", 1), ("bypassViews", 1)]);

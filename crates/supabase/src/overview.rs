@@ -14,7 +14,9 @@ SELECT json_build_object(
     json_build_object('key', 'anonymous', 'value', count(*) FILTER (WHERE is_anonymous)),
     json_build_object('key', 'sessions', 'value', (SELECT count(*) FROM auth.sessions)),
     json_build_object('key', 'signedInLast7Days', 'value',
-      count(*) FILTER (WHERE last_sign_in_at >= now() - interval '7 days'))
+      count(*) FILTER (WHERE last_sign_in_at >= now() - interval '7 days')),
+    json_build_object('key', 'restricted', 'value',
+      (row_security_active('auth.users') OR row_security_active('auth.sessions'))::int)
   ),
   'items', json_build_array()
 )::text AS json
@@ -38,7 +40,9 @@ SELECT json_build_object(
     json_build_object('key', 'objects', 'value',
       (SELECT COALESCE(sum(objects), 0)::bigint FROM per_bucket)),
     json_build_object('key', 'totalBytes', 'value',
-      (SELECT LEAST(COALESCE(sum(bytes), 0), 9223372036854775807)::bigint FROM per_bucket))
+      (SELECT LEAST(COALESCE(sum(bytes), 0), 9223372036854775807)::bigint FROM per_bucket)),
+    json_build_object('key', 'restricted', 'value',
+      (row_security_active('storage.buckets') OR row_security_active('storage.objects'))::int)
   ),
   'items', COALESCE((
     SELECT json_agg(json_build_object(
@@ -55,21 +59,32 @@ SELECT json_build_object(
   ), '[]')
 )::text AS json";
 
+/// `direct` marks the tables added by name, the only ones `DROP TABLE` accepts: the view also lists
+/// tables published through their schema or their partitioned parent.
 const REALTIME_SQL: &str = "\
 SELECT json_build_object(
   'metrics', json_build_array(
     json_build_object('key', 'published', 'value',
       (SELECT count(*) FROM pg_publication_tables WHERE pubname = 'supabase_realtime')),
     json_build_object('key', 'allTables', 'value',
-      (SELECT count(*) FROM pg_publication WHERE pubname = 'supabase_realtime' AND puballtables))
+      (SELECT count(*) FROM pg_publication WHERE pubname = 'supabase_realtime' AND puballtables)),
+    json_build_object('key', 'exists', 'value',
+      (SELECT count(*) FROM pg_publication WHERE pubname = 'supabase_realtime'))
   ),
   'items', COALESCE((
     SELECT json_agg(json_build_object(
-      'kind', 'publishedTable', 'schema', schemaname, 'name', tablename,
-      'details', json_build_object()
-    ) ORDER BY schemaname, tablename)
-    FROM pg_publication_tables
-    WHERE pubname = 'supabase_realtime'
+      'kind', 'publishedTable', 'schema', t.schemaname, 'name', t.tablename,
+      'details', json_build_object('direct', (EXISTS (
+        SELECT 1
+        FROM pg_publication_rel r
+        JOIN pg_publication p ON p.oid = r.prpubid
+        JOIN pg_class c ON c.oid = r.prrelid
+        JOIN pg_namespace n ON n.oid = c.relnamespace
+        WHERE p.pubname = t.pubname AND n.nspname = t.schemaname AND c.relname = t.tablename
+      ))::text)
+    ) ORDER BY t.schemaname, t.tablename)
+    FROM pg_publication_tables t
+    WHERE t.pubname = 'supabase_realtime'
   ), '[]')
 )::text AS json";
 
@@ -224,6 +239,11 @@ mod tests {
 
     /// The rows `sql` reads after `setup`, which is rolled back.
     async fn after(setup: &str, sql: &str) -> Value {
+        after_as("postgres", setup, sql).await
+    }
+
+    /// Like `after`, signed in as `user`, whose password is the seed's `postgres`.
+    async fn after_as(user: &str, setup: &str, sql: &str) -> Value {
         let var = |name: &str, default: &str| {
             std::env::var(format!("TEST_SUPABASE_{name}")).unwrap_or_else(|_| default.into())
         };
@@ -233,7 +253,11 @@ mod tests {
                 host: var("HOST", "127.0.0.1"),
                 port: var("PORT", "5434").parse().expect("TEST_SUPABASE_PORT"),
                 database: var("DB", "postgres"),
-                user: var("USER", "postgres"),
+                user: if user == "postgres" {
+                    var("USER", user)
+                } else {
+                    var("ADMIN_USER", user)
+                },
                 password: var("PASSWORD", "postgres"),
                 ssl_mode: SslMode::Disabled,
                 pool_size: 1,
@@ -281,7 +305,8 @@ mod tests {
             json!({
                 "metrics": [
                     { "key": "published", "value": 0 },
-                    { "key": "allTables", "value": 0 }
+                    { "key": "allTables", "value": 0 },
+                    { "key": "exists", "value": 0 }
                 ],
                 "items": []
             })
@@ -313,7 +338,7 @@ mod tests {
 
     #[test]
     fn storage_objects_are_read_once() {
-        assert_eq!(STORAGE_SQL.matches("storage.objects").count(), 1);
+        assert_eq!(STORAGE_SQL.matches("FROM storage.objects").count(), 1);
     }
 
     #[tokio::test]
@@ -377,5 +402,71 @@ mod tests {
             bucket["details"]["allowedMimeTypes"],
             "image/png, image/jpeg"
         );
+    }
+
+    fn metric(data: &Value, key: &str) -> i64 {
+        data["metrics"]
+            .as_array()
+            .expect("metrics")
+            .iter()
+            .find(|metric| metric["key"] == key)
+            .and_then(|metric| metric["value"].as_i64())
+            .unwrap_or_else(|| panic!("no metric {key} in {data}"))
+    }
+
+    #[tokio::test]
+    #[ignore = "requires the Supabase seed (docker compose up -d --wait supabase)"]
+    async fn only_tables_added_by_name_are_marked_as_direct() {
+        // Only a superuser may publish a whole schema.
+        let data = after_as(
+            "supabase_admin",
+            "CREATE SCHEMA bizzi_s; \
+             CREATE TABLE bizzi_s.through_schema (id int); \
+             CREATE TABLE public.bizzi_parent (id int) PARTITION BY RANGE (id); \
+             CREATE TABLE public.bizzi_part PARTITION OF public.bizzi_parent \
+               FOR VALUES FROM (0) TO (10); \
+             ALTER PUBLICATION supabase_realtime ADD TABLES IN SCHEMA bizzi_s; \
+             ALTER PUBLICATION supabase_realtime ADD TABLE public.bizzi_parent",
+            REALTIME_SQL,
+        )
+        .await;
+        assert_eq!(metric(&data, "exists"), 1);
+        let published: Vec<_> = data["items"]
+            .as_array()
+            .expect("items")
+            .iter()
+            .map(|item| {
+                (
+                    item["name"].as_str().expect("name"),
+                    item["details"]["direct"].as_str(),
+                )
+            })
+            .collect();
+        assert_eq!(
+            published,
+            [
+                ("through_schema", Some("false")),
+                ("bizzi_part", Some("false")),
+                ("todos", Some("true"))
+            ]
+        );
+    }
+
+    #[tokio::test]
+    #[ignore = "requires the Supabase seed (docker compose up -d --wait supabase)"]
+    async fn a_role_subject_to_row_security_is_flagged() {
+        const AS_LIMITED_READER: &str = "\
+            CREATE ROLE bizzi_rls NOLOGIN; \
+            GRANT USAGE ON SCHEMA auth, storage TO bizzi_rls; \
+            GRANT SELECT ON auth.users, auth.sessions, storage.buckets, storage.objects \
+              TO bizzi_rls; \
+            SET LOCAL ROLE bizzi_rls";
+        for (sql, rows) in [(AUTH_SQL, "users"), (STORAGE_SQL, "objects")] {
+            let limited = after_as("supabase_admin", AS_LIMITED_READER, sql).await;
+            assert_eq!(metric(&limited, "restricted"), 1, "{rows}");
+            assert_eq!(metric(&limited, rows), 0);
+            let owner = after("SELECT 1", sql).await;
+            assert_eq!(metric(&owner, "restricted"), 0, "{rows}");
+        }
     }
 }
