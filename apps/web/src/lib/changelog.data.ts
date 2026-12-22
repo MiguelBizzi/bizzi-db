@@ -55,6 +55,10 @@ export const UPCOMING: UpcomingEntry | null = {
     },
     {
       "kind": "new",
+      "text": "A Supabase connection can open up to three connections more than its pool size, for schema checks, the overview and the user search. The connection form shows the total under Pool Size, so you can stay within your project's limit."
+    },
+    {
+      "kind": "new",
       "text": "Once you save a Supabase connection, do not go back to version 0.1.31 or earlier on the same computer. Those versions cannot load your saved connections, and opening one clears your open tabs, including query text you had not saved. The connections come back when you return to this version or a newer one."
     },
     {
@@ -80,6 +84,18 @@ export const UPCOMING: UpcomingEntry | null = {
     {
       "kind": "fixed",
       "text": "Editing a connection to point at another server or database no longer carries its pending changes over. They are discarded when you connect to the new one, with a message saying how many, and open tables reload from it. Unsaved edits to an existing view, function or procedure are dropped too, so that they cannot overwrite the one on the new server."
+    },
+    {
+      "kind": "fixed",
+      "text": "If a connection is closed, reconnected or pointed at another database while changes are being applied, the ones not yet sent now stay unsent. Before, the rest could run on the new database. A message says how many were applied, to which database, and how many were not sent."
+    },
+    {
+      "kind": "fixed",
+      "text": "Saving an edit that points an open connection at another database now tells you that what is open stays on the previous one until you choose Reconnect."
+    },
+    {
+      "kind": "fixed",
+      "text": "When you reconnect twice in a row, a slow first attempt can no longer close or replace the newer connection."
     },
     {
       "kind": "fixed",

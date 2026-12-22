@@ -6,6 +6,7 @@ import {
   validatorChangeKey,
   type DocumentSchemaOp,
   type StagedSchemaChange,
+  sendInOrder,
 } from '../schemaQueue';
 import { bsonAliasLabel } from './docTree';
 import { readOnlyBadge } from './collectionView';
@@ -188,22 +189,28 @@ export function sampledFieldRows(sample: FieldSample): SampledFieldRow[] {
 
 /**
  * Runs the collection changes among `changes` in order and stops at the first
- * failure, so the failed change and the ones after it stay staged.
+ * failure, so the failed change and the ones after it stay staged. It also stops once `canSend`
+ * says the connection may have moved, and `unsent` counts what that left out.
  */
 export async function applyDocumentSchemaChanges(
   changes: StagedSchemaChange[],
   run: (op: DocumentSchemaOp) => Promise<void>,
+  canSend: () => boolean,
   t: T = tEn,
-): Promise<{ applied: StagedSchemaChange[]; failure: string | null }> {
+): Promise<{ applied: StagedSchemaChange[]; failure: string | null; unsent: number }> {
   const applied: StagedSchemaChange[] = [];
-  for (const change of changes) {
-    if (!change.document) continue;
-    try {
-      await run(change.document);
-    } catch (error) {
-      return { applied, failure: `${change.title}: ${invokeErrorMessage(error, t('document.structure.applyFailed'), t)}` };
-    }
-    applied.push(change);
-  }
-  return { applied, failure: null };
+  const { failure, unsent } = await sendInOrder(
+    changes.flatMap((change) => (change.document ? [{ change, op: change.document }] : [])),
+    async ({ change, op }) => {
+      try {
+        await run(op);
+        return null;
+      } catch (error) {
+        return `${change.title}: ${invokeErrorMessage(error, t('document.structure.applyFailed'), t)}`;
+      }
+    },
+    canSend,
+    ({ change }) => applied.push(change),
+  );
+  return { applied, failure, unsent };
 }

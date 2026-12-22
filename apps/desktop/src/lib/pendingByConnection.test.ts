@@ -1,10 +1,11 @@
 import { describe, expect, test } from 'bun:test';
-import type { TableSchema } from '../types';
+import type { ConnectionProfile, TableSchema } from '../types';
 import { stageCollectionAction, withoutDroppedCollections } from './document/documentApply';
 import {
   applyErrorNotice,
   dropConnectionsPending,
   hasAnyPending,
+  interruptedApply,
   pendingForConnection,
   updateConnectionPending,
   type PendingByConnection,
@@ -88,9 +89,37 @@ test('deleting connections drops their changes, and a late apply does not bring 
   expect(updateConnectionPending(all, 'a', () => ({}))).toEqual(all);
 });
 
-test('an apply error shows in the drawer of its own connection only', () => {
-  const staging = { id: 's', name: 'Staging' };
-  expect(applyErrorNotice(staging, 's', 'denied')).toEqual({ surface: 'drawer', message: 'denied' });
-  expect(applyErrorNotice(staging, 'p', 'denied')).toEqual({ surface: 'toast', message: 'Staging: denied' });
-  expect(applyErrorNotice(staging, null, 'denied').surface).toBe('toast');
+describe('an apply that ends after its connection changed', () => {
+  const profile = { host: 'old.local', port: 5432, database: 'shop', user: 'app' } as ConnectionProfile;
+  const hold = (state: { current?: boolean; moved?: boolean }) => ({
+    connectionId: 's',
+    profile,
+    isCurrent: () => state.current ?? false,
+    moved: () => state.moved ?? false,
+  });
+
+  test('shows its error in the drawer of its own connection only', () => {
+    const open = hold({ current: true });
+    expect(applyErrorNotice(open, 'Staging', 's', 'denied')).toEqual({ surface: 'drawer', message: 'denied' });
+    expect(applyErrorNotice(hold({}), 'Staging', 'p', 'denied')).toEqual({ surface: 'toast', message: 'Staging: denied' });
+    expect(applyErrorNotice(hold({}), 'Staging', null, 'denied').surface).toBe('toast');
+  });
+
+  test('names the old address once the same connection has moved or is reconnecting', () => {
+    const toast = { surface: 'toast' as const, message: 'Staging (old.local:5432/shop): denied' };
+    expect(applyErrorNotice(hold({ moved: true }), 'Staging', 's', 'denied')).toEqual(toast);
+    expect(applyErrorNotice(hold({}), 'Staging', 's', 'denied')).toEqual(toast);
+    expect(applyErrorNotice(hold({ moved: true }), 'Staging', null, 'denied')).toEqual(toast);
+  });
+
+  test('says what was applied and what was not sent', () => {
+    expect(interruptedApply(hold({}), 'Staging', { applied: 1, unsent: 2 })).toBe(
+      'Staging (old.local:5432/shop): Applied: 1. Not sent: 2, because the connection was closed or reconnected in the meantime.',
+    );
+    expect(interruptedApply(hold({ moved: true }), 'Staging', { applied: 1, unsent: 0 })).toBe(
+      'Staging (old.local:5432/shop): Applied: 1, before the connection moved to another database.',
+    );
+    expect(interruptedApply(hold({}), 'Staging', { applied: 1, unsent: 0 })).toBeNull();
+    expect(interruptedApply(hold({ moved: true }), 'Staging', { applied: 0, unsent: 0 })).toBeNull();
+  });
 });

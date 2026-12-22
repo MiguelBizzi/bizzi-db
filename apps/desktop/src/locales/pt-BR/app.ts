@@ -51,6 +51,8 @@ export const app = {
     collectionCreated: 'Coleção {name} criada',
     tableCreated: 'Tabela {name} criada',
     connectionUpdated: 'Conexão atualizada',
+    connectionUpdatedElsewhere:
+      'Conexão atualizada. O que está aberto continua no banco de dados anterior até você escolher Reconectar.',
     signatureCopied: 'Assinatura copiada',
     viewDefinitionCopied: 'Definição da view copiada',
     tableSchemaCopied: 'Schema da tabela copiado',
@@ -68,6 +70,9 @@ export const app = {
       one: '{changes} alteração preparada descartada: esta conexão agora aponta para outro banco de dados',
       other: '{changes} alterações preparadas descartadas: esta conexão agora aponta para outro banco de dados',
     },
+    stopped:
+      'Aplicadas: {applied}. Não enviadas: {unsent}, porque a conexão foi fechada ou reconectada nesse meio-tempo.',
+    appliedBeforeMove: 'Aplicadas: {applied}, antes de a conexão passar para outro banco de dados.',
   },
   tableLoad: {
     failed: 'Não foi possível carregar esta tabela',

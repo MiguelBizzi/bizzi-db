@@ -144,6 +144,25 @@ export function applyAllScripts(
   return scripts;
 }
 
+/**
+ * Sends each change on its own and stops at the first failure, or once `canSend` says the connection
+ * may no longer be the one the changes were staged on. `unsent` counts only the latter.
+ */
+export async function sendInOrder<T>(
+  changes: T[],
+  send: (change: T) => Promise<string | null>,
+  canSend: () => boolean,
+  onApplied: (change: T) => void,
+): Promise<{ failure: string | null; unsent: number }> {
+  for (const [index, change] of changes.entries()) {
+    if (!canSend()) return { failure: null, unsent: changes.length - index };
+    const failure = await send(change);
+    if (failure !== null) return { failure, unsent: 0 };
+    onApplied(change);
+  }
+  return { failure: null, unsent: 0 };
+}
+
 export function stagedFromPlan(
   plan: { statements: string[]; transactional: boolean; warnings: string[] },
   meta: Omit<StagedSchemaChange, 'sql' | 'transactional' | 'warnings'>,

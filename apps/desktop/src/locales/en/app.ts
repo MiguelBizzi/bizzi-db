@@ -48,6 +48,8 @@ export const app = {
     collectionCreated: 'Created {name}',
     tableCreated: 'Table {name} created',
     connectionUpdated: 'Connection updated',
+    connectionUpdatedElsewhere:
+      'Connection updated. What is open stays on the previous database until you choose Reconnect.',
     signatureCopied: 'Signature copied',
     viewDefinitionCopied: 'View definition copied',
     tableSchemaCopied: 'Table schema copied',
@@ -65,6 +67,9 @@ export const app = {
       one: 'Discarded {changes} staged change: this connection now points to another database',
       other: 'Discarded {changes} staged changes: this connection now points to another database',
     },
+    stopped:
+      'Applied: {applied}. Not sent: {unsent}, because the connection was closed or reconnected in the meantime.',
+    appliedBeforeMove: 'Applied: {applied}, before the connection moved to another database.',
   },
   tableLoad: {
     failed: 'Could not load this table',

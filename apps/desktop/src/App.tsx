@@ -181,6 +181,7 @@ import {
   applyErrorNotice,
   dropConnectionsPending,
   hasAnyPending,
+  interruptedApply,
   pendingForConnection,
   updateConnectionPending,
   type PendingByConnection,
@@ -191,6 +192,7 @@ import {
   dropConnectionsSchemaChanges,
   removeSchemaChange,
   schemaChangeScript,
+  sendInOrder,
   routineChangeKey,
   stageSchemaChange,
   withoutAccessChanges,
@@ -267,7 +269,12 @@ import {
   type StartupLoadError,
 } from "./lib/startupLoad";
 import { toast } from "./lib/toast";
-import { connectionTarget, unloadedByMove } from "./lib/connectionTarget";
+import { createConnectionSessions, type SessionHold } from "./lib/connectionSessions";
+import {
+  pointsElsewhere,
+  unloadedByMove,
+  withOpenedAddress,
+} from "./lib/connectionTarget";
 import { activeFilters } from "./lib/tableFilters";
 import { deriveCommandContext } from "./lib/commands/appContext";
 import {
@@ -495,8 +502,14 @@ export default function App() {
   /** Latest load per table, so a slow earlier response can't overwrite a newer one. */
   const tableLoadSeq = useRef<Record<string, number>>({});
   const fingerprintByConnection = useRef<Record<string, string>>({});
-  /** The database each connection last reached; editing a profile keeps its id. */
-  const targetByConnection = useRef<Record<string, string>>({});
+  const [sessions] = useState(createConnectionSessions);
+  /** A move took the open tabs off screen; they come back from the workspace. */
+  const unloadedRef = useRef(false);
+  /** An apply may have emptied some of it since a reconnect was asked for. */
+  const stagedRef = useRef({ pendingByConnection, schemaQueue });
+  stagedRef.current = { pendingByConnection, schemaQueue };
+  const profilesRef = useRef(profiles);
+  profilesRef.current = profiles;
   /** Bumped when a connection reaches another database, so open grids drop their old rows. */
   const [dataEpoch, setDataEpoch] = useState(0);
   const currentDbIdRef = useRef<string | null>(null);
@@ -646,13 +659,21 @@ export default function App() {
   }, []);
 
   const [schemaGuard] = useState(createSchemaGuard);
-  const applySyncedSchema = useCallback((schema: DatabaseSchema) => {
-    setDatabases((prev) => {
-      const previous = prev.find((d) => d.id === schema.id);
-      const merged = mergeExplorerTags(previous, schema);
-      return [...prev.filter((d) => d.id !== schema.id), merged];
-    });
-  }, []);
+  const applySyncedSchema = useCallback(
+    (synced: DatabaseSchema) => {
+      const schema = withOpenedAddress(
+        synced,
+        sessions.profile(synced.id),
+        profilesRef.current.find((profile) => profile.id === synced.id),
+      );
+      setDatabases((prev) => {
+        const previous = prev.find((d) => d.id === schema.id);
+        const merged = mergeExplorerTags(previous, schema);
+        return [...prev.filter((d) => d.id !== schema.id), merged];
+      });
+    },
+    [sessions],
+  );
 
   const loadSchema = useCallback(
     async (connectionId: string) => {
@@ -1864,15 +1885,24 @@ export default function App() {
   };
 
   // Tabs, rows and messages belong to the open connection; a late apply must not touch them.
-  const isStillOpen = (connectionId: string) =>
-    currentDbIdRef.current === connectionId;
+  const isStillOpen = (hold: SessionHold) =>
+    currentDbIdRef.current === hold.connectionId && hold.isCurrent();
 
-  const reportApplyError = (message: string) => {
-    if (!currentDatabase) return;
-    const { id } = currentDatabase;
-    const name = profiles.find((profile) => profile.id === id)?.name ?? id;
+  /** The session an apply runs on; undefined, with the reason shown, when there is none to run on. */
+  const holdForApply = () => {
+    const hold = currentDatabase && sessions.hold(currentDatabase.id);
+    if (hold?.canSend()) return hold;
+    setPendingError(t("app.errors.reconnect"));
+    return undefined;
+  };
+
+  const profileName = (id: string) =>
+    profiles.find((profile) => profile.id === id)?.name ?? id;
+
+  const reportApplyError = (hold: SessionHold, message: string) => {
     const notice = applyErrorNotice(
-      { id, name },
+      hold,
+      profileName(hold.connectionId),
       currentDbIdRef.current,
       localizeApplyError(message, t),
     );
@@ -1880,19 +1910,37 @@ export default function App() {
     else toast.error(notice.message);
   };
 
+  const reportInterruption = (
+    hold: SessionHold,
+    counts: { applied: number; unsent: number },
+  ) => {
+    const message = interruptedApply(
+      hold,
+      profileName(hold.connectionId),
+      counts,
+      t,
+    );
+    if (!message) return;
+    if (counts.unsent > 0) toast.error(message);
+    else toast(message);
+  };
+
   const applyDocumentChanges = async (
+    hold: SessionHold,
     bundles: TablePendingBundle[],
     only: PendingChangeRef | null,
   ): Promise<DocumentApplyResult> => {
-    if (!currentDatabase) return { applied: 0, failure: null, dropped: [] };
-    const connectionId = currentDatabase.id;
+    const { connectionId } = hold;
     const result = await runDocumentApply(bundles, only, {
       findCollection,
       pending: getPending,
       documentsApply: (ns, ops) => documentsApply(connectionId, ns, ops),
-      stage: stagePending,
+      canSend: hold.canSend,
+      stage: (tableId, update) => {
+        if (!hold.moved()) stagePending(tableId, update);
+      },
       settle: async ({ touched, dropped }) => {
-        if (dropped.length > 0) {
+        if (dropped.length > 0 && !hold.moved()) {
           const droppedIds = new Set(dropped.map((collection) => collection.id));
           setPendingByTable((prev) => withoutDroppedCollections(prev, droppedIds));
           setSchemaQueue((prev) =>
@@ -1903,18 +1951,18 @@ export default function App() {
               closableCollectionTabIds(tabs, id, connectionId),
             ),
           );
-          if (isStillOpen(connectionId))
+          if (isStillOpen(hold))
             closeTabsWhere((tab) => closing.has(tab.id));
         }
         bumpDataRevisions(touched);
         await refreshHistory();
       },
       reloadSchema: async () => {
-        if (isStillOpen(connectionId)) await loadSchema(connectionId);
+        if (isStillOpen(hold)) await loadSchema(connectionId);
       },
     }, t);
-    if (result.failure) reportApplyError(result.failure);
-    if (!isStillOpen(connectionId)) return result;
+    if (result.failure) reportApplyError(hold, result.failure);
+    if (!isStillOpen(hold)) return result;
     const status = documentApplyStatus(result.applied, only, t);
     if (status) setPendingStatus(status);
     return result;
@@ -1926,10 +1974,8 @@ export default function App() {
       : collectionSetValidator(connectionId, op.ns, op.validator);
 
   const handleApproveChange = async (ref: PendingChangeRef) => {
-    if (!currentDatabase) {
-      setPendingError(t("app.errors.reconnect"));
-      return;
-    }
+    const hold = holdForApply();
+    if (!hold || !currentDatabase) return;
     const bundles = flattenPending(
       pendingByTable,
       pendingTables,
@@ -1941,9 +1987,10 @@ export default function App() {
       setApplyingChangeKey(changeKey(ref));
       setPendingError(null);
       try {
-        await applyDocumentChanges([bundle], ref);
+        reportInterruption(hold, await applyDocumentChanges(hold, [bundle], ref));
       } catch (e: unknown) {
         reportApplyError(
+          hold,
           invokeErrorMessage(e, t("app.errors.applyChangeFailed"), t),
         );
       } finally {
@@ -1959,13 +2006,16 @@ export default function App() {
       const res = await queryExecute({ connectionId: currentDatabase.id, sql });
       const error = firstExecutionError(res.results);
       if (error) {
-        reportApplyError(error);
+        reportApplyError(hold, error);
         return;
       }
+      if (!hold.moved()) {
+        const sent = { [ref.tableId]: changePart(getPending(ref.tableId), ref) };
+        setPendingByTable((prev) => withoutApplied(prev, sent));
+      }
       reloadOverview();
-      const sent = { [ref.tableId]: changePart(getPending(ref.tableId), ref) };
-      setPendingByTable((prev) => withoutApplied(prev, sent));
-      if (!isStillOpen(currentDatabase.id)) {
+      if (!isStillOpen(hold)) {
+        reportInterruption(hold, { applied: 1, unsent: 0 });
         await refreshHistory();
         return;
       }
@@ -1977,9 +2027,10 @@ export default function App() {
       }
       bumpDataRevisions([ref.tableId]);
       await refreshHistory();
-      setPendingStatus(t("lib.document.applied.single"));
+      if (isStillOpen(hold)) setPendingStatus(t("lib.document.applied.single"));
     } catch (e: unknown) {
       reportApplyError(
+        hold,
         invokeErrorMessage(e, t("app.errors.applyChangeFailed"), t),
       );
     } finally {
@@ -1988,10 +2039,8 @@ export default function App() {
   };
 
   const handleApproveAllChanges = async () => {
-    if (!currentDatabase) {
-      setPendingError(t("app.errors.reconnect"));
-      return;
-    }
+    const hold = holdForApply();
+    if (!hold || !currentDatabase) return;
     const bundles = flattenPending(
       pendingByTable,
       pendingTables,
@@ -2006,28 +2055,37 @@ export default function App() {
       setApplyingAllChanges(true);
       setPendingError(null);
       try {
-        const rows = await applyDocumentChanges(bundles, null);
+        const rows = await applyDocumentChanges(hold, bundles, null);
         const remaining = documentSchemaStep(
           collectionChanges,
           connectionId,
           rows,
         );
-        if (!remaining) return;
-        const { applied, failure } = await applyDocumentSchemaChanges(
+        if (!remaining) {
+          reportInterruption(hold, rows);
+          return;
+        }
+        const { applied, failure, unsent } = await applyDocumentSchemaChanges(
           remaining,
           runDocumentSchemaOp(connectionId),
+          hold.canSend,
           t,
         );
+        const count = rows.applied + applied.length;
         await refreshHistory();
         if (applied.length > 0) {
           setSchemaQueue((prev) =>
             prev.filter((entry) => !applied.includes(entry)),
           );
         }
-        if (failure) reportApplyError(failure);
-        if (applied.length > 0 && isStillOpen(connectionId)) {
+        if (failure) reportApplyError(hold, failure);
+        reportInterruption(hold, {
+          applied: count,
+          unsent: rows.unsent + unsent,
+        });
+        if (applied.length > 0 && isStillOpen(hold)) {
           await loadSchema(connectionId);
-          const count = rows.applied + applied.length;
+          if (!isStillOpen(hold)) return;
           setPendingStatus(
             t("lib.document.applied.many", {
               count,
@@ -2037,6 +2095,7 @@ export default function App() {
         }
       } catch (e: unknown) {
         reportApplyError(
+          hold,
           invokeErrorMessage(e, t("app.errors.applyChangesFailed"), t),
         );
       } finally {
@@ -2071,32 +2130,41 @@ export default function App() {
         });
         const error = firstExecutionError(res.results);
         if (error) {
-          reportApplyError(error);
+          reportApplyError(hold, error);
           return;
         }
         rowsApplied = true;
         reloadOverview();
         applied.push(...transactional);
-        setPendingByTable((prev) => withoutApplied(prev, pendingByTable));
+        if (!hold.moved())
+          setPendingByTable((prev) => withoutApplied(prev, pendingByTable));
         setSchemaQueue((prev) =>
           prev.filter((change) => !transactional.includes(change)),
         );
       }
-      for (const change of separate) {
-        const res = await queryExecute({
-          connectionId: currentDatabase.id,
-          sql: scripts[next++],
-        });
-        const error = firstExecutionError(res.results);
-        if (error) {
-          reportApplyError(`${change.title}: ${error}`);
-          break;
-        }
-        applied.push(change);
-        reloadOverview();
-        setSchemaQueue((prev) => prev.filter((entry) => entry !== change));
-      }
-      if (!isStillOpen(currentDatabase.id)) {
+      const { failure, unsent } = await sendInOrder(
+        separate,
+        async (change) => {
+          const res = await queryExecute({
+            connectionId: currentDatabase.id,
+            sql: scripts[next++],
+          });
+          const error = firstExecutionError(res.results);
+          return error ? `${change.title}: ${error}` : null;
+        },
+        hold.canSend,
+        (change) => {
+          applied.push(change);
+          reloadOverview();
+          setSchemaQueue((prev) => prev.filter((entry) => entry !== change));
+        },
+      );
+      if (failure) reportApplyError(hold, failure);
+      const count =
+        (rowsApplied ? countPendingChanges(pendingByTable) : 0) +
+        applied.length;
+      reportInterruption(hold, { applied: count, unsent });
+      if (!isStillOpen(hold)) {
         await refreshHistory();
         return;
       }
@@ -2107,6 +2175,7 @@ export default function App() {
         : [];
       if (droppedIds.length > 0 || applied.length > 0) {
         const schema = await loadSchema(currentDatabase.id);
+        if (!isStillOpen(hold)) return;
         applySchemaEffects(applied, schema, droppedIds);
       }
       if (rowsApplied) {
@@ -2118,10 +2187,7 @@ export default function App() {
         bumpDataRevisions(bundles.map((bundle) => bundle.tableId));
       }
       await refreshHistory();
-      const count =
-        (rowsApplied ? countPendingChanges(pendingByTable) : 0) +
-        applied.length;
-      if (count > 0)
+      if (count > 0 && isStillOpen(hold))
         setPendingStatus(
           t("lib.document.applied.many", {
             count,
@@ -2130,6 +2196,7 @@ export default function App() {
         );
     } catch (e: unknown) {
       reportApplyError(
+        hold,
         invokeErrorMessage(e, t("app.errors.applyChangesFailed"), t),
       );
     } finally {
@@ -2212,7 +2279,8 @@ export default function App() {
 
   const handleApproveSchemaChange = async (key: string) => {
     const change = currentSchemaChanges.find((entry) => entry.key === key);
-    if (!currentDatabase || !change) return;
+    const hold = change && holdForApply();
+    if (!hold || !currentDatabase) return;
     setApplyingChangeKey(`schema:${key}`);
     setPendingError(null);
     try {
@@ -2220,17 +2288,19 @@ export default function App() {
         const { failure } = await applyDocumentSchemaChanges(
           [change],
           runDocumentSchemaOp(currentDatabase.id),
+          hold.canSend,
           t,
         );
         await refreshHistory();
         if (failure) {
-          reportApplyError(failure);
+          reportApplyError(hold, failure);
           return;
         }
         setSchemaQueue((prev) => prev.filter((entry) => entry !== change));
-        if (!isStillOpen(currentDatabase.id)) return;
+        reportInterruption(hold, { applied: 1, unsent: 0 });
+        if (!isStillOpen(hold)) return;
         await loadSchema(currentDatabase.id);
-        setPendingStatus(t("lib.document.applied.single"));
+        if (isStillOpen(hold)) setPendingStatus(t("lib.document.applied.single"));
         return;
       }
       const res = await queryExecute({
@@ -2239,21 +2309,24 @@ export default function App() {
       });
       const error = firstExecutionError(res.results);
       if (error) {
-        reportApplyError(error);
+        reportApplyError(hold, error);
         return;
       }
       setSchemaQueue((prev) => prev.filter((entry) => entry !== change));
-      if (!isStillOpen(currentDatabase.id)) {
+      reportInterruption(hold, { applied: 1, unsent: 0 });
+      if (!isStillOpen(hold)) {
         await refreshHistory();
         return;
       }
       reloadOverview();
       const schema = await loadSchema(currentDatabase.id);
+      if (!isStillOpen(hold)) return;
       applySchemaEffects([change], schema);
       await refreshHistory();
       setPendingStatus(t("lib.document.applied.single"));
     } catch (e: unknown) {
       reportApplyError(
+        hold,
         invokeErrorMessage(e, t("app.errors.applyChangeFailed"), t),
       );
     } finally {
@@ -2288,10 +2361,16 @@ export default function App() {
       dialectModule(currentDatabase.dialect)?.capabilities.platformOverview,
   );
 
-  const currentProfile = profiles.find((p) => p.id === currentDatabase?.id);
+  // Not the saved profile: that one can already point at another project.
+  const openedProfile = sessions.profile(currentDatabase?.id);
   const dashboardRef =
-    currentProfile &&
-    engineMeta(currentProfile.dialect)?.platformProject?.(currentProfile).ref;
+    openedProfile &&
+    engineMeta(openedProfile.dialect)?.platformProject?.(openedProfile).ref;
+  const shownSavedQueries = savedQueriesFor(
+    savedQueries,
+    profiles.map((p) => (p.id === openedProfile?.id ? openedProfile : p)),
+    currentDatabase?.id,
+  );
 
   const openPlatformOverview = () => {
     if (!platformOverviewAvailable) return;
@@ -2336,8 +2415,10 @@ export default function App() {
     delete fingerprintByConnection.current[id];
     setDatabases((prev) => prev.filter((d) => d.id !== id));
     const discarded =
-      countPendingChanges(pendingForConnection(pendingByConnection, id)) +
-      schemaQueue.filter((change) => change.connectionId === id).length;
+      countPendingChanges(
+        pendingForConnection(stagedRef.current.pendingByConnection, id),
+      ) +
+      stagedRef.current.schemaQueue.filter((change) => change.connectionId === id).length;
     dropStagedChanges([id]);
     const loaded = tablesLoadedFrom(tableFetchRef.current, id);
     for (const tableId of loaded) {
@@ -2368,23 +2449,33 @@ export default function App() {
       if (currentDbId === id && !options?.reconnect) {
         return;
       }
+      const attempt = sessions.begin(id, currentDbId);
+      /** A newer attempt, or going back to the list, owns the screen now. */
+      const isReplaced = () => {
+        if (attempt.isLatest()) return false;
+        if (!attempt.isReplacedBySame())
+          void connectionsDisconnect(id).catch(() => undefined);
+        return true;
+      };
       setConnectingId(id);
       setConnectError(null);
-      let unloaded = false;
       try {
         if (currentDbId) {
           await connectionsDisconnect(currentDbId).catch(() => undefined);
         }
+        if (isReplaced()) return;
+        const opened = await connectionsConnect(id);
+        if (isReplaced()) return;
         // Compared on connect, not on save: until then the open session still
         // reaches the old database and its changes can be applied there.
-        const target = connectionTarget(await connectionsConnect(id));
-        const previousTarget = targetByConnection.current[id];
-        targetByConnection.current[id] = target;
-        const moved =
-          previousTarget !== undefined && previousTarget !== target;
+        const moved = sessions.connected(opened);
         if (moved) forgetPreviousTarget(id);
-        unloaded = unloadedByMove({ moved, openId: currentDbId, id });
+        if (unloadedByMove({ moved, openId: currentDbId, id }))
+          unloadedRef.current = true;
         const schema = await loadSchema(id);
+        if (isReplaced()) return;
+        const unloaded = unloadedRef.current;
+        unloadedRef.current = false;
         setCurrentDbId(schema.id);
         if (currentDbId && currentDbId !== id)
           overviewCache.forget([currentDbId]);
@@ -2424,6 +2515,7 @@ export default function App() {
         }
         await refreshHistory();
       } catch (e: unknown) {
+        if (isReplaced()) return;
         const message = invokeErrorMessage(
           e,
           tRef.current("app.errors.connectFailed"),
@@ -2431,27 +2523,32 @@ export default function App() {
         );
         setConnectError(message);
         if (currentDbId) toast.error(message);
-        if (unloaded) {
-          await connectionsDisconnect(id).catch(() => undefined);
+        if (unloadedRef.current) {
+          unloadedRef.current = false;
+          sessions.begin(null, id);
+          setConnectingId(null);
           setCurrentDbId(null);
+          await connectionsDisconnect(id).catch(() => undefined);
         }
       } finally {
-        setConnectingId(null);
+        if (attempt.isLatest()) setConnectingId(null);
       }
     },
     [
       activeTabId,
       currentDbId,
       loadSchema,
-      pendingByConnection,
       refreshHistory,
-      schemaQueue,
+      sessions,
       t,
       tabs,
     ],
   );
 
   const handleBackToConnections = useCallback(async () => {
+    sessions.begin(null, currentDbId);
+    unloadedRef.current = false;
+    setConnectingId(null);
     if (currentDbId) {
       workspaceRef.current = {
         ...mergeConnectionTabs(
@@ -2468,7 +2565,7 @@ export default function App() {
     }
     setCurrentDbId(null);
     setConnectError(null);
-  }, [activeTabId, currentDbId, tabs]);
+  }, [activeTabId, currentDbId, sessions, tabs]);
 
   const handleDeleteConnection = useCallback(
     async (id: string) => {
@@ -2559,7 +2656,16 @@ export default function App() {
     const saved = await connectionsSave(input);
     setProfiles(await connectionsList());
     if (!shouldConnectAfterSave(input)) {
-      toast.success(t("app.toast.connectionUpdated"));
+      const stillElsewhere =
+        currentDbId === saved.id &&
+        pointsElsewhere(sessions.profile(saved.id), saved);
+      toast.success(
+        t(
+          stillElsewhere
+            ? "app.toast.connectionUpdatedElsewhere"
+            : "app.toast.connectionUpdated",
+        ),
+      );
       return;
     }
     await handleOpenConnection(saved.id);
@@ -2812,7 +2918,7 @@ export default function App() {
               onOpenTable: handleSelectTableData,
             }}
             currentDatabase={currentDatabase}
-            savedQueries={savedQueriesFor(savedQueries, profiles, currentDatabase.id)}
+            savedQueries={shownSavedQueries}
             onExecuteQuery={async (sql, options) => {
               const res = await queryExecute({
                 connectionId: currentDatabase.id,
@@ -2865,11 +2971,9 @@ export default function App() {
             isFocusedPane={tab.id === activeTabId}
             initialText={tab.sqlContent ?? ""}
             onTextChange={(text) => handleSqlChange(tab.id, text)}
-            profileDatabase={
-              profiles.find((p) => p.id === currentDatabase.id)?.database ?? ""
-            }
+            profileDatabase={openedProfile?.database ?? ""}
             collections={currentDatabase.collections ?? []}
-            savedQueries={savedQueriesFor(savedQueries, profiles, currentDatabase.id)}
+            savedQueries={shownSavedQueries}
             state={documentQueryStates[tab.id] ?? EMPTY_DOCUMENT_QUERY_STATE}
             onStateChange={(next) =>
               setDocumentQueryStates((prev) => ({ ...prev, [tab.id]: next }))
@@ -3117,7 +3221,7 @@ export default function App() {
             <PlatformOverviewTab
               key={`${tab.id}:${dataEpoch}`}
               database={currentDatabase}
-              endpoint={profiles.find((p) => p.id === currentDatabase.id)}
+              endpoint={openedProfile}
               revision={overviewRevision}
               stagedChanges={currentSchemaChanges}
               onStage={stageSchema}
@@ -3581,7 +3685,7 @@ export default function App() {
           onClose={() => setIsCommandPaletteOpen(false)}
           databases={databases}
           currentDatabase={currentDatabase}
-          savedQueries={savedQueriesFor(savedQueries, profiles, currentDatabase?.id)}
+          savedQueries={shownSavedQueries}
           onSelectTable={handleSelectTableData}
           onSelectQuery={(sql, title) =>
             handleOpenNewQueryTab(sql, undefined, title)

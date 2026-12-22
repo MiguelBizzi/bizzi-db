@@ -1,6 +1,12 @@
 import { describe, expect, test } from 'bun:test';
-import type { ConnectionProfile } from '../types';
-import { connectionTarget, unloadedByMove } from './connectionTarget';
+import type { ConnectionProfile, DatabaseSchema } from '../types';
+import {
+  connectionTarget,
+  pointsElsewhere,
+  targetLabel,
+  unloadedByMove,
+  withOpenedAddress,
+} from './connectionTarget';
 
 const staging: ConnectionProfile = {
   id: 'c1',
@@ -90,6 +96,45 @@ describe('connectionTarget on the Supabase shared pooler', () => {
       expect(to(from, { user: 'postgres.refb' })).toBe(connectionTarget(from));
     },
   );
+});
+
+describe('a saved edit of an open connection', () => {
+  const production = { ...staging, host: 'production.local', port: 5433, environment: 'production' } as ConnectionProfile;
+  const loaded = { id: 'c1', connectionHost: 'production.local', connectionPort: 5433, environment: 'production' } as DatabaseSchema;
+
+  test('points elsewhere only when it changes the database reached', () => {
+    expect(pointsElsewhere(staging, production)).toBe(true);
+    expect(pointsElsewhere(staging, { ...staging, name: 'Renamed', poolSize: 2 })).toBe(false);
+    expect(pointsElsewhere(undefined, production)).toBe(false);
+  });
+
+  test('leaves the loaded schema with the address its data came from', () => {
+    expect(withOpenedAddress(loaded, staging, production)).toMatchObject({
+      connectionHost: 'staging.local',
+      connectionPort: 5432,
+      environment: 'staging',
+    });
+  });
+
+  test('that reaches the same database shows its new environment', () => {
+    const relabelled = { ...staging, environment: 'production' } as ConnectionProfile;
+    const schema = { ...loaded, connectionHost: 'staging.local' };
+    expect(withOpenedAddress(schema, staging, relabelled)).toBe(schema);
+    expect(withOpenedAddress(schema, undefined, relabelled)).toBe(schema);
+  });
+});
+
+describe('targetLabel', () => {
+  test('tells apart the addresses one connection can have', () => {
+    expect(targetLabel(staging)).toBe('staging.local:5432/shop');
+    expect(targetLabel({ ...staging, database: '' })).toBe('staging.local:5432');
+    expect(targetLabel(tunnelled)).toBe('bastion-a > staging.local:5432/shop');
+  });
+
+  test('names the project on the shared pooler, where the host is the same for all', () => {
+    const pooled = { ...staging, host: 'aws-0-eu-west-1.pooler.supabase.com', user: 'postgres.refa' };
+    expect(targetLabel(pooled)).toBe('refa');
+  });
 });
 
 describe('unloadedByMove', () => {

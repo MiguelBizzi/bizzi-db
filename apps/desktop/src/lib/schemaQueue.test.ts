@@ -8,6 +8,7 @@ import {
   withoutAccessChanges,
   removeSchemaChange,
   schemaChangeScript,
+  sendInOrder,
   stageSchemaChange,
   stagedFromPlan,
   validatorChangeKey,
@@ -193,4 +194,48 @@ describe('two connections with the same table', () => {
 test('deleting connections drops their staged schema changes only', () => {
   const queue = ['a', 'b', 'c'].map((connectionId) => change({ connectionId }));
   expect(dropConnectionsSchemaChanges(queue, ['a', 'b'])).toEqual([queue[2]]);
+});
+
+describe('sendInOrder', () => {
+  const run = async (options: { failOn?: string; moveAfter?: string }) => {
+    let here = true;
+    const sent: string[] = [];
+    const applied: string[] = [];
+    const result = await sendInOrder(
+      ['drop index a', 'drop index b', 'drop index c'],
+      async (sql) => {
+        sent.push(sql);
+        if (sql === options.moveAfter) here = false;
+        return sql === options.failOn ? 'boom' : null;
+      },
+      () => here,
+      (sql) => applied.push(sql),
+    );
+    return { sent, applied, ...result };
+  };
+
+  test('sends every change on its own', async () => {
+    const { sent, applied, failure, unsent } = await run({});
+    expect(sent).toHaveLength(3);
+    expect(applied).toEqual(sent);
+    expect([failure, unsent]).toEqual([null, 0]);
+  });
+
+  test('sends nothing more once the connection may have moved', async () => {
+    expect(await run({ moveAfter: 'drop index a' })).toEqual({
+      sent: ['drop index a'],
+      applied: ['drop index a'],
+      failure: null,
+      unsent: 2,
+    });
+  });
+
+  test('stops at a failure', async () => {
+    expect(await run({ failOn: 'drop index b' })).toEqual({
+      sent: ['drop index a', 'drop index b'],
+      applied: ['drop index a'],
+      failure: 'boom',
+      unsent: 0,
+    });
+  });
 });

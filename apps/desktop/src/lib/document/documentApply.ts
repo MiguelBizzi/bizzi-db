@@ -16,6 +16,8 @@ export interface DocumentApplyEffects {
   /** Staging as it was when apply started; it holds the replace guards. */
   pending: (tableId: string) => PendingModifications;
   documentsApply: (ns: Namespace, ops: DocumentOp[]) => Promise<DocumentOpResult[]>;
+  /** False once the connection may have moved; what is left is then not sent. */
+  canSend: () => boolean;
   stage: (tableId: string, update: (pending: PendingModifications) => PendingModifications) => void;
   /** Purges dropped collections, closes their tabs, bumps revisions and refreshes history. */
   settle: (outcome: { touched: string[]; dropped: CollectionSchema[] }) => Promise<void>;
@@ -26,6 +28,8 @@ export interface DocumentApplyResult {
   applied: number;
   failure: string | null;
   dropped: Namespace[];
+  /** Changes held back because `canSend` turned false. */
+  unsent: number;
 }
 
 const nsOf = (collection: CollectionSchema): Namespace => ({
@@ -52,6 +56,7 @@ export async function runDocumentApply(
 ): Promise<DocumentApplyResult> {
   let applied = 0;
   let failure: string | null = null;
+  let unsent = 0;
   const touched: string[] = [];
   const dropped: CollectionSchema[] = [];
   let thrown = false;
@@ -67,6 +72,10 @@ export async function runDocumentApply(
         effects.pending(bundle.tableId).documentOriginals ?? {},
       ).filter((item) => !only || sameRef(item.ref, only));
       if (planned.length === 0) continue;
+      if (!effects.canSend()) {
+        unsent += planned.length;
+        continue;
+      }
       const refs = planned.map((item) => item.ref);
       const results = await effects.documentsApply(
         nsOf(collection),
@@ -99,7 +108,7 @@ export async function runDocumentApply(
       }
     }
   }
-  return { applied, failure, dropped: dropped.map(nsOf) };
+  return { applied, failure, dropped: dropped.map(nsOf), unsent };
 }
 
 /** Edits staged after a drop, or left behind by approving only the drop, target nothing now. */
