@@ -11,7 +11,8 @@ import {
 } from "lucide-react";
 import { ErrorNotice } from "../ui/ErrorNotice";
 import { ReadOnlyNotice } from "../ui/ReadOnlyNotice";
-import { columnTypesFor, dialectMeta, engineMeta } from "@db/database";
+import { managedByMessage } from "../../lib/schemaScope";
+import { columnTypesFor, dialectMeta } from "@db/database";
 import type { DatabaseDialect, RoutineDefinition, RoutineSource } from "../../types";
 import { objectDdlFor } from "../../lib/ddl/registry";
 import { planScript, type RoutineDraft } from "../../lib/ddl/types";
@@ -336,7 +337,7 @@ export const RoutineDesigner: React.FC<RoutineDesignerProps> = ({
       {header}
 
       {platformOwned && (
-        <ReadOnlyNotice message={t("schema.managedByPlatform", { engine: engineMeta(dialect)?.label ?? dialect })} />
+        <ReadOnlyNotice message={managedByMessage(dialect, t)} />
       )}
 
       {stagedChange && (

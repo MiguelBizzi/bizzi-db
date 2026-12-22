@@ -2,8 +2,9 @@ import React, { useEffect, useMemo, useState } from "react";
 import { AlertTriangle, Check, Code, Eye, Trash2 } from "lucide-react";
 import { ErrorNotice } from "../ui/ErrorNotice";
 import { ReadOnlyNotice } from "../ui/ReadOnlyNotice";
+import { managedByMessage } from "../../lib/schemaScope";
 import type { DatabaseDialect, TableSchema } from "../../types";
-import { dialectModule, engineMeta } from "@db/database";
+import { dialectModule } from "@db/database";
 import { objectDdlFor } from "../../lib/ddl/registry";
 import { qualify } from "../../lib/dialectQuote";
 import { planScript, type ViewDraft } from "../../lib/ddl/types";
@@ -215,39 +216,39 @@ export const ViewDesigner: React.FC<ViewDesignerProps> = ({
                 <span>{t("viewDesigner.query")}</span>
               </button>
               {!platformOwned && (
-              <button
-                type="button"
-                disabled={disabled}
-                onClick={() => onDelete(view)}
-                className="pressable flex items-center gap-1.5 px-3 py-2 rounded-lg bg-background hover:bg-rose-500/10 hover:text-rose-300 text-muted-foreground border border-border text-xs font-medium transition-colors disabled:opacity-50"
-              >
-                <Trash2 className="w-3.5 h-3.5" />
-                <span>{t("common.actions.delete")}</span>
-              </button>
+                <button
+                  type="button"
+                  disabled={disabled}
+                  onClick={() => onDelete(view)}
+                  className="pressable flex items-center gap-1.5 px-3 py-2 rounded-lg bg-background hover:bg-rose-500/10 hover:text-rose-300 text-muted-foreground border border-border text-xs font-medium transition-colors disabled:opacity-50"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                  <span>{t("common.actions.delete")}</span>
+                </button>
               )}
             </>
           )}
           {!platformOwned && (
-          <button
-            type="submit"
-            disabled={!canSubmit}
-            className="pressable flex items-center gap-1.5 px-4 py-2 rounded-lg bg-primary hover:opacity-90 text-primary-foreground font-bold text-xs shadow-md transition-colors disabled:opacity-50"
-          >
-            <Check className="w-4 h-4" />
-            <span>
-              {submitting
-                ? t("viewDesigner.creating")
-                : creating
-                  ? t("viewDesigner.create", { noun })
-                  : t("viewDesigner.stageChanges")}
-            </span>
-          </button>
+            <button
+              type="submit"
+              disabled={!canSubmit}
+              className="pressable flex items-center gap-1.5 px-4 py-2 rounded-lg bg-primary hover:opacity-90 text-primary-foreground font-bold text-xs shadow-md transition-colors disabled:opacity-50"
+            >
+              <Check className="w-4 h-4" />
+              <span>
+                {submitting
+                  ? t("viewDesigner.creating")
+                  : creating
+                    ? t("viewDesigner.create", { noun })
+                    : t("viewDesigner.stageChanges")}
+              </span>
+            </button>
           )}
         </div>
       </div>
 
       {platformOwned && (
-        <ReadOnlyNotice message={t("schema.managedByPlatform", { engine: engineMeta(dialect)?.label ?? dialect })} />
+        <ReadOnlyNotice message={managedByMessage(dialect, t)} />
       )}
 
       {stagedChange && (

@@ -31,7 +31,16 @@ export function tableActionDescriptors(opts: {
   ];
   if (!opts.hideEdit) {
     items.push(
-      { id: 'edit', label: opts.t(isView ? 'menu.context.table.editView' : 'menu.context.table.editTable'), disabled: managed },
+      {
+        id: 'edit',
+        label: opts.t(
+          managed
+            ? 'menu.context.table.viewStructure'
+            : isView
+              ? 'menu.context.table.editView'
+              : 'menu.context.table.editTable'
+        ),
+      },
       { id: 'newIndex', label: opts.t('menu.context.table.newIndex'), disabled: isView || managed }
     );
   }

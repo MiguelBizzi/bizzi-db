@@ -30,6 +30,7 @@ import {
   inScope,
   resolveSchemaScope,
   schemaFromSelectValue,
+  managedByMessage,
   schemaScopeOptions,
   schemaSelectValue,
   type SchemaScope,
@@ -441,8 +442,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
                         {table.managed && (
                           <span
                             className="shrink-0 text-muted-foreground"
-                            title={t('schema.managedByPlatform', { engine: meta?.label ?? currentDatabase.dialect })}
-                            aria-label={t('schema.managedByPlatform', { engine: meta?.label ?? currentDatabase.dialect })}
+                            title={managedByMessage(currentDatabase.dialect, t)}
+                            aria-label={managedByMessage(currentDatabase.dialect, t)}
                           >
                             <Lock className="w-3 h-3" />
                           </span>

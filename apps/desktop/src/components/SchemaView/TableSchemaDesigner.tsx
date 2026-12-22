@@ -18,7 +18,7 @@ import {
 } from "lucide-react";
 import { tableStatParts } from "../../lib/format";
 import { tableDdlFor } from "../../lib/ddl/registry";
-import { dialectModule, engineMeta } from "@db/database";
+import { dialectModule } from "@db/database";
 import { objectDdlFor } from "../../lib/ddl/registry";
 import {
   describeIndex,
@@ -39,6 +39,8 @@ import { EditColumnModal } from "./EditColumnModal";
 import { DeleteColumnModal } from "./DeleteColumnModal";
 import { IndexDrawer } from "./IndexDrawer";
 import { DropIndexModal } from "./DropIndexModal";
+import { ReadOnlyNotice } from "../ui/ReadOnlyNotice";
+import { managedByMessage } from "../../lib/schemaScope";
 
 const BADGE = "px-1.5 py-0.5 rounded border text-[10px] whitespace-nowrap";
 const PENDING_BADGE = `${BADGE} bg-amber-500/10 text-amber-400 border-amber-500/30`;
@@ -167,12 +169,7 @@ export const TableSchemaDesigner: React.FC<TableSchemaDesignerProps> = ({
             </div>
           </div>
         </div>
-        {platformOwned ? (
-          <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
-            <Lock className="w-3.5 h-3.5 shrink-0" />
-            <span>{t("schema.managedByPlatform", { engine: engineMeta(dialect)?.label ?? dialect })}</span>
-          </div>
-        ) : activeTab === "indexes" ? (
+        {platformOwned ? null : activeTab === "indexes" ? (
           <button
             type="button"
             disabled={indexesReadOnly}
@@ -194,6 +191,8 @@ export const TableSchemaDesigner: React.FC<TableSchemaDesignerProps> = ({
           </button>
         )}
       </div>
+
+      {platformOwned && <ReadOnlyNotice message={managedByMessage(dialect, t)} />}
 
       <div className="flex w-full border-b border-border bg-background font-mono text-xs">
         <button
@@ -280,28 +279,28 @@ export const TableSchemaDesigner: React.FC<TableSchemaDesignerProps> = ({
                       </td>
                       <td className="p-3 text-right">
                         {!platformOwned && (
-                        <div className="inline-flex items-center gap-1">
-                          <button
-                            type="button"
-                            disabled={readOnly}
-                            onClick={() => setEditColumn(column)}
-                            className="p-1 hover:bg-muted text-muted-foreground hover:text-foreground rounded transition-colors disabled:opacity-40"
-                            aria-label={t("schema.designer.editItem", { name: column.name })}
-                          >
-                            <Pencil className="w-3.5 h-3.5" />
-                          </button>
-                          {!column.isPrimary && (
+                          <div className="inline-flex items-center gap-1">
                             <button
                               type="button"
                               disabled={readOnly}
-                              onClick={() => setDeleteColumn(column)}
-                              className="p-1 hover:bg-muted text-muted-foreground hover:text-destructive rounded transition-colors disabled:opacity-40"
-                              aria-label={t("schema.designer.deleteItem", { name: column.name })}
+                              onClick={() => setEditColumn(column)}
+                              className="p-1 hover:bg-muted text-muted-foreground hover:text-foreground rounded transition-colors disabled:opacity-40"
+                              aria-label={t("schema.designer.editItem", { name: column.name })}
                             >
-                              <Trash2 className="w-3.5 h-3.5" />
+                              <Pencil className="w-3.5 h-3.5" />
                             </button>
-                          )}
-                        </div>
+                            {!column.isPrimary && (
+                              <button
+                                type="button"
+                                disabled={readOnly}
+                                onClick={() => setDeleteColumn(column)}
+                                className="p-1 hover:bg-muted text-muted-foreground hover:text-destructive rounded transition-colors disabled:opacity-40"
+                                aria-label={t("schema.designer.deleteItem", { name: column.name })}
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            )}
+                          </div>
                         )}
                       </td>
                     </tr>

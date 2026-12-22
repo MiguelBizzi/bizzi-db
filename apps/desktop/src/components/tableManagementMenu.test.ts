@@ -101,8 +101,18 @@ describe('tableManagementMenuItems', () => {
       .filter((item) => !item.separator && item.disabled)
       .map((item) => item.id);
 
+  const editEntry = (target: TableSchema) =>
+    tableManagementMenuItems(tEn, target, all).find((item) => item.id === 'edit');
+
   test('a managed table keeps only what leaves its structure alone', () => {
-    expect(disabled(table({ managed: true }))).toEqual(['edit', 'newIndex', 'empty', 'delete']);
+    expect(disabled(table({ managed: true }))).toEqual(['newIndex', 'empty', 'delete']);
+  });
+
+  test('a managed table or view offers its structure to read', () => {
+    expect(editEntry(table({ managed: true }))?.label).toBe('View Structure');
+    expect(editEntry(table({ managed: true, isView: true }))?.label).toBe('View Structure');
+    expect(editEntry(table())?.label).toBe('Edit Table');
+    expect(editEntry(table({ isView: true }))?.label).toBe('Edit View');
   });
 
   test('an unmanaged table offers everything', () => {

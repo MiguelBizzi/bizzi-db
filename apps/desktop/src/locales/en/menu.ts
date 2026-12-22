@@ -41,6 +41,7 @@ export const menu = {
       openSql: 'Open in SQL Editor',
       editTable: 'Edit Table',
       editView: 'Edit View',
+      viewStructure: 'View Structure',
       newIndex: 'New Index…',
       copyTableSchema: 'Copy Table Schema',
       copyViewDefinition: 'Copy View Definition',

@@ -6,6 +6,7 @@ import {
   hasNoOwnTables,
   inScope,
   isStructureLocked,
+  managedByMessage,
   resolveSchemaScope,
   rowsReadOnlyReason,
   schemaFromSelectValue,
@@ -126,8 +127,9 @@ describe('designerSchemas', () => {
     expect(designerSchemas(platformOnly, 'public')).toEqual(['public']);
   });
 
-  test('otherwise offers the schemas the user can create in', () => {
-    expect(designerSchemas([...platformOnly, { schema: 'app' }], 'public')).toEqual(['app']);
+  test('keeps the default schema beside the ones the user already uses', () => {
+    expect(designerSchemas([...platformOnly, { schema: 'app' }], 'public')).toEqual(['public', 'app']);
+    expect(designerSchemas([...platformOnly, ...pg], 'public')).toEqual(['public', 'sales']);
   });
 
   test('adds nothing to a connection without managed objects', () => {
@@ -147,5 +149,11 @@ describe('hasNoOwnTables', () => {
     expect(hasNoOwnTables('ALL', [], '')).toBe(false);
     expect(hasNoOwnTables({ schema: 'public' }, [], '')).toBe(false);
     expect(hasNoOwnTables('USER', sb, '')).toBe(false);
+  });
+});
+
+describe('managedByMessage', () => {
+  test('names the engine', () => {
+    expect(managedByMessage('Supabase', tEn)).toBe('Managed by Supabase. Its structure cannot be changed here.');
   });
 });

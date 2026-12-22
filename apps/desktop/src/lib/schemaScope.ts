@@ -1,3 +1,5 @@
+import { engineMeta } from '@db/database';
+import type { DatabaseDialect } from '@db/shared';
 import type { SelectOption } from '../components/ui/Select';
 import type { T } from '../i18n';
 
@@ -33,10 +35,15 @@ export function creatableSchemas(objects: Scoped[]): string[] {
   return uniqueSchemas(objects).filter((schema) => !managed.has(schema));
 }
 
-/** A platform database can hold none of the user's objects yet, and its default schema must still be offered. */
+/** A platform database can hold nothing of the user's in its default schema yet, which must still be offered. */
 export function designerSchemas(objects: Scoped[], defaultSchema: string): string[] {
   const own = creatableSchemas(objects);
-  return own.length === 0 && hasManaged(objects) && defaultSchema ? [defaultSchema] : own;
+  const missingDefault = hasManaged(objects) && defaultSchema !== '' && !own.includes(defaultSchema);
+  return missingDefault ? [defaultSchema, ...own] : own;
+}
+
+export function managedByMessage(dialect: DatabaseDialect, t: T): string {
+  return t('schema.managedByPlatform', { engine: engineMeta(dialect)?.label ?? dialect });
 }
 
 export function hasNoOwnTables(scope: SchemaScope, tables: Scoped[], search: string): boolean {
