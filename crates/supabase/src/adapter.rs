@@ -12,6 +12,9 @@ use crate::session::SupabaseSession;
 /// The pool sets no limit, so a server that never replies would leave Connect waiting for good.
 pub(crate) const CONNECT_TIMEOUT: Duration = Duration::from_secs(15);
 
+/// Supabase signs its database and pooler certificates with its own root, which no system trusts.
+pub(crate) const EXTRA_ROOTS: &[&[u8]] = &[include_bytes!("../certs/prod-ca-2021.crt")];
+
 pub struct SupabaseAdapter;
 
 #[async_trait]
@@ -29,7 +32,7 @@ async fn test_within(cfg: &ConnectConfig, limit: Duration) -> Result<(u64, Strin
     check(cfg)?;
     within(limit, &cfg.host, async {
         PostgresAdapter
-            .test_connection(cfg)
+            .test_connection_with_roots(cfg, EXTRA_ROOTS)
             .await
             .map_err(|error| hinted(cfg, error.to_string()))
     })
@@ -43,7 +46,7 @@ async fn connect_within(
     check(cfg)?;
     within(limit, &cfg.host, async {
         let inner = PostgresAdapter
-            .connect(cfg)
+            .connect_with_roots(cfg, EXTRA_ROOTS)
             .await
             .map_err(|error| hinted(cfg, error.to_string()))?;
         probe(inner.as_ref())
@@ -95,7 +98,9 @@ mod tests {
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
     use tokio::net::TcpListener;
 
-    use super::{connect_within, probe, test_within, SupabaseAdapter, CONNECT_TIMEOUT};
+    use super::{
+        connect_within, probe, test_within, SupabaseAdapter, CONNECT_TIMEOUT, EXTRA_ROOTS,
+    };
     use crate::endpoint::timed_out;
     use crate::session::fake::FakeSession;
 
@@ -114,6 +119,14 @@ mod tests {
             pool_size: 4,
             params: BTreeMap::new(),
         }
+    }
+
+    #[test]
+    fn embedded_root_parses() {
+        for root in EXTRA_ROOTS {
+            native_tls::Certificate::from_pem(root).expect("a PEM certificate");
+        }
+        assert_eq!(EXTRA_ROOTS.len(), 1);
     }
 
     #[tokio::test]

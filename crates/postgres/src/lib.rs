@@ -4,6 +4,7 @@ mod filter;
 mod ident;
 mod objects;
 mod session;
+mod tls;
 mod values;
 
 pub use connect_error::never_reached;

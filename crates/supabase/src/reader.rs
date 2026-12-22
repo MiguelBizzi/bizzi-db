@@ -1,11 +1,11 @@
 use std::time::Duration;
 
-use db_core::{Adapter, AdapterError, ConnectConfig, Session};
+use db_core::{AdapterError, ConnectConfig, Session};
 use db_postgres::PostgresAdapter;
 use serde_json::Value;
 use tokio::sync::Mutex;
 
-use crate::adapter::CONNECT_TIMEOUT;
+use crate::adapter::{CONNECT_TIMEOUT, EXTRA_ROOTS};
 use crate::endpoint;
 
 /// How the pool words a new connection that fails, once it has opened one before.
@@ -34,18 +34,24 @@ impl CatalogReader {
         }
     }
 
+    async fn connect(&self) -> Result<Box<dyn Session>, AdapterError> {
+        PostgresAdapter
+            .connect_with_roots(&self.cfg, EXTRA_ROOTS)
+            .await
+    }
+
     /// `sql` returns one row with one `text` column of JSON.
     pub(crate) async fn read(&self, sql: &str) -> Result<Value, AdapterError> {
         let mut slot = self.session.lock().await;
         let (mut session, reused) = match slot.take() {
             Some(session) => (session, true),
-            None => (PostgresAdapter.connect(&self.cfg).await?, false),
+            None => (self.connect().await?, false),
         };
         let read = async {
             match query_json(session.as_ref(), sql).await {
                 // Only a pool that has never connected says why it cannot.
                 Err(error) if reused && error.to_string().starts_with(POOL_COULD_NOT_CONNECT) => {
-                    session = PostgresAdapter.connect(&self.cfg).await?;
+                    session = self.connect().await?;
                     query_json(session.as_ref(), sql).await
                 }
                 result => result,

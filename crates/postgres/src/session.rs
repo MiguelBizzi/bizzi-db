@@ -9,8 +9,6 @@ use db_core::{
     QueryError, QueryErrorCategory, QueryExecutionResult, RoutineSource, Session, TableFilter,
 };
 use deadpool_postgres::{ManagerConfig, Pool, PoolError, RecyclingMethod, Runtime};
-use native_tls::TlsConnector;
-use postgres_native_tls::MakeTlsConnector;
 use tokio_postgres::{config::SslMode, NoTls};
 use uuid::Uuid;
 
@@ -22,6 +20,7 @@ use crate::objects::{
     index_from_row, index_query, routine_from_row, routine_query, LANGUAGE_QUERY,
     ROUTINE_SOURCE_QUERY,
 };
+use crate::tls::tls_connector;
 use crate::values::{collect_simple, first_count};
 
 pub struct PostgresAdapter;
@@ -32,11 +31,25 @@ pub struct PostgresSession {
     connected: AtomicBool,
 }
 
-#[async_trait]
-impl Adapter for PostgresAdapter {
-    async fn test_connection(&self, cfg: &ConnectConfig) -> Result<(u64, String), AdapterError> {
+impl PostgresAdapter {
+    pub async fn connect_with_roots(
+        &self,
+        cfg: &ConnectConfig,
+        extra_roots_pem: &[&[u8]],
+    ) -> Result<Box<dyn Session>, AdapterError> {
+        Ok(Box::new(PostgresSession {
+            pool: create_pool(cfg, extra_roots_pem)?,
+            connected: AtomicBool::new(false),
+        }))
+    }
+
+    pub async fn test_connection_with_roots(
+        &self,
+        cfg: &ConnectConfig,
+        extra_roots_pem: &[&[u8]],
+    ) -> Result<(u64, String), AdapterError> {
         let started = Instant::now();
-        let session = self.connect(cfg).await?;
+        let session = self.connect_with_roots(cfg, extra_roots_pem).await?;
         let result = session.execute("SELECT version()", None).await?;
         let first = result
             .into_iter()
@@ -69,12 +82,16 @@ impl Adapter for PostgresAdapter {
             .unwrap_or_else(|| "PostgreSQL".to_string());
         Ok((latency, version))
     }
+}
+
+#[async_trait]
+impl Adapter for PostgresAdapter {
+    async fn test_connection(&self, cfg: &ConnectConfig) -> Result<(u64, String), AdapterError> {
+        self.test_connection_with_roots(cfg, &[]).await
+    }
 
     async fn connect(&self, cfg: &ConnectConfig) -> Result<Box<dyn Session>, AdapterError> {
-        Ok(Box::new(PostgresSession {
-            pool: create_pool(cfg)?,
-            connected: AtomicBool::new(false),
-        }))
+        self.connect_with_roots(cfg, &[]).await
     }
 }
 
@@ -170,22 +187,13 @@ fn tokio_ssl_mode(mode: db_core::SslMode) -> SslMode {
     }
 }
 
-fn create_pool(cfg: &ConnectConfig) -> Result<Pool, AdapterError> {
+fn create_pool(cfg: &ConnectConfig, extra_roots_pem: &[&[u8]]) -> Result<Pool, AdapterError> {
     let manager_cfg = ManagerConfig {
         recycling_method: RecyclingMethod::Fast,
     };
     let size = clamp_pool_size(cfg.pool_size) as usize;
     let manager = if cfg.ssl_mode.uses_tls() {
-        let mut builder = TlsConnector::builder();
-        if cfg.ssl_mode.danger_accept_invalid_certs() {
-            builder.danger_accept_invalid_certs(true);
-            builder.danger_accept_invalid_hostnames(true);
-        }
-        let tls = MakeTlsConnector::new(
-            builder
-                .build()
-                .map_err(|e| AdapterError::msg(e.to_string()))?,
-        );
+        let tls = tls_connector(cfg.ssl_mode, extra_roots_pem)?;
         deadpool_postgres::Manager::from_config(pg_config(cfg), tls, manager_cfg)
     } else {
         deadpool_postgres::Manager::from_config(pg_config(cfg), NoTls, manager_cfg)
@@ -927,7 +935,7 @@ mod tests {
             socket
         });
         let session = PostgresSession {
-            pool: create_pool(&cfg).unwrap(),
+            pool: create_pool(&cfg, &[]).unwrap(),
             connected: AtomicBool::new(false),
         };
         let held = session.client().await.unwrap();

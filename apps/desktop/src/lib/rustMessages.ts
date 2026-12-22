@@ -74,6 +74,7 @@ export const RUST_MESSAGES: Record<string, RustKey> = {
   'The server did not answer within 15 seconds.': 'errors.rust.connectTimeout',
   'Could not reach the server: {cause}': 'errors.rust.serverUnreachable',
   'The TLS connection failed: {cause}': 'errors.rust.tlsFailed',
+  'Could not read a trusted root certificate: {e}': 'errors.rust.rootCertificate',
 };
 
 // The labels crates/core/src/engines.rs registers, plus the "Unknown" fallback; server text such as "COPY is not supported" is left alone.

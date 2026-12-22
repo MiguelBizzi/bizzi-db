@@ -21,3 +21,4 @@ tokio.workspace = true
 
 [dev-dependencies]
 db-core = { path = "../core", features = ["conformance"] }
+native-tls.workspace = true

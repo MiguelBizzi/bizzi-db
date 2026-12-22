@@ -346,3 +346,26 @@ async fn overview_matches_the_dashboard() {
         .collect();
     assert_eq!(published, [(Some("public"), "todos")]);
 }
+
+/// `Enabled` checks the chain and the host name, and the overview reads on a connection of its own.
+#[tokio::test]
+async fn the_bundled_root_verifies_the_pooler() {
+    let cfg = ConnectConfig {
+        ssl_mode: SslMode::Enabled,
+        ..config()
+    };
+    let session = SupabaseAdapter
+        .connect(&cfg)
+        .await
+        .expect("a verified connection");
+    guard(session.as_ref()).await;
+    let sections = session
+        .platform_overview()
+        .await
+        .expect("overview")
+        .sections;
+    assert!(!sections.is_empty());
+    for section in sections {
+        assert_eq!(section.error, None, "{}", section.id);
+    }
+}

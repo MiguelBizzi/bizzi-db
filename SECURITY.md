@@ -25,6 +25,11 @@ On Unix (macOS and Linux), `Storage::open` sets the app-data directory to `0700`
 
 TLS is optional and the same three modes apply to PostgreSQL, MySQL, SQL Server, and MongoDB. `Disabled` is plain TCP. `Require` is TLS that accepts a certificate the system would not trust. `Enabled` verifies the certificate against the system CAs. New connections default SSL on for non-loopback hosts and off for `127.0.0.1` / `localhost` / `::1`. Disabling SSL for a remote host shows a warning in the connection form.
 
+Supabase signs its database and pooler certificates with its own root, which no system trusts. Supabase connections therefore also trust `crates/supabase/certs/prod-ca-2021.crt` ("Supabase Root 2021 CA"), the public certificate offered under Database Settings → SSL Configuration in the dashboard, copied unchanged. It is added to the system roots, not used in their place, and no other database type trusts it.
+
+- SHA-256: `80:70:25:AD:50:D4:ED:21:9D:2C:9C:7D:29:9C:00:4F:82:4E:B0:0C:F7:F6:5A:FE:F6:07:D0:7B:72:E6:CA:FA`
+- Valid until 2031-04-26. After that, `Enabled` fails for Supabase until a release ships the next root.
+
 ## Accepted risks
 
 - **Arbitrary SQL.** `query_execute` sends the statement as-is via `simple_query`, including multiple statements. That is the product.
