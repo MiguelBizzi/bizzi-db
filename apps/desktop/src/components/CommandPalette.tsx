@@ -15,6 +15,7 @@ import {
   ListChecks,
   SquareFunction,
   Workflow,
+  ExternalLink,
   Eye,
   HardDrive,
   PanelLeft,
@@ -39,6 +40,7 @@ interface CommandPaletteProps {
   onOpenErd?: () => void;
   onOpenMetrics?: () => void;
   onOpenPlatformOverview?: () => void;
+  onOpenDashboard?: () => void;
   onOpenActivityLog: () => void;
   onOpenPendingChanges?: () => void;
   onOpenNewQuery: () => void;
@@ -65,6 +67,7 @@ const CommandPaletteBody: React.FC<CommandPaletteProps> = ({
   onOpenErd,
   onOpenMetrics,
   onOpenPlatformOverview,
+  onOpenDashboard,
   onOpenActivityLog,
   onOpenPendingChanges,
   onOpenNewQuery,
@@ -175,6 +178,21 @@ const CommandPaletteBody: React.FC<CommandPaletteProps> = ({
               },
             ]
           : []),
+        ...(onOpenDashboard
+          ? [
+              {
+                id: 'action-dashboard',
+                label: t('palette.actions.dashboard'),
+                icon: ExternalLink,
+                iconClass: 'text-emerald-400',
+                shortcut: shortcutLabel('view.dashboard'),
+                run: () => {
+                  onOpenDashboard();
+                  onClose();
+                },
+              },
+            ]
+          : []),
         ...(onOpenErd
           ? [
               {
@@ -237,6 +255,7 @@ const CommandPaletteBody: React.FC<CommandPaletteProps> = ({
       onOpenErd,
       onOpenMetrics,
       onOpenPlatformOverview,
+      onOpenDashboard,
       onOpenNewQuery,
       onNewRoutine,
       onNewView,

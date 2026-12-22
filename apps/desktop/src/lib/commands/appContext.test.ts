@@ -65,6 +65,11 @@ describe('deriveCommandContext', () => {
     expect(deriveCommandContext({ ...base, policyTarget: true }).policyTarget).toBe(true);
   });
 
+  test('dashboardLink is off by default', () => {
+    expect(deriveCommandContext(base).dashboardLink).toBe(false);
+    expect(deriveCommandContext({ ...base, dashboardLink: true }).dashboardLink).toBe(true);
+  });
+
   test('platformOverview becomes a capability and is off by default', () => {
     expect(deriveCommandContext(base).capabilities.platformOverview).toBe(false);
     expect(deriveCommandContext({ ...base, platformOverview: true }).capabilities.platformOverview).toBe(true);

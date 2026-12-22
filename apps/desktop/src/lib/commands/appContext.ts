@@ -19,6 +19,7 @@ export interface AppContextInput {
   platformOverview?: boolean;
   structureLocked?: boolean;
   policyTarget?: boolean;
+  dashboardLink?: boolean;
 }
 
 /** The app-level part of the command context (pure). Local scopes and focus are merged later. */
@@ -35,6 +36,7 @@ export function deriveCommandContext(input: AppContextInput): CommandContext {
     paradigm: input.paradigm ?? null,
     structureLocked: Boolean(input.structureLocked),
     policyTarget: Boolean(input.policyTarget),
+    dashboardLink: Boolean(input.dashboardLink),
     modalOpen: Object.values(input.modals).some(Boolean),
     capabilities: {
       routines: input.routines !== false,

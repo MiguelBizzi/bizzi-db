@@ -18,6 +18,7 @@ import { RoutineDesigner } from "./components/RoutineView/RoutineDesigner";
 import { DropRoutineModal } from "./components/RoutineView/DropRoutineModal";
 import { ViewDesigner } from "./components/ViewDesigner/ViewDesigner";
 import { ConfirmTableActionModal } from "./components/SchemaView/ConfirmTableActionModal";
+import { DashboardContext } from "./components/PlatformView/Dashboard";
 import { PlatformOverviewTab } from "./components/PlatformView/PlatformOverview";
 import { DatabaseMetrics } from "./components/MetricsView/DatabaseMetrics";
 import { CommandPalette } from "./components/CommandPalette";
@@ -109,6 +110,7 @@ import {
 import { firstExecutionError } from "./lib/executionResult";
 import { localizeApplyError } from "./lib/platformChanges";
 import { overviewCache } from "./lib/platformOverview";
+import { dashboardUrl } from "./lib/supabaseLinks";
 import {
   resolveRoutine,
   routineTabTitle,
@@ -2286,6 +2288,11 @@ export default function App() {
       dialectModule(currentDatabase.dialect)?.capabilities.platformOverview,
   );
 
+  const currentProfile = profiles.find((p) => p.id === currentDatabase?.id);
+  const dashboardRef =
+    currentProfile &&
+    engineMeta(currentProfile.dialect)?.platformProject?.(currentProfile).ref;
+
   const openPlatformOverview = () => {
     if (!platformOverviewAvailable) return;
     setNewBucketRequested(false);
@@ -3100,34 +3107,42 @@ export default function App() {
           );
         }
         return (
-          <PlatformOverviewTab
-            key={`${tab.id}:${dataEpoch}`}
-            database={currentDatabase}
-            endpoint={profiles.find((p) => p.id === currentDatabase.id)}
-            revision={overviewRevision}
-            stagedChanges={currentSchemaChanges}
-            onStage={stageSchema}
-            onUnstage={handleCancelSchemaChange}
-            onOpenTable={handleSelectTableData}
-            onOpenSql={(sql, title) =>
-              handleOpenNewQueryTab(sql, activePaneId, title)
+          <DashboardContext
+            value={
+              dashboardRef
+                ? { projectRef: dashboardRef, open: openInBrowser }
+                : undefined
             }
-            onNewIndex={handleNewIndex}
-            onNewPolicy={handleNewPolicy}
-            newBucketRequested={newBucketRequested}
-            onNewBucketRequestHandled={clearNewBucketRequest}
-            onExecute={async (sql) => {
-              const res = await queryExecute({
-                connectionId: currentDatabase.id,
-                sql,
-              });
-              await refreshHistory();
-              return {
-                rows: res.results[0]?.rows ?? [],
-                error: firstExecutionError(res.results),
-              };
-            }}
-          />
+          >
+            <PlatformOverviewTab
+              key={`${tab.id}:${dataEpoch}`}
+              database={currentDatabase}
+              endpoint={profiles.find((p) => p.id === currentDatabase.id)}
+              revision={overviewRevision}
+              stagedChanges={currentSchemaChanges}
+              onStage={stageSchema}
+              onUnstage={handleCancelSchemaChange}
+              onOpenTable={handleSelectTableData}
+              onOpenSql={(sql, title) =>
+                handleOpenNewQueryTab(sql, activePaneId, title)
+              }
+              onNewIndex={handleNewIndex}
+              onNewPolicy={handleNewPolicy}
+              newBucketRequested={newBucketRequested}
+              onNewBucketRequestHandled={clearNewBucketRequest}
+              onExecute={async (sql) => {
+                const res = await queryExecute({
+                  connectionId: currentDatabase.id,
+                  sql,
+                });
+                await refreshHistory();
+                return {
+                  rows: res.results[0]?.rows ?? [],
+                  error: firstExecutionError(res.results),
+                };
+              }}
+            />
+          </DashboardContext>
         );
       default:
         return null;
@@ -3157,6 +3172,7 @@ export default function App() {
         structureLocked,
         policyTarget: hasPolicyTarget,
         platformOverview: platformOverviewAvailable,
+        dashboardLink: Boolean(dashboardRef),
         routines: dialectModule(currentDatabase?.dialect ?? "PostgreSQL")
           ?.capabilities.routines,
         paradigm: currentDatabase
@@ -3196,6 +3212,7 @@ export default function App() {
       structureLocked,
       hasPolicyTarget,
       platformOverviewAvailable,
+      dashboardRef,
     ],
   );
 
@@ -3219,10 +3236,17 @@ export default function App() {
     if (error) toast.error(error);
   };
 
-  const openExternalLink = (id: ExternalLinkId) => {
-    openUrl(EXTERNAL_LINKS[id]).catch((err: unknown) =>
+  const openInBrowser = (url: string) => {
+    openUrl(url).catch((err: unknown) =>
       toast.error(invokeErrorMessage(err, t("app.errors.openLinkFailed"), t)),
     );
+  };
+
+  const openExternalLink = (id: ExternalLinkId) =>
+    openInBrowser(EXTERNAL_LINKS[id]);
+
+  const openDashboard = () => {
+    if (dashboardRef) openInBrowser(dashboardUrl(dashboardRef, "home"));
   };
 
   useAppMenu({
@@ -3290,6 +3314,7 @@ export default function App() {
       "view.toggleSidebar": toggleSidebar,
       "view.erd": openErd,
       "view.platform": openPlatformOverview,
+      "view.dashboard": openDashboard,
       "view.metrics": openMetrics,
       "view.activity": () => setIsActivityLogOpen(true),
       "view.nextTab": () =>
@@ -3565,6 +3590,7 @@ export default function App() {
           onOpenPlatformOverview={
             platformOverviewAvailable ? openPlatformOverview : undefined
           }
+          onOpenDashboard={dashboardRef ? openDashboard : undefined}
           onOpenMetrics={relationalConnection ? openMetrics : undefined}
           onOpenActivityLog={() => {
             setIsPendingChangesOpen(false);

@@ -68,6 +68,7 @@ describe('EMPTY_CONTEXT', () => {
       fieldExpandable: false,
       structureLocked: false,
       policyTarget: false,
+      dashboardLink: false,
       capabilities: { routines: true, platformOverview: false },
     });
   });

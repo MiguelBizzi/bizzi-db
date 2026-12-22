@@ -215,6 +215,11 @@ export const COMMANDS: readonly Command[] = [
     accelerator: 'CmdOrCtrl+Alt+P',
     enabled: (ctx) => ctx.connectionOpen && ctx.capabilities.platformOverview,
   },
+  {
+    id: 'view.dashboard',
+    accelerator: 'CmdOrCtrl+Alt+O',
+    enabled: (ctx) => ctx.connectionOpen && ctx.dashboardLink,
+  },
   { id: 'view.metrics', accelerator: 'CmdOrCtrl+Shift+M', enabled: relationalOpen },
   { id: 'view.activity', accelerator: 'CmdOrCtrl+Shift+L', enabled: connectionOpen },
   { id: 'view.nextTab', accelerator: 'CmdOrCtrl+Shift+]', nonMacAccelerator: 'CmdOrCtrl+Tab', enabled: paneHasTabs(2) },

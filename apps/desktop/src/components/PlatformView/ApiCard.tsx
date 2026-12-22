@@ -3,6 +3,7 @@ import { useI18n } from '../../i18n';
 import { apiView, formatDuration } from '../../lib/platformCards';
 import { timeoutKey, type RoleLimit } from '../../lib/platformChanges';
 import { ChangeButton, PendingBadge, StagedDetail, stagedWith, type Changes } from './changes';
+import { PageLink } from './Dashboard';
 import { Empty, List, Note, Row, Subheading } from './parts';
 import { SkeletonRows } from './Skeleton';
 
@@ -68,7 +69,10 @@ export function ApiCard({ section, changes, onChangeLimit }: ApiCardProps) {
           }}
         </List>
       )}
-      <Subheading>{t('platform.api.schemas')}</Subheading>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <Subheading>{t('platform.api.schemas')}</Subheading>
+        <PageLink page="dataApi" />
+      </div>
       {schemas ? (
         <p className="text-foreground break-words select-text">{format.list(schemas)}</p>
       ) : (

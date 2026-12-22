@@ -18,7 +18,15 @@
       "allow": [
         { "url": "https://github.com/MiguelBizzi/bizzi-db#readme" },
         { "url": "https://github.com/MiguelBizzi/bizzi-db/releases" },
-        { "url": "https://github.com/MiguelBizzi/bizzi-db/issues/new" }
+        { "url": "https://github.com/MiguelBizzi/bizzi-db/issues/new" },
+        { "url": "https://supabase.com/dashboard/project/*" }
+      ],
+      "deny": [
+        { "url": "*/.." },
+        { "url": "*/..[/?#]*" },
+        { "url": "*%2[eE]*" },
+        { "url": "*\\*" },
+        { "url": "*[\t\r\n]*" }
       ]
     }
   ]

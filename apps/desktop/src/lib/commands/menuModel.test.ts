@@ -184,6 +184,7 @@ describe('buildMenuModel', () => {
       { kind: 'separator' },
       { kind: 'item', commandId: 'view.erd' },
       { kind: 'item', commandId: 'view.platform' },
+      { kind: 'item', commandId: 'view.dashboard' },
       { kind: 'item', commandId: 'view.metrics' },
       { kind: 'item', commandId: 'view.activity' },
       { kind: 'separator' },

@@ -14,6 +14,7 @@ import { Checkbox } from '../ui/Checkbox';
 import { Select } from '../ui/Select';
 import { ChangeDialog, FIELD, FIELD_LABEL, previewOf } from './ChangeDialog';
 import type { Changes } from './changes';
+import { BucketLink, PageLink } from './Dashboard';
 
 const HINT = 'text-[10px] text-muted-foreground';
 const ERROR = 'text-[10px] text-destructive break-words';
@@ -100,6 +101,7 @@ export function BucketDialog({
               <span className={`block ${HINT}`}>{t('platform.bucket.limitHint')}</span>
             </span>
           </label>
+          <PageLink page="fileSettings" />
           {form.limited && (
             <>
               <div className="flex gap-2">
@@ -148,6 +150,12 @@ export function BucketDialog({
               ? t('platform.bucket.errors.types', { types: format.list(errors.types) })
               : t('platform.bucket.typesHint')}
           </p>
+        </div>
+      )}
+      {bucket && (
+        <div className="flex items-center justify-between gap-3 border-t border-border pt-3">
+          <p className={HINT}>{t('platform.bucket.deleteHint')}</p>
+          <BucketLink id={bucket.id} name={bucket.name} />
         </div>
       )}
     </ChangeDialog>

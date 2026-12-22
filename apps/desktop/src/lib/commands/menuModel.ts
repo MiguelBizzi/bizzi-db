@@ -141,6 +141,7 @@ export function buildMenuModel(t: T): MenuNode[] {
         separator(),
         item('view.erd'),
         item('view.platform'),
+        item('view.dashboard'),
         item('view.metrics'),
         item('view.activity'),
         separator(),

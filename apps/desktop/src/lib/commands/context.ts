@@ -34,6 +34,8 @@ export interface CommandContext {
   structureLocked: boolean;
   /** The active tab shows a table that policies can be written for. */
   policyTarget: boolean;
+  /** The connection's address tells which hosted project it is, so its dashboard can be opened. */
+  dashboardLink: boolean;
   capabilities: CommandCapabilities;
 }
 
@@ -56,6 +58,7 @@ export const EMPTY_CONTEXT: CommandContext = {
   fieldExpandable: false,
   structureLocked: false,
   policyTarget: false,
+  dashboardLink: false,
   capabilities: { routines: true, platformOverview: false },
 };
 

@@ -54,6 +54,7 @@ import { ApiCard } from './ApiCard';
 import { AuthCard, type User } from './AuthCard';
 import { BucketDialog } from './BucketDialog';
 import type { Changes } from './changes';
+import { DashboardMenu, DashboardOnlyCard } from './Dashboard';
 import { ExtensionsCard } from './ExtensionsCard';
 import { JobsCard } from './JobsCard';
 import { LimitDialog } from './LimitDialog';
@@ -338,7 +339,10 @@ export function PlatformOverviewTab({
             {title}
           </h2>
           {readable && summary?.(section)}
-          {actions && <div className="ml-auto flex items-center gap-2">{actions}</div>}
+          <div className="ml-auto flex items-center gap-2">
+            {actions}
+            <DashboardMenu card={id} title={title} />
+          </div>
         </div>
         {section && isRestricted(section) && <Warning>{t('platform.restricted')}</Warning>}
         {section?.error !== undefined ? (
@@ -396,6 +400,7 @@ export function PlatformOverviewTab({
         {inColumn(undefined)}
         <div className="min-w-0 flex flex-col gap-6">{inColumn('left')}</div>
         <div className="min-w-0 flex flex-col gap-6">{inColumn('right')}</div>
+        <DashboardOnlyCard />
       </div>
 
       <OverlayPresence isOpen={dialog !== undefined && dialog.kind !== 'dropIndex'}>

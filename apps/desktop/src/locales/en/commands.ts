@@ -54,6 +54,7 @@ export const commands = {
     toggleSidebar: 'Toggle Sidebar',
     erd: 'Schema Diagram (ERD)',
     platform: 'Project Overview',
+    dashboard: 'Open Supabase Dashboard',
     metrics: 'Database Metrics',
     activity: 'Activity Log',
     nextTab: 'Next Tab',

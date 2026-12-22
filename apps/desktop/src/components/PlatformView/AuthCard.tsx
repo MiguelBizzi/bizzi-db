@@ -16,6 +16,7 @@ import { ContextMenu, type ContextMenuItem } from '../ui/ContextMenu';
 import { RowMenuButton } from '../ui/RowMenuButton';
 import { PendingBadge, StagedDetail, type Changes } from './changes';
 import { CountNotice } from './CountNotice';
+import { useUserLink } from './Dashboard';
 import { ACTION, Badge, Facts, List, Metrics, Note, Row, Subheading, useCount } from './parts';
 import { SkeletonRows } from './Skeleton';
 
@@ -59,6 +60,7 @@ export function AuthCard({ section, state, error, openButton, changes, onBan, on
   const newest = stagedFirst(view?.newest ?? [], (user) => stagedFor(user).length > 0);
   const target = newest.find((user) => user.id === menu?.userId);
   const { context, disabled, run } = changes;
+  const userLink = useUserLink();
   const contactOf = (user: User) => user.contact ?? (user.anonymous ? t('platform.auth.anonymousUser') : user.id);
 
   const menuItems = (user: User): ContextMenuItem[] => [
@@ -84,6 +86,7 @@ export function AuthCard({ section, state, error, openButton, changes, onBan, on
       icon: <LogOut className="w-3.5 h-3.5" />,
       onSelect: () => run(signOutStep(user, context)),
     },
+    ...userLink(user.id),
     { id: 'separator', label: '', separator: true },
     {
       id: 'delete',

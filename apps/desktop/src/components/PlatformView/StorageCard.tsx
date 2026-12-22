@@ -7,6 +7,7 @@ import { bucketFilter, bucketsOf, findTable, metricValue, type Bucket } from '..
 import type { FilterClause, TableSchema } from '../../types';
 import { ChangeButton, PendingBadge, StagedDetail, stagedWith, type Changes } from './changes';
 import { CountNotice } from './CountNotice';
+import { BucketLink } from './Dashboard';
 import { ACTION, Badge, Empty, List, Metrics, Row, Subheading, useCount } from './parts';
 import { SkeletonRows } from './Skeleton';
 
@@ -140,6 +141,7 @@ export function StorageCard({ section, state, error, tables, onOpenTable, change
                         name={t('platform.bucket.editLabel', { name: bucket.name })}
                         onClick={() => onEdit(bucket)}
                       />
+                      <BucketLink id={bucket.id} name={bucket.name} />
                     </>
                   }
                 />

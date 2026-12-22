@@ -181,6 +181,7 @@ describe('COMMANDS registry invariants', () => {
         'view.toggleSidebar',
         'view.erd',
         'view.platform',
+        'view.dashboard',
         'view.metrics',
         'view.activity',
         'view.nextTab',
@@ -350,6 +351,10 @@ describe('isCommandEnabled', () => {
       { connectionOpen: true, modalOpen: true, capabilities: { routines: true, platformOverview: true } },
       false,
     ],
+    ['view.dashboard', { connectionOpen: true, dashboardLink: true }, true],
+    ['view.dashboard', { connectionOpen: true }, false],
+    ['view.dashboard', { connectionOpen: false, dashboardLink: true }, false],
+    ['view.dashboard', { connectionOpen: true, dashboardLink: true, modalOpen: true }, false],
     ['conn.refreshTable', { activeTabType: 'platform_overview' }, true],
     ['view.toggleSidebar', { connectionOpen: true }, true],
     ['view.toggleSidebar', {}, false],
@@ -727,6 +732,8 @@ describe('the Project Overview commands', () => {
   test('View Project Overview is bound to CmdOrCtrl+Alt+P', () => {
     expect(commandById('view.platform').accelerator).toBe('CmdOrCtrl+Alt+P');
     expect(commandLabel('view.platform', tEn)).toBe('Project Overview');
+    expect(commandById('view.dashboard').accelerator).toBe('CmdOrCtrl+Alt+O');
+    expect(commandLabel('view.dashboard', tEn)).toBe('Open Supabase Dashboard');
   });
 });
 

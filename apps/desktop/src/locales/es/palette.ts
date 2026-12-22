@@ -19,6 +19,7 @@ export const palette = {
     toggleSidebar: 'Mostrar u ocultar barra lateral',
     erd: 'Abrir diagrama visual interactivo del esquema (ERD)',
     platform: 'Abrir el resumen del proyecto',
+    dashboard: 'Abrir el panel de Supabase en el navegador',
     metrics: 'Estado de la base de datos y análisis de consultas lentas',
     pending: 'Revisar cambios pendientes',
     activity: 'Abrir el registro de actividad en tiempo real',
