@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import {
   applyAllScripts,
+  dropConnectionsSchemaChanges,
   removeSchemaChange,
   schemaChangeScript,
   stageSchemaChange,
@@ -141,4 +142,9 @@ describe('stagedFromPlan', () => {
     );
     expect(staged.sql).toBe(`${rename}\nGO\n${create}`);
   });
+});
+
+test('deleting connections drops their staged schema changes only', () => {
+  const queue = ['a', 'b', 'c'].map((connectionId) => change({ connectionId }));
+  expect(dropConnectionsSchemaChanges(queue, ['a', 'b'])).toEqual([queue[2]]);
 });

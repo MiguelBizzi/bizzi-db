@@ -4,6 +4,12 @@ All notable changes to Bizzi DB are recorded here. The format follows [Keep a Ch
 
 New entries go under `## [Unreleased]`; the release process moves them under a version heading. Write for people who use the app, not for people who read commits. See [RELEASING.md](RELEASING.md).
 
+## [Unreleased] - Safer pending changes
+
+### Fixed
+
+- Row edits, row deletes and Empty or Drop table actions waiting in Pending Changes now stay with the connection you made them on. Before, switching to another database with a table of the same name could apply them there. They are back when you reopen the first connection, and deleting a connection discards them.
+
 ## [0.1.31] - 2026-12-21 - Portuguese and Spanish
 
 Use Bizzi DB and its website in Portuguese or Spanish.
