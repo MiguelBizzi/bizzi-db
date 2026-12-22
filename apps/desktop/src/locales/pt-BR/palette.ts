@@ -17,7 +17,7 @@ export const palette = {
     newFunction: 'Criar nova função',
     toggleSidebar: 'Alternar barra lateral',
     erd: 'Abrir diagrama visual interativo do schema (ERD)',
-    metrics: 'Saúde do banco e análise de consultas lentas',
+    metrics: 'Métricas do banco de dados',
     pending: 'Revisar alterações pendentes',
     activity: 'Abrir o log de atividade em tempo real',
   },

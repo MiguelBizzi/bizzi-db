@@ -14,7 +14,7 @@ export const palette = {
     newFunction: 'Create New Function',
     toggleSidebar: 'Toggle Sidebar',
     erd: 'Open Interactive Visual Schema ERD',
-    metrics: 'Database Health & Slow Query Analytics',
+    metrics: 'Database Metrics',
     pending: 'Review Pending Changes',
     activity: 'Open Real-Time Activity Audit Stream',
   },

@@ -17,7 +17,7 @@ export const palette = {
     newFunction: 'Crear nueva función',
     toggleSidebar: 'Mostrar u ocultar barra lateral',
     erd: 'Abrir diagrama visual interactivo del esquema (ERD)',
-    metrics: 'Estado de la base de datos y análisis de consultas lentas',
+    metrics: 'Métricas de la base de datos',
     pending: 'Revisar cambios pendientes',
     activity: 'Abrir el registro de actividad en tiempo real',
   },

@@ -20,6 +20,10 @@ export const UPCOMING: UpcomingEntry | null = {
     {
       "kind": "fixed",
       "text": "On macOS and Linux, a MySQL connection to a remote server or through an SSH tunnel now always stays on the server you entered. Before, it could silently switch to a MySQL server running on your own computer if that one accepted the same user, password and database."
+    },
+    {
+      "kind": "fixed",
+      "text": "Database Metrics now shows only figures read from your database: active connections, total size, table count and storage by table. The queries per second and latency chart, cache hit ratio, connection limit, pool usage and \"Healthy\" status were placeholders, not measurements, and are gone. If you relied on them, check those values on your server."
     }
   ]
 };

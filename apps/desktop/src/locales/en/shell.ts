@@ -4,7 +4,7 @@ export const shell = {
     noConnections: 'No connections',
     pending: { one: '{amount} pending change', other: '{amount} pending changes' },
     pendingNone: 'Pending changes',
-    metrics: 'Database Metrics & Health',
+    metrics: 'Database Metrics',
     activityLog: 'Activity Audit Log',
     allConnections: 'All connections',
     connectingTo: 'Connecting to {name}',

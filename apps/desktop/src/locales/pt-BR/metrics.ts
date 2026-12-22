@@ -2,23 +2,16 @@ import type { Translation } from '@db/i18n';
 import type { metrics as en } from '../en/metrics';
 
 export const metrics = {
-  title: 'Desempenho e armazenamento do banco',
-  realtime: 'Análise em tempo real de {name} ({dialect})',
-  status: '🟢 Status: saudável',
-  throughput: 'Vazão (QPS)',
-  throughputTrend: '↑ +{percent} vs. 1 h atrás',
+  title: 'Métricas do banco de dados',
+  snapshot: 'Dados de {name} ({dialect}) do último carregamento do schema',
+  notReported: 'Não informado',
   activeConnections: 'Conexões ativas',
-  poolUtilization: 'Uso do pool: 36%',
-  cacheHitRatio: 'Taxa de acerto do cache',
-  bufferOptimal: 'Buffer pool ideal',
   totalStorage: 'Armazenamento total do banco',
   tablesAndViews: {
     zero: 'Nenhuma tabela ou view',
     one: '{amount} tabela e view',
     other: '{amount} tabelas e views',
   },
-  trend: 'Consultas por segundo e latência',
-  last30Minutes: 'Últimos 30 minutos',
   storage: {
     title: 'Distribuição do armazenamento',
     headline: {

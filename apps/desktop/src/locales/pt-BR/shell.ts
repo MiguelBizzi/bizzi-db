@@ -7,7 +7,7 @@ export const shell = {
     noConnections: 'Nenhuma conexão',
     pending: { one: '{amount} alteração pendente', other: '{amount} alterações pendentes' },
     pendingNone: 'Alterações pendentes',
-    metrics: 'Métricas e saúde do banco',
+    metrics: 'Métricas do banco de dados',
     activityLog: 'Log de atividade',
     allConnections: 'Todas as conexões',
     connectingTo: 'Conectando a {name}',

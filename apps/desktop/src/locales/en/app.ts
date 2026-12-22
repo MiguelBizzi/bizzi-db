@@ -12,7 +12,7 @@ export const app = {
     newCollection: 'New Collection',
     newTable: 'New Table Schema',
     erd: 'Schema ERD',
-    metrics: 'Health Metrics',
+    metrics: 'Database Metrics',
   },
   loading: 'Loading database schema…',
   connectingTo: 'Connecting to <name>{name}</name>',

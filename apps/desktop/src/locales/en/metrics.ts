@@ -1,17 +1,10 @@
 export const metrics = {
-  title: 'Database Performance & Storage Health',
-  realtime: 'Real-time analytics for {name} ({dialect})',
-  status: '🟢 Status: Healthy',
-  throughput: 'Throughput (QPS)',
-  throughputTrend: '↑ +{percent} vs 1h ago',
+  title: 'Database Metrics',
+  snapshot: 'Read from {name} ({dialect}) when its schema was last loaded',
+  notReported: 'Not reported',
   activeConnections: 'Active Connections',
-  poolUtilization: 'Pool utilization: 36%',
-  cacheHitRatio: 'Cache Hit Ratio',
-  bufferOptimal: 'Buffer pool optimal',
   totalStorage: 'Total DB Storage',
   tablesAndViews: { one: '{amount} tables & views', other: '{amount} tables & views' },
-  trend: 'Queries Per Second & Latency Trend',
-  last30Minutes: 'Last 30 Minutes',
   storage: {
     title: 'Storage Distribution',
     headline: {
