@@ -510,3 +510,29 @@ describe('applyParsedConnection with Supabase', () => {
     expect(applyParsedConnection(defaultConnectionForm(), value).name).toBe('postgres @ db.abc.supabase.co');
   });
 });
+
+describe('parseConnectionString for Supabase edge cases', () => {
+  const password = 'p@:/#%?';
+
+  test('decodes a password with URL characters', () => {
+    const encoded = encodeURIComponent(password);
+    for (const uri of [
+      `postgresql://postgres:${encoded}@db.abc.supabase.co:5432/postgres`,
+      `jdbc:postgresql://db.abc.supabase.co:5432/postgres?user=postgres&password=${encoded}`,
+    ]) {
+      expect(parsedOk(uri).value.password).toBe(password);
+    }
+  });
+
+  test('keeps a custom role before the project ref', () => {
+    const result = parsedOk('postgresql://limited.abc:pw@aws-0-eu-west-1.pooler.supabase.com:5432/postgres');
+    expect(result.value).toMatchObject({ dialect: 'Supabase', username: 'limited.abc', port: 5432 });
+    expect(result).not.toHaveProperty('notices');
+  });
+
+  test('applies the host rules to a pasted host in capitals, with spaces around the string', () => {
+    const result = parsedOk('  postgresql://postgres.abc:pw@AWS-0-EU-WEST-1.POOLER.SUPABASE.COM:6543/postgres \n');
+    expect(result.value).toMatchObject({ dialect: 'Supabase', port: 5432, sslMode: 'require' });
+    expect(result.notices).toEqual(['sessionPooler']);
+  });
+});

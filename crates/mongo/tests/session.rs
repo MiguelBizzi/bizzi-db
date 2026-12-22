@@ -1506,3 +1506,36 @@ async fn query_validator_round_trips() {
         .expect_err("name must be a string");
     drop_scratch(&target.collection).await;
 }
+
+/// Every object key in the serialized schema, at any depth.
+fn json_keys(value: &serde_json::Value, keys: &mut std::collections::BTreeSet<String>) {
+    match value {
+        serde_json::Value::Object(map) => {
+            for (key, value) in map {
+                keys.insert(key.clone());
+                json_keys(value, keys);
+            }
+        }
+        serde_json::Value::Array(items) => items.iter().for_each(|item| json_keys(item, keys)),
+        _ => {}
+    }
+}
+
+#[tokio::test]
+#[ignore = "requires local MongoDB (docker compose up -d --wait mongo)"]
+async fn introspect_has_no_platform_fields() {
+    let schema = connect(&root(""))
+        .await
+        .introspect()
+        .await
+        .expect("introspect");
+    assert!(!schema.collections.is_empty());
+    let mut keys = Default::default();
+    json_keys(
+        &serde_json::to_value(&schema).expect("serialize"),
+        &mut keys,
+    );
+    for field in ["managed", "rowsReadOnly", "rowSecurity", "policies"] {
+        assert!(!keys.contains(field), "{field}");
+    }
+}

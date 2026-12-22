@@ -1,3 +1,5 @@
+use std::time::Duration;
+
 use db_core::conformance::{assert_session, ConformanceSeed};
 use db_core::{
     Adapter, ConnectConfig, DatabaseDialect, DatabaseSchema, PlatformSection, QueryErrorCategory,
@@ -377,4 +379,409 @@ async fn the_overview_as_limited_fails_only_the_closed_sections() {
     for id in ["realtime", "security", "extensions"] {
         assert_eq!(section(&sections, id).error, None, "{id}");
     }
+}
+
+fn admin_config() -> ConnectConfig {
+    ConnectConfig {
+        user: std::env::var("TEST_SUPABASE_ADMIN_USER").unwrap_or_else(|_| "supabase_admin".into()),
+        pool_size: 1,
+        ..config()
+    }
+}
+
+/// Runs `body` against a new, empty database owned by `postgres`, and drops it even on failure.
+async fn in_new_database<F>(name: &str, body: impl FnOnce(ConnectConfig) -> F)
+where
+    F: std::future::Future<Output = ()> + Send + 'static,
+{
+    // Two checkouts share the local server.
+    let name = format!("{name}_{}", std::process::id());
+    let admin = connect_as(&admin_config()).await;
+    let drop_it = format!("DROP DATABASE IF EXISTS {name} WITH (FORCE)");
+    ddl(admin.as_ref(), &drop_it).await;
+    ddl(
+        admin.as_ref(),
+        &format!("CREATE DATABASE {name} OWNER postgres"),
+    )
+    .await;
+    let outcome = tokio::spawn(body(ConnectConfig {
+        database: name.clone(),
+        ..config()
+    }))
+    .await;
+    ddl(admin.as_ref(), &drop_it).await;
+    if let Err(failed) = outcome {
+        std::panic::resume_unwind(failed.into_panic());
+    }
+}
+
+async fn cell(session: &dyn Session, sql: &str) -> serde_json::Value {
+    let result = run(session, sql).await;
+    assert_eq!(result.error, None, "{sql}");
+    result.rows.expect("rows")[0]
+        .as_object()
+        .and_then(|row| row.values().next().cloned())
+        .expect("one column")
+}
+
+async fn backend_pid(session: &dyn Session) -> i64 {
+    cell(session, "SELECT pg_backend_pid()")
+        .await
+        .as_i64()
+        .expect("pid")
+}
+
+/// Stands in for a lost connection: ends the backend `pid`, once `when` holds for it.
+async fn terminate(killer: &dyn Session, pid: i64, when: &str) {
+    let sql = format!(
+        "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE pid = {pid} AND {when}"
+    );
+    for _ in 0..200 {
+        if !run(killer, &sql).await.rows.expect("rows").is_empty() {
+            return;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    panic!("backend {pid} never matched: {when}");
+}
+
+async fn one_connection() -> Box<dyn Session> {
+    connect_as(&ConnectConfig {
+        pool_size: 1,
+        ..config()
+    })
+    .await
+}
+
+const SLEEPING: &str = "state = 'active' AND query LIKE '%pg_sleep%'";
+
+#[tokio::test]
+#[ignore = "requires the Supabase seed (docker compose up -d --wait supabase)"]
+async fn a_query_that_loses_its_connection_fails_and_the_next_one_reconnects() {
+    let _guard = CATALOG.lock().await;
+    let (session, killer) = (one_connection().await, connect().await);
+    let pid = backend_pid(session.as_ref()).await;
+    let (result, ()) = tokio::join!(
+        run(session.as_ref(), "SELECT pg_sleep(30)"),
+        terminate(killer.as_ref(), pid, SLEEPING)
+    );
+    assert!(result.error.is_some());
+    assert_ne!(backend_pid(session.as_ref()).await, pid);
+}
+
+#[tokio::test]
+#[ignore = "requires the Supabase seed (docker compose up -d --wait supabase)"]
+async fn a_script_that_loses_its_connection_changes_nothing() {
+    let _guard = CATALOG.lock().await;
+    let (session, killer) = (one_connection().await, connect().await);
+    let bodies = "SELECT json_agg(body ORDER BY id)::text FROM public.open_notes";
+    let before = cell(session.as_ref(), bodies).await;
+    let pid = backend_pid(session.as_ref()).await;
+    let script =
+        "BEGIN; UPDATE public.open_notes SET body = 'bizzi cut off'; SELECT pg_sleep(30); COMMIT;";
+    let (results, ()) = tokio::join!(
+        session.execute(script, None),
+        terminate(killer.as_ref(), pid, SLEEPING)
+    );
+    let results = results.expect("execute");
+    assert!(results.iter().any(|result| result.error.is_some()));
+    assert_eq!(cell(session.as_ref(), bodies).await, before);
+}
+
+#[tokio::test]
+#[ignore = "requires the Supabase seed (docker compose up -d --wait supabase)"]
+async fn the_overview_recovers_from_a_lost_connection() {
+    let _guard = CATALOG.lock().await;
+    let (session, killer) = (one_connection().await, connect().await);
+
+    let pid = backend_pid(session.as_ref()).await;
+    terminate(killer.as_ref(), pid, "state = 'idle'").await;
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    let sections = session.platform_overview().await.unwrap().sections;
+    assert!(sections.iter().all(|section| section.error.is_none()));
+
+    // A lock holds the Auth section open long enough to cut it off.
+    let locker = one_connection().await;
+    ddl(locker.as_ref(), "BEGIN").await;
+    ddl(
+        locker.as_ref(),
+        "LOCK TABLE auth.users IN ACCESS EXCLUSIVE MODE",
+    )
+    .await;
+    let pid = backend_pid(session.as_ref()).await;
+    let (overview, ()) = tokio::join!(
+        session.platform_overview(),
+        terminate(killer.as_ref(), pid, "wait_event_type = 'Lock'")
+    );
+    ddl(locker.as_ref(), "ROLLBACK").await;
+    let sections = overview.unwrap().sections;
+    let failed: Vec<_> = sections
+        .iter()
+        .filter(|section| section.error.is_some())
+        .map(|section| section.id.as_str())
+        .collect();
+    assert_eq!(failed, ["auth"]);
+}
+
+#[tokio::test]
+#[ignore = "requires the Supabase seed (docker compose up -d --wait supabase)"]
+async fn more_requests_than_the_pool_holds_wait_their_turn() {
+    let _guard = CATALOG.lock().await;
+    let session = one_connection().await;
+    let session = session.as_ref();
+    let nap = "SELECT pg_sleep(0.1)";
+    let all = async {
+        tokio::join!(
+            run(session, nap),
+            run(session, nap),
+            run(session, nap),
+            session.introspect(),
+            session.schema_fingerprint(),
+            session.platform_overview(),
+        )
+    };
+    let (first, second, third, schema, fingerprint, overview) =
+        tokio::time::timeout(Duration::from_secs(20), all)
+            .await
+            .expect("no request is left waiting");
+    for result in [first, second, third] {
+        assert_eq!(result.error, None);
+    }
+    assert!(!schema.expect("introspect").tables.is_empty());
+    assert!(fingerprint.expect("fingerprint").contains(':'));
+    let overview = overview.expect("overview");
+    assert!(overview
+        .sections
+        .iter()
+        .all(|section| section.error.is_none()));
+}
+
+#[tokio::test]
+#[ignore = "requires the Supabase seed (docker compose up -d --wait supabase)"]
+async fn a_password_with_url_characters_connects() {
+    let _guard = CATALOG.lock().await;
+    let admin = connect().await;
+    let role = format!("bizzi_url_chars_{}", std::process::id());
+    let drop_role = format!("DROP ROLE IF EXISTS {role}");
+    ddl(admin.as_ref(), &drop_role).await;
+    ddl(
+        admin.as_ref(),
+        &format!("CREATE ROLE {role} LOGIN PASSWORD 'p@:/#%?%40 x'"),
+    )
+    .await;
+    let cfg = ConnectConfig {
+        user: role,
+        password: "p@:/#%?%40 x".into(),
+        ..config()
+    };
+    let right = SupabaseAdapter.test_connection(&cfg).await;
+    let decoded = SupabaseAdapter
+        .test_connection(&ConnectConfig {
+            password: "p@:/#%?@ x".into(),
+            ..cfg
+        })
+        .await;
+    ddl(admin.as_ref(), &drop_role).await;
+    right.expect("the password is sent as typed");
+    decoded.expect_err("a decoded password is another password");
+}
+
+#[tokio::test]
+#[ignore = "requires the Supabase seed (docker compose up -d --wait supabase)"]
+async fn a_drop_for_a_policy_someone_else_removed_changes_nothing() {
+    let _guard = CATALOG.lock().await;
+    in_new_database("bizzi_gone", |cfg| async move {
+        let session = connect_as(&cfg).await;
+        ddl(session.as_ref(), "CREATE TABLE public.notes (id int)").await;
+        // What "Approve all" sends for these two staged changes.
+        let script = "BEGIN;\n\
+                      ALTER TABLE \"public\".\"notes\" ENABLE ROW LEVEL SECURITY;\n\
+                      DROP POLICY \"gone\" ON \"public\".\"notes\";\n\
+                      COMMIT;";
+        let results = session.execute(script, None).await.expect("execute");
+        assert_eq!(results.len(), 3, "nothing runs after the failed statement");
+        let info = results[2].error_info.as_ref().expect("an error");
+        assert_eq!(
+            info.category,
+            QueryErrorCategory::Reference,
+            "{}",
+            info.message
+        );
+        let schema = session.introspect().await.expect("introspect");
+        assert_eq!(table(&schema, "public.notes").row_security, Some(false));
+    })
+    .await;
+}
+
+#[tokio::test]
+#[ignore = "requires the Supabase seed (docker compose up -d --wait supabase)"]
+async fn a_database_without_platform_schemas_loads_beside_one_that_has_them() {
+    let _guard = CATALOG.lock().await;
+    in_new_database("bizzi_bare", |cfg| async move {
+        let (bare, seeded) = (connect_as(&cfg).await, connect().await);
+
+        let schema = bare.introspect().await.expect("introspect");
+        assert!(schema.tables.is_empty());
+        bare.schema_fingerprint().await.expect("fingerprint");
+
+        let sections = bare.platform_overview().await.expect("overview").sections;
+        for id in ["auth", "storage"] {
+            let error = section(&sections, id).error.as_deref().expect(id);
+            assert!(error.contains("does not exist"), "{error}");
+        }
+        assert_eq!(
+            metrics(section(&sections, "realtime")),
+            [("published", 0), ("allTables", 0), ("exists", 0)]
+        );
+        assert_eq!(
+            metrics(section(&sections, "security")),
+            [("openTables", 0), ("bypassViews", 0)]
+        );
+        assert_eq!(section(&sections, "extensions").error, None);
+
+        let other = seeded.introspect().await.expect("introspect");
+        assert_eq!(table(&other, "public.todos").row_security, Some(true));
+        assert!(bare.introspect().await.unwrap().tables.is_empty());
+        let other = seeded.platform_overview().await.expect("overview");
+        assert_eq!(metrics(section(&other.sections, "auth"))[0], ("users", 3));
+    })
+    .await;
+}
+
+const ODD_TABLE: &str = "public.\"Order \"\"Items\"\" 🚀\"";
+
+#[tokio::test]
+#[ignore = "requires the Supabase seed (docker compose up -d --wait supabase)"]
+async fn odd_identifiers_types_and_policies_are_read_back() {
+    let _guard = CATALOG.lock().await;
+    in_new_database("bizzi_odd", |cfg| async move {
+        let session = connect_as(&cfg).await;
+        let session = session.as_ref();
+        for sql in [
+            "CREATE TYPE public.\"Mood 😀\" AS ENUM ('ok', 'not ok')".to_string(),
+            format!(
+                "CREATE TABLE {ODD_TABLE} (\"Unit Price\" numeric, \"Payload\" jsonb, \
+                 tags text[], ref uuid, mood public.\"Mood 😀\", note text)"
+            ),
+            format!(
+                "INSERT INTO {ODD_TABLE} VALUES \
+                 (1.5, '{{\"a\": [1]}}', ARRAY['x y', 'z'], \
+                  '00000000-0000-4000-8000-000000000001', 'not ok', NULL), \
+                 (NULL, NULL, '{{}}', NULL, NULL, '')"
+            ),
+            format!("ALTER TABLE {ODD_TABLE} ENABLE ROW LEVEL SECURITY"),
+            format!(
+                "CREATE POLICY \"say \"\"hi\"\"\" ON {ODD_TABLE} AS RESTRICTIVE FOR SELECT \
+                 TO anon, authenticated USING (note IS NULL)"
+            ),
+            format!("CREATE POLICY \"insert only\" ON {ODD_TABLE} FOR INSERT WITH CHECK (true)"),
+            "CREATE TABLE public.\"open \"\"odd\"\" ✓\" (id int)".to_string(),
+        ] {
+            ddl(session, &sql).await;
+        }
+
+        let schema = session.introspect().await.expect("introspect");
+        let odd = table(&schema, "public.Order \"Items\" 🚀");
+        assert_eq!(
+            odd.columns
+                .iter()
+                .map(|column| column.name.as_str())
+                .collect::<Vec<_>>(),
+            ["Unit Price", "Payload", "tags", "ref", "mood", "note"]
+        );
+        assert!(!odd
+            .columns
+            .iter()
+            .any(|column| column.is_primary == Some(true)));
+        assert_eq!(odd.row_security, Some(true));
+        let policies: Vec<_> = odd
+            .policies
+            .as_ref()
+            .expect("policies")
+            .iter()
+            .map(|p| {
+                let mut roles = p.roles.clone();
+                roles.sort();
+                (
+                    p.name.as_str(),
+                    p.command.as_str(),
+                    p.permissive,
+                    roles.join(","),
+                    p.using_expr.as_deref(),
+                    p.check_expr.as_deref(),
+                )
+            })
+            .collect();
+        assert_eq!(
+            policies,
+            [
+                (
+                    "insert only",
+                    "INSERT",
+                    true,
+                    "public".to_string(),
+                    None,
+                    Some("true")
+                ),
+                (
+                    "say \"hi\"",
+                    "SELECT",
+                    false,
+                    "anon,authenticated".to_string(),
+                    Some("(note IS NULL)"),
+                    None
+                ),
+            ]
+        );
+
+        let preview = session
+            .preview("public", &odd.name, 10, 0, &[])
+            .await
+            .expect("preview");
+        assert_eq!(preview.error, None);
+        let rows = preview.rows.expect("rows");
+        assert_eq!(rows.len(), 2);
+        assert_eq!(rows[0]["Unit Price"], 1.5);
+        assert_eq!(rows[0]["Payload"], "{\"a\": [1]}");
+        assert_eq!(rows[0]["tags"], "{\"x y\",z}");
+        assert_eq!(rows[0]["ref"], "00000000-0000-4000-8000-000000000001");
+        assert_eq!(rows[0]["mood"], "not ok");
+        assert_eq!(rows[0]["note"], serde_json::Value::Null);
+        assert_eq!(rows[1]["note"], "");
+
+        let sections = session
+            .platform_overview()
+            .await
+            .expect("overview")
+            .sections;
+        assert_eq!(
+            items(section(&sections, "security")),
+            ["openTable public.open \"odd\" ✓ "]
+        );
+
+        // The statement `accessDdl.ts` builds for that name.
+        let before = session.schema_fingerprint().await.expect("fingerprint");
+        ddl(
+            session,
+            &format!("DROP POLICY \"say \"\"hi\"\"\" ON {ODD_TABLE}"),
+        )
+        .await;
+        assert_ne!(session.schema_fingerprint().await.unwrap(), before);
+
+        let outside = connect_as(&cfg).await;
+        let before = session.schema_fingerprint().await.expect("fingerprint");
+        ddl(outside.as_ref(), &format!("DROP TABLE {ODD_TABLE}")).await;
+        assert_ne!(session.schema_fingerprint().await.unwrap(), before);
+        let after = session.introspect().await.expect("introspect");
+        assert_eq!(after.tables.len(), 1);
+        let gone = session
+            .preview("public", "Order \"Items\" 🚀", 10, 0, &[])
+            .await
+            .expect("preview");
+        assert_eq!(
+            gone.error_info.map(|info| info.category),
+            Some(QueryErrorCategory::Reference)
+        );
+    })
+    .await;
 }

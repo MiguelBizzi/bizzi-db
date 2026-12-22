@@ -25,7 +25,7 @@ struct TablePolicy {
     policy: PolicyDefinition,
 }
 
-pub(crate) const MANAGED_SCHEMAS: &[&str] = &[
+pub const MANAGED_SCHEMAS: &[&str] = &[
     "auth",
     "cron",
     "etl",

@@ -3,6 +3,14 @@ name = "db-supabase"
 version.workspace = true
 edition.workspace = true
 
+[features]
+# The live tests against a real Supabase project; off so `--include-ignored` never reaches them.
+cloud-tests = []
+
+[[test]]
+name = "cloud"
+required-features = ["cloud-tests"]
+
 [dependencies]
 async-trait.workspace = true
 db-core = { path = "../core" }

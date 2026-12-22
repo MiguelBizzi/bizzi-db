@@ -144,6 +144,8 @@ jobs:
       - run: cargo fmt --check
       # db-desktop needs the Linux webview libraries, so its clippy runs in the macOS build job and unit-linux.
       - run: cargo clippy --workspace --exclude db-desktop --all-targets --locked -- -D warnings
+      # Compiles the cloud tests, which only run by hand against a real project.
+      - run: cargo clippy -p db-supabase --features cloud-tests --all-targets --locked -- -D warnings
       - name: Test the DCO check
         run: bash .github/scripts/check-dco.test.sh
       - name: Test the changed-areas rules

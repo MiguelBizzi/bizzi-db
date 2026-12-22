@@ -339,3 +339,33 @@ async fn reset_clears_xact_abort() {
         .and_then(|value| value.as_i64());
     assert_eq!(value, Some(0));
 }
+
+/// Every object key in the serialized schema, at any depth.
+fn json_keys(value: &serde_json::Value, keys: &mut std::collections::BTreeSet<String>) {
+    match value {
+        serde_json::Value::Object(map) => {
+            for (key, value) in map {
+                keys.insert(key.clone());
+                json_keys(value, keys);
+            }
+        }
+        serde_json::Value::Array(items) => items.iter().for_each(|item| json_keys(item, keys)),
+        _ => {}
+    }
+}
+
+#[tokio::test]
+#[ignore = "requires local SQL Server (bun run db:up)"]
+async fn introspect_has_no_platform_fields() {
+    let _guard = schema_lock().await;
+    let schema = connect(None).await.introspect().await.expect("introspect");
+    assert!(!schema.tables.is_empty());
+    let mut keys = Default::default();
+    json_keys(
+        &serde_json::to_value(&schema).expect("serialize"),
+        &mut keys,
+    );
+    for field in ["managed", "rowsReadOnly", "rowSecurity", "policies"] {
+        assert!(!keys.contains(field), "{field}");
+    }
+}

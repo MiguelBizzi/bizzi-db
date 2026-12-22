@@ -566,6 +566,21 @@ describe('Supabase connection form', () => {
     expect(connectionFormErrors({ ...pooler, username: '' }, options).username).toBe('Required');
   });
 
+  test('checks a typed pooler host whatever its case and surrounding spaces', () => {
+    const typed = { ...pooler, host: '  AWS-0-EU-WEST-1.Pooler.Supabase.COM  ', port: 6543 };
+    expect(endpointIssueField(typed)).toBe('port');
+    expect(connectionFormToInput(typed).host).toBe('AWS-0-EU-WEST-1.Pooler.Supabase.COM');
+  });
+
+  test('accepts a custom role before the project ref', () => {
+    expect(connectionFormErrors({ ...pooler, username: 'limited.abc' }, options)).toEqual({});
+  });
+
+  test('sends a typed password as it is', () => {
+    const password = ' p@:/#%?%40 ';
+    expect(connectionFormToInput({ ...pooler, password }).password).toBe(password);
+  });
+
   test('a good pooler endpoint and other engines have no endpoint issue', () => {
     expect(connectionFormErrors(pooler, options)).toEqual({});
     expect(endpointIssueField(pooler)).toBeNull();

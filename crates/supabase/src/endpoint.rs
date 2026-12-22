@@ -117,6 +117,7 @@ mod tests {
             Err(POOLER_USER.to_string())
         );
         assert_eq!(check(POOLER, 5432, "postgres.abc"), Ok(()));
+        assert_eq!(check(POOLER, 5432, "limited.abc"), Ok(()));
     }
 
     #[test]

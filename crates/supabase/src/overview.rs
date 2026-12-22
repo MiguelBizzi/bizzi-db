@@ -305,6 +305,21 @@ mod tests {
 
     #[tokio::test]
     #[ignore = "requires the Supabase seed (docker compose up -d --wait supabase)"]
+    async fn a_publication_for_all_tables_is_reported() {
+        // Only a superuser may publish every table.
+        let data = after_as(
+            "supabase_admin",
+            "DROP PUBLICATION supabase_realtime; \
+             CREATE PUBLICATION supabase_realtime FOR ALL TABLES",
+            REALTIME_SQL,
+        )
+        .await;
+        assert_eq!(metric(&data, "exists"), 1);
+        assert_eq!(metric(&data, "allTables"), 1);
+    }
+
+    #[tokio::test]
+    #[ignore = "requires the Supabase seed (docker compose up -d --wait supabase)"]
     async fn a_missing_publication_publishes_nothing() {
         let data = after("DROP PUBLICATION supabase_realtime", REALTIME_SQL).await;
         assert_eq!(
