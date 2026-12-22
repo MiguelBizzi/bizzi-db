@@ -786,7 +786,7 @@ export const TableDataGrid: React.FC<TableDataGridProps> = ({
     }
     const text = cellCodec.editText(display, column);
     const target = column.foreignKey
-      ? resolveReferencedTable(tables, table, column.foreignKey)
+      ? resolveReferencedTable(tables, table, column.foreignKey, dialect)
       : undefined;
     if (column.foreignKey && target) {
       setEditingCell(null);
@@ -937,7 +937,7 @@ export const TableDataGrid: React.FC<TableDataGridProps> = ({
     event.preventDefault();
     event.stopPropagation();
     const gen = ++fkLookupGen.current;
-    const target = resolveReferencedTable(tables, table, fk);
+    const target = resolveReferencedTable(tables, table, fk, dialect);
     setFkFloater({
       targetTableName: fk.targetTable,
       targetColumn: fk.targetColumn,

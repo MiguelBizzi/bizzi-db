@@ -1,15 +1,29 @@
+import { dialectMeta } from '@db/database';
 import type { ColumnDefinition, DatabaseDialect, FilterClause, TableSchema } from '../types';
 import { sqlLiteral as typedSqlLiteral } from './dataExport';
 import { ident, pagedSql, qualify } from './dialectQuote';
 import { filterFromCell } from './tableCellActions';
 
+function sameIgnoringCase(a: string, b: string): boolean {
+  return a.toLowerCase() === b.toLowerCase();
+}
+
 export function resolveReferencedTable(
   tables: TableSchema[],
   source: TableSchema,
-  fk: NonNullable<ColumnDefinition['foreignKey']>
+  fk: NonNullable<ColumnDefinition['foreignKey']>,
+  dialect?: DatabaseDialect
 ): TableSchema | undefined {
   const byName = tables.filter((table) => table.name === fk.targetTable);
-  if (fk.targetSchema) return byName.find((table) => table.schema === fk.targetSchema);
+  const { targetSchema } = fk;
+  if (targetSchema) {
+    const exact = byName.find((table) => table.schema === targetSchema);
+    if (exact || !dialect || !dialectMeta(dialect)?.capabilities.caseInsensitiveNames) return exact;
+    const [only, ...others] = tables.filter(
+      (table) => sameIgnoringCase(table.schema, targetSchema) && sameIgnoringCase(table.name, fk.targetTable)
+    );
+    return others.length === 0 ? only : undefined;
+  }
   const sameSchema = byName.find((table) => table.schema === source.schema);
   return sameSchema ?? (byName.length === 1 ? byName[0] : undefined);
 }

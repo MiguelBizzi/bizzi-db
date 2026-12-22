@@ -166,3 +166,19 @@ describe('buildErdEdges', () => {
     }
   });
 });
+
+describe('a reference spelled in another case', () => {
+  const users = table('users', { id: 'Shop.users', schema: 'Shop' });
+  const orders = table('orders', {
+    id: 'Shop.orders',
+    schema: 'Shop',
+    columns: [column('user_id', { foreignKey: { targetSchema: 'shop', targetTable: 'Users', targetColumn: 'id' } })],
+  });
+  const edges = (dialect: 'MySQL' | 'PostgreSQL') =>
+    buildErdEdges(layoutErd([users, orders], {}, dialect), dialect);
+
+  test('is drawn on MySQL only', () => {
+    expect(edges('MySQL').map((edge) => edge.targetTableId)).toEqual(['Shop.users']);
+    expect(edges('PostgreSQL')).toEqual([]);
+  });
+});

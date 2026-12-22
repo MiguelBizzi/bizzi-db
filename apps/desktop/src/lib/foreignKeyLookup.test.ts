@@ -76,6 +76,38 @@ describe('resolveReferencedTable', () => {
     expect(resolveReferencedTable(others.slice(1), orders, fk)?.id).toBe('billing.users');
   });
 
+  describe('where names are compared without case', () => {
+    const orders = table('orders', { id: 'Shop.orders', schema: 'Shop' });
+    const users = table('users', { id: 'Shop.users', schema: 'Shop' });
+    const fk = { targetTable: 'Users', targetColumn: 'id', targetSchema: 'shop' };
+
+    test('MySQL finds the only table that differs from the reference in case', () => {
+      expect(resolveReferencedTable([orders, users], orders, fk, 'MySQL')?.id).toBe('Shop.users');
+    });
+
+    test('an exact match wins over one that differs in case', () => {
+      const exact = table('Users', { id: 'shop.Users', schema: 'shop' });
+      expect(resolveReferencedTable([users, exact], orders, fk, 'MySQL')?.id).toBe('shop.Users');
+    });
+
+    test('two candidates that differ only in case match neither', () => {
+      const twin = table('users', { id: 'SHOP.users', schema: 'SHOP' });
+      expect(resolveReferencedTable([users, twin], orders, fk, 'MySQL')).toBeUndefined();
+    });
+
+    test('never reaches another schema', () => {
+      const other = table('users', { id: 'auth.users', schema: 'auth' });
+      expect(resolveReferencedTable([other], orders, fk, 'MySQL')).toBeUndefined();
+    });
+
+    test('other engines stay exact', () => {
+      for (const dialect of ['PostgreSQL', 'Supabase', 'SQLServer'] as const) {
+        expect(resolveReferencedTable([orders, users], orders, fk, dialect)).toBeUndefined();
+      }
+      expect(resolveReferencedTable([orders, users], orders, fk)).toBeUndefined();
+    });
+  });
+
   test('returns undefined when the target table is missing', () => {
     expect(
       resolveReferencedTable([table('orders')], table('orders'), {

@@ -65,6 +65,12 @@ export interface EngineCapabilities {
   rowSecurity: boolean;
   /** The engine reports a project overview. */
   platformOverview: boolean;
+  /**
+   * A foreign key may report its target in another case than the catalog lists it. MySQL with
+   * `lower_case_table_names` 1 or 2 ignores case, and with 2 it keeps the case the `REFERENCES`
+   * clause was written in.
+   */
+  caseInsensitiveNames: boolean;
 }
 
 /** The SQL a dialect speaks. DDL builders and column types are looked up by it. */
@@ -230,6 +236,7 @@ const NATIVE_DIALECTS: Record<SqlFamily, DialectMeta> = {
       identityColumns: false,
       rowSecurity: false,
       platformOverview: false,
+      caseInsensitiveNames: false,
     },
   },
   MySQL: {
@@ -286,6 +293,7 @@ const NATIVE_DIALECTS: Record<SqlFamily, DialectMeta> = {
       identityColumns: false,
       rowSecurity: false,
       platformOverview: false,
+      caseInsensitiveNames: true,
     },
   },
   SQLServer: {
@@ -362,6 +370,7 @@ const NATIVE_DIALECTS: Record<SqlFamily, DialectMeta> = {
       identityColumns: true,
       rowSecurity: false,
       platformOverview: false,
+      caseInsensitiveNames: false,
     },
   },
 };
