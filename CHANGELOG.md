@@ -25,6 +25,10 @@ Bizzi DB now has Supabase as its own database type, with your tables, row level 
 - A Supabase connection can open up to three connections more than its pool size, for schema checks, the overview and the user search. The connection form shows the total under Pool Size, so you can stay within your project's limit.
 - Once you save a Supabase connection, do not go back to version 0.1.31 or earlier on the same computer. Those versions cannot load your saved connections, and opening one clears your open tabs, including query text you had not saved. The connections come back when you return to this version or a newer one.
 
+### Better
+
+- PostgreSQL and Supabase databases open much faster when the server is far away, and so does refreshing the schema. The app now asks for everything it needs at once instead of one question at a time.
+
 ### Fixed
 
 - A connection started from Connect New Database… in the connection switcher can now be tested and saved.

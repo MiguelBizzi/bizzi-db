@@ -62,6 +62,10 @@ export const UPCOMING: UpcomingEntry | null = {
       "text": "Once you save a Supabase connection, do not go back to version 0.1.31 or earlier on the same computer. Those versions cannot load your saved connections, and opening one clears your open tabs, including query text you had not saved. The connections come back when you return to this version or a newer one."
     },
     {
+      "kind": "better",
+      "text": "PostgreSQL and Supabase databases open much faster when the server is far away, and so does refreshing the schema. The app now asks for everything it needs at once instead of one question at a time."
+    },
+    {
       "kind": "fixed",
       "text": "A connection started from Connect New Database… in the connection switcher can now be tested and saved."
     },

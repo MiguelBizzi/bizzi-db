@@ -9,8 +9,10 @@ use db_core::{
     QueryError, QueryErrorCategory, QueryExecutionResult, RoutineSource, Session, TableFilter,
 };
 use deadpool_postgres::{ManagerConfig, Pool, PoolError, RecyclingMethod, Runtime};
-use tokio_postgres::types::{ToSql, Type};
-use tokio_postgres::{config::SslMode, error::Severity, NoTls, SimpleQueryMessage};
+use tokio_postgres::types::{FromSql, ToSql, Type};
+use tokio_postgres::{
+    config::SslMode, error::Severity, Error as PgError, NoTls, Row, SimpleQueryMessage,
+};
 use uuid::Uuid;
 
 use crate::connect_error::connect_failure;
@@ -328,35 +330,26 @@ impl PostgresSession {
             Err(e) => Err(AdapterError::msg(e.to_string())),
         }
     }
-
-    async fn query_one_i64(&self, sql: &str) -> Result<i64, AdapterError> {
-        let client = self.client().await?;
-        let row = client
-            .query_one(sql, &[])
-            .await
-            .map_err(|e| AdapterError::msg(e.to_string()))?;
-        row.try_get::<_, i64>(0)
-            .or_else(|_| row.try_get::<_, i32>(0).map(|v| v as i64))
-            .map_err(|e| AdapterError::msg(e.to_string()))
-    }
-
-    async fn query_one_string(&self, sql: &str) -> Result<String, AdapterError> {
-        let client = self.client().await?;
-        let row = client
-            .query_one(sql, &[])
-            .await
-            .map_err(|e| AdapterError::msg(e.to_string()))?;
-        row.try_get(0).map_err(|e| AdapterError::msg(e.to_string()))
-    }
-
-    async fn query_rows(&self, sql: &str) -> Result<Vec<tokio_postgres::Row>, AdapterError> {
-        self.client()
-            .await?
-            .query(sql, &[])
-            .await
-            .map_err(|e| AdapterError::msg(e.to_string()))
-    }
 }
+
+/// One round trip, unlike `Client::query`, which prepares the statement in another. Reads that are
+/// polled together on one client also share theirs, and each still has its own error.
+async fn read_rows(client: &deadpool_postgres::Client, sql: &str) -> Result<Vec<Row>, PgError> {
+    client.query_typed(sql, &[]).await
+}
+
+/// The first column of the only row.
+async fn read_value<T>(client: &deadpool_postgres::Client, sql: &str) -> Result<T, PgError>
+where
+    T: for<'a> FromSql<'a>,
+{
+    client.query_typed_one(sql, &[]).await?.try_get(0)
+}
+
+fn driver_error(error: PgError) -> AdapterError {
+    AdapterError::msg(error.to_string())
+}
+
 struct PageRequest {
     limit: i64,
     offset: i64,
@@ -656,140 +649,205 @@ FROM (
 "#;
 
 async fn schema_fingerprint(session: &PostgresSession) -> Result<String, AdapterError> {
-    session.query_one_string(SCHEMA_FINGERPRINT_SQL).await
+    let client = session.client().await?;
+    read_value(&client, SCHEMA_FINGERPRINT_SQL)
+        .await
+        .map_err(driver_error)
+}
+
+const TABLE_QUERY: &str = r#"
+SELECT
+  n.nspname::text AS schema_name,
+  c.relname::text AS table_name,
+  c.relkind::text AS kind,
+  COALESCE(c.reltuples, 0)::bigint AS est_rows,
+  COALESCE(pg_total_relation_size(c.oid), 0)::bigint AS size_bytes,
+  COALESCE(obj_description(c.oid, 'pg_class'), '')::text AS comment,
+  CASE WHEN c.relkind IN ('v', 'm') THEN pg_get_viewdef(c.oid, true)::text END AS view_sql
+FROM pg_class c
+JOIN pg_namespace n ON n.oid = c.relnamespace
+WHERE n.nspname NOT IN ('pg_catalog', 'information_schema', 'pg_toast')
+  AND c.relkind IN ('r', 'p', 'v', 'm')
+ORDER BY n.nspname, c.relname
+"#;
+
+const COLUMN_QUERY: &str = r#"
+SELECT
+  n.nspname::text,
+  c.relname::text,
+  a.attname::text,
+  pg_catalog.format_type(a.atttypid, a.atttypmod)::text,
+  NOT a.attnotnull AS is_nullable,
+  COALESCE(pg_get_expr(ad.adbin, ad.adrelid), '')::text AS default_value,
+  COALESCE(col_description(c.oid, a.attnum), '')::text AS comment,
+  COALESCE((
+    SELECT array_agg(e.enumlabel::text ORDER BY e.enumsortorder)
+    FROM pg_enum e
+    WHERE e.enumtypid = CASE
+      WHEN t.typtype = 'e' THEN t.oid
+      WHEN et.typtype = 'e' THEN et.oid
+      ELSE NULL
+    END
+  ), ARRAY[]::text[]) AS enum_values
+FROM pg_attribute a
+JOIN pg_class c ON c.oid = a.attrelid
+JOIN pg_namespace n ON n.oid = c.relnamespace
+JOIN pg_type t ON t.oid = a.atttypid
+LEFT JOIN pg_type et ON et.oid = t.typelem
+LEFT JOIN pg_attrdef ad ON ad.adrelid = a.attrelid AND ad.adnum = a.attnum
+WHERE a.attnum > 0
+  AND NOT a.attisdropped
+  AND n.nspname NOT IN ('pg_catalog', 'information_schema', 'pg_toast')
+  AND c.relkind IN ('r', 'p', 'v', 'm')
+ORDER BY n.nspname, c.relname, a.attnum
+"#;
+
+const PRIMARY_KEY_QUERY: &str = r#"
+SELECT
+  n.nspname::text,
+  c.relname::text,
+  a.attname::text
+FROM pg_index i
+JOIN pg_class c ON c.oid = i.indrelid
+JOIN pg_namespace n ON n.oid = c.relnamespace
+JOIN pg_attribute a ON a.attrelid = c.oid AND a.attnum = ANY (i.indkey)
+WHERE i.indisprimary
+  AND n.nspname NOT IN ('pg_catalog', 'information_schema', 'pg_toast')
+"#;
+
+const FOREIGN_KEY_QUERY: &str = r#"
+SELECT
+  n.nspname::text,
+  src.relname::text,
+  src_att.attname::text,
+  tn.nspname::text,
+  tgt.relname::text,
+  tgt_att.attname::text,
+  COALESCE(confdeltype::text, '')
+FROM pg_constraint con
+JOIN pg_class src ON src.oid = con.conrelid
+JOIN pg_namespace n ON n.oid = src.relnamespace
+JOIN pg_class tgt ON tgt.oid = con.confrelid
+JOIN pg_namespace tn ON tn.oid = tgt.relnamespace
+JOIN unnest(con.conkey) WITH ORDINALITY AS src_cols(attnum, ord) ON true
+JOIN unnest(con.confkey) WITH ORDINALITY AS tgt_cols(attnum, ord) ON src_cols.ord = tgt_cols.ord
+JOIN pg_attribute src_att ON src_att.attrelid = src.oid AND src_att.attnum = src_cols.attnum
+JOIN pg_attribute tgt_att ON tgt_att.attrelid = tgt.oid AND tgt_att.attnum = tgt_cols.attnum
+WHERE con.contype = 'f'
+  AND n.nspname NOT IN ('pg_catalog', 'information_schema', 'pg_toast')
+"#;
+
+/// The reads that need no other's answer, sent together. The ones with a default do not fail the
+/// introspection.
+struct FirstReads {
+    version: String,
+    server_version_num: i32,
+    db_name: String,
+    active_connections: i64,
+    total_size: i64,
+    languages: Vec<String>,
+    tables: Result<Vec<Row>, PgError>,
+    columns: Result<Vec<Row>, PgError>,
+    primary_keys: Result<Vec<Row>, PgError>,
+    foreign_keys: Result<Vec<Row>, PgError>,
+}
+
+impl FirstReads {
+    async fn on(client: &deadpool_postgres::Client) -> Self {
+        let (
+            version,
+            server_version_num,
+            db_name,
+            active_connections,
+            total_size,
+            languages,
+            tables,
+            columns,
+            primary_keys,
+            foreign_keys,
+        ) = tokio::join!(
+            read_value(client, "SELECT version()"),
+            read_value::<String>(client, "SHOW server_version_num"),
+            read_value(client, "SELECT current_database()"),
+            read_value(client, "SELECT COUNT(*)::bigint FROM pg_stat_activity"),
+            read_value(
+                client,
+                "SELECT pg_database_size(current_database())::bigint"
+            ),
+            read_rows(client, LANGUAGE_QUERY),
+            read_rows(client, TABLE_QUERY),
+            read_rows(client, COLUMN_QUERY),
+            read_rows(client, PRIMARY_KEY_QUERY),
+            read_rows(client, FOREIGN_KEY_QUERY),
+        );
+        Self {
+            version: version.unwrap_or_else(|_| "PostgreSQL".to_string()),
+            server_version_num: server_version_num
+                .ok()
+                .and_then(|v| v.trim().parse().ok())
+                .unwrap_or(0),
+            db_name: db_name.unwrap_or_else(|_| "postgres".to_string()),
+            active_connections: active_connections.unwrap_or(0),
+            total_size: total_size.unwrap_or(0),
+            languages: languages
+                .map(|rows| rows.iter().map(|row| row.get(0)).collect())
+                .unwrap_or_default(),
+            tables,
+            columns,
+            primary_keys,
+            foreign_keys,
+        }
+    }
+
+    fn lost_connection(&self) -> bool {
+        [
+            &self.tables,
+            &self.columns,
+            &self.primary_keys,
+            &self.foreign_keys,
+        ]
+        .into_iter()
+        .any(|read| read.as_ref().is_err_and(PgError::is_closed))
+    }
 }
 
 async fn introspect(session: &PostgresSession) -> Result<DatabaseSchema, AdapterError> {
-    let version = session
-        .query_one_string("SELECT version()")
-        .await
-        .unwrap_or_else(|_| "PostgreSQL".to_string());
-    let server_version_num = session
-        .query_one_string("SHOW server_version_num")
-        .await
-        .ok()
-        .and_then(|v| v.trim().parse::<i32>().ok())
-        .unwrap_or(0);
-    let db_name = session
-        .query_one_string("SELECT current_database()")
-        .await
-        .unwrap_or_else(|_| "postgres".to_string());
-    let active_connections = session
-        .query_one_i64("SELECT COUNT(*)::bigint FROM pg_stat_activity")
-        .await
-        .unwrap_or(0);
-    let total_size = session
-        .query_one_i64("SELECT pg_database_size(current_database())::bigint")
-        .await
-        .unwrap_or(0);
+    let mut client = session.client().await?;
+    let mut first = FirstReads::on(&client).await;
+    // The pool cannot tell that the server dropped an idle connection until something is sent on it.
+    if first.lost_connection() {
+        drop(client);
+        client = session.client().await?;
+        first = FirstReads::on(&client).await;
+    }
+    let FirstReads {
+        version,
+        server_version_num,
+        db_name,
+        active_connections,
+        total_size,
+        languages,
+        tables,
+        columns,
+        primary_keys,
+        foreign_keys,
+    } = first;
+    let table_rows = tables.map_err(driver_error)?;
+    let column_rows = columns.map_err(driver_error)?;
+    let pk_rows = primary_keys.map_err(driver_error)?;
+    let fk_rows = foreign_keys.map_err(driver_error)?;
 
-    let table_rows = session
-        .query_rows(
-            r#"
-            SELECT
-              n.nspname::text AS schema_name,
-              c.relname::text AS table_name,
-              c.relkind::text AS kind,
-              COALESCE(c.reltuples, 0)::bigint AS est_rows,
-              COALESCE(pg_total_relation_size(c.oid), 0)::bigint AS size_bytes,
-              COALESCE(obj_description(c.oid, 'pg_class'), '')::text AS comment,
-              CASE WHEN c.relkind IN ('v', 'm') THEN pg_get_viewdef(c.oid, true)::text END AS view_sql
-            FROM pg_class c
-            JOIN pg_namespace n ON n.oid = c.relnamespace
-            WHERE n.nspname NOT IN ('pg_catalog', 'information_schema', 'pg_toast')
-              AND c.relkind IN ('r', 'p', 'v', 'm')
-            ORDER BY n.nspname, c.relname
-            "#,
-        )
-        .await?;
-
-    let column_rows = session
-        .query_rows(
-            r#"
-            SELECT
-              n.nspname::text,
-              c.relname::text,
-              a.attname::text,
-              pg_catalog.format_type(a.atttypid, a.atttypmod)::text,
-              NOT a.attnotnull AS is_nullable,
-              COALESCE(pg_get_expr(ad.adbin, ad.adrelid), '')::text AS default_value,
-              COALESCE(col_description(c.oid, a.attnum), '')::text AS comment,
-              COALESCE((
-                SELECT array_agg(e.enumlabel::text ORDER BY e.enumsortorder)
-                FROM pg_enum e
-                WHERE e.enumtypid = CASE
-                  WHEN t.typtype = 'e' THEN t.oid
-                  WHEN et.typtype = 'e' THEN et.oid
-                  ELSE NULL
-                END
-              ), ARRAY[]::text[]) AS enum_values
-            FROM pg_attribute a
-            JOIN pg_class c ON c.oid = a.attrelid
-            JOIN pg_namespace n ON n.oid = c.relnamespace
-            JOIN pg_type t ON t.oid = a.atttypid
-            LEFT JOIN pg_type et ON et.oid = t.typelem
-            LEFT JOIN pg_attrdef ad ON ad.adrelid = a.attrelid AND ad.adnum = a.attnum
-            WHERE a.attnum > 0
-              AND NOT a.attisdropped
-              AND n.nspname NOT IN ('pg_catalog', 'information_schema', 'pg_toast')
-              AND c.relkind IN ('r', 'p', 'v', 'm')
-            ORDER BY n.nspname, c.relname, a.attnum
-            "#,
-        )
-        .await?;
-
-    let pk_rows = session
-        .query_rows(
-            r#"
-            SELECT
-              n.nspname::text,
-              c.relname::text,
-              a.attname::text
-            FROM pg_index i
-            JOIN pg_class c ON c.oid = i.indrelid
-            JOIN pg_namespace n ON n.oid = c.relnamespace
-            JOIN pg_attribute a ON a.attrelid = c.oid AND a.attnum = ANY (i.indkey)
-            WHERE i.indisprimary
-              AND n.nspname NOT IN ('pg_catalog', 'information_schema', 'pg_toast')
-            "#,
-        )
-        .await?;
-
-    let fk_rows = session
-        .query_rows(
-            r#"
-            SELECT
-              n.nspname::text,
-              src.relname::text,
-              src_att.attname::text,
-              tn.nspname::text,
-              tgt.relname::text,
-              tgt_att.attname::text,
-              COALESCE(confdeltype::text, '')
-            FROM pg_constraint con
-            JOIN pg_class src ON src.oid = con.conrelid
-            JOIN pg_namespace n ON n.oid = src.relnamespace
-            JOIN pg_class tgt ON tgt.oid = con.confrelid
-            JOIN pg_namespace tn ON tn.oid = tgt.relnamespace
-            JOIN unnest(con.conkey) WITH ORDINALITY AS src_cols(attnum, ord) ON true
-            JOIN unnest(con.confkey) WITH ORDINALITY AS tgt_cols(attnum, ord) ON src_cols.ord = tgt_cols.ord
-            JOIN pg_attribute src_att ON src_att.attrelid = src.oid AND src_att.attnum = src_cols.attnum
-            JOIN pg_attribute tgt_att ON tgt_att.attrelid = tgt.oid AND tgt_att.attnum = tgt_cols.attnum
-            WHERE con.contype = 'f'
-              AND n.nspname NOT IN ('pg_catalog', 'information_schema', 'pg_toast')
-            "#,
-        )
-        .await?;
-
-    let index_rows = session.query_rows(&index_query(server_version_num)).await?;
-    let routine_rows = session
-        .query_rows(&routine_query(server_version_num))
-        .await?;
-    let languages: Vec<String> = session
-        .query_rows(LANGUAGE_QUERY)
-        .await
-        .map(|rows| rows.iter().map(|row| row.get(0)).collect())
-        .unwrap_or_default();
+    let (index_sql, routine_sql) = (
+        index_query(server_version_num),
+        routine_query(server_version_num),
+    );
+    let (index_rows, routine_rows) = tokio::join!(
+        read_rows(&client, &index_sql),
+        read_rows(&client, &routine_sql)
+    );
+    let index_rows = index_rows.map_err(driver_error)?;
+    let routine_rows = routine_rows.map_err(driver_error)?;
+    drop(client);
 
     use db_core::{ColumnDefinition, ForeignKeyRef, IndexDefinition, TableSchema};
     use std::collections::HashMap;

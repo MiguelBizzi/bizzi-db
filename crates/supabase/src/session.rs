@@ -71,11 +71,11 @@ impl SupabaseSession {
 #[async_trait]
 impl Session for SupabaseSession {
     async fn introspect(&self) -> Result<DatabaseSchema, AdapterError> {
-        let mut schema = self.inner.introspect().await?;
+        // A failed read leaves row security unknown; the schema still loads.
+        let facts = async { Ok(access_facts(&self.reader).await.ok()) };
+        let (mut schema, facts) = tokio::try_join!(self.inner.introspect(), facts)?;
         schema.dialect = DatabaseDialect::Supabase;
         catalog::mark_managed(&mut schema);
-        // A failed read leaves row security unknown; the schema still loads.
-        let facts = access_facts(&self.reader).await.ok();
         self.access().missing = facts.is_none();
         if let Some(facts) = facts {
             catalog::apply_access(&mut schema, facts);
@@ -84,8 +84,8 @@ impl Session for SupabaseSession {
     }
 
     async fn schema_fingerprint(&self) -> Result<String, AdapterError> {
-        let inner = self.inner.schema_fingerprint().await?;
-        let read = self.reader.read(ACCESS_FINGERPRINT_SQL).await;
+        let read = async { Ok(self.reader.read(ACCESS_FINGERPRINT_SQL).await) };
+        let (inner, read) = tokio::try_join!(self.inner.schema_fingerprint(), read)?;
         let mut state = self.access();
         if let Ok(Value::String(hash)) = read {
             state.last_hash = Some(hash);
@@ -159,6 +159,7 @@ pub(crate) mod fake {
     };
     use db_postgres::ReadFailure;
     use serde_json::Value;
+    use tokio::sync::Barrier;
 
     use crate::reader::Source;
 
@@ -175,11 +176,19 @@ pub(crate) mod fake {
         pub(crate) script: Mutex<VecDeque<Result<Value, String>>>,
         pub(crate) tables: Vec<TableSchema>,
         pub(crate) calls: Arc<Mutex<Vec<String>>>,
+        /// Holds each schema or catalog read until as many as it counts have started.
+        pub(crate) together: Option<Arc<Barrier>>,
     }
 
     impl FakeSession {
         fn record(&self, call: String) {
             self.calls.lock().unwrap().push(call);
+        }
+
+        async fn wait_for_the_others(&self) {
+            if let Some(together) = &self.together {
+                together.wait().await;
+            }
         }
 
         fn answer(&self, sql: &str) -> Result<Result<Value, String>, AdapterError> {
@@ -199,6 +208,7 @@ pub(crate) mod fake {
     impl Source for FakeSession {
         async fn read(&self, sql: &str, _params: &[&str]) -> Result<Option<String>, ReadFailure> {
             self.record(format!("read {sql}"));
+            self.wait_for_the_others().await;
             let answer = self.answer(sql).map_err(ReadFailure::Refused)?;
             let rows = answer.map_err(|message| {
                 let gone = message.starts_with(GONE);
@@ -241,6 +251,7 @@ pub(crate) mod fake {
     impl Session for FakeSession {
         async fn introspect(&self) -> Result<DatabaseSchema, AdapterError> {
             self.record("introspect".into());
+            self.wait_for_the_others().await;
             Ok(DatabaseSchema {
                 id: String::new(),
                 name: "postgres".into(),
@@ -264,6 +275,7 @@ pub(crate) mod fake {
 
         async fn schema_fingerprint(&self) -> Result<String, AdapterError> {
             self.record("schema_fingerprint".into());
+            self.wait_for_the_others().await;
             Ok("abc".into())
         }
 
@@ -318,13 +330,15 @@ pub(crate) mod fake {
 
 #[cfg(test)]
 mod tests {
-    use std::sync::Mutex;
+    use std::sync::{Arc, Mutex};
+    use std::time::Duration;
 
     use db_core::{
         DatabaseDialect, FilterOperator, PlatformGroup, Session, TableFilter, TableSchema,
     };
     use serde_json::json;
     use tokio::net::TcpListener;
+    use tokio::sync::Barrier;
 
     use super::fake::FakeSession;
     use super::SupabaseSession;
@@ -466,6 +480,32 @@ mod tests {
         assert_ne!(third, second);
         session.introspect().await.unwrap();
         assert_eq!(session.schema_fingerprint().await.unwrap(), third);
+    }
+
+    #[tokio::test]
+    async fn the_access_reads_do_not_wait_for_the_reads_of_the_pool() {
+        let together = Some(Arc::new(Barrier::new(2)));
+        let facts = json!({ "tables": [], "policies": [], "views": [] });
+        let session = SupabaseSession::new(
+            Box::new(FakeSession {
+                together: together.clone(),
+                ..FakeSession::default()
+            }),
+            reader(FakeSession {
+                script: Mutex::new([Ok(row(json!("one"))), Ok(row(facts))].into()),
+                together,
+                ..FakeSession::default()
+            }),
+            unread(),
+            unread(),
+        );
+        let reads = async {
+            assert_eq!(session.schema_fingerprint().await.unwrap(), "abc:one");
+            session.introspect().await.unwrap();
+        };
+        tokio::time::timeout(Duration::from_secs(5), reads)
+            .await
+            .expect("both reads start without waiting for the other");
     }
 
     #[tokio::test]
