@@ -23,6 +23,17 @@ function endpointIssue({ host, port, user }: { host: string; port: number; user:
   return user.includes('.') ? null : 'poolerUser';
 }
 
+const PROJECT_REF = /^[a-z0-9]{20}$/;
+
+function platformProject({ host, user }: { host: string; user: string }) {
+  const address = host.toLowerCase();
+  const ref = sharedPoolerProject(address, user) ?? /^db\.([^.]+)\.supabase\.co$/.exec(address)?.[1] ?? '';
+  return {
+    ref: PROJECT_REF.test(ref) ? ref : undefined,
+    region: /^[a-z]+-\d+-([a-z]+(?:-[a-z]+)+-\d+)\.pooler\.supabase\.com$/.exec(address)?.[1],
+  };
+}
+
 export function supabaseDialect(postgres: DialectMeta): DialectMeta {
   return {
     ...postgres,
@@ -35,6 +46,7 @@ export function supabaseDialect(postgres: DialectMeta): DialectMeta {
     defaultPoolSize: 4,
     hostSuffixes: ['supabase.co', 'supabase.com'],
     endpointIssue,
+    platformProject,
     capabilities: {
       ...postgres.capabilities,
       rowSecurity: true,

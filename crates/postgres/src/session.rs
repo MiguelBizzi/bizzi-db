@@ -9,7 +9,7 @@ use db_core::{
     QueryError, QueryErrorCategory, QueryExecutionResult, RoutineSource, Session, TableFilter,
 };
 use deadpool_postgres::{ManagerConfig, Pool, PoolError, RecyclingMethod, Runtime};
-use tokio_postgres::{config::SslMode, NoTls, SimpleQueryMessage};
+use tokio_postgres::{config::SslMode, error::Severity, NoTls, SimpleQueryMessage};
 use uuid::Uuid;
 
 use crate::connect_error::connect_failure;
@@ -218,6 +218,48 @@ fn create_pool(cfg: &ConnectConfig, extra_roots_pem: &[&[u8]]) -> Result<Pool, A
         .map_err(|e| AdapterError::msg(e.to_string()))
 }
 
+/// Why `read_only` has no answer.
+#[derive(Debug)]
+pub enum ReadFailure {
+    /// No connection could be opened, or it ended before the answer.
+    Disconnected(AdapterError),
+    /// The server refused the query, and the connection goes on.
+    Refused(AdapterError),
+}
+
+impl ReadFailure {
+    fn of(error: &tokio_postgres::Error, sql: &str) -> Self {
+        let message = AdapterError::msg(query_error_from(error, sql).message);
+        let goes_on = error.as_db_error().is_some_and(|db| {
+            !matches!(
+                db.parsed_severity(),
+                Some(Severity::Fatal | Severity::Panic)
+            )
+        });
+        if goes_on {
+            Self::Refused(message)
+        } else {
+            Self::Disconnected(message)
+        }
+    }
+}
+
+impl std::fmt::Display for ReadFailure {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Disconnected(error) | Self::Refused(error) => error.fmt(f),
+        }
+    }
+}
+
+impl From<ReadFailure> for AdapterError {
+    fn from(failure: ReadFailure) -> Self {
+        match failure {
+            ReadFailure::Disconnected(error) | ReadFailure::Refused(error) => error,
+        }
+    }
+}
+
 impl PostgresSession {
     /// Runs one query in a read-only transaction of its own, in a single round trip, and returns
     /// the first column of its first row. `sql` is built by the app and holds no other statement.
@@ -226,8 +268,8 @@ impl PostgresSession {
         sql: &str,
         statement_timeout: Duration,
         lock_timeout: Duration,
-    ) -> Result<Option<String>, AdapterError> {
-        let client = self.client().await?;
+    ) -> Result<Option<String>, ReadFailure> {
+        let client = self.client().await.map_err(ReadFailure::Disconnected)?;
         let begin = format!(
             "BEGIN READ ONLY; SET LOCAL statement_timeout = {}; SET LOCAL lock_timeout = {}",
             statement_timeout.as_millis(),
@@ -242,7 +284,7 @@ impl PostgresSession {
             client.simple_query(sql),
             client.batch_execute("COMMIT"),
         );
-        let failure = |error| AdapterError::msg(query_error_from(&error, sql).message);
+        let failure = |error| ReadFailure::of(&error, sql);
         begun.map_err(failure)?;
         let answer = answer.map_err(failure)?;
         ended.map_err(failure)?;

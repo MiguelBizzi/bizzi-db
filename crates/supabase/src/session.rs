@@ -8,7 +8,7 @@ use db_core::{
 use serde_json::Value;
 
 use crate::catalog::{self, AccessFacts, ACCESS_FINGERPRINT_SQL, ACCESS_SQL};
-use crate::overview;
+use crate::overview::{self, KnownShape};
 use crate::reader::CatalogReader;
 
 pub struct SupabaseSession {
@@ -16,6 +16,7 @@ pub struct SupabaseSession {
     reader: CatalogReader,
     /// Apart from `reader`, whose reads take turns: a slow query here would hold them all back.
     details: CatalogReader,
+    shape: KnownShape,
     access: Mutex<AccessState>,
 }
 
@@ -45,6 +46,7 @@ impl SupabaseSession {
             inner,
             reader,
             details,
+            shape: KnownShape::default(),
             access: Mutex::default(),
         }
     }
@@ -132,7 +134,7 @@ impl Session for SupabaseSession {
         &self,
         group: PlatformGroup,
     ) -> Result<PlatformOverview, AdapterError> {
-        overview::read(self.reader_for(group), group).await
+        overview::read(self.reader_for(group), &self.shape, group).await
     }
 }
 
@@ -146,9 +148,13 @@ pub(crate) mod fake {
         AdapterError, ConnectionStatus, DatabaseDialect, DatabaseSchema, Environment, Paradigm,
         QueryExecutionResult, RoutineSource, Session, TableFilter, TableSchema,
     };
+    use db_postgres::ReadFailure;
     use serde_json::Value;
 
     use crate::reader::Source;
+
+    /// Starts an answer that ends the connection.
+    pub(crate) const GONE: &str = "connection closed";
 
     /// SQL substring to the rows it returns, or the database error it raises.
     pub(crate) type Answers = Vec<(&'static str, Result<Value, String>)>;
@@ -182,9 +188,18 @@ pub(crate) mod fake {
 
     #[async_trait]
     impl Source for FakeSession {
-        async fn read(&self, sql: &str) -> Result<Option<String>, AdapterError> {
+        async fn read(&self, sql: &str) -> Result<Option<String>, ReadFailure> {
             self.record(format!("read {sql}"));
-            let rows = self.answer(sql)?.map_err(AdapterError::msg)?;
+            let answer = self.answer(sql).map_err(ReadFailure::Refused)?;
+            let rows = answer.map_err(|message| {
+                let gone = message.starts_with(GONE);
+                let error = AdapterError::msg(message);
+                if gone {
+                    ReadFailure::Disconnected(error)
+                } else {
+                    ReadFailure::Refused(error)
+                }
+            })?;
             Ok(rows[0]["json"].as_str().map(str::to_string))
         }
     }
@@ -488,18 +503,26 @@ mod tests {
             ]
         );
     }
+
     #[tokio::test]
     async fn details_that_wait_for_an_answer_leave_the_essentials_to_arrive() {
         let silent = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let section = json!({ "metrics": [], "items": [] });
         let essentials = json!({
-            "auth": section, "storage": section, "realtime": section,
+            "project": section, "auth": section, "storage": section, "realtime": section,
             "security": section, "extensions": section
         });
+        let shape = json!({ "relations": [], "statementsLoaded": false });
         let session = SupabaseSession::new(
             Box::new(FakeSession::default()),
             reader(FakeSession {
-                answers: vec![("auth.users", Ok(row(essentials)))],
+                answers: vec![
+                    (
+                        "auth.users",
+                        Ok(row(json!({ "sections": essentials, "shape": shape }))),
+                    ),
+                    ("'relations'", Ok(row(shape))),
+                ],
                 ..FakeSession::default()
             }),
             silent_reader(silent.local_addr().unwrap().port()),
@@ -509,7 +532,7 @@ mod tests {
             _ = session.reader_for(PlatformGroup::Details).read("SELECT 1") => panic!("the details answered first"),
             overview = session.platform_overview(PlatformGroup::Essentials) => overview.unwrap(),
         };
-        assert_eq!(overview.sections.len(), 5);
+        assert_eq!(overview.sections.len(), 6);
         assert!(overview
             .sections
             .iter()
@@ -517,9 +540,26 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn details_are_empty_and_read_nothing_yet() {
-        let session = session(Vec::new(), FakeSession::default());
-        let details = session.platform_overview(PlatformGroup::Details).await;
-        assert!(details.unwrap().sections.is_empty());
+    async fn the_two_groups_share_what_they_know_about_the_project() {
+        let shape = json!({ "relations": [], "statementsLoaded": false });
+        let refused = || Err("canceling statement".to_string());
+        let reads = FakeSession {
+            script: Mutex::new([Ok(row(shape)), refused()].into()),
+            ..FakeSession::default()
+        };
+        let details = FakeSession {
+            script: Mutex::new([refused()].into()),
+            ..FakeSession::default()
+        };
+        let calls = details.calls.clone();
+        let session = SupabaseSession::new(
+            Box::new(FakeSession::default()),
+            reader(reads),
+            reader(details),
+        );
+        for group in [PlatformGroup::Essentials, PlatformGroup::Details] {
+            session.platform_overview(group).await.unwrap();
+        }
+        assert!(calls.lock().unwrap()[0].contains("'performance'"));
     }
 }

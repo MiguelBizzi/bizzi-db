@@ -43,6 +43,8 @@ describe('desktop catalogs', () => {
           'app.tab.procedure',
           'lib.completion.schema',
           'document.toolbar.filterPlaceholder',
+          'platform.storage.bucketList',
+          'platform.security.error',
         ],
       })
     ).toEqual([]);

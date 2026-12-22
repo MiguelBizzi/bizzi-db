@@ -300,16 +300,55 @@ async fn the_overview_reads_the_seeded_project() {
         .expect("overview")
         .sections;
 
-    let auth = section(&sections, "auth");
-    let auth_metrics = metrics(auth);
+    let project = section(&sections, "project");
+    assert_eq!(project.error, None);
     assert_eq!(
-        auth_metrics[..3],
-        [("users", 3), ("confirmed", 2), ("anonymous", 1)]
+        items(project)[1],
+        "migration -.20260102090000 title=create_todos"
     );
-    assert_eq!(auth_metrics[3], ("sessions", 0));
-    assert_eq!(auth_metrics[4].0, "signedInLast7Days");
-    assert_eq!(auth_metrics[5], ("restricted", 0));
-    assert!(auth.items.is_empty());
+
+    let auth = section(&sections, "auth");
+    assert_eq!(
+        metrics(auth),
+        [
+            ("users", 3),
+            ("confirmed", 2),
+            ("unconfirmed", 0),
+            ("anonymous", 1),
+            ("banned", 1),
+            ("mfa", 1),
+            ("newLast7Days", 0),
+            ("newLast30Days", 0),
+            ("signedInLast7Days", 0),
+            ("sessions", 0),
+            ("beyondScan", 0),
+            ("restricted", 0)
+        ]
+    );
+    let id = |n: u8| format!("00000000-0000-4000-8000-00000000000{n}");
+    assert_eq!(
+        items(auth),
+        [
+            "provider -.email users=1".to_string(),
+            "provider -.google users=1".to_string(),
+            format!(
+                "user -.{0} anonymous=true,confirmed=false,createdAt=2026-01-01T12:00:00+00:00,id={0}",
+                id(3)
+            ),
+            format!(
+                "user -.mock2@example.com anonymous=false,bannedUntil=2099-01-01T00:00:00+00:00,\
+                 confirmed=true,createdAt=2026-01-01T11:00:00+00:00,email=mock2@example.com,id={},\
+                 provider=google",
+                id(2)
+            ),
+            format!(
+                "user -.mock1@example.com anonymous=false,confirmed=true,\
+                 createdAt=2026-01-01T10:00:00+00:00,email=mock1@example.com,id={},\
+                 lastSignInAt=2026-01-03T10:00:00+00:00,provider=email",
+                id(1)
+            ),
+        ]
+    );
 
     let storage = section(&sections, "storage");
     assert_eq!(
@@ -319,14 +358,19 @@ async fn the_overview_reads_the_seeded_project() {
             ("publicBuckets", 1),
             ("objects", 3),
             ("totalBytes", 600),
+            ("lastUploadAt", 1_767_225_600),
+            ("policies", 0),
+            ("beyondScan", 0),
             ("restricted", 0)
         ]
     );
     assert_eq!(
         items(storage),
         [
-            "bucket -.mock-private id=mock-private,objects=1,public=false",
-            "bucket -.mock-public id=mock-public,objects=2,public=true"
+            "bucket -.mock-private bytes=300,id=mock-private,\
+             lastUploadAt=2026-01-01T00:00:00+00:00,objects=1,public=false",
+            "bucket -.mock-public bytes=300,id=mock-public,\
+             lastUploadAt=2026-01-01T00:00:00+00:00,objects=2,public=true"
         ]
     );
 
@@ -340,28 +384,116 @@ async fn the_overview_reads_the_seeded_project() {
     let security = section(&sections, "security");
     assert_eq!(
         metrics(security),
-        [("openTables", 1), ("bypassViews", 1), ("unprotected", 0)]
+        [
+            ("openTables", 1),
+            ("bypassViews", 1),
+            ("unprotected", 0),
+            ("noPolicyTables", 1),
+            ("definerFunctions", 2)
+        ]
     );
     assert_eq!(
         items(security),
         [
+            "definerFunction public.count_done_todos arguments=owner_id bigint,\
+             fixedSearchPath=true,procedure=false,roles=anon, authenticated",
+            "definerFunction public.count_users arguments=,\
+             fixedSearchPath=false,procedure=false,roles=anon, authenticated",
             "openTable public.open_notes ",
-            "bypassView public.todo_titles "
+            "bypassView public.todo_titles ",
+            "noPolicyTable public.users "
         ]
     );
 
     let extensions = section(&sections, "extensions");
+    let listed = |kind: &str| {
+        extensions
+            .items
+            .iter()
+            .filter(|item| item.kind == kind)
+            .count()
+    };
     assert_eq!(
         metrics(extensions),
-        [("installed", extensions.items.len() as i64)]
+        [
+            ("installed", listed("extension") as i64),
+            ("available", listed("availableExtension") as i64)
+        ]
     );
     assert!(
         items(extensions)
             .iter()
-            .any(|item| item.starts_with("extension pg_catalog.plpgsql version=")),
+            .any(|item| item.starts_with("extension pg_catalog.plpgsql ")),
         "{:?}",
         items(extensions)
     );
+}
+
+#[tokio::test]
+#[ignore = "requires the Supabase seed (docker compose up -d --wait supabase)"]
+async fn the_details_read_the_seeded_project() {
+    let _guard = CATALOG.lock().await;
+    let sections = connect()
+        .await
+        .platform_overview(PlatformGroup::Details)
+        .await
+        .expect("overview")
+        .sections;
+    let ids: Vec<_> = sections.iter().map(|section| section.id.as_str()).collect();
+    assert_eq!(
+        ids,
+        ["performance", "api", "jobs", "vault", "auth", "storage"]
+    );
+    assert!(sections.iter().all(|section| section.error.is_none()));
+
+    let performance = section(&sections, "performance");
+    let of_kind = |kind: &str| -> Vec<String> {
+        items(performance)
+            .into_iter()
+            .filter(|item| item.starts_with(kind))
+            .collect()
+    };
+    assert_eq!(of_kind("largestTable").len(), 5);
+    assert_eq!(
+        of_kind("unindexedForeignKey"),
+        ["unindexedForeignKey public.todos columns=[\"user_id\"],\
+          constraint=todos_user_id_fkey,target=users,targetSchema=public"]
+    );
+    assert_eq!(of_kind("unusedIndex").len(), 1);
+    assert!(of_kind("unusedIndex")[0].starts_with("unusedIndex public.todos_due_on_idx "));
+    assert_eq!(section(&sections, "jobs").items.len(), 3);
+    assert_eq!(section(&sections, "vault").items.len(), 2);
+    // The essentials have already counted tables this small.
+    for id in ["auth", "storage"] {
+        let counted = metrics(section(&sections, id));
+        assert!(!counted
+            .iter()
+            .any(|(key, _)| ["users", "objects"].contains(key)));
+        assert!(counted.contains(&("beyondScan", 0)));
+    }
+}
+
+#[tokio::test]
+#[ignore = "requires the Supabase seed (docker compose up -d --wait supabase)"]
+async fn the_details_as_limited_say_what_the_role_cannot_see() {
+    let _guard = CATALOG.lock().await;
+    let session = connect_as(&ConnectConfig {
+        user: "limited".into(),
+        password: "limited".into(),
+        ..config()
+    })
+    .await;
+    let sections = session
+        .platform_overview(PlatformGroup::Details)
+        .await
+        .expect("overview")
+        .sections;
+    assert_eq!(sections.len(), 4);
+    assert!(metrics(section(&sections, "performance")).contains(&("ownActivityOnly", 1)));
+    assert_eq!(section(&sections, "api").items.len(), 5);
+    for id in ["jobs", "vault"] {
+        assert_eq!(metrics(section(&sections, id)), [("unreadable", 1)]);
+    }
 }
 
 #[tokio::test]
@@ -387,9 +519,11 @@ async fn the_overview_as_limited_fails_only_the_closed_sections() {
             Some(format!("permission denied for schema {id}"))
         );
     }
-    for id in ["realtime", "security", "extensions"] {
+    for id in ["project", "realtime", "security", "extensions"] {
         assert_eq!(section(&sections, id).error, None, "{id}");
     }
+    let project = metrics(section(&sections, "project"));
+    assert!(!project.iter().any(|(key, _)| *key == "connections"));
 }
 
 fn admin_config() -> ConnectConfig {
@@ -538,7 +672,7 @@ async fn the_overview_recovers_from_a_lost_connection() {
         .sections;
     assert!(sections.iter().all(|section| section.error.is_none()));
 
-    // A lock holds the combined read, and then the Auth section's own, long enough to cut each off.
+    // A lock holds the combined read, and then its second attempt, long enough to cut each off.
     let locker = one_connection().await;
     ddl(locker.as_ref(), "BEGIN").await;
     ddl(
@@ -548,33 +682,23 @@ async fn the_overview_recovers_from_a_lost_connection() {
     .await;
     let pid = catalog_pid(killer.as_ref(), user_pid).await;
     let cut_both = async {
-        let combined = "query LIKE '%json_build_object(''auth'', %'";
-        terminate(
-            killer.as_ref(),
-            pid,
-            &format!("wait_event_type = 'Lock' AND {combined}"),
-        )
-        .await;
-        let alone = format!(
-            "pid <> {pid} AND wait_event_type = 'Lock' AND query LIKE '%json_build_object(%' \
-             AND NOT {combined}"
-        );
-        terminate_where(killer.as_ref(), &alone).await;
+        let waiting = "wait_event_type = 'Lock' AND query LIKE '%json_build_object(''project'', %'";
+        terminate(killer.as_ref(), pid, waiting).await;
+        terminate_where(killer.as_ref(), &format!("pid <> {pid} AND {waiting}")).await;
     };
     let (overview, ()) = tokio::join!(
         session.platform_overview(PlatformGroup::Essentials),
         cut_both
     );
     ddl(locker.as_ref(), "ROLLBACK").await;
-    let sections = overview.unwrap().sections;
-    let auth = section(&sections, "auth").error.as_deref().expect("auth");
-    assert!(!auth.contains("lock timeout"), "{auth}");
-    let failed: Vec<_> = sections
-        .iter()
-        .filter(|section| section.error.is_some())
-        .map(|section| section.id.as_str())
-        .collect();
-    assert_eq!(failed, ["auth"]);
+    overview.expect_err("a server that keeps dropping the connection gives no answer");
+
+    let sections = session
+        .platform_overview(PlatformGroup::Essentials)
+        .await
+        .unwrap()
+        .sections;
+    assert!(sections.iter().all(|section| section.error.is_none()));
     assert_eq!(backend_pid(session.as_ref()).await, user_pid);
 }
 
@@ -694,9 +818,22 @@ async fn a_database_without_platform_schemas_loads_beside_one_that_has_them() {
         );
         assert_eq!(
             metrics(section(&sections, "security")),
-            [("openTables", 0), ("bypassViews", 0), ("unprotected", 0)]
+            [
+                ("openTables", 0),
+                ("bypassViews", 0),
+                ("unprotected", 0),
+                ("noPolicyTables", 0),
+                ("definerFunctions", 0)
+            ]
         );
-        assert_eq!(section(&sections, "extensions").error, None);
+        for id in ["project", "extensions"] {
+            assert_eq!(section(&sections, id).error, None);
+        }
+        let details = bare.platform_overview(PlatformGroup::Details).await;
+        let details = details.expect("details").sections;
+        let ids: Vec<_> = details.iter().map(|section| section.id.as_str()).collect();
+        assert_eq!(ids, ["performance", "api"]);
+        assert!(details.iter().all(|section| section.error.is_none()));
 
         let other = seeded.introspect().await.expect("introspect");
         assert_eq!(table(&other, "public.todos").row_security, Some(true));
@@ -1278,8 +1415,15 @@ async fn slow_proxy(
 async fn a_catalog_read_takes_one_round_trip() {
     let _guard = CATALOG.lock().await;
     let (port, round_trips, _serving) = slow_proxy(&config(), Duration::from_millis(20)).await;
-    // A healthy overview is one read; a refused one is that read and one for each section.
-    for (user, expected) in [("postgres", 1), ("limited", 6)] {
+    let (essentials, details) = (PlatformGroup::Essentials, PlatformGroup::Details);
+    // A healthy group is one read; a refused one is that read, what the project has and one for
+    // each section. The details leave out what the role cannot read.
+    for (user, group, expected) in [
+        ("postgres", essentials, 1),
+        ("postgres", details, 1),
+        ("limited", essentials, 8),
+        ("limited", details, 1),
+    ] {
         let session = connect_as(&ConnectConfig {
             host: "127.0.0.1".into(),
             port,
@@ -1288,11 +1432,23 @@ async fn a_catalog_read_takes_one_round_trip() {
             ..config()
         })
         .await;
-        let first = session.platform_overview(PlatformGroup::Essentials).await;
+        let first = session.platform_overview(group).await.unwrap();
         let before = round_trips.load(Ordering::SeqCst);
-        let again = session.platform_overview(PlatformGroup::Essentials).await;
+        let again = session.platform_overview(group).await.unwrap();
         let taken = round_trips.load(Ordering::SeqCst) - before;
-        assert_eq!(taken, expected, "{user}");
-        assert_eq!(first.unwrap(), again.unwrap());
+        assert_eq!(taken, expected, "{user} {group:?}");
+        let state = |sections: &[PlatformSection]| -> Vec<(String, Option<String>, usize)> {
+            sections
+                .iter()
+                .map(|section| {
+                    (
+                        section.id.clone(),
+                        section.error.clone(),
+                        section.items.len(),
+                    )
+                })
+                .collect()
+        };
+        assert_eq!(state(&first.sections), state(&again.sections));
     }
 }

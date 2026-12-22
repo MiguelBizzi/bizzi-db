@@ -363,13 +363,11 @@ async fn the_bundled_root_verifies_the_pooler() {
         .await
         .expect("a verified connection");
     guard(session.as_ref()).await;
-    let sections = session
-        .platform_overview(PlatformGroup::Essentials)
-        .await
-        .expect("overview")
-        .sections;
-    assert!(!sections.is_empty());
-    for section in sections {
-        assert_eq!(section.error, None, "{}", section.id);
+    for group in [PlatformGroup::Essentials, PlatformGroup::Details] {
+        let overview = session.platform_overview(group).await.expect("overview");
+        assert!(!overview.sections.is_empty());
+        for section in overview.sections {
+            assert_eq!(section.error, None, "{}", section.id);
+        }
     }
 }

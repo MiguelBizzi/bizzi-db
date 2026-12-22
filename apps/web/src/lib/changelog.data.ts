@@ -19,7 +19,7 @@ export const UPCOMING: UpcomingEntry | null = {
     },
     {
       "kind": "new",
-      "text": "Project Overview (Cmd+Alt+P, or Ctrl+Alt+P) shows users and sessions, storage buckets, Realtime tables, security warnings and extensions. You can add or remove Realtime tables and turn on row level security from there, and those changes wait in Pending Changes too. When you come back to the page it shows what it last read right away and refreshes it."
+      "text": "Project Overview (Cmd+Alt+P, or Ctrl+Alt+P) shows whether your project is healthy, safe and close to a limit: database size, connections, slow statements, missing and unused indexes, and security findings ranked by severity. It also covers users and the newest sign-ups, storage per bucket, Realtime tables, API time limits, scheduled jobs, extensions and the names of your Vault secrets. It never reads passwords or secret values. You can add or remove Realtime tables and turn on row level security from there, and those changes wait in Pending Changes too. When you come back to the page it shows what it last read right away and refreshes it."
     },
     {
       "kind": "new",

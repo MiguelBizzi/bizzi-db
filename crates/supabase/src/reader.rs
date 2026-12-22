@@ -2,15 +2,12 @@ use std::time::Duration;
 
 use async_trait::async_trait;
 use db_core::{AdapterError, ConnectConfig};
-use db_postgres::{PostgresAdapter, PostgresSession};
+use db_postgres::{PostgresAdapter, PostgresSession, ReadFailure};
 use serde_json::Value;
 use tokio::sync::Mutex;
 
 use crate::adapter::{CONNECT_TIMEOUT, EXTRA_ROOTS};
 use crate::endpoint;
-
-/// How the pool words a new connection that fails, once it has opened one before.
-const POOL_COULD_NOT_CONNECT: &str = "Error occurred while creating a new object: ";
 
 const STATEMENT_TIMEOUT: Duration = Duration::from_secs(5);
 
@@ -22,12 +19,12 @@ const LOCK_TIMEOUT: Duration = Duration::from_secs(1);
 #[async_trait]
 pub(crate) trait Source: Send + Sync {
     /// The first column of the first row, `None` without rows.
-    async fn read(&self, sql: &str) -> Result<Option<String>, AdapterError>;
+    async fn read(&self, sql: &str) -> Result<Option<String>, ReadFailure>;
 }
 
 #[async_trait]
 impl Source for PostgresSession {
-    async fn read(&self, sql: &str) -> Result<Option<String>, AdapterError> {
+    async fn read(&self, sql: &str) -> Result<Option<String>, ReadFailure> {
         self.read_only(sql, STATEMENT_TIMEOUT, LOCK_TIMEOUT).await
     }
 }
@@ -60,24 +57,20 @@ impl CatalogReader {
         Ok(Box::new(session))
     }
 
-    /// Whether the server was not reached or did not reply, so another read would end the same way.
-    pub(crate) fn got_no_answer(&self, error: &AdapterError) -> bool {
-        let message = error.to_string();
-        db_postgres::never_reached(&message) || message == endpoint::timed_out(&self.cfg.host)
-    }
-
-    /// `sql` returns one row with one `text` column of JSON.
-    pub(crate) async fn read(&self, sql: &str) -> Result<Value, AdapterError> {
+    /// `sql` returns one row with one `text` column of JSON. A read that got no reply in time fails
+    /// as `Disconnected`.
+    pub(crate) async fn read(&self, sql: &str) -> Result<Value, ReadFailure> {
         let mut slot = self.source.lock().await;
         let (mut source, reused) = match slot.take() {
             Some(source) => (source, true),
-            None => (self.open()?, false),
+            None => (self.open().map_err(ReadFailure::Disconnected)?, false),
         };
         let read = async {
             match query_json(source.as_ref(), sql).await {
-                // Only a pool that has never connected says why it cannot.
-                Err(error) if reused && error.to_string().starts_with(POOL_COULD_NOT_CONNECT) => {
-                    source = self.open()?;
+                // The connection may have been dropped while it was idle. A new pool, because only
+                // one that has never connected says why it cannot.
+                Err(ReadFailure::Disconnected(_)) if reused => {
+                    source = self.open().map_err(ReadFailure::Disconnected)?;
                     query_json(source.as_ref(), sql).await
                 }
                 result => result,
@@ -89,24 +82,28 @@ impl CatalogReader {
                 *slot = Some(source);
                 result
             }
-            Err(_) => Err(AdapterError::msg(endpoint::timed_out(&self.cfg.host))),
+            Err(_) => Err(ReadFailure::Disconnected(AdapterError::msg(
+                endpoint::timed_out(&self.cfg.host),
+            ))),
         }
     }
 }
 
-async fn query_json(source: &dyn Source, sql: &str) -> Result<Value, AdapterError> {
+async fn query_json(source: &dyn Source, sql: &str) -> Result<Value, ReadFailure> {
+    let unusable = |message: String| ReadFailure::Refused(AdapterError::msg(message));
     let cell = source
         .read(sql)
         .await?
-        .ok_or_else(|| AdapterError::msg("empty result"))?;
-    serde_json::from_str(&cell).map_err(|error| AdapterError::msg(error.to_string()))
+        .ok_or_else(|| unusable("empty result".into()))?;
+    serde_json::from_str(&cell).map_err(|error| unusable(error.to_string()))
 }
 
 #[cfg(test)]
 pub(crate) mod tests {
     use std::time::{Duration, Instant};
 
-    use db_core::{AdapterError, ConnectConfig, DatabaseDialect, SslMode};
+    use db_core::{ConnectConfig, DatabaseDialect, SslMode};
+    use db_postgres::ReadFailure;
     use serde_json::json;
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
     use tokio::net::TcpListener;
@@ -208,7 +205,8 @@ pub(crate) mod tests {
         assert!(reader.source.lock().await.is_none());
     }
 
-    fn assert_unreached(error: &AdapterError) {
+    fn assert_unreached(error: &ReadFailure) {
+        assert!(matches!(error, ReadFailure::Disconnected(_)), "{error:?}");
         let text = error.to_string();
         assert!(
             text.starts_with("Could not reach the server: Connection refused"),
@@ -269,6 +267,34 @@ pub(crate) mod tests {
             assert_eq!(error.to_string(), "permission denied for schema auth");
         }
     }
+
+    #[tokio::test]
+    #[ignore = "requires the Supabase seed (docker compose up -d --wait supabase)"]
+    async fn a_refused_login_counts_as_no_connection() {
+        let reader = CatalogReader::new(&ConnectConfig {
+            password: "wrong".into(),
+            ..seed_reader("postgres").cfg
+        });
+        let error = reader.read("SELECT 1").await.unwrap_err();
+        assert!(matches!(error, ReadFailure::Disconnected(_)), "{error:?}");
+        assert!(error.to_string().starts_with("FATAL 28P01"), "{error}");
+    }
+
+    #[tokio::test]
+    #[ignore = "requires the Supabase seed (docker compose up -d --wait supabase)"]
+    async fn a_connection_that_ends_during_a_read_is_replaced_once() {
+        let ends_itself = "SELECT to_json(pg_terminate_backend(pg_backend_pid()))::text";
+        let reader = seed_reader("postgres");
+        for _ in 0..2 {
+            let error = reader.read(ends_itself).await.unwrap_err();
+            assert!(matches!(error, ReadFailure::Disconnected(_)), "{error:?}");
+            assert_eq!(
+                reader.read("SELECT to_json(1)::text").await.unwrap(),
+                json!(1)
+            );
+        }
+    }
+
     #[tokio::test]
     #[ignore = "requires the Supabase seed (docker compose up -d --wait supabase)"]
     async fn a_read_is_stopped_by_its_time_limit_and_the_next_one_works() {

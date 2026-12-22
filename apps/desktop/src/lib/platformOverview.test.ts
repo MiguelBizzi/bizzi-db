@@ -249,8 +249,10 @@ describe('overview lookups', () => {
         fileSizeLimit: '1048576',
         allowedMimeTypes: 'image/png',
         objects: '3',
+        bytes: '2048',
+        lastUploadAt: '2026-01-01T00:00:00+00:00',
       }),
-      item('bucket', 'files', undefined, { id: 'f1', objects: '0' }),
+      item('bucket', 'files', undefined, { id: 'f1' }),
     ],
   });
 
@@ -265,8 +267,17 @@ describe('overview lookups', () => {
 
   test('reads bucket details, leaving absent limits unset', () => {
     expect(bucketsOf(storage)).toEqual([
-      { id: 'avatars', name: 'avatars', isPublic: true, sizeLimit: 1048576, mimeTypes: 'image/png', objects: 3 },
-      { id: 'f1', name: 'files', isPublic: undefined, sizeLimit: undefined, mimeTypes: undefined, objects: 0 },
+      {
+        id: 'avatars',
+        name: 'avatars',
+        isPublic: true,
+        sizeLimit: 1048576,
+        mimeTypes: 'image/png',
+        objects: 3,
+        bytes: 2048,
+        lastUploadAt: '2026-01-01T00:00:00+00:00',
+      },
+      { id: 'f1', name: 'files' },
     ]);
   });
 

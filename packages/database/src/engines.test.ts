@@ -83,6 +83,22 @@ describe('engine registry', () => {
     expect(issue({ host: 'pooler.supabase.com.evil.com', port: 6543, user: 'postgres' })).toBeNull();
   });
 
+  test('platformProject reads the project from the address and never guesses it', () => {
+    const project = DIALECTS.Supabase.platformProject!;
+    const ref = 'abcdefghijklmnopqrst';
+    const pooler = 'aws-0-eu-west-1.pooler.supabase.com';
+    expect(project({ host: pooler, user: `postgres.${ref}` })).toEqual({ ref, region: 'eu-west-1' });
+    expect(project({ host: `AWS-1-AP-SOUTHEAST-2.pooler.supabase.com`, user: `my.role.${ref}` })).toEqual({
+      ref,
+      region: 'ap-southeast-2',
+    });
+    expect(project({ host: `db.${ref}.supabase.co`, user: 'postgres' })).toEqual({ ref, region: undefined });
+    for (const host of ['127.0.0.1', `db.${ref}.supabase.co.evil.com`, `db.short.supabase.co`]) {
+      expect(project({ host, user: `postgres.${ref}` })).toEqual({ ref: undefined, region: undefined });
+    }
+    expect(project({ host: pooler, user: 'postgres.UPPER' }).ref).toBeUndefined();
+  });
+
   test('connectionParams keys equal the Rust allowlist', () => {
     expect(ENGINES.MongoDB.connectionParams.map((p) => p.key)).toEqual(RUST_PARAM_ALLOWLIST);
     expect(ENGINES.MongoDB.portHiddenBy).toBe('srv');

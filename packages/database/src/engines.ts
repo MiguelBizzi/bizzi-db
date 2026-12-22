@@ -44,6 +44,8 @@ export interface EngineMeta {
   defaultPoolSize?: number;
   /** Why the server behind an endpoint would reject or misbehave with this connection. */
   endpointIssue?: (endpoint: { host: string; port: number; user: string }) => EndpointIssue | null;
+  /** The hosted project behind an endpoint, as far as its address tells. */
+  platformProject?: (endpoint: { host: string; user: string }) => { ref?: string; region?: string };
   nouns: EngineNouns;
 }
 

@@ -34,6 +34,6 @@ CI uses a plain `mongo:8.0` service container, which does not mount the init dir
 
 The service is a plain `postgres:17-alpine` that imitates the shape of a Supabase project: its schemas, their owner roles, the `supabase_realtime` publication, and what `postgres` may and may not do there. It does not run any Supabase service (no Auth, Storage, Realtime, PostgREST, or dashboard), and all rows are mock data. To start only this engine, run `docker compose up -d --wait supabase`.
 
-`docker/supabase/init/*.sql` run on the first start of an empty volume, as the superuser `supabase_admin` (password `postgres`). Connect as `postgres`, which is not a superuser and bypasses row level security, as on the platform. `limited` / `limited` can read `public` only. `docker compose rm -sfv supabase` and removing the `supabase-data` volume reseeds it.
+`docker/supabase/init/*.sql` run on the first start of an empty volume, as the superuser `supabase_admin` (password `postgres`). Connect as `postgres`, which is not a superuser and bypasses row level security, as on the platform. `limited` / `limited` can read `public` only. `04_overview.sql` adds what the Project Overview reads: API role settings, MFA factors, migrations, and plain tables that stand in for `pg_cron` and Vault, whose "secrets" are mock text that no query may return. `docker compose rm -sfv supabase` and removing the `supabase-data` volume reseeds it.
 
 CI runs the same scripts in filename order against a service container.

@@ -379,7 +379,7 @@ pub struct PlatformMetric {
     pub value: i64,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[derive(Clone, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct PlatformItem {
     pub kind: String,
@@ -387,6 +387,15 @@ pub struct PlatformItem {
     pub schema: Option<String>,
     pub name: String,
     pub details: BTreeMap<String, String>,
+}
+
+/// An item can be a person, so only its kind is printed.
+impl std::fmt::Debug for PlatformItem {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("PlatformItem")
+            .field("kind", &self.kind)
+            .finish_non_exhaustive()
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -849,6 +858,17 @@ mod tests {
         ] {
             assert_eq!(serde_json::to_value(group).unwrap(), name);
         }
+    }
+
+    #[test]
+    fn a_platform_item_prints_only_its_kind() {
+        let item = PlatformItem {
+            kind: "user".into(),
+            schema: None,
+            name: "ada@example.com".into(),
+            details: BTreeMap::from([("phone".into(), "15550001".into())]),
+        };
+        assert_eq!(format!("{item:?}"), "PlatformItem { kind: \"user\", .. }");
     }
 
     #[test]

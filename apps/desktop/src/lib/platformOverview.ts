@@ -154,7 +154,10 @@ export interface Bucket {
   sizeLimit?: number;
   /** Absent when the bucket accepts any type. */
   mimeTypes?: string;
-  objects: number;
+  /** Absent, like the next two, while the files are not counted. */
+  objects?: number;
+  bytes?: number;
+  lastUploadAt?: string;
 }
 
 export function bucketsOf(section: PlatformSection): Bucket[] {
@@ -166,7 +169,9 @@ export function bucketsOf(section: PlatformSection): Bucket[] {
       isPublic: details.public === undefined ? undefined : details.public === 'true',
       sizeLimit: details.fileSizeLimit === undefined ? undefined : Number(details.fileSizeLimit),
       mimeTypes: details.allowedMimeTypes,
-      objects: Number(details.objects ?? 0),
+      objects: details.objects === undefined ? undefined : Number(details.objects),
+      bytes: details.bytes === undefined ? undefined : Number(details.bytes),
+      lastUploadAt: details.lastUploadAt,
     }));
 }
 

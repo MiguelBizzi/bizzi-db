@@ -3072,6 +3072,7 @@ export default function App() {
           <PlatformOverviewTab
             key={`${tab.id}:${dataEpoch}`}
             database={currentDatabase}
+            endpoint={profiles.find((p) => p.id === currentDatabase.id)}
             revision={overviewRevision}
             stagedChanges={currentSchemaChanges}
             onStage={stageSchema}
