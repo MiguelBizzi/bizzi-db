@@ -15,6 +15,7 @@ export const app = {
     newCollection: 'Nueva colección',
     newTable: 'Nueva tabla',
     erd: 'ERD del esquema',
+    platform: 'Resumen del proyecto',
     metrics: 'Métricas de estado',
   },
   loading: 'Cargando el esquema de la base de datos…',
@@ -25,6 +26,7 @@ export const app = {
     selectTable: 'Selecciona una tabla para inspeccionar su esquema.',
     routine: 'Esta rutina ya no existe en el esquema actual.',
     view: 'Esta vista ya no existe en el esquema actual.',
+    platform: 'Esta conexión no tiene un resumen del proyecto.',
     closedTab: 'No hay pestañas cerradas para reabrir',
   },
   errors: {

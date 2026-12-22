@@ -14,6 +14,7 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   Lock,
+  LayoutDashboard,
 } from 'lucide-react';
 import { CollectionSchema, DatabaseSchema, RoutineDefinition, TableSchema } from '../types';
 import { dialectModule, engineMeta } from '@db/database';
@@ -50,6 +51,7 @@ import { shortcutLabel } from '../lib/commands/shortcutLabel';
 import { COLLAPSED_SIDEBAR_WIDTH, DEFAULT_SIDEBAR_WIDTH } from '../lib/sidebarLayout';
 
 const TOGGLE_SIDEBAR_SHORTCUT = shortcutLabel('view.toggleSidebar');
+const PLATFORM_SHORTCUT = shortcutLabel('view.platform');
 const RAIL_BUTTON_CLASS =
   'p-2 rounded-md bg-muted hover:bg-accent text-primary border border-sidebar-border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60 disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-muted';
 
@@ -91,6 +93,8 @@ interface SidebarProps {
   activeTableId?: string;
   onSelectTableData: (table: TableSchema) => void;
   onOpenErd: () => void;
+  /** Absent when the connection has no platform overview. */
+  onOpenPlatformOverview?: () => void;
   onOpenSchemaDesigner?: (table: TableSchema) => void;
   onNewIndex?: (table: TableSchema) => void;
   onOpenRoutine?: (routine: RoutineDefinition) => void;
@@ -116,6 +120,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   activeTableId,
   onSelectTableData,
   onOpenErd,
+  onOpenPlatformOverview,
   onOpenSchemaDesigner,
   onNewIndex,
   onOpenRoutine,
@@ -594,6 +599,18 @@ export const Sidebar: React.FC<SidebarProps> = ({
             <Network className="w-4 h-4" />
             <span>{t('shell.sidebar.erd')}</span>
           </button>
+          {onOpenPlatformOverview && (
+            <button
+              type="button"
+              onClick={onOpenPlatformOverview}
+              title={t('shell.sidebar.overviewTitle', { shortcut: PLATFORM_SHORTCUT })}
+              className="w-full flex items-center gap-2 px-3 py-2 rounded-lg bg-primary/10 hover:bg-primary/20 text-primary border border-primary/20 text-xs font-medium transition-colors"
+            >
+              <LayoutDashboard className="w-4 h-4 shrink-0" />
+              <span className="min-w-0 truncate">{t('shell.sidebar.overview')}</span>
+              <kbd className="ml-auto shrink-0 text-[10px] font-mono opacity-70">{PLATFORM_SHORTCUT}</kbd>
+            </button>
+          )}
         </div>
       )}
       </div>
@@ -660,6 +677,17 @@ export const Sidebar: React.FC<SidebarProps> = ({
             className="mt-auto p-2 rounded-md bg-primary/10 hover:bg-primary/20 text-primary border border-primary/20 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
           >
             <Network className="w-4 h-4" />
+          </button>
+        )}
+        {onOpenPlatformOverview && (
+          <button
+            type="button"
+            onClick={onOpenPlatformOverview}
+            title={t('shell.sidebar.overviewTitle', { shortcut: PLATFORM_SHORTCUT })}
+            aria-label={t('shell.sidebar.overview')}
+            className="p-2 rounded-md bg-primary/10 hover:bg-primary/20 text-primary border border-primary/20 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
+          >
+            <LayoutDashboard className="w-4 h-4" />
           </button>
         )}
       </div>

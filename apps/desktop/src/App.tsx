@@ -18,6 +18,7 @@ import { RoutineDesigner } from "./components/RoutineView/RoutineDesigner";
 import { DropRoutineModal } from "./components/RoutineView/DropRoutineModal";
 import { ViewDesigner } from "./components/ViewDesigner/ViewDesigner";
 import { ConfirmTableActionModal } from "./components/SchemaView/ConfirmTableActionModal";
+import { PlatformOverviewTab } from "./components/PlatformView/PlatformOverview";
 import { DatabaseMetrics } from "./components/MetricsView/DatabaseMetrics";
 import { CommandPalette } from "./components/CommandPalette";
 import { ActivityLogDrawer } from "./components/ActivityLog/ActivityLogDrawer";
@@ -337,6 +338,9 @@ export default function App() {
   const [dataRevisions, setDataRevisions] = useState<Record<string, number>>(
     {},
   );
+  /** Bumped on a manual refresh and after an applied change. */
+  const [overviewRevision, setOverviewRevision] = useState(0);
+  const reloadOverview = () => setOverviewRevision((n) => n + 1);
   const [bootstrapped, setBootstrapped] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [connectingId, setConnectingId] = useState<string | null>(null);
@@ -843,6 +847,10 @@ export default function App() {
 
   const refreshActiveTable = () => {
     const tab = tabs.find((t) => t.id === activeTabId);
+    if (tab?.type === "platform_overview") {
+      reloadOverview();
+      return;
+    }
     if (!tab || tab.type !== "table_data" || !currentDatabase) return;
     const table = currentDatabase.tables.find(
       (t) =>
@@ -1815,6 +1823,7 @@ export default function App() {
         setPendingError(error);
         return;
       }
+      reloadOverview();
       setPendingByTable((prev) => {
         const current = prev[ref.tableId] || emptyPending();
         const nextMods = removeChange(current, ref);
@@ -1980,6 +1989,7 @@ export default function App() {
         invokeErrorMessage(e, t("app.errors.applyChangesFailed"), t),
       );
     } finally {
+      if (rowsApplied || applied.length > 0) reloadOverview();
       setApplyingAllChanges(false);
     }
   };
@@ -2089,6 +2099,7 @@ export default function App() {
         return;
       }
       setSchemaQueue((prev) => prev.filter((entry) => entry !== change));
+      reloadOverview();
       const schema = await loadSchema(currentDatabase.id);
       applySchemaEffects([change], schema);
       await refreshHistory();
@@ -2122,6 +2133,28 @@ export default function App() {
       }),
     );
     void enqueueSchemaCheck();
+  };
+
+  const platformOverviewAvailable = Boolean(
+    currentDatabase &&
+      dialectModule(currentDatabase.dialect)?.capabilities.platformOverview,
+  );
+
+  const openPlatformOverview = () => {
+    if (!platformOverviewAvailable) return;
+    const existing = tabs.find((tab) => tab.type === "platform_overview");
+    const paneId = existing && tabPaneId(layout, existing.id);
+    if (existing && paneId) {
+      setLayout(setPaneActiveTab(layout, paneId, existing.id));
+      setFocusedPaneId(paneId);
+      return;
+    }
+    openTabInPane(activePaneId, {
+      id: "tab_platform_" + Date.now(),
+      type: "platform_overview",
+      title: t("app.tab.platform"),
+      databaseId: currentDatabase?.id,
+    });
   };
 
   const openMetrics = () => {
@@ -2821,6 +2854,25 @@ export default function App() {
       }
       case "metrics":
         return <DatabaseMetrics key={tab.id} database={currentDatabase} />;
+      case "platform_overview":
+        if (!platformOverviewAvailable) {
+          return (
+            <div className="flex-1 flex items-center justify-center text-muted-foreground text-sm">
+              {t("app.missing.platform")}
+            </div>
+          );
+        }
+        return (
+          <PlatformOverviewTab
+            key={tab.id}
+            database={currentDatabase}
+            revision={overviewRevision}
+            stagedChanges={currentSchemaChanges}
+            onStage={stageSchema}
+            onUnstage={handleCancelSchemaChange}
+            onOpenTable={handleSelectTableData}
+          />
+        );
       default:
         return null;
     }
@@ -2848,6 +2900,7 @@ export default function App() {
         closedTabCount: closedTabs.length,
         structureLocked,
         policyTarget: hasPolicyTarget,
+        platformOverview: platformOverviewAvailable,
         routines: dialectModule(currentDatabase?.dialect ?? "PostgreSQL")
           ?.capabilities.routines,
         paradigm: currentDatabase
@@ -2886,6 +2939,7 @@ export default function App() {
       currentDatabase?.dialect,
       structureLocked,
       hasPolicyTarget,
+      platformOverviewAvailable,
     ],
   );
 
@@ -2978,6 +3032,7 @@ export default function App() {
       "view.palette": () => setIsCommandPaletteOpen((open) => !open),
       "view.toggleSidebar": toggleSidebar,
       "view.erd": openErd,
+      "view.platform": openPlatformOverview,
       "view.metrics": openMetrics,
       "view.activity": () => setIsActivityLogOpen(true),
       "view.nextTab": () =>
@@ -3091,6 +3146,9 @@ export default function App() {
                   }
                   onSelectTableData={handleSelectTableData}
                   onOpenErd={openErd}
+                  onOpenPlatformOverview={
+                    platformOverviewAvailable ? openPlatformOverview : undefined
+                  }
                   onOpenSchemaDesigner={handleEditTableOrView}
                   onNewIndex={handleNewIndex}
                   onOpenRoutine={handleOpenRoutine}
@@ -3240,6 +3298,9 @@ export default function App() {
             handleOpenNewQueryTab(sql, undefined, title)
           }
           onOpenErd={relationalConnection ? openErd : undefined}
+          onOpenPlatformOverview={
+            platformOverviewAvailable ? openPlatformOverview : undefined
+          }
           onOpenMetrics={relationalConnection ? openMetrics : undefined}
           onOpenActivityLog={() => {
             setIsPendingChangesOpen(false);

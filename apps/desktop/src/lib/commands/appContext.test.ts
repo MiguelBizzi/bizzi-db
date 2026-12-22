@@ -65,6 +65,11 @@ describe('deriveCommandContext', () => {
     expect(deriveCommandContext({ ...base, policyTarget: true }).policyTarget).toBe(true);
   });
 
+  test('platformOverview becomes a capability and is off by default', () => {
+    expect(deriveCommandContext(base).capabilities.platformOverview).toBe(false);
+    expect(deriveCommandContext({ ...base, platformOverview: true }).capabilities.platformOverview).toBe(true);
+  });
+
   test('structureLocked passes through and is off by default', () => {
     expect(deriveCommandContext(base).structureLocked).toBe(false);
     expect(deriveCommandContext({ ...base, structureLocked: true }).structureLocked).toBe(true);

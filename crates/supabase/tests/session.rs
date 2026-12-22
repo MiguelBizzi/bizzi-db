@@ -313,8 +313,8 @@ async fn the_overview_reads_the_seeded_project() {
     assert_eq!(
         items(storage),
         [
-            "bucket -.mock-private objects=1,public=false",
-            "bucket -.mock-public objects=2,public=true"
+            "bucket -.mock-private id=mock-private,objects=1,public=false",
+            "bucket -.mock-public id=mock-public,objects=2,public=true"
         ]
     );
 

@@ -425,6 +425,7 @@ pub enum TabType {
     ViewDesigner,
     CollectionDocuments,
     DocumentQuery,
+    PlatformOverview,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -819,6 +820,15 @@ mod tests {
         assert_eq!(tab.tab_type, TabType::SqlEditor);
         let encoded = serde_json::to_value(&tab).unwrap();
         assert_eq!(encoded["type"], "sql_editor");
+    }
+
+    #[test]
+    fn workspace_tab_type_platform_overview_round_trips() {
+        let json = r#"{"id":"t1","type":"platform_overview","title":"Project Overview"}"#;
+        let tab: WorkspaceTab = serde_json::from_str(json).unwrap();
+        assert_eq!(tab.tab_type, TabType::PlatformOverview);
+        let encoded = serde_json::to_value(&tab).unwrap();
+        assert_eq!(encoded["type"], "platform_overview");
     }
 
     #[test]

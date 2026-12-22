@@ -226,6 +226,7 @@ export type TabType =
   | 'metrics'
   | 'activity_log'
   | 'schema_designer'
+  | 'platform_overview'
   | 'function_designer'
   | 'view_designer'
   | 'collection_documents'

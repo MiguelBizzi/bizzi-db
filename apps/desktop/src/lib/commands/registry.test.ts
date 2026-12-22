@@ -179,6 +179,7 @@ describe('COMMANDS registry invariants', () => {
         'view.palette',
         'view.toggleSidebar',
         'view.erd',
+        'view.platform',
         'view.metrics',
         'view.activity',
         'view.nextTab',
@@ -331,6 +332,15 @@ describe('isCommandEnabled', () => {
     ['file.newQuery', {}, false],
     ['view.erd', { connectionOpen: true, paradigm: 'relational' }, true],
     ['view.erd', {}, false],
+    ['view.platform', { connectionOpen: true, capabilities: { routines: true, platformOverview: true } }, true],
+    ['view.platform', { connectionOpen: true }, false],
+    ['view.platform', { connectionOpen: false, capabilities: { routines: true, platformOverview: true } }, false],
+    [
+      'view.platform',
+      { connectionOpen: true, modalOpen: true, capabilities: { routines: true, platformOverview: true } },
+      false,
+    ],
+    ['conn.refreshTable', { activeTabType: 'platform_overview' }, true],
     ['view.toggleSidebar', { connectionOpen: true }, true],
     ['view.toggleSidebar', {}, false],
     ['view.toggleSidebar', { connectionOpen: true, modalOpen: true }, false],
@@ -696,6 +706,17 @@ describe('menuState for realistic app contexts', () => {
     for (const id of ['view.erd', 'view.toggleSidebar', 'view.metrics', 'view.activity', 'file.newQuery', 'query.review']) {
       expect(state.enabled[id]).toBe(false);
     }
+  });
+});
+
+describe('the Project Overview commands', () => {
+  test('Refresh Table reads Refresh Overview on the overview tab', () => {
+    expect(commandLabel('conn.refreshTable', tEn, ctx({ activeTabType: 'platform_overview' }))).toBe('Refresh Overview');
+  });
+
+  test('View Project Overview is bound to CmdOrCtrl+Alt+P', () => {
+    expect(commandById('view.platform').accelerator).toBe('CmdOrCtrl+Alt+P');
+    expect(commandLabel('view.platform', tEn)).toBe('Project Overview');
   });
 });
 

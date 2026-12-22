@@ -12,6 +12,7 @@ export const app = {
     newCollection: 'New Collection',
     newTable: 'New Table Schema',
     erd: 'Schema ERD',
+    platform: 'Project Overview',
     metrics: 'Health Metrics',
   },
   loading: 'Loading database schema…',
@@ -22,6 +23,7 @@ export const app = {
     selectTable: 'Select a table to inspect its schema.',
     routine: 'This routine no longer exists in the current schema.',
     view: 'This view no longer exists in the current schema.',
+    platform: 'This connection has no project overview.',
     closedTab: 'No closed tab to reopen',
   },
   errors: {

@@ -139,6 +139,7 @@ export function buildMenuModel(t: T): MenuNode[] {
         item('view.toggleSidebar'),
         separator(),
         item('view.erd'),
+        item('view.platform'),
         item('view.metrics'),
         item('view.activity'),
         separator(),

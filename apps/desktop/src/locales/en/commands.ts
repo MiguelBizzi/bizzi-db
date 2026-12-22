@@ -52,6 +52,7 @@ export const commands = {
     palette: 'Command Palette…',
     toggleSidebar: 'Toggle Sidebar',
     erd: 'Schema Diagram (ERD)',
+    platform: 'Project Overview',
     metrics: 'Database Metrics',
     activity: 'Activity Log',
     nextTab: 'Next Tab',
@@ -88,6 +89,6 @@ export const commands = {
       deleteRows: 'Delete Documents',
     },
     query: { run: 'Run Selection' },
-    conn: { refreshTable: 'Refresh Collection' },
+    conn: { refreshTable: 'Refresh Collection', refreshOverview: 'Refresh Overview' },
   },
 } as const;

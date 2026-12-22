@@ -182,6 +182,7 @@ describe('buildMenuModel', () => {
       { kind: 'item', commandId: 'view.toggleSidebar' },
       { kind: 'separator' },
       { kind: 'item', commandId: 'view.erd' },
+      { kind: 'item', commandId: 'view.platform' },
       { kind: 'item', commandId: 'view.metrics' },
       { kind: 'item', commandId: 'view.activity' },
       { kind: 'separator' },

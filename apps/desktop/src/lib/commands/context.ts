@@ -4,6 +4,8 @@ import type { TabType } from '../../types';
 export interface CommandCapabilities {
   /** New Function is available. Engines without routines leave it off. */
   routines: boolean;
+  /** The connected platform can report on its own services. */
+  platformOverview: boolean;
 }
 
 export interface CommandContext {
@@ -54,7 +56,7 @@ export const EMPTY_CONTEXT: CommandContext = {
   fieldExpandable: false,
   structureLocked: false,
   policyTarget: false,
-  capabilities: { routines: true },
+  capabilities: { routines: true, platformOverview: false },
 };
 
 /** Input types that take no typed text (a focused row checkbox is not typing). */

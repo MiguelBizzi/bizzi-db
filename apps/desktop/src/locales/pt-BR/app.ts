@@ -15,6 +15,7 @@ export const app = {
     newCollection: 'Nova coleção',
     newTable: 'Nova tabela',
     erd: 'ERD do schema',
+    platform: 'Visão geral do projeto',
     metrics: 'Métricas de saúde',
   },
   loading: 'Carregando o schema do banco de dados…',
@@ -25,6 +26,7 @@ export const app = {
     selectTable: 'Selecione uma tabela para inspecionar o schema dela.',
     routine: 'Esta rotina não existe mais no schema atual.',
     view: 'Esta view não existe mais no schema atual.',
+    platform: 'Esta conexão não tem uma visão geral do projeto.',
     closedTab: 'Nenhuma aba fechada para reabrir',
   },
   errors: {

@@ -78,6 +78,8 @@ export const schema = {
     deleteIndex: 'Eliminar índice {name}',
     enableRowSecurity: 'Activar la seguridad a nivel de fila en {table}',
     disableRowSecurity: 'Desactivar la seguridad a nivel de fila en {table}',
+    publishTable: 'Agregar {table} a Realtime',
+    unpublishTable: 'Quitar {table} de Realtime',
     dropPolicy: 'Eliminar la política {name} de {table}',
   },
   columnFields: {

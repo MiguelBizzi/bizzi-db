@@ -44,6 +44,7 @@ SELECT json_build_object(
     SELECT json_agg(json_build_object(
       'kind', 'bucket', 'name', b.name,
       'details', json_strip_nulls(json_build_object(
+        'id', b.id,
         'public', b.public::text,
         'fileSizeLimit', b.file_size_limit::text,
         'allowedMimeTypes', array_to_string(b.allowed_mime_types, ', '),
@@ -370,6 +371,7 @@ mod tests {
             .iter()
             .find(|item| item["name"] == "mock-public")
             .expect("the seeded bucket");
+        assert_eq!(bucket["details"]["id"], "mock-public");
         assert_eq!(bucket["details"]["fileSizeLimit"], "1048576");
         assert_eq!(
             bucket["details"]["allowedMimeTypes"],

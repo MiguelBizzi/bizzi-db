@@ -55,6 +55,7 @@ export const commands = {
     palette: 'Paleta de comandos…',
     toggleSidebar: 'Mostrar u ocultar barra lateral',
     erd: 'Diagrama del esquema (ERD)',
+    platform: 'Resumen del proyecto',
     metrics: 'Métricas de la base de datos',
     activity: 'Registro de actividad',
     nextTab: 'Pestaña siguiente',
@@ -90,6 +91,6 @@ export const commands = {
       deleteRows: 'Eliminar documentos',
     },
     query: { run: 'Ejecutar selección' },
-    conn: { refreshTable: 'Actualizar colección' },
+    conn: { refreshTable: 'Actualizar colección', refreshOverview: 'Actualizar resumen' },
   },
 } satisfies Translation<typeof en>;

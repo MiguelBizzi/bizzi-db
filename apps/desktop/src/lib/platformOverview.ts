@@ -1,0 +1,171 @@
+import type { PlatformOverview, PlatformSection } from '@db/shared';
+import type { DatabaseDialect, FilterClause, TableSchema } from '../types';
+import { rowSecurityShown } from './accessChanges';
+import { publicationKey, rowSecurityKey, type StagedSchemaChange } from './schemaQueue';
+
+export const REALTIME_PUBLICATION = 'supabase_realtime';
+
+export type OverviewTarget = Pick<TableSchema, 'id' | 'schema' | 'name'>;
+
+export function overviewSection(overview: PlatformOverview, id: string): PlatformSection | undefined {
+  return overview.sections.find((section) => section.id === id);
+}
+
+export function metricValue(section: PlatformSection, key: string): number | undefined {
+  return section.metrics.find((metric) => metric.key === key)?.value;
+}
+
+export function findTable(tables: TableSchema[], schema: string, name: string): TableSchema | undefined {
+  return tables.find((table) => table.schema === schema && table.name === name);
+}
+
+export function publishableTables(tables: TableSchema[], overview: PlatformOverview): TableSchema[] {
+  const realtime = overviewSection(overview, 'realtime');
+  if (!realtime || realtime.error !== undefined || metricValue(realtime, 'allTables') === 1) return [];
+  return tables.filter(
+    (table) =>
+      !table.isView &&
+      !table.managed &&
+      !realtime.items.some((item) => item.schema === table.schema && item.name === table.name),
+  );
+}
+
+export interface PublishedRow {
+  schema: string;
+  name: string;
+  /** What a publication change is staged against, whether or not the table is in the loaded schema. */
+  target: OverviewTarget;
+  published: boolean;
+  staged?: 'add' | 'remove';
+}
+
+export function realtimeView(
+  tables: TableSchema[],
+  overview: PlatformOverview,
+  stagedChanges: StagedSchemaChange[],
+): { allTables: boolean; rows: PublishedRow[]; addable: TableSchema[] } {
+  const section = overviewSection(overview, 'realtime');
+  const staged = new Map(stagedChanges.map((change) => [change.key, change]));
+  const target = (schema: string, name: string): OverviewTarget =>
+    findTable(tables, schema, name) ?? { id: `${schema}.${name}`, schema, name };
+  const stagedFor = (table: OverviewTarget) => staged.get(publicationKey(REALTIME_PUBLICATION, table));
+
+  const rows: PublishedRow[] = (section?.items ?? []).map((item) => {
+    const table = target(item.schema ?? '', item.name);
+    return {
+      schema: table.schema,
+      name: table.name,
+      target: table,
+      published: true,
+      staged: stagedFor(table)?.action === 'drop' ? 'remove' : undefined,
+    };
+  });
+  for (const change of stagedChanges) {
+    if (change.objectKind !== 'publication' || change.action !== 'add') continue;
+    if (rows.some((row) => row.schema === change.schema && row.name === change.name)) continue;
+    rows.push({
+      schema: change.schema,
+      name: change.name,
+      target: target(change.schema, change.name),
+      published: false,
+      staged: 'add',
+    });
+  }
+  return {
+    allTables: Boolean(section && metricValue(section, 'allTables') === 1),
+    rows,
+    addable: publishableTables(tables, overview).filter((table) => !stagedFor(table)),
+  };
+}
+
+export interface OpenTableRow {
+  schema: string;
+  name: string;
+  table?: TableSchema;
+  enabling: boolean;
+  warnings: string[];
+}
+
+export function securityView(
+  tables: TableSchema[],
+  section: PlatformSection,
+  stagedChanges: StagedSchemaChange[],
+  dialect: DatabaseDialect,
+): { openTables: OpenTableRow[]; bypassViews: { schema: string; name: string }[] } {
+  const openTables = section.items
+    .filter((item) => item.kind === 'openTable')
+    .map((item): OpenTableRow => {
+      const schema = item.schema ?? '';
+      const table = findTable(tables, schema, item.name);
+      const staged = table && stagedChanges.find((change) => change.key === rowSecurityKey(table));
+      const enabling = Boolean(table && staged && rowSecurityShown(table, staged, dialect));
+      return { schema, name: item.name, table, enabling, warnings: enabling ? (staged?.warnings ?? []) : [] };
+    });
+  const bypassViews = section.items
+    .filter((item) => item.kind === 'bypassView')
+    .map((item) => ({ schema: item.schema ?? '', name: item.name }));
+  return { openTables, bypassViews };
+}
+
+export interface Bucket {
+  id: string;
+  name: string;
+  isPublic?: boolean;
+  /** Bytes; absent when the bucket sets no limit. */
+  sizeLimit?: number;
+  /** Absent when the bucket accepts any type. */
+  mimeTypes?: string;
+  objects: number;
+}
+
+export function bucketsOf(section: PlatformSection): Bucket[] {
+  return section.items
+    .filter((item) => item.kind === 'bucket')
+    .map(({ name, details }) => ({
+      id: details.id ?? name,
+      name,
+      isPublic: details.public === undefined ? undefined : details.public === 'true',
+      sizeLimit: details.fileSizeLimit === undefined ? undefined : Number(details.fileSizeLimit),
+      mimeTypes: details.allowedMimeTypes,
+      objects: Number(details.objects ?? 0),
+    }));
+}
+
+export function bucketFilter(bucketId: string, filterId: string): FilterClause {
+  return { id: filterId, column: 'bucket_id', operator: '=', value: bucketId, enabled: true };
+}
+
+export interface OverviewState {
+  connectionId: string;
+  overview?: PlatformOverview;
+  /** Wrapped so that a rejection with no value still counts as a failure. */
+  failure?: { cause: unknown };
+  loading: boolean;
+}
+
+/**
+ * Loads overviews so that only the latest request is shown: a slow response for another connection,
+ * or an older one for the same connection, is dropped. A refresh keeps what is already shown.
+ */
+export function createOverviewLoader(
+  fetchOverview: (connectionId: string) => Promise<PlatformOverview>,
+  emit: (state: OverviewState) => void,
+): (connectionId: string) => Promise<void> {
+  let latest = 0;
+  let shown: { connectionId: string; overview: PlatformOverview } | undefined;
+  return async (connectionId) => {
+    const request = ++latest;
+    const kept = shown?.connectionId === connectionId ? shown.overview : undefined;
+    const content = kept ? { overview: kept } : {};
+    emit({ connectionId, ...content, loading: true });
+    try {
+      const overview = await fetchOverview(connectionId);
+      if (request !== latest) return;
+      shown = { connectionId, overview };
+      emit({ connectionId, overview, loading: false });
+    } catch (cause) {
+      if (request !== latest) return;
+      emit({ connectionId, ...content, failure: { cause }, loading: false });
+    }
+  };
+}

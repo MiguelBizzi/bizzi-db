@@ -60,6 +60,8 @@ export const shell = {
     noFunctionsSearch: 'No hay funciones que coincidan con "{search}"',
     noFunctions: 'No hay funciones en este esquema',
     erd: 'ERD visual interactivo',
+    overview: 'Resumen del proyecto',
+    overviewTitle: 'Resumen del proyecto ({shortcut})',
     searchTables: 'Buscar tablas',
   },
   tabs: {

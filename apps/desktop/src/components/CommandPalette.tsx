@@ -17,6 +17,7 @@ import {
   Workflow,
   Eye,
   PanelLeft,
+  LayoutDashboard,
 } from 'lucide-react';
 import { DatabaseSchema, RoutineDefinition, TableSchema, SavedQuery } from '../types';
 import { knownRowCount } from '../lib/format';
@@ -36,6 +37,7 @@ interface CommandPaletteProps {
   /** The relational-only actions are omitted for other paradigms, which hides them. */
   onOpenErd?: () => void;
   onOpenMetrics?: () => void;
+  onOpenPlatformOverview?: () => void;
   onOpenActivityLog: () => void;
   onOpenPendingChanges?: () => void;
   onOpenNewQuery: () => void;
@@ -60,6 +62,7 @@ const CommandPaletteBody: React.FC<CommandPaletteProps> = ({
   onSelectQuery,
   onOpenErd,
   onOpenMetrics,
+  onOpenPlatformOverview,
   onOpenActivityLog,
   onOpenPendingChanges,
   onOpenNewQuery,
@@ -139,6 +142,21 @@ const CommandPaletteBody: React.FC<CommandPaletteProps> = ({
               },
             ]
           : []),
+        ...(onOpenPlatformOverview
+          ? [
+              {
+                id: 'action-platform',
+                label: t('palette.actions.platform'),
+                icon: LayoutDashboard,
+                iconClass: 'text-emerald-400',
+                shortcut: shortcutLabel('view.platform'),
+                run: () => {
+                  onOpenPlatformOverview();
+                  onClose();
+                },
+              },
+            ]
+          : []),
         ...(onOpenErd
           ? [
               {
@@ -200,6 +218,7 @@ const CommandPaletteBody: React.FC<CommandPaletteProps> = ({
       onOpenPendingChanges,
       onOpenErd,
       onOpenMetrics,
+      onOpenPlatformOverview,
       onOpenNewQuery,
       onNewRoutine,
       onNewView,

@@ -22,6 +22,7 @@ import {
   Eye,
   Layers,
   Clock,
+  LayoutDashboard,
 } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import { useI18n } from '../i18n';
@@ -128,6 +129,8 @@ export const TabsBar: React.FC<TabsBarProps> = ({
         return <Network className={`${cls} text-purple-400`} />;
       case 'metrics':
         return <Activity className={`${cls} text-amber-400`} />;
+      case 'platform_overview':
+        return <LayoutDashboard className={`${cls} text-emerald-400`} />;
       case 'activity_log':
         return <Logs className={`${cls} text-secondary`} />;
       case 'schema_designer':

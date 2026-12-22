@@ -57,6 +57,8 @@ export const shell = {
     noFunctionsSearch: 'No functions matching "{search}"',
     noFunctions: 'No functions in this schema',
     erd: 'Interactive Visual ERD',
+    overview: 'Project Overview',
+    overviewTitle: 'Project Overview ({shortcut})',
     searchTables: 'Search tables',
   },
   tabs: {

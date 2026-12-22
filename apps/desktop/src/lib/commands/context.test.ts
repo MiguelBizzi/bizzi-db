@@ -68,7 +68,7 @@ describe('EMPTY_CONTEXT', () => {
       fieldExpandable: false,
       structureLocked: false,
       policyTarget: false,
-      capabilities: { routines: true },
+      capabilities: { routines: true, platformOverview: false },
     });
   });
 });

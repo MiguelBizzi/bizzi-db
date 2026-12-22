@@ -4,13 +4,13 @@ import type { DatabaseDialect, TableSchema } from '../types';
 import { accessDdlFor } from './ddl/registry';
 import { wrapTransaction } from './dialectQuote';
 import type { TableRef } from './schemaChange';
-import { policyChangeKey, rowSecurityKey, type StagedSchemaChange } from './schemaQueue';
+import { policyChangeKey, publicationKey, rowSecurityKey, type StagedSchemaChange } from './schemaQueue';
 
-export type RowSecurityStep =
+export type AccessStep =
   | { kind: 'stage'; change: StagedSchemaChange }
   | { kind: 'unstage'; key: string };
 
-const shared = (table: TableSchema, dialect: DatabaseDialect) => ({
+const shared = (table: Pick<TableSchema, 'id' | 'schema'>, dialect: DatabaseDialect) => ({
   tableId: table.id,
   schema: table.schema,
   transactional: dialectModule(dialect)?.capabilities.transactionalDdl !== false,
@@ -22,7 +22,7 @@ export function rowSecurityStep(
   enabled: boolean,
   dialect: DatabaseDialect,
   t: T,
-): RowSecurityStep {
+): AccessStep {
   const key = rowSecurityKey(table);
   const ddl = accessDdlFor(dialect);
   if (!ddl || enabled === table.rowSecurity) return { kind: 'unstage', key };
@@ -44,6 +44,32 @@ export function rowSecurityStep(
       }),
       sql: ddl.setRowSecurity(table, enabled),
       warnings,
+    },
+  };
+}
+
+export function publicationStep(
+  table: Pick<TableSchema, 'id' | 'schema' | 'name'>,
+  publication: string,
+  published: boolean,
+  current: boolean,
+  dialect: DatabaseDialect,
+  t: T,
+): AccessStep {
+  const key = publicationKey(publication, table);
+  const ddl = accessDdlFor(dialect);
+  if (!ddl || published === current) return { kind: 'unstage', key };
+  return {
+    kind: 'stage',
+    change: {
+      ...shared(table, dialect),
+      key,
+      objectKind: 'publication',
+      action: published ? 'add' : 'drop',
+      name: table.name,
+      title: t(published ? 'schema.staged.publishTable' : 'schema.staged.unpublishTable', { table: table.name }),
+      sql: ddl.setPublished(publication, table, published),
+      warnings: [],
     },
   };
 }

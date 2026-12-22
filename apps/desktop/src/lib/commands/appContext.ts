@@ -16,6 +16,7 @@ export interface AppContextInput {
   /** When false, New Function is disabled. Omitted means the engine has routines. */
   routines?: boolean;
   paradigm?: Paradigm;
+  platformOverview?: boolean;
   structureLocked?: boolean;
   policyTarget?: boolean;
 }
@@ -35,6 +36,9 @@ export function deriveCommandContext(input: AppContextInput): CommandContext {
     structureLocked: Boolean(input.structureLocked),
     policyTarget: Boolean(input.policyTarget),
     modalOpen: Object.values(input.modals).some(Boolean),
-    capabilities: { routines: input.routines !== false },
+    capabilities: {
+      routines: input.routines !== false,
+      platformOverview: Boolean(input.platformOverview),
+    },
   };
 }
