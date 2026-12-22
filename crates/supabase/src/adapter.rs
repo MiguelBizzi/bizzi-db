@@ -224,8 +224,17 @@ mod tests {
             let port = refusing_server(code, message).await;
             for error in errors(&local("127.0.0.1", port)).await {
                 assert!(!never_reached(&error), "{error}");
+                assert!(error.ends_with("db error"), "{error}");
                 assert!(!error.contains("s3cret-value"), "{error}");
             }
+        }
+    }
+
+    #[tokio::test]
+    async fn an_unreached_direct_host_carries_the_ipv6_hint() {
+        let hint = "This host may only be reachable over IPv6. If your network has no IPv6, use the session pooler string from Connect in your Supabase dashboard.";
+        for error in errors(&local("db..supabase.co", 5432)).await {
+            assert!(error.ends_with(hint), "{error}");
         }
     }
 

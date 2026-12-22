@@ -90,7 +90,10 @@ pub(crate) mod fake {
 
     fn result(sql: &str, answer: Result<Value, String>) -> QueryExecutionResult {
         let (rows, error) = match answer {
-            Ok(rows) => (rows.as_array().cloned(), None),
+            Ok(rows) => (
+                Some(rows.as_array().expect("fake rows must be an array").clone()),
+                None,
+            ),
             Err(error) => (None, Some(error)),
         };
         QueryExecutionResult {

@@ -532,6 +532,15 @@ describe('Supabase connection form', () => {
     });
   });
 
+  test('a blank host follows the new engine even with a changed port', () => {
+    const blank = { ...applyDialectDefaults(defaultConnectionForm(), 'Supabase'), port: 54322 };
+    expect(applyDialectDefaults(blank, 'PostgreSQL')).toMatchObject({
+      host: '127.0.0.1',
+      port: 54322,
+      sslMode: 'disabled',
+    });
+  });
+
   test('switching between local engines leaves host, SSL and pool size', () => {
     const next = applyDialectDefaults(defaultConnectionForm(), 'MySQL');
     expect(next).toMatchObject({ host: '127.0.0.1', sslMode: 'disabled', poolSize: 8 });

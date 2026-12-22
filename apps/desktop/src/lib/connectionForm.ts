@@ -213,9 +213,11 @@ export function applyDialectDefaults(
   if (!next || !previous || dialect === values.dialect) return { ...values, dialect };
   const { host: localHost, poolSize } = defaultConnectionForm();
   // A changed port marks the address as the user's own, such as a local stack on 54322.
-  const host =
-    values.port === previous.defaultPort
-      ? swap(values.host, previous.defaultHost ?? localHost, next.defaultHost ?? localHost)
+  const nextHost = next.defaultHost ?? localHost;
+  const host = !values.host
+    ? nextHost
+    : values.port === previous.defaultPort
+      ? swap(values.host, previous.defaultHost ?? localHost, nextHost)
       : values.host;
   return {
     ...values,
