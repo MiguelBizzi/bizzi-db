@@ -32,7 +32,7 @@ From the controller's full run at c8f4199, with all five database services up. C
 
 ## Step 4: cloud tests (`crates/supabase/tests/cloud.rs`)
 
-The database password was not available, so **no cloud test has run against the cloud**. The file passes `cargo clippy -p db-supabase --features cloud-tests --all-targets -- -D warnings`. To check the test code itself, an earlier version of it was run once against a scratch database on the seed server with the host, port, TLS and database changed in an uncommitted copy. That says nothing about the platform. The checks that now run before connecting were added afterwards.
+All 10 cloud tests passed on 2026-12-22 against the throwaway project, on macOS, through the session pooler. The seed's marker matched the project before anything ran, and the password did not appear in the output.
 
 Before running `docker/supabase/cloud/seed.sql`, replace `YOUR-PROJECT-REF` with the project's ref.
 
@@ -40,17 +40,18 @@ Before running `docker/supabase/cloud/seed.sql`, replace `YOUR-PROJECT-REF` with
 |---|---|---|
 | `nothing_is_sent_unless_host_user_and_ref_agree` (offline) | passed | no connection involved |
 | `the_guard_accepts_only_the_seeded_project` (offline) | passed | no connection involved |
-| `session_pooler_passes_conformance` | not run | no password |
-| `transaction_pooler_is_refused` | passed with a dummy ref, dummy password and the unresolvable host `bizzi..pooler.supabase.com`; not run with the project's values | 1 passed; the app refuses before connecting |
-| `wrong_password_and_unknown_ref_are_reported` | not run | no password |
-| `managed_schemas_match_the_platform` | not run | no password |
-| `platform_refuses_what_the_ui_hides` | not run | no password |
-| `rls_really_applies` | not run | no password |
-| `overview_matches_the_dashboard` | not run | no password |
+| `session_pooler_passes_conformance` | passed | 2026-12-22 |
+| `transaction_pooler_is_refused` | passed | 2026-12-22; the app refuses before connecting |
+| `the_bundled_root_verifies_the_pooler` | passed | Connect, Test connection and the overview with SSL `Enabled`. The first version failed on macOS: Supabase's certificate is valid for five years and Apple refuses more than 825 days, so this path now verifies with rustls |
+| `wrong_password_and_unknown_ref_are_reported` | passed | 2026-12-22 |
+| `managed_schemas_match_the_platform` | passed | 2026-12-22 |
+| `platform_refuses_what_the_ui_hides` | passed | 2026-12-22 |
+| `rls_really_applies` | passed | 2026-12-22 |
+| `overview_matches_the_dashboard` | passed | 2026-12-22 |
 | Missing environment variable names the variable | passed | run with none set, and with only `TEST_SUPABASE_CLOUD_REF` |
 | A host that is not a pooler is refused before connecting | passed | with an unresolvable non-pooler host, all 7 connecting tests stop with "refusing to run" |
 | `docker/supabase/cloud/seed.sql`, unedited | refused, nothing created (scratch database, not the cloud) | the marker's check constraint, run with `psql` |
-| `docker/supabase/cloud/seed.sql`, with a ref filled in | ran on the scratch database; the Auth token columns have not been tried against the real service | 3 users and 2 buckets inserted |
+| `docker/supabase/cloud/seed.sql`, with a ref filled in | ran on the scratch database; an earlier version, which left the mock users' Auth token columns null, was run on the cloud project; those columns were then set to '' there, as the file now does | 3 users and 2 buckets inserted |
 | `docker/supabase/cloud/teardown.sql` | not run on the cloud | on a scratch database: refused without the marker, and removed the seeded objects with it, leaving an unrelated table |
 
 ## Step 5: flows in the desktop app
@@ -143,4 +144,4 @@ The container was not stopped, because it is shared. Each case ends the test's o
 
 - After connecting, a lost server still shows "Error occurred while creating a new object: ..." in the sidebar and queries, as on `main`. Connecting and the Project Overview give the real reason.
 - Found on screen and also present on `main`: SQL Server views listed as tables, MySQL updates reporting 0 affected rows, no Pending Changes button for MongoDB, macOS changing quotes typed into cells.
-- The bundled Supabase CA certificate (Task 5) is deferred until the certificate is supplied.
+- SSL `Enabled` against the real pooler was run on macOS only, not on Windows or Linux.

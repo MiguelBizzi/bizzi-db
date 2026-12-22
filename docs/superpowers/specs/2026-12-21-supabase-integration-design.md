@@ -54,7 +54,7 @@ Evidence: **screen** means seen in the built desktop app on the local seed, with
 | Refuses or corrects unusable endpoints | SRV and multi-host with SSH | transaction pooler, pooler user without a project ref | unit; screen in the form |
 | Test, save, reconnect, restore tabs | yes | yes | screen; saving after a passed test not seen separately |
 | SSH tunnel | single host only | yes, PostgreSQL's code path | not run for Supabase |
-| TLS | yes | yes, on by default | unit; the bundled CA certificate is pending |
+| TLS | yes | yes, on by default | unit; cloud with `Require` and with `Enabled`, which checks the server against Supabase's bundled root |
 | Browse, filter, sort, page | yes | yes, PostgreSQL's code path | screen for browsing; live |
 | Edit, insert, delete through Pending Changes | yes | yes; Auth and Storage rows are read-only | screen for policies, row level security, views and tables; live for rows |
 | Query editor | shell commands | SQL | screen |
