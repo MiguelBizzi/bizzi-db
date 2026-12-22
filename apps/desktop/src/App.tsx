@@ -1271,7 +1271,7 @@ export default function App() {
     const ddl = dialect ? objectDdlFor(dialect) : undefined;
     const viewSql =
       table.isView && ddl
-        ? ddl.createView(ddl.viewDraftFrom(table), t)
+        ? ddl.copyView(table, t)
         : undefined;
     void navigator.clipboard
       .writeText(
@@ -1281,15 +1281,18 @@ export default function App() {
             ? (tableDdlFor(dialect)?.buildTableDdlPreview(table) ?? "")
             : "",
       )
-      .then(() =>
+      .then(() => {
         toast.success(
           t(
             table.isView
               ? "app.toast.viewDefinitionCopied"
               : "app.toast.tableSchemaCopied",
           ),
-        ),
-      )
+        );
+        if (viewSql?.ok) {
+          for (const warning of viewSql.warnings) toast.error(warning, 8000);
+        }
+      })
       .catch(() => toast.error(t("ui.copy.failed")));
   };
 

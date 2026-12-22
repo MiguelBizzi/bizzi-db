@@ -26,3 +26,8 @@ export function planViewChange(view: TableSchema, draft: ViewDraft, t: T = tEn):
   const replaces = result.ok && (result.mode === 'replace' || result.mode === 'recreate');
   return replaces && !view.viewOptions ? warned(result, t('schema.ddl.view.optionsUnknown')) : result;
 }
+
+export function copyView(view: TableSchema, t: T = tEn): DdlResult {
+  const result = views.copyView(view, t);
+  return view.viewOptions ? result : warned(result, t('schema.ddl.view.copyOptionsUnknown'));
+}

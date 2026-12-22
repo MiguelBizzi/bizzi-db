@@ -87,14 +87,22 @@ function refuse(reason: string): DdlResult {
   return { ok: false, reason };
 }
 
-export function createView(draft: ViewDraft, t: T = tEn): DdlResult {
+function createWith(draft: ViewDraft, options: ViewOption[], t: T): DdlResult {
   const errors = validateView(draft, t);
   if (errors.length > 0) return refuse(errors[0]);
-  const options =
-    draft.securityInvoker && !draft.materialized ? [{ name: 'security_invoker', value: 'true' }] : [];
   const statements = [createStatement(draft, options)];
   if (draft.comment.trim()) statements.push(commentStatement(draft));
   return { ok: true, mode: 'create', statements, transactional: true, warnings: [] };
+}
+
+export function createView(draft: ViewDraft, t: T = tEn): DdlResult {
+  const options =
+    draft.securityInvoker && !draft.materialized ? [{ name: 'security_invoker', value: 'true' }] : [];
+  return createWith(draft, options, t);
+}
+
+export function copyView(view: TableSchema, t: T = tEn): DdlResult {
+  return createWith(viewDraftFrom(view), view.viewOptions ?? [], t);
 }
 
 /**

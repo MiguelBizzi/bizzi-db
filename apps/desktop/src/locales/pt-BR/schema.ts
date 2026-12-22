@@ -389,6 +389,8 @@ export const schema = {
         'Uma view materializada armazena as linhas e não tem segurança em nível de linha: quem pode ler a view vê todas elas.',
       optionsUnknown:
         'Não foi possível ler as opções atuais desta view, como security_invoker. Aplicar esta alteração volta todas ao padrão. Atualize o esquema e tente de novo.',
+      copyOptionsUnknown:
+        'As opções desta view, como security_invoker, não puderam ser lidas, então a cópia não as inclui. Atualize o schema e copie de novo.',
       noMaterialized: 'O MySQL não tem views materializadas.',
       noComment: 'Views do MySQL não têm comentário. O comentário não é salvo.',
       replaceCommits: 'CREATE OR REPLACE VIEW é confirmado imediatamente.',

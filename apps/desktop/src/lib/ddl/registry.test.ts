@@ -11,7 +11,7 @@ describe('objectDdlFor', () => {
 
 describe('lookups by SQL family', () => {
   test('Supabase gets the PostgreSQL builders', () => {
-    const { emptyViewDraft, createView, planViewChange, ...shared } = objectDdlFor('PostgreSQL')!;
+    const { emptyViewDraft, createView, copyView, planViewChange, ...shared } = objectDdlFor('PostgreSQL')!;
     expect(objectDdlFor('Supabase')).toMatchObject(shared);
     expect(tableDdlFor('Supabase')).toBe(tableDdlFor('PostgreSQL')!);
   });

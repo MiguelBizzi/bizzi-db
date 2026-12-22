@@ -88,3 +88,44 @@ describe('an edited view', () => {
     expect(warnings).toHaveLength(1);
   });
 });
+
+describe('a copied view', () => {
+  const options = [{ name: 'security_invoker', value: 'true' }];
+  const copy = (ddl: typeof supabase, table: TableSchema) => plan(ddl.copyView(table));
+
+  test('keeps the options it has', () => {
+    const result = copy(supabase, view({ viewOptions: options }));
+    expect(result.statements).toEqual([
+      'CREATE VIEW "public"."v" WITH (security_invoker = true) AS\nSELECT 1;',
+    ]);
+    expect(result.warnings).toEqual([]);
+  });
+
+  test('keeps the options of a materialized view and its comment', () => {
+    const table = view({
+      isMaterialized: true,
+      viewOptions: [{ name: 'fillfactor', value: '70' }],
+      description: 'Totals',
+    });
+    expect(copy(supabase, table).statements).toEqual([
+      'CREATE MATERIALIZED VIEW "public"."v" WITH (fillfactor = 70) AS\nSELECT 1;',
+      'COMMENT ON MATERIALIZED VIEW "public"."v" IS \'Totals\';',
+    ]);
+  });
+
+  test('warns when the options could not be read', () => {
+    const result = copy(supabase, view());
+    expect(result.statements).toEqual(['CREATE VIEW "public"."v" AS\nSELECT 1;']);
+    expect(result.warnings).toHaveLength(1);
+    expect(result.warnings[0]).toContain('security_invoker');
+    expect(copy(supabase, view({ viewOptions: [] })).warnings).toEqual([]);
+  });
+
+  test('reads in plain PostgreSQL as a new view from the same draft', () => {
+    for (const table of [view(), view({ isMaterialized: true, description: 'Totals' })]) {
+      const result = copy(postgres, table);
+      expect(result.statements).toEqual(plan(postgres.createView(postgres.viewDraftFrom(table))).statements);
+      expect(result.warnings).toEqual([]);
+    }
+  });
+});

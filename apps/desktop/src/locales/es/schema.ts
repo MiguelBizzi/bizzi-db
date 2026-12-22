@@ -385,6 +385,8 @@ export const schema = {
         'Una vista materializada guarda sus filas y no tiene seguridad a nivel de fila: quien puede leerla las ve todas.',
       optionsUnknown:
         'No se pudieron leer las opciones actuales de esta vista, como security_invoker. Aplicar este cambio las restablece a los valores predeterminados. Actualiza el esquema e inténtalo de nuevo.',
+      copyOptionsUnknown:
+        'No se pudieron leer las opciones de esta vista, como security_invoker, así que la copia no las incluye. Actualiza el esquema y vuelve a copiar.',
       noMaterialized: 'MySQL no tiene vistas materializadas.',
       noComment: 'Las vistas de MySQL no tienen comentario. El comentario no se guarda.',
       replaceCommits: 'CREATE OR REPLACE VIEW se confirma de inmediato.',

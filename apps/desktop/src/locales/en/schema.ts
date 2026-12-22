@@ -374,6 +374,8 @@ export const schema = {
         'A materialized view stores its rows and has no row level security: anyone allowed to read it sees all of them.',
       optionsUnknown:
         "This view's current options, such as security_invoker, could not be read. Applying this change resets them to the defaults. Refresh the schema and try again.",
+      copyOptionsUnknown:
+        "This view's options, such as security_invoker, could not be read, so the copy leaves them out. Refresh the schema and copy again.",
       noMaterialized: 'MySQL has no materialized views.',
       noComment: 'MySQL views have no comment. The comment is not saved.',
       replaceCommits: 'CREATE OR REPLACE VIEW commits immediately.',

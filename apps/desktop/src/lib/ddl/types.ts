@@ -165,6 +165,7 @@ export interface ObjectDdl {
   viewDraftFrom(view: TableSchema): ViewDraft;
   validateView(draft: ViewDraft, t?: T): string[];
   createView(draft: ViewDraft, t?: T): DdlResult;
+  copyView(view: TableSchema, t?: T): DdlResult;
   planViewChange(view: TableSchema, draft: ViewDraft, t?: T): DdlResult;
   dropView(view: TableSchema, t?: T): DdlResult;
 }

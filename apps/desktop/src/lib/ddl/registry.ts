@@ -56,6 +56,7 @@ const POSTGRES: ObjectDdl = {
   viewDraftFrom: postgresViews.viewDraftFrom,
   validateView: postgresViews.validateView,
   createView: postgresViews.createView,
+  copyView: postgresViews.copyView,
   planViewChange: postgresViews.planViewChange,
   dropView: postgresViews.dropView,
 };
@@ -64,6 +65,7 @@ const POSTGRES_ROW_SECURITY: ObjectDdl = {
   ...POSTGRES,
   emptyViewDraft: rowSecurityViews.emptyViewDraft,
   createView: rowSecurityViews.createView,
+  copyView: rowSecurityViews.copyView,
   planViewChange: rowSecurityViews.planViewChange,
 };
 
@@ -95,6 +97,7 @@ const MYSQL: ObjectDdl = {
   viewDraftFrom: mysqlViews.viewDraftFrom,
   validateView: mysqlViews.validateView,
   createView: mysqlViews.createView,
+  copyView: (view, t) => mysqlViews.createView(mysqlViews.viewDraftFrom(view), t),
   planViewChange: mysqlViews.planViewChange,
   dropView: mysqlViews.dropView,
 };
@@ -127,6 +130,7 @@ const SQLSERVER: ObjectDdl = {
   viewDraftFrom: sqlServerViews.viewDraftFrom,
   validateView: sqlServerViews.validateView,
   createView: sqlServerViews.createView,
+  copyView: (view, t) => sqlServerViews.createView(sqlServerViews.viewDraftFrom(view), t),
   planViewChange: sqlServerViews.planViewChange,
   dropView: sqlServerViews.dropView,
 };
