@@ -33,7 +33,8 @@ pub struct PostgresSession {
 }
 
 impl PostgresAdapter {
-    /// A further pool for a server the app has already connected to.
+    /// Differs from `connect` in one thing only: its connection errors keep the wording used
+    /// after connecting. It is for a further pool on a server the app has already reached.
     pub fn side_session(&self, cfg: &ConnectConfig) -> Result<Box<dyn Session>, AdapterError> {
         Ok(Box::new(PostgresSession {
             pool: create_pool(cfg)?,

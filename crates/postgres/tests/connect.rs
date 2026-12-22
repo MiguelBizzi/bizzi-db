@@ -1,5 +1,6 @@
 use db_core::{Adapter, AdapterError, ConnectConfig, DatabaseDialect, SslMode};
 use db_postgres::PostgresAdapter;
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
 const SECRET: &str = "s3cret-value-never-shown";
 
@@ -56,6 +57,33 @@ async fn a_closed_port_says_the_server_could_not_be_reached() {
         assert!(
             text.starts_with("Could not reach the server: Connection refused"),
             "{text}"
+        );
+        assert_no_password(&error);
+    }
+}
+
+#[tokio::test]
+async fn a_server_without_tls_says_the_tls_connection_failed() {
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    tokio::spawn(async move {
+        while let Ok((mut socket, _)) = listener.accept().await {
+            let mut ssl_request = [0; 8];
+            socket.read_exact(&mut ssl_request).await.unwrap();
+            socket.write_all(b"N").await.unwrap();
+        }
+    });
+    let cfg = ConnectConfig {
+        host: "127.0.0.1".into(),
+        port,
+        password: SECRET.into(),
+        ssl_mode: SslMode::Require,
+        ..config()
+    };
+    for error in failures(&cfg).await {
+        assert_eq!(
+            error.to_string(),
+            "The TLS connection failed: server does not support TLS"
         );
         assert_no_password(&error);
     }
