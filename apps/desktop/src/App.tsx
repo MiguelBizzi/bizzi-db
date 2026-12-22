@@ -3028,7 +3028,7 @@ export default function App() {
             setIsActivityLogOpen(true);
           }}
           onOpenPendingChanges={relationalConnection ? openPendingChanges : undefined}
-          onOpenNewConnection={openNewConnection}
+          onOpenNewConnection={() => openNewConnection()}
           onOpenMetrics={relationalConnection ? openMetrics : undefined}
           onOpenSettings={() => setIsSettingsOpen(true)}
           onOpenWhatsNew={openWhatsNew}
