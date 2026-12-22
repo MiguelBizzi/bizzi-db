@@ -63,6 +63,8 @@ export const connection = {
     production: 'Production',
   },
   poolSize: 'Pool Size',
+  poolTotal:
+    'Can open up to {total} connections to your project: this pool, plus {extra} for schema checks, the overview and user search.',
   ssl: {
     modes: {
       disabled: 'Disabled',

@@ -684,6 +684,14 @@ const ConnectionModalBody: React.FC<ConnectionModalProps> = ({
                         {errors.poolSize}
                       </p>
                     )}
+                    {meta?.extraConnections !== undefined && !errors.poolSize && (
+                      <p className="text-[10px] text-muted-foreground">
+                        {t("connection.poolTotal", {
+                          total: String(form.poolSize + meta.extraConnections),
+                          extra: String(meta.extraConnections),
+                        })}
+                      </p>
+                    )}
                   </div>
                 </div>
               </>

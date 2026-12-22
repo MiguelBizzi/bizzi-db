@@ -64,6 +64,8 @@ describe('engine registry', () => {
     });
     expect(Supabase.defaultSsl).toBe(true);
     expect(Supabase.defaultPoolSize).toBe(4);
+    expect(Supabase.extraConnections).toBe(3);
+    expect(PostgreSQL.extraConnections).toBeUndefined();
     expect(Supabase.defaultHost).toBe('');
     expect(Supabase.hostSuffixes).toEqual(['supabase.co', 'supabase.com']);
     expect(Supabase.uriSchemes).toEqual(['postgres', 'postgresql']);

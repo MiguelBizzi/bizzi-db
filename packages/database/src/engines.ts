@@ -42,6 +42,8 @@ export interface EngineMeta {
   /** Host a new connection starts with. */
   defaultHost?: string;
   defaultPoolSize?: number;
+  /** Server connections a session can open besides its pool. */
+  extraConnections?: number;
   /** Why the server behind an endpoint would reject or misbehave with this connection. */
   endpointIssue?: (endpoint: { host: string; port: number; user: string }) => EndpointIssue | null;
   /** The hosted project behind an endpoint, as far as its address tells. */

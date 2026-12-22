@@ -44,6 +44,8 @@ export function supabaseDialect(postgres: DialectMeta): DialectMeta {
     defaultHost: '',
     // The session pooler caps clients per project.
     defaultPoolSize: 4,
+    // The three `CatalogReader`s of `SupabaseSession` in crates/supabase, one connection each.
+    extraConnections: 3,
     hostSuffixes: ['supabase.co', 'supabase.com'],
     endpointIssue,
     platformProject,
