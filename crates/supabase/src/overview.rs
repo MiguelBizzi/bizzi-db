@@ -75,9 +75,8 @@ WITH found AS (
   WHERE n.nspname = 'public' AND (
     (c.relkind IN ('r', 'p') AND NOT c.relrowsecurity)
     OR (c.relkind = 'v' AND NOT EXISTS (
-      SELECT 1 FROM unnest(c.reloptions) AS option
-      WHERE lower(option) IN
-        ('security_invoker=true', 'security_invoker=on', 'security_invoker=1')))
+      SELECT 1 FROM pg_options_to_table(c.reloptions)
+      WHERE option_name = 'security_invoker' AND option_value::boolean))
   )
 )
 SELECT json_build_object(
@@ -286,6 +285,8 @@ mod tests {
             "CREATE VIEW public.bizzi_true WITH (security_invoker = true) AS SELECT 1 AS one; \
              CREATE VIEW public.bizzi_on WITH (security_invoker = ON) AS SELECT 1 AS one; \
              CREATE VIEW public.bizzi_1 WITH (security_invoker = 1) AS SELECT 1 AS one; \
+             CREATE VIEW public.bizzi_yes WITH (security_invoker = yes) AS SELECT 1 AS one; \
+             CREATE VIEW public.bizzi_t WITH (security_invoker = 'T') AS SELECT 1 AS one; \
              CREATE VIEW public.bizzi_off WITH (security_invoker = false) AS SELECT 1 AS one",
             SECURITY_SQL,
         )
