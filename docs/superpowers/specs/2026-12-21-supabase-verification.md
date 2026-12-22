@@ -6,15 +6,15 @@ Results of Task 11 of `docs/superpowers/plans/2026-12-21-supabase-integration.md
 
 ## Step 1: automated suites
 
-From the controller's full run, with all five database services up. Counts from the base commit are not recorded here.
+From the controller's full run at c8f4199, with all five database services up. Counts from the base commit are not recorded here.
 
 | Check | Result |
 |---|---|
 | `cargo fmt --check` | passed |
 | `cargo clippy --workspace --all-targets -- -D warnings` | passed |
 | `bun run lint` | passed, 7 of 7 |
-| Frontend tests | 2204 passed, 0 failed |
-| Rust tests including the live ones | 405 passed, 0 failed, 0 ignored |
+| Frontend tests | 2250 passed, 0 failed |
+| Rust tests including the live ones | 428 passed, 0 failed, 0 ignored |
 | `cargo test -p db-desktop` | 38 passed |
 
 ## Step 2: regression tests for the other engines
@@ -26,7 +26,8 @@ From the controller's full run, with all five database services up. Counts from 
 | Same, SQL Server | passed | same |
 | Same, MongoDB | passed | same |
 | Existing tests against `main` | passed | 12 lines removed from existing tests: all imports, engine lists, one fixture and one call whose signature gained a connection id |
-| In-app flows for the other engines, workspace from the released app | not run | |
+| In-app flows for the other engines | passed | build 0729a1a. PostgreSQL, MySQL, SQL Server and MongoDB: connect, browse, edit and apply a row, query, create and drop an index, quit and reopen with tabs restored. Edits and index changes checked in the database, then undone. No Supabase control appears. Export stopped at the save window |
+| Workspace from the released app | not run | a workspace from an earlier build of this branch opened with its connections and tabs |
 
 ## Step 4: cloud tests (`crates/supabase/tests/cloud.rs`)
 
@@ -53,24 +54,24 @@ Before running `docker/supabase/cloud/seed.sql`, replace `YOUR-PROJECT-REF` with
 
 ## Step 5: flows in the desktop app
 
-Filled in separately. S is the seed, C the cloud project.
+S is the seed on screen in the built app, C the cloud project. "Partly" names what was seen; the rest of that row was not.
 
 | # | Flow | S | C | Evidence |
 |---|---|---|---|---|
-| 1 | Paste each string from the Connect dialog | not run | not run | |
-| 2 | Test, save, connect, reconnect, restart, edit | not run | not run | |
-| 3 | Password storage and logs | not run | n/a | |
-| 4 | SSH tunnel and SSL modes | not run | not run | |
-| 5 | Sidebar scope, search, locks, disabled actions | not run | not run | |
-| 6 | Grid, 50,000 rows, foreign key sheet, copy | not run | not run | |
-| 7 | Pending Changes | not run | not run | |
-| 8 | Tables, columns, indexes, views, functions | not run | not run | |
-| 9 | Policies and row level security | not run | not run | |
-| 10 | Overview | not run | not run | |
-| 11 | SQL editor | not run | not run | |
-| 12 | Export, ERD, metrics, activity log | not run | n/a | |
-| 13 | Command palette, menu, shortcut | not run | n/a | |
-| 14 | Languages, themes, narrow window | not run | n/a | |
+| 1 | Paste each string from the Connect dialog | partly | not run | A pooler string on 6543 with the placeholder password was corrected to 5432 with an empty password (browser preview); a local string connected |
+| 2 | Test, save, connect, reconnect, restart, edit | partly | not run | Connect, save, quit and reopen with every tab restored, recovery after the server was stopped and started. Editing a saved profile not seen |
+| 3 | Password storage and logs | not run | n/a | Covered by existing storage and redaction tests |
+| 4 | SSH tunnel and SSL modes | not run | not run | The certificate and an SSH host are missing |
+| 5 | Sidebar scope, search, locks, disabled actions | passed | not run | Scope, labels, locks, disabled menus, View Structure, read-only rows with the reason |
+| 6 | Grid, 50,000 rows, foreign key sheet, copy | partly | not run | Browsing only |
+| 7 | Pending Changes | passed | not run | Stage, undo, approve, confirm, discard; changes staged on two connections stay apart |
+| 8 | Tables, columns, indexes, views, functions | partly | not run | Create and drop a table, create a view (`security_invoker` stored), edit a view (both options kept). Columns, indexes and functions not seen on Supabase |
+| 9 | Policies and row level security | passed | not run | Enable, template, drop, badge; checked in the database |
+| 10 | Overview | passed | not run | Counts, bucket filter, Realtime, row level security, materialized view, missing publication, limited user, server down and back |
+| 11 | SQL editor | partly | not run | Queries, and an open transaction left alone for 48 s of background checks, then rolled back |
+| 12 | Export, ERD, metrics, activity log | not run | n/a | The save window could not be driven by the test tool |
+| 13 | Command palette, menu, shortcut | partly | n/a | Menu and shortcuts; the palette not seen |
+| 14 | Languages, themes, narrow window | partly | n/a | Spanish; themes and a narrow window not seen |
 
 ## Step 6: edge cases
 
@@ -139,5 +140,6 @@ The container was not stopped, because it is shared. Each case ends the test's o
 
 ## Known open items
 
-- A wrong password shows only "Error occurred while creating a new object: db error". It comes from the PostgreSQL adapter and awaits a decision.
+- After connecting, a lost server still shows "Error occurred while creating a new object: ..." in the sidebar and queries, as on `main`. Connecting and the Project Overview give the real reason.
+- Found on screen and also present on `main`: SQL Server views listed as tables, MySQL updates reporting 0 affected rows, no Pending Changes button for MongoDB, macOS changing quotes typed into cells.
 - The bundled Supabase CA certificate (Task 5) is deferred until the certificate is supplied.

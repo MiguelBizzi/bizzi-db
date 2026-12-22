@@ -45,4 +45,28 @@ Supabase is the fifth supported engine and the first *platform*: a hosted produc
 
 ## Capability table and parity matrix
 
-Filled in by the plan's verification task, from recorded results.
+Evidence: **screen** means seen in the built desktop app on the local seed, with changes checked in the database. **live** means a Rust test against the seed server. **unit** means an offline test. Nothing here has run against a real Supabase project yet; the [verification log](2026-12-21-supabase-verification.md) lists what is missing.
+
+| Capability | MongoDB | Supabase | Evidence for Supabase |
+|---|---|---|---|
+| Own database type in the form, switcher and menus | yes | yes | screen |
+| Paste a connection string | yes | yes: pooler, direct and local | unit; screen for a local string |
+| Refuses or corrects unusable endpoints | SRV and multi-host with SSH | transaction pooler, pooler user without a project ref | unit; screen in the form |
+| Test, save, reconnect, restore tabs | yes | yes | screen; saving after a passed test not seen separately |
+| SSH tunnel | single host only | yes, PostgreSQL's code path | not run for Supabase |
+| TLS | yes | yes, on by default | unit; the bundled CA certificate is pending |
+| Browse, filter, sort, page | yes | yes, PostgreSQL's code path | screen for browsing; live |
+| Edit, insert, delete through Pending Changes | yes | yes; Auth and Storage rows are read-only | screen for policies, row level security, views and tables; live for rows |
+| Query editor | shell commands | SQL | screen |
+| Indexes | yes | yes, PostgreSQL's code path | live |
+| Structure editing | validation rules | table, view and function designers | screen for tables and views |
+| ERD | no, documents have none | yes | not run on screen |
+| Metrics | no | yes | not run on screen |
+| Export | JSON, NDJSON, CSV | CSV, JSON, Markdown, SQL | unit; saving a file not seen |
+| Copy a definition | n/a | yes, with view options | unit |
+| Platform schemas labelled and locked | n/a | yes | screen, live |
+| Row level security and policies | n/a | yes | screen, live |
+| Project Overview: Auth, Storage, Realtime, security, extensions | n/a | yes | screen, live |
+| Limited database user | yes | yes, each section reports its own error | screen, live |
+
+Edge Functions, API keys and file uploads are outside a database connection and stay in the Supabase dashboard.
