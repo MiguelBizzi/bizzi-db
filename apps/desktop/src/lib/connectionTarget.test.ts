@@ -58,3 +58,36 @@ describe('connectionTarget', () => {
     expect(connectionTarget(a)).toBe(connectionTarget(b));
   });
 });
+
+describe('connectionTarget on the Supabase shared pooler', () => {
+  const host = 'aws-0-eu-west-1.pooler.supabase.com';
+  const pooled = { ...staging, dialect: 'Supabase', host, database: 'postgres', user: 'postgres.refa' } as ConnectionProfile;
+  const profiles = [
+    ['Supabase', pooled],
+    ['PostgreSQL', { ...pooled, dialect: 'PostgreSQL' } as ConnectionProfile],
+  ] as const;
+  const to = (from: ConnectionProfile, edit: Partial<ConnectionProfile>) =>
+    connectionTarget({ ...from, ...edit });
+
+  test.each(profiles)('changes with the project of a %s profile', (_, from) => {
+    expect(to(from, { user: 'postgres.refb' })).not.toBe(connectionTarget(from));
+    expect(to(from, { user: 'postgres.refb', host: host.toUpperCase() })).not.toBe(connectionTarget(from));
+  });
+
+  test.each(profiles)('stays the same for another role of a %s profile', (_, from) => {
+    expect(to(from, { user: 'app.refa' })).toBe(connectionTarget(from));
+    expect(to(from, { user: 'reporting.readonly.refa' })).toBe(connectionTarget(from));
+  });
+
+  test('reads the host whatever its case', () => {
+    expect(to(pooled, { host: host.toUpperCase() })).toBe(connectionTarget(pooled));
+  });
+
+  test.each(['db.refa.supabase.co', 'staging.local', 'pooler.supabase.com.evil.com'])(
+    'ignores the user on %s',
+    (other) => {
+      const from = { ...pooled, host: other };
+      expect(to(from, { user: 'postgres.refb' })).toBe(connectionTarget(from));
+    },
+  );
+});

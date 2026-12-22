@@ -4,6 +4,8 @@ import { MONGODB } from './mongo';
 import { MYSQL_OBJECTS, POSTGRES_OBJECTS, SQLSERVER_OBJECTS, type ObjectCapabilities } from './objects';
 import { supabaseDialect } from './supabase';
 
+export { sharedPoolerProject } from './supabase';
+
 export type {
   ConnectionParamSpec,
   DocumentCapabilities,

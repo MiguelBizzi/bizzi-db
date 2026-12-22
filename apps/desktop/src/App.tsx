@@ -2988,7 +2988,7 @@ export default function App() {
         }
         return (
           <PlatformOverviewTab
-            key={tab.id}
+            key={`${tab.id}:${dataEpoch}`}
             database={currentDatabase}
             revision={overviewRevision}
             stagedChanges={currentSchemaChanges}

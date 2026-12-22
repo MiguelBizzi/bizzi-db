@@ -1,11 +1,24 @@
 import type { DialectMeta } from './index';
 
+const isSharedPooler = (host: string) => host.toLowerCase().endsWith('.pooler.supabase.com');
+
+/**
+ * The project a shared pooler login reaches, since every project in a region has the same host, port
+ * and database. `null` on any other host.
+ */
+export function sharedPoolerProject(host: string, user: string): string | null {
+  if (!isSharedPooler(host)) return null;
+  const dot = user.lastIndexOf('.');
+  // A role name may contain dots; a project ref never does.
+  return dot === -1 ? '' : user.slice(dot + 1);
+}
+
 /**
  * The shared pooler's transaction mode has no prepared statements, and every pooler connection
  * names its project in the user (`<role>.<ref>`). The dedicated pooler on 6543 has neither limit.
  */
 function endpointIssue({ host, port, user }: { host: string; port: number; user: string }) {
-  if (!host.toLowerCase().endsWith('.pooler.supabase.com')) return null;
+  if (!isSharedPooler(host)) return null;
   if (port === 6543) return 'transactionPooler';
   return user.includes('.') ? null : 'poolerUser';
 }
