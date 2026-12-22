@@ -59,6 +59,13 @@ export function removeSchemaChange(queue: StagedSchemaChange[], key: string): St
   return queue.filter((entry) => entry.key !== key);
 }
 
+export function dropConnectionsSchemaChanges(
+  queue: StagedSchemaChange[],
+  connectionIds: readonly string[],
+): StagedSchemaChange[] {
+  return queue.filter((entry) => !entry.connectionId || !connectionIds.includes(entry.connectionId));
+}
+
 function statementCount(sql: string): number {
   // GO is a client batch separator, so a script can hold several statements
   // without a semicolon between them.

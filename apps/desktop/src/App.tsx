@@ -169,7 +169,16 @@ import {
   type TablePendingBundle,
 } from "./lib/pendingChanges";
 import {
+  dropConnectionsPending,
+  hasAnyPending,
+  pendingForConnection,
+  updateConnectionPending,
+  type PendingByConnection,
+  type PendingByTable,
+} from "./lib/pendingByConnection";
+import {
   applyAllScripts,
+  dropConnectionsSchemaChanges,
   removeSchemaChange,
   schemaChangeScript,
   routineChangeKey,
@@ -315,9 +324,9 @@ export default function App() {
   const [tableMatches, setTableMatches] = useState<
     Record<string, number | undefined>
   >({});
-  const [pendingByTable, setPendingByTable] = useState<
-    Record<string, PendingModifications>
-  >({});
+  /** Staged row changes and table actions, for every connection; see pendingByTable. */
+  const [pendingByConnection, setPendingByConnection] =
+    useState<PendingByConnection>({});
   /** Staged schema edits and deletes, for every connection; see currentSchemaChanges. */
   const [schemaQueue, setSchemaQueue] = useState<StagedSchemaChange[]>([]);
   const [sqlTabStates, setSqlTabStates] = useState<Record<string, SqlTabState>>(
@@ -457,6 +466,24 @@ export default function App() {
   const documentConnection = currentDatabase
     ? engineMeta(currentDatabase.dialect)?.paradigm === "document"
     : false;
+  const pendingByTable = pendingForConnection(
+    pendingByConnection,
+    currentDatabase?.id,
+  );
+  // Bound to the connection open at this render, so an apply that outlives a
+  // connection switch still updates the connection it ran on.
+  const setPendingByTable = (
+    update: (pending: PendingByTable) => PendingByTable,
+  ) =>
+    setPendingByConnection((prev) =>
+      updateConnectionPending(prev, currentDatabase?.id, update),
+    );
+  const dropStagedChanges = (connectionIds: string[]) => {
+    setPendingByConnection((prev) =>
+      dropConnectionsPending(prev, connectionIds),
+    );
+    setSchemaQueue((prev) => dropConnectionsSchemaChanges(prev, connectionIds));
+  };
   // Pending Changes reads a collection's bundle through the same table shape as the grid.
   const pendingTables: TableSchema[] = documentConnection
     ? (currentDatabase?.collections ?? []).map(
@@ -878,7 +905,15 @@ export default function App() {
       });
       return changed ? next : prev;
     });
-  }, [pendingByTable]);
+  }, [pendingByTable, currentDbId]);
+
+  useEffect(() => {
+    // An open confirmation names an object on the connection being left.
+    setIsPendingChangesOpen(false);
+    setTableActionConfirm(null);
+    setCollectionActionConfirm(null);
+    setRoutineToDrop(null);
+  }, [currentDbId]);
 
   useEffect(() => {
     if (!pendingStatus) return;
@@ -1700,7 +1735,7 @@ export default function App() {
   const handleCancelAllChanges = () => {
     const total =
       countPendingChanges(pendingByTable) + currentSchemaChanges.length;
-    setPendingByTable({});
+    setPendingByTable(() => ({}));
     setSchemaQueue((prev) =>
       prev.filter((change) => change.connectionId !== currentDatabase?.id),
     );
@@ -1714,6 +1749,10 @@ export default function App() {
     );
     setPendingError(null);
   };
+
+  // Tabs, rows and messages belong to the open connection; a late apply must not touch them.
+  const isStillOpen = (connectionId: string) =>
+    currentDbIdRef.current === connectionId;
 
   const applyDocumentChanges = async (
     bundles: TablePendingBundle[],
@@ -1738,13 +1777,17 @@ export default function App() {
               closableCollectionTabIds(tabs, id, connectionId),
             ),
           );
-          closeTabsWhere((tab) => closing.has(tab.id));
+          if (isStillOpen(connectionId))
+            closeTabsWhere((tab) => closing.has(tab.id));
         }
         bumpDataRevisions(touched);
         await refreshHistory();
       },
-      reloadSchema: () => loadSchema(connectionId),
+      reloadSchema: async () => {
+        if (isStillOpen(connectionId)) await loadSchema(connectionId);
+      },
     }, t);
+    if (!isStillOpen(connectionId)) return result;
     if (result.failure) setPendingError(result.failure);
     const status = documentApplyStatus(result.applied, only, t);
     if (status) setPendingStatus(status);
@@ -1802,6 +1845,10 @@ export default function App() {
         }
         return { ...prev, [ref.tableId]: nextMods };
       });
+      if (!isStillOpen(currentDatabase.id)) {
+        await refreshHistory();
+        return;
+      }
       if (ref.kind === "drop") {
         closeTabsForTable(ref.tableId);
         await loadSchema(currentDatabase.id);
@@ -1907,7 +1954,7 @@ export default function App() {
         }
         rowsApplied = true;
         applied.push(...transactional);
-        setPendingByTable({});
+        setPendingByTable(() => ({}));
         setSchemaQueue((prev) =>
           prev.filter((change) => !transactional.includes(change)),
         );
@@ -1924,6 +1971,10 @@ export default function App() {
         }
         applied.push(change);
         setSchemaQueue((prev) => prev.filter((entry) => entry !== change));
+      }
+      if (!isStillOpen(currentDatabase.id)) {
+        await refreshHistory();
+        return;
       }
       const droppedIds = rowsApplied
         ? bundles
@@ -2210,6 +2261,7 @@ export default function App() {
       setProfiles((prev) => prev.filter((p) => p.id !== id));
       setDatabases((prev) => prev.filter((d) => d.id !== id));
       delete fingerprintByConnection.current[id];
+      dropStagedChanges([id]);
       if (workspaceRef.current) {
         const next = dropConnectionTabs(workspaceRef.current, id);
         workspaceRef.current = next;
@@ -2319,6 +2371,7 @@ export default function App() {
       setDatabases((prev) =>
         prev.filter((database) => !memberIds.includes(database.id)),
       );
+      dropStagedChanges(memberIds);
       if (currentDbId && memberIds.includes(currentDbId)) {
         setCurrentDbId(null);
       }
@@ -3332,8 +3385,7 @@ export default function App() {
               key="update-banner"
               status={updateStatus}
               hasUnsavedChanges={
-                Object.values(pendingByTable).some(hasPending) ||
-                schemaQueue.length > 0
+                hasAnyPending(pendingByConnection) || schemaQueue.length > 0
               }
               onRestart={restartToUpdate}
               onRetry={checkForAppUpdateManually}
