@@ -84,7 +84,7 @@ WITH scan AS MATERIALIZED ({range}), counted AS MATERIALIZED (
   HAVING (SELECT allowed FROM scan)
 ), newest AS (
   SELECT id, NULLIF(email, '') AS email, {phone} AS phone, {anonymous} AS anonymous,
-    {confirmed} AS confirmed, {provider} AS provider, {created} AS created,
+    {confirmed} AS confirmed, email_confirmed_at IS NOT NULL AS email_confirmed, {provider} AS provider, {created} AS created,
     {signed_in} AS signed_in, {banned_until} AS banned_until, created_at
   FROM auth.users
   WHERE created_at IS NOT NULL AND {live} AND (SELECT allowed OR EXISTS (
@@ -117,7 +117,8 @@ SELECT json_build_object(
     SELECT json_build_object('kind', 'user', 'name', COALESCE(email, phone, id::text),
       'details', json_build_object(
         'id', id::text, 'email', email, 'phone', phone, 'provider', provider,
-        'anonymous', anonymous::text, 'confirmed', confirmed::text, 'createdAt', created,
+        'anonymous', anonymous::text, 'confirmed', confirmed::text,
+        'emailConfirmed', email_confirmed::text, 'createdAt', created,
         'lastSignInAt', signed_in, 'bannedUntil', banned_until)) AS item, 2 AS part,
       row_number() OVER (ORDER BY created_at DESC, id) AS place
     FROM newest
@@ -205,7 +206,9 @@ mod tests {
             ]
         );
         assert_eq!(users[0]["details"]["confirmed"], "false");
+        assert_eq!(users[0]["details"]["emailConfirmed"], "false");
         assert_eq!(users[1]["details"]["confirmed"], "true");
+        assert_eq!(users[1]["details"]["emailConfirmed"], "false");
         assert!(users[2]["details"]["bannedUntil"].is_null());
         assert_eq!(users[3]["details"]["bannedUntil"], "infinity");
     }

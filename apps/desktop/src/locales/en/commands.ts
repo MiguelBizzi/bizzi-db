@@ -12,6 +12,7 @@ export const commands = {
     newFunction: 'New Function…',
     newIndex: 'New Index…',
     newPolicy: 'New Policy',
+    newBucket: 'New Storage Bucket…',
     saveQuery: 'Save Query…',
     export: 'Export Results…',
     closeTab: 'Close Tab',

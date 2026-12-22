@@ -79,6 +79,7 @@ interface TableSchemaDesignerProps {
   disabled?: boolean;
   serverVersionNum?: number;
   newIndexRequested?: boolean;
+  newIndexColumns?: string[];
   onNewIndexRequestHandled?: () => void;
   onExecute: (sql: string) => Promise<{ error?: string }>;
   onStage: (change: StagedSchemaChange) => void;
@@ -95,6 +96,7 @@ export const TableSchemaDesigner: React.FC<TableSchemaDesignerProps> = ({
   disabled,
   serverVersionNum,
   newIndexRequested,
+  newIndexColumns,
   onNewIndexRequestHandled,
   onExecute,
   onStage,
@@ -108,7 +110,7 @@ export const TableSchemaDesigner: React.FC<TableSchemaDesignerProps> = ({
     "columns" | "indexes" | "policies" | "ddl"
   >("columns");
   const [indexEditor, setIndexEditor] = useState<
-    { index: IndexDefinition | null } | null
+    { index: IndexDefinition | null; columns?: string[] } | null
   >(null);
   const [dropIndex, setDropIndex] = useState<IndexDefinition | null>(null);
   const [expandedIndex, setExpandedIndex] = useState<string | null>(null);
@@ -139,9 +141,9 @@ export const TableSchemaDesigner: React.FC<TableSchemaDesignerProps> = ({
   useEffect(() => {
     if (!newIndexRequested) return;
     setActiveTab("indexes");
-    if (!indexesReadOnly) setIndexEditor({ index: null });
+    if (!indexesReadOnly) setIndexEditor({ index: null, columns: newIndexColumns });
     onNewIndexRequestHandled?.();
-  }, [newIndexRequested, indexesReadOnly, onNewIndexRequestHandled]);
+  }, [newIndexRequested, newIndexColumns, indexesReadOnly, onNewIndexRequestHandled]);
 
   useMenuModalGate(
     `schema:${table.id}`,
@@ -597,6 +599,7 @@ export const TableSchemaDesigner: React.FC<TableSchemaDesignerProps> = ({
         dialect={dialect}
         serverVersionNum={serverVersionNum}
         index={indexEditor?.index ?? null}
+        columns={indexEditor?.columns}
         disabled={disabled}
         onClose={() => setIndexEditor(null)}
         onExecute={onExecute}

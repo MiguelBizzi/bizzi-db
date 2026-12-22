@@ -16,6 +16,7 @@ import {
   SquareFunction,
   Workflow,
   Eye,
+  HardDrive,
   PanelLeft,
   LayoutDashboard,
 } from 'lucide-react';
@@ -44,6 +45,7 @@ interface CommandPaletteProps {
   onSelectRoutine?: (routine: RoutineDefinition) => void;
   onNewRoutine?: () => void;
   onNewView?: () => void;
+  onNewBucket?: () => void;
   onToggleSidebar?: () => void;
   onSelectDatabase: (dbId: string) => void;
 }
@@ -69,6 +71,7 @@ const CommandPaletteBody: React.FC<CommandPaletteProps> = ({
   onSelectRoutine,
   onNewRoutine,
   onNewView,
+  onNewBucket,
   onToggleSidebar,
 }) => {
   const { t, systemFormat } = useI18n();
@@ -122,6 +125,21 @@ const CommandPaletteBody: React.FC<CommandPaletteProps> = ({
                 shortcut: shortcutLabel('file.newFunction'),
                 run: () => {
                   onNewRoutine();
+                  onClose();
+                },
+              },
+            ]
+          : []),
+        ...(onNewBucket
+          ? [
+              {
+                id: 'action-new-bucket',
+                label: t('palette.actions.newBucket'),
+                icon: HardDrive,
+                iconClass: 'text-purple-400',
+                shortcut: shortcutLabel('file.newBucket'),
+                run: () => {
+                  onNewBucket();
                   onClose();
                 },
               },
@@ -222,6 +240,7 @@ const CommandPaletteBody: React.FC<CommandPaletteProps> = ({
       onOpenNewQuery,
       onNewRoutine,
       onNewView,
+      onNewBucket,
       onToggleSidebar,
     ]
   );

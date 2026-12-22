@@ -3,30 +3,55 @@ import { Search } from 'lucide-react';
 import type { PlatformSection } from '@db/shared';
 import { useI18n } from '../../i18n';
 import { extensionsView } from '../../lib/platformCards';
+import { extensionKey, extensionStep, REQUIRED_EXTENSION, stagedFirst } from '../../lib/platformChanges';
+import { ChangeButton, PendingBadge, StagedDetail, stagedWith, type Changes } from './changes';
 import { Badge, Empty, List, Metrics, Row, Subheading, useCount } from './parts';
 import { SkeletonRows } from './Skeleton';
 
 type Extension = ReturnType<typeof extensionsView>['installed'][number];
 
-export function ExtensionsCard({ section }: { section?: PlatformSection }) {
+export function ExtensionsCard({ section, changes }: { section?: PlatformSection; changes: Changes }) {
   const { t, format } = useI18n();
   const [query, setQuery] = useState('');
   const count = useCount(section);
-  const view = section && extensionsView(section, query);
+  const stagedFor = ({ name }: { name: string }) => stagedWith(changes, extensionKey(name));
+  const kept = new Set(changes.staged.filter((change) => change.objectKind === 'extension').map(({ name }) => name));
+  const view = section && extensionsView(section, query, kept);
 
-  const list = (label: string, items: Extension[]) => (
-    <List items={items} label={label}>
+  const list = (label: string, items: Extension[], enable: boolean) => (
+    <List items={stagedFirst(items, (extension) => Boolean(stagedFor(extension)))} label={label}>
       {(extension) => (
         <Row
           key={extension.name}
           name={extension.name}
           badge={
-            extension.newVersion && (
-              <Badge>{t('platform.extensions.newVersion', { version: extension.newVersion })}</Badge>
-            )
+            <>
+              {extension.newVersion && (
+                <Badge>{t('platform.extensions.newVersion', { version: extension.newVersion })}</Badge>
+              )}
+              {stagedFor(extension) && <PendingBadge />}
+            </>
           }
-          detail={[extension.schema, extension.comment].filter(Boolean).join(' • ')}
-          action={<span className="shrink-0 text-muted-foreground select-text">{extension.version}</span>}
+          detail={
+            <>
+              {[extension.schema, extension.comment].filter(Boolean).join(' • ')}
+              <StagedDetail changes={[stagedFor(extension)]} />
+            </>
+          }
+          action={
+            <>
+              <span className="text-muted-foreground select-text">{extension.version}</span>
+              {extension.name !== REQUIRED_EXTENSION && (
+                <ChangeButton
+                  changes={changes}
+                  staged={stagedFor(extension)}
+                  label={t(enable ? 'platform.fix.enable' : 'platform.fix.disable')}
+                  name={t(enable ? 'platform.fix.enableLabel' : 'platform.fix.disableLabel', { name: extension.name })}
+                  onClick={() => changes.run(extensionStep(extension, enable, changes.context))}
+                />
+              )}
+            </>
+          }
         />
       )}
     </List>
@@ -59,13 +84,13 @@ export function ExtensionsCard({ section }: { section?: PlatformSection }) {
           {view.installed.length > 0 && (
             <>
               <Subheading>{t('platform.extensions.installed')}</Subheading>
-              {list(t('platform.extensions.installed'), view.installed)}
+              {list(t('platform.extensions.installed'), view.installed, false)}
             </>
           )}
           {view.available.length > 0 && (
             <>
               <Subheading count={format.number(view.available.length)}>{t('platform.extensions.available')}</Subheading>
-              {list(t('platform.extensions.available'), view.available)}
+              {list(t('platform.extensions.available'), view.available, true)}
             </>
           )}
           {view.installed.length + view.available.length === 0 && (

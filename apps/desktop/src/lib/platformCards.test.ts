@@ -15,6 +15,8 @@ import {
   projectView,
   securityFindings,
   expectsSection,
+  sectionIsCurrent,
+  storageForNewBucket,
 } from './platformCards';
 import type { GroupState } from './platformOverview';
 
@@ -138,6 +140,35 @@ describe('expectsSection', () => {
   });
 });
 
+describe('sectionIsCurrent', () => {
+  const counted = (beyondScan: number) => ({ sections: [section('auth', { beyondScan })] });
+  const current = (essentials: GroupState, details: GroupState) => sectionIsCurrent('auth', { essentials, details });
+
+  test('a counted section follows the group its figures came from', () => {
+    const quick = { overview: counted(0), loading: false };
+    const large = { overview: counted(1), loading: false };
+    const old = { overview: counted(0), failure: { cause: 1 }, loading: false };
+    expect(current(quick, { loading: true })).toBe(true);
+    expect(current({ ...quick, loading: true }, quick)).toBe(false);
+    expect(current(large, quick)).toBe(true);
+    expect(current(large, old)).toBe(false);
+    expect(current(large, { loading: true })).toBe(true);
+  });
+});
+
+describe('storageForNewBucket', () => {
+  test('waits for a current answer, and gives up without storage', () => {
+    const storage = loaded(section('storage'));
+    expect(storageForNewBucket({ essentials: waiting, details: waiting })).toBe('waiting');
+    expect(storageForNewBucket({ essentials: { ...storage, loading: true }, details: waiting })).toBe('waiting');
+    expect(storageForNewBucket({ essentials: storage, details: waiting })).toBe('ready');
+    expect(storageForNewBucket({ essentials: loaded(), details: waiting })).toBe('missing');
+    expect(storageForNewBucket({ essentials: failed('x', storage.overview), details: waiting })).toBe('missing');
+    const refused = loaded({ ...section('storage'), error: 'no' });
+    expect(storageForNewBucket({ essentials: refused, details: waiting })).toBe('missing');
+  });
+});
+
 describe('projectView', () => {
   test('reads the server and the latest migration', () => {
     const view = projectView(
@@ -213,11 +244,12 @@ describe('authView', () => {
           provider: 'email',
           anonymous: 'false',
           confirmed: 'false',
+          emailConfirmed: 'false',
           createdAt: '2026-01-01T00:00:00+00:00',
           bannedUntil: 'infinity',
         }),
-        item('user', 'u2', { id: 'u2', anonymous: 'true', confirmed: 'false', lastSignInAt: '2026-01-02T00:00:00+00:00' }),
-        item('user', '1555', { id: 'u3', phone: '1555', anonymous: 'false', confirmed: 'true' }),
+        item('user', 'u2', { id: 'u2', anonymous: 'true', confirmed: 'false', emailConfirmed: 'false', lastSignInAt: '2026-01-02T00:00:00+00:00' }),
+        item('user', '1555', { id: 'u3', phone: '1555', anonymous: 'false', confirmed: 'true', emailConfirmed: 'false' }),
       ]),
     );
     expect(view.providers).toEqual([{ name: 'email', users: 12 }]);
@@ -228,6 +260,7 @@ describe('authView', () => {
         provider: 'email',
         anonymous: false,
         unconfirmed: true,
+        emailUnconfirmed: true,
         banned: true,
         bannedUntil: undefined,
         createdAt: new Date('2026-01-01T00:00:00Z'),
@@ -239,6 +272,7 @@ describe('authView', () => {
         provider: undefined,
         anonymous: true,
         unconfirmed: false,
+        emailUnconfirmed: false,
         banned: false,
         bannedUntil: undefined,
         createdAt: undefined,
@@ -250,6 +284,7 @@ describe('authView', () => {
         provider: undefined,
         anonymous: false,
         unconfirmed: false,
+        emailUnconfirmed: false,
         banned: false,
         bannedUntil: undefined,
         createdAt: undefined,
@@ -479,6 +514,8 @@ describe('extensionsView', () => {
     expect(found.available).toEqual([
       { name: 'vector', schema: undefined, version: '0.8', newVersion: undefined, comment: 'vector data type' },
     ]);
+    const kept = extensionsView(extensions, '', new Set(['vector']));
+    expect(kept.available.map((entry) => entry.name)).toEqual(['vector']);
     expect(extensionsView(extensions, 'crypto').installed.map((entry) => entry.name)).toEqual(['pgcrypto']);
   });
 });

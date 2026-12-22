@@ -1,4 +1,4 @@
-import { Eye, SquareFunction, Table } from 'lucide-react';
+import { Eye, HardDrive, SquareFunction, Table } from 'lucide-react';
 import type { T } from '../i18n';
 import { shortcutLabel } from '../lib/commands/shortcutLabel';
 import type { ContextMenuItem } from './ui/ContextMenu';
@@ -9,6 +9,8 @@ export function createMenuItems(
     onNewTable?: () => void;
     onNewView?: () => void;
     onNewFunction?: () => void;
+    /** Left out of the menu without one, as only some databases have storage. */
+    onNewBucket?: () => void;
   }
 ): ContextMenuItem[] {
   return [
@@ -36,5 +38,16 @@ export function createMenuItems(
       disabled: !handlers.onNewFunction,
       onSelect: handlers.onNewFunction,
     },
+    ...(handlers.onNewBucket
+      ? [
+          {
+            id: 'new-bucket',
+            label: t('menu.context.create.bucket'),
+            hint: shortcutLabel('file.newBucket'),
+            icon: <HardDrive className="w-3.5 h-3.5" />,
+            onSelect: handlers.onNewBucket,
+          },
+        ]
+      : []),
   ];
 }

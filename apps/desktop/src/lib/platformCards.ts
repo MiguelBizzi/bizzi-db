@@ -1,6 +1,6 @@
 import type { Formatters } from '@db/i18n';
 import type { PlatformGroup, PlatformItem, PlatformSection } from '@db/shared';
-import { metricValue, overviewSection, type GroupState } from './platformOverview';
+import { isCurrent, metricValue, overviewSection, type GroupState } from './platformOverview';
 
 type Groups = Record<PlatformGroup, GroupState>;
 
@@ -37,6 +37,20 @@ export function countedSection(id: string, { essentials, details }: Groups): Cou
   if (!long) return { section: quick, state: details.loading ? 'counting' : 'uncounted' };
   if (long.error !== undefined) return { section: quick, state: 'uncounted', error: long.error };
   return { section: long, state: metricValue(long, 'beyondScan') === 1 ? 'tooLarge' : 'counted' };
+}
+
+/** Whether what `countedSection` gives is the latest answer. */
+export function sectionIsCurrent(id: string, groups: Groups): boolean {
+  if (!isCurrent(groups.essentials)) return false;
+  const { section } = countedSection(id, groups);
+  return !groups.details.overview?.sections.includes(section!) || isCurrent(groups.details);
+}
+
+/** Whether a request to create a bucket can open its form yet. */
+export function storageForNewBucket(groups: Groups): 'waiting' | 'ready' | 'missing' {
+  if (groups.essentials.loading) return 'waiting';
+  const { section } = countedSection('storage', groups);
+  return section && section.error === undefined && isCurrent(groups.essentials) ? 'ready' : 'missing';
 }
 
 const OPTIONAL_SECTIONS: Record<string, string> = { jobs: 'pg_cron', vault: 'supabase_vault' };
@@ -134,6 +148,8 @@ export function authView(section: PlatformSection) {
       provider: details.provider,
       anonymous: details.anonymous === 'true',
       unconfirmed: details.anonymous !== 'true' && details.confirmed !== 'true',
+      /** The other flag also counts a confirmed phone. */
+      emailUnconfirmed: details.email !== undefined && details.emailConfirmed === 'false',
       banned: details.bannedUntil !== undefined,
       bannedUntil: dateOf(details.bannedUntil),
       createdAt: dateOf(details.createdAt),
@@ -308,16 +324,20 @@ export function jobsView(section: PlatformSection) {
   } as const;
 }
 
-/** The ones that could be installed are many, so they show only in answer to a search. */
-export function extensionsView(section: PlatformSection, query: string) {
+const NONE: ReadonlySet<string> = new Set();
+
+/** The ones that could be installed are many, so they show only in answer to a search. `kept` always do. */
+export function extensionsView(section: PlatformSection, query: string, kept = NONE) {
   const wanted = query.trim().toLowerCase();
-  const list = (kind: string) =>
+  const list = (kind: string, all: boolean) =>
     ofKind(section, kind, ({ name, schema, details }) => ({
       name,
       schema,
       version: details.version,
       newVersion: details.newVersion as string | undefined,
       comment: details.comment as string | undefined,
-    })).filter(({ name, comment = '' }) => `${name} ${comment}`.toLowerCase().includes(wanted));
-  return { installed: list('extension'), available: wanted ? list('availableExtension') : [] };
+    })).filter(
+      ({ name, comment = '' }) => kept.has(name) || (all && `${name} ${comment}`.toLowerCase().includes(wanted)),
+    );
+  return { installed: list('extension', true), available: list('availableExtension', wanted !== '') };
 }

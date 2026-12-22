@@ -17,7 +17,12 @@ export type SchemaObjectKind =
   | 'procedure'
   | 'rowSecurity'
   | 'policy'
-  | 'publication';
+  | 'publication'
+  | 'user'
+  | 'bucket'
+  | 'extension'
+  | 'role'
+  | 'job';
 
 export type SchemaChangeAction = 'add' | 'alter' | 'replace' | 'recreate' | 'drop';
 

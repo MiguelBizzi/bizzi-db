@@ -41,6 +41,11 @@ export const pending = {
     rowSecurity: 'Row level security',
     policy: 'Policy',
     publication: 'Publication',
+    user: 'User',
+    bucket: 'Storage bucket',
+    extension: 'Extension',
+    role: 'Role',
+    job: 'Scheduled job',
   },
   badge: {
     insert: 'insert',

@@ -81,6 +81,11 @@ export const COMMANDS: readonly Command[] = [
     accelerator: 'CmdOrCtrl+Alt+R',
     enabled: (ctx) => ctx.connectionOpen && ctx.policyTarget,
   },
+  {
+    id: 'file.newBucket',
+    accelerator: 'CmdOrCtrl+Alt+B',
+    enabled: (ctx) => ctx.connectionOpen && ctx.capabilities.platformOverview,
+  },
   { id: 'file.saveQuery', accelerator: 'CmdOrCtrl+S', enabled: queryEditorActive },
   {
     id: 'file.export',

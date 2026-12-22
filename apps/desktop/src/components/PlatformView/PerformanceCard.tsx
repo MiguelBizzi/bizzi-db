@@ -2,12 +2,38 @@ import type { PlatformSection } from '@db/shared';
 import { useI18n } from '../../i18n';
 import { formatIndexSize } from '../../lib/indexInsights';
 import { formatDuration, performanceView } from '../../lib/platformCards';
-import { Badge, List, Metrics, Note, Row, Statement, Subheading, Warning } from './parts';
+import { stagedFirst } from '../../lib/platformChanges';
+import { findTable } from '../../lib/platformOverview';
+import { indexChangeKey } from '../../lib/schemaQueue';
+import type { IndexDefinition, TableSchema } from '../../types';
+import { ChangeButton, PendingBadge, StagedDetail, stagedWith, type Changes } from './changes';
+import type { RunningQuery } from './StopQueryDialog';
+import { ACTION, Badge, List, Metrics, Note, Row, Statement, Subheading, Warning } from './parts';
 import { SkeletonRows } from './Skeleton';
 
-export function PerformanceCard({ section }: { section?: PlatformSection }) {
+interface PerformanceCardProps {
+  section?: PlatformSection;
+  tables: TableSchema[];
+  changes: Changes;
+  onNewIndex: (table: TableSchema, columns: string[]) => void;
+  onDropIndex: (table: TableSchema, index: IndexDefinition) => void;
+  onOpenSql: (sql: string, title: string) => void;
+  onStop: (query: RunningQuery) => void;
+}
+
+export function PerformanceCard({
+  section,
+  tables,
+  changes,
+  onNewIndex,
+  onDropIndex,
+  onOpenSql,
+  onStop,
+}: PerformanceCardProps) {
   const { t, format } = useI18n();
   const view = section && performanceView(section);
+  const stagedIndex = (index: { schema: string; name: string }) =>
+    stagedWith(changes, indexChangeKey(index, index.name));
   const number = (value: number | undefined) => (value === undefined ? undefined : format.number(value));
   const metrics = (
     <Metrics
@@ -64,6 +90,17 @@ export function PerformanceCard({ section }: { section?: PlatformSection }) {
                 ]
                   .filter(Boolean)
                   .join(' • ')}
+                action={
+                  <button
+                    type="button"
+                    className={ACTION}
+                    disabled={changes.disabled}
+                    aria-label={t('platform.stop.label', { pid: String(query.pid) })}
+                    onClick={() => onStop(query)}
+                  >
+                    {t('platform.stop.button')}
+                  </button>
+                }
               />
             )}
           </List>
@@ -74,13 +111,28 @@ export function PerformanceCard({ section }: { section?: PlatformSection }) {
           <Subheading>{title.foreignKeys}</Subheading>
           <Note>{t('platform.performance.foreignKeysNote')}</Note>
           <List items={view.foreignKeys} total={view.foreignKeyCount} label={title.foreignKeys}>
-            {(key) => (
-              <Row
-                key={`${key.schema}.${key.name}.${key.constraint}`}
-                name={`${key.schema}.${key.name} (${key.columns.join(', ')})`}
-                detail={t('platform.performance.references', { constraint: key.constraint, table: key.target })}
-              />
-            )}
+            {(key) => {
+              const name = `${key.schema}.${key.name} (${key.columns.join(', ')})`;
+              const table = findTable(tables, key.schema, key.name);
+              return (
+                <Row
+                  key={`${key.schema}.${key.name}.${key.constraint}`}
+                  name={name}
+                  detail={t('platform.performance.references', { constraint: key.constraint, table: key.target })}
+                  action={
+                    <button
+                      type="button"
+                      className={ACTION}
+                      disabled={changes.disabled || !table || Boolean(table.managed)}
+                      aria-label={t('platform.fix.indexLabel', { name })}
+                      onClick={() => table && onNewIndex(table, key.columns)}
+                    >
+                      {t('platform.fix.index')}
+                    </button>
+                  }
+                />
+              );
+            }}
           </List>
         </>
       )}
@@ -116,6 +168,17 @@ export function PerformanceCard({ section }: { section?: PlatformSection }) {
                   ]
                     .filter(Boolean)
                     .join(' • ')}
+                  action={
+                    statement.text !== undefined && (
+                      <button
+                        type="button"
+                        className={ACTION}
+                        onClick={() => onOpenSql(statement.text, t('platform.fix.openSqlTitle'))}
+                      >
+                        {t('platform.fix.openSql')}
+                      </button>
+                    )
+                  }
                 />
               )}
             </List>
@@ -128,15 +191,48 @@ export function PerformanceCard({ section }: { section?: PlatformSection }) {
           <Note>
             {since} {t('platform.performance.replicaNote')}
           </Note>
-          <List items={view.unusedIndexes} total={view.unusedIndexCount} label={title.unused}>
-            {(index) => (
-              <Row
-                key={`${index.schema}.${index.name}`}
-                name={`${index.schema}.${index.name}`}
-                badge={index.servesForeignKey && <Badge>{t('platform.performance.servesForeignKey')}</Badge>}
-                detail={`${index.table} • ${formatIndexSize(index.bytes, format)}`}
-              />
-            )}
+          <List
+            items={stagedFirst(view.unusedIndexes, (index) => Boolean(stagedIndex(index)))}
+            total={view.unusedIndexCount}
+            label={title.unused}
+          >
+            {(index) => {
+              const name = `${index.schema}.${index.name}`;
+              const table = findTable(tables, index.schema, index.table);
+              const definition = table?.indexes.find((entry) => entry.name === index.name);
+              const staged = stagedIndex(index);
+              return (
+                <Row
+                  key={name}
+                  name={name}
+                  badge={
+                    <>
+                      {index.servesForeignKey && <Badge>{t('platform.performance.servesForeignKey')}</Badge>}
+                      {staged && <PendingBadge />}
+                    </>
+                  }
+                  detail={
+                    <>
+                      {`${index.table} • ${formatIndexSize(index.bytes, format)}`}
+                      <StagedDetail changes={[staged]} />
+                    </>
+                  }
+                  action={
+                    table &&
+                    definition &&
+                    !table.managed && (
+                      <ChangeButton
+                        changes={changes}
+                        staged={staged}
+                        label={t('platform.fix.dropIndex')}
+                        name={t('platform.fix.dropIndexLabel', { name })}
+                        onClick={() => onDropIndex(table, definition)}
+                      />
+                    )
+                  }
+                />
+              );
+            }}
           </List>
         </>
       )}

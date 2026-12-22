@@ -1,17 +1,20 @@
 import type { PlatformSection } from '@db/shared';
 import { useI18n } from '../../i18n';
 import { jobsView } from '../../lib/platformCards';
+import { jobKey, jobStep, stagedFirst } from '../../lib/platformChanges';
 import { metricValue } from '../../lib/platformOverview';
+import { ChangeButton, PendingBadge, StagedDetail, stagedWith, type Changes } from './changes';
 import { Badge, Empty, List, Metrics, Note, Row, useCount, type Tone } from './parts';
 import { SkeletonRows } from './Skeleton';
 
 const STATUS_TONE: Record<string, Tone> = { succeeded: 'good', failed: 'danger' };
 
-export function JobsCard({ section }: { section?: PlatformSection }) {
+export function JobsCard({ section, changes }: { section?: PlatformSection; changes: Changes }) {
   const { t, format } = useI18n();
   const count = useCount(section);
   if (section && metricValue(section, 'unreadable') === 1) return <Note>{t('platform.jobs.unreadable')}</Note>;
   const view = section && jobsView(section);
+  const stagedFor = ({ id }: { id: string }) => stagedWith(changes, jobKey(id));
   return (
     <>
       <Metrics
@@ -26,7 +29,11 @@ export function JobsCard({ section }: { section?: PlatformSection }) {
       ) : view.jobs.length === 0 ? (
         <Empty>{t('platform.jobs.empty')}</Empty>
       ) : (
-        <List items={view.jobs} total={section && metricValue(section, 'jobs')} label={t('platform.jobs.title')}>
+        <List
+          items={stagedFirst(view.jobs, (job) => Boolean(stagedFor(job)))}
+          total={section && metricValue(section, 'jobs')}
+          label={t('platform.jobs.title')}
+        >
           {(job) => (
             <Row
               key={job.id}
@@ -35,6 +42,7 @@ export function JobsCard({ section }: { section?: PlatformSection }) {
                 <>
                   {!job.active && <Badge>{t('platform.jobs.paused')}</Badge>}
                   {job.status && <Badge tone={STATUS_TONE[job.status]}>{job.status}</Badge>}
+                  {stagedFor(job) && <PendingBadge />}
                 </>
               }
               detail={
@@ -48,7 +56,19 @@ export function JobsCard({ section }: { section?: PlatformSection }) {
                     .filter(Boolean)
                     .join(' • ')}
                   {job.message && <span className="block text-destructive">{job.message}</span>}
+                  <StagedDetail changes={[stagedFor(job)]} />
                 </>
+              }
+              action={
+                <ChangeButton
+                  changes={changes}
+                  staged={stagedFor(job)}
+                  label={t(job.active ? 'platform.fix.pause' : 'platform.fix.resume')}
+                  name={t(job.active ? 'platform.fix.pauseLabel' : 'platform.fix.resumeLabel', {
+                    name: job.name ?? job.id,
+                  })}
+                  onClick={() => changes.run(jobStep(job, changes.context))}
+                />
               }
             />
           )}

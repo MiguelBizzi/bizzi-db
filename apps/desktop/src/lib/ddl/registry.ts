@@ -16,7 +16,8 @@ import * as sqlServerRoutines from './sqlserver/routineDdl';
 import * as sqlServerTables from './sqlserver/tableDdl';
 import { buildSqlServerInsertSql } from './sqlserver/rowDml';
 import * as sqlServerViews from './sqlserver/viewDdl';
-import type { AccessDdl, ObjectDdl } from './types';
+import * as supabasePlatform from './supabase/platformDdl';
+import type { AccessDdl, ObjectDdl, PlatformDdl } from './types';
 
 export interface TableDdl {
   buildAddColumnSql: typeof postgresTables.buildAddColumnSql;
@@ -155,6 +156,10 @@ const ACCESS_DDL: Partial<Record<SqlFamily, AccessDdl>> = {
   PostgreSQL: postgresAccess,
 };
 
+const PLATFORM_DDL: Partial<Record<DatabaseDialect, PlatformDdl>> = {
+  Supabase: supabasePlatform,
+};
+
 const INSERT_SQL: Partial<
   Record<SqlFamily, (table: TableSchema, fields: Record<string, InsertFieldState>) => string>
 > = {
@@ -185,4 +190,8 @@ export function tableDdlFor(dialect: DatabaseDialect): TableDdl | undefined {
 export function accessDdlFor(dialect: DatabaseDialect): AccessDdl | undefined {
   const meta = dialectMeta(dialect);
   return meta?.capabilities.rowSecurity ? ACCESS_DDL[meta.family] : undefined;
+}
+
+export function platformDdlFor(dialect: DatabaseDialect): PlatformDdl | undefined {
+  return PLATFORM_DDL[dialect];
 }

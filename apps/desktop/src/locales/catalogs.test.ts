@@ -45,6 +45,7 @@ describe('desktop catalogs', () => {
           'document.toolbar.filterPlaceholder',
           'platform.storage.bucketList',
           'platform.security.error',
+          'pending.objects.role',
         ],
       })
     ).toEqual([]);

@@ -126,7 +126,7 @@ export function Row({
         </div>
         {detail && <div className="text-[10px] text-muted-foreground break-words select-text">{detail}</div>}
       </div>
-      {action}
+      {action && <div className="flex shrink-0 flex-wrap items-center justify-end gap-2 max-w-[50%]">{action}</div>}
     </li>
   );
 }

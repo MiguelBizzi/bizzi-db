@@ -107,6 +107,7 @@ import {
   writeSidebarWidth,
 } from "./lib/sidebarLayout";
 import { firstExecutionError } from "./lib/executionResult";
+import { localizeApplyError } from "./lib/platformChanges";
 import { overviewCache } from "./lib/platformOverview";
 import {
   resolveRoutine,
@@ -996,6 +997,7 @@ export default function App() {
     setTableActionConfirm(null);
     setCollectionActionConfirm(null);
     setRoutineToDrop(null);
+    setNewBucketRequested(false);
   }, [currentDbId]);
 
   useEffect(() => {
@@ -1124,7 +1126,7 @@ export default function App() {
   };
   const handleNewCollectionIndex = (collection: CollectionSchema) => {
     handleSelectCollectionStructure(collection);
-    setNewIndexForTableId(collection.id);
+    setNewIndexFor({ tableId: collection.id });
   };
 
   const handleCreateCollection = async (
@@ -1189,17 +1191,22 @@ export default function App() {
   };
 
   /** The table whose schema tab should open its index editor once. */
-  const [newIndexForTableId, setNewIndexForTableId] = useState<string | null>(
-    null,
-  );
-  const clearNewIndexRequest = useCallback(
-    () => setNewIndexForTableId(null),
+  const [newIndexFor, setNewIndexFor] = useState<{
+    tableId: string;
+    columns?: string[];
+  } | null>(null);
+  const clearNewIndexRequest = useCallback(() => setNewIndexFor(null), []);
+  const handleNewIndex = (table: TableSchema, columns?: string[]) => {
+    handleSelectTableSchema(table);
+    setNewIndexFor({ tableId: table.id, columns });
+  };
+
+  /** Whether the project overview should open its new bucket form once. */
+  const [newBucketRequested, setNewBucketRequested] = useState(false);
+  const clearNewBucketRequest = useCallback(
+    () => setNewBucketRequested(false),
     [],
   );
-  const handleNewIndex = (table: TableSchema) => {
-    handleSelectTableSchema(table);
-    setNewIndexForTableId(table.id);
-  };
 
   /** The routine whose tab should open its editor once. */
   const [editRoutineId, setEditRoutineId] = useState<string | null>(null);
@@ -1865,7 +1872,7 @@ export default function App() {
     const notice = applyErrorNotice(
       { id, name },
       currentDbIdRef.current,
-      message,
+      localizeApplyError(message, t),
     );
     if (notice.surface === "drawer") setPendingError(notice.message);
     else toast.error(notice.message);
@@ -2281,6 +2288,7 @@ export default function App() {
 
   const openPlatformOverview = () => {
     if (!platformOverviewAvailable) return;
+    setNewBucketRequested(false);
     const existing = tabs.find((tab) => tab.type === "platform_overview");
     const paneId = existing && tabPaneId(layout, existing.id);
     if (existing && paneId) {
@@ -2294,6 +2302,11 @@ export default function App() {
       title: t("app.tab.platform"),
       databaseId: currentDatabase?.id,
     });
+  };
+
+  const openNewBucket = () => {
+    openPlatformOverview();
+    setNewBucketRequested(true);
   };
 
   const openMetrics = () => {
@@ -2896,7 +2909,7 @@ export default function App() {
               capabilities={documentMeta.documentCapabilities}
               keyKinds={documentMeta.indexKeyKinds}
               disabled={currentDatabase.status !== "connected"}
-              newIndexRequested={newIndexForTableId === structureOf.id}
+              newIndexRequested={newIndexFor?.tableId === structureOf.id}
               onNewIndexRequestHandled={clearNewIndexRequest}
               onStage={stageSchema}
               stagedKeys={stagedKeys}
@@ -2960,7 +2973,8 @@ export default function App() {
             dialect={currentDatabase.dialect}
             disabled={currentDatabase.status !== "connected"}
             serverVersionNum={currentDatabase.serverVersionNum}
-            newIndexRequested={newIndexForTableId === table.id}
+            newIndexRequested={newIndexFor?.tableId === table.id}
+            newIndexColumns={newIndexFor?.columns}
             onNewIndexRequestHandled={clearNewIndexRequest}
             onStage={stageSchema}
             stagedKeys={stagedKeys}
@@ -2974,6 +2988,7 @@ export default function App() {
               });
               const error = firstExecutionError(res.results);
               if (error) return { error };
+              reloadOverview();
               await loadSchema(currentDatabase.id);
               await refreshHistory();
               return {};
@@ -3094,6 +3109,24 @@ export default function App() {
             onStage={stageSchema}
             onUnstage={handleCancelSchemaChange}
             onOpenTable={handleSelectTableData}
+            onOpenSql={(sql, title) =>
+              handleOpenNewQueryTab(sql, activePaneId, title)
+            }
+            onNewIndex={handleNewIndex}
+            onNewPolicy={handleNewPolicy}
+            newBucketRequested={newBucketRequested}
+            onNewBucketRequestHandled={clearNewBucketRequest}
+            onExecute={async (sql) => {
+              const res = await queryExecute({
+                connectionId: currentDatabase.id,
+                sql,
+              });
+              await refreshHistory();
+              return {
+                rows: res.results[0]?.rows ?? [],
+                error: firstExecutionError(res.results),
+              };
+            }}
           />
         );
       default:
@@ -3231,6 +3264,7 @@ export default function App() {
       "file.newPolicy": () => {
         if (policyTable) handleNewPolicy(policyTable);
       },
+      "file.newBucket": openNewBucket,
       "file.closeWindow": () => getCurrentWindow().close(),
       "app.quit": () => getCurrentWindow().close(),
       "file.closeTab": () => handleCloseTab(activePaneId, activeTabId),
@@ -3381,6 +3415,9 @@ export default function App() {
                   onOpenRoutine={handleOpenRoutine}
                   onNewRoutine={openNewRoutineDesigner}
                   onNewView={openNewViewDesigner}
+                  onNewBucket={
+                    platformOverviewAvailable ? openNewBucket : undefined
+                  }
                   routineHandlers={{
                     onOpen: handleOpenRoutine,
                     onEdit: (routine) =>
@@ -3538,6 +3575,7 @@ export default function App() {
           onSelectRoutine={(routine) => handleOpenRoutine(routine)}
           onNewRoutine={relationalConnection ? openNewRoutineDesigner : undefined}
           onNewView={relationalConnection ? openNewViewDesigner : undefined}
+          onNewBucket={platformOverviewAvailable ? openNewBucket : undefined}
           onToggleSidebar={currentDatabase ? toggleSidebar : undefined}
           onSelectDatabase={(dbId) => setCurrentDbId(dbId)}
         />

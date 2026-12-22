@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import {
   CalendarClock,
   Gauge,
@@ -18,32 +18,53 @@ import type { PlatformGroup, PlatformSection } from '@db/shared';
 import { useI18n } from '../../i18n';
 import type { AccessStep } from '../../lib/accessChanges';
 import { invokeErrorMessage } from '../../lib/invokeError';
-import { countedSection, expectsSection, missingSections, pageFailure } from '../../lib/platformCards';
 import {
+  countedSection,
+  expectsSection,
+  missingSections,
+  pageFailure,
+  sectionIsCurrent,
+  storageForNewBucket,
+} from '../../lib/platformCards';
+import { createdBuckets, type RoleLimit } from '../../lib/platformChanges';
+import {
+  bucketsOf,
   cachedOverview,
   createOverviewLoader,
   findTable,
   isCurrent,
   isRestricted,
+  metricValue,
   overviewCache,
   overviewSection,
   overviewStatus,
   sectionError,
+  type Bucket,
   type OverviewState,
 } from '../../lib/platformOverview';
 import type { StagedSchemaChange } from '../../lib/schemaQueue';
-import type { DatabaseSchema, FilterClause, TableSchema } from '../../types';
+import { toast } from '../../lib/toast';
+import { shortcutLabel } from '../../lib/commands/shortcutLabel';
+import type { DatabaseSchema, FilterClause, IndexDefinition, TableSchema } from '../../types';
+import { DropIndexModal } from '../SchemaView/DropIndexModal';
+import { useMenuModalGate } from '../../lib/commands/useMenuModalGate';
 import { ErrorNotice } from '../ui/ErrorNotice';
+import { OverlayPresence } from '../ui/OverlayPresence';
 import { ApiCard } from './ApiCard';
-import { AuthCard } from './AuthCard';
+import { AuthCard, type User } from './AuthCard';
+import { BucketDialog } from './BucketDialog';
+import type { Changes } from './changes';
 import { ExtensionsCard } from './ExtensionsCard';
 import { JobsCard } from './JobsCard';
+import { LimitDialog } from './LimitDialog';
 import { ACTION, Warning } from './parts';
 import { PerformanceCard } from './PerformanceCard';
 import { ProjectCard } from './ProjectCard';
 import { RealtimeCard } from './RealtimeCard';
 import { SecurityCard, SecurityCounts } from './SecurityCard';
 import { StorageCard } from './StorageCard';
+import { StopQueryDialog, type RunningQuery } from './StopQueryDialog';
+import { BanUserDialog, DeleteUserDialog } from './UserDialogs';
 import { VaultCard } from './VaultCard';
 
 const SERVICE = { auth: 'Auth', storage: 'Storage', realtime: 'Realtime', api: 'API', vault: 'Vault' } as const;
@@ -58,9 +79,20 @@ interface Card {
   column?: 'left' | 'right';
   /** Beside the title. */
   summary?: (section: PlatformSection) => ReactNode;
+  /** At the end of the title's line. */
+  actions?: ReactNode;
   /** Draws the card's skeleton while there is no section. */
   body: (section?: PlatformSection) => ReactNode;
 }
+
+type Dialog =
+  | { kind: 'ban' | 'delete'; user: User }
+  | { kind: 'bucket'; bucket?: Bucket }
+  | { kind: 'limit'; role: RoleLimit }
+  | { kind: 'stop'; query: RunningQuery }
+  | { kind: 'dropIndex'; table: TableSchema; index: IndexDefinition };
+
+const INVOKER_VIEWS_VERSION = 150000;
 
 interface PlatformOverviewTabProps {
   database: DatabaseSchema;
@@ -72,6 +104,14 @@ interface PlatformOverviewTabProps {
   onStage: (change: StagedSchemaChange) => void;
   onUnstage: (key: string) => void;
   onOpenTable: (table: TableSchema, filter?: FilterClause) => void;
+  onOpenSql: (sql: string, title: string) => void;
+  onNewIndex: (table: TableSchema, columns: string[]) => void;
+  onNewPolicy: (table: TableSchema) => void;
+  /** Runs a statement at once, outside Pending Changes. */
+  onExecute: (sql: string) => Promise<{ rows: Record<string, unknown>[]; error?: string }>;
+  /** Opens the new bucket form as soon as the project's buckets are known. */
+  newBucketRequested: boolean;
+  onNewBucketRequestHandled: () => void;
 }
 
 export function PlatformOverviewTab({
@@ -82,6 +122,12 @@ export function PlatformOverviewTab({
   onStage,
   onUnstage,
   onOpenTable,
+  onOpenSql,
+  onNewIndex,
+  onNewPolicy,
+  onExecute,
+  newBucketRequested,
+  onNewBucketRequestHandled,
 }: PlatformOverviewTabProps) {
   const { t, format } = useI18n();
   const [state, setState] = useState<OverviewState>();
@@ -91,6 +137,11 @@ export function PlatformOverviewTab({
     void load(database.id);
   }, [load, database.id, revision]);
 
+  const [dialog, setDialog] = useState<Dialog>();
+  const closeDialog = useCallback(() => setDialog(undefined), []);
+  useEffect(() => closeDialog(), [closeDialog, database.id]);
+  useMenuModalGate('platform-index', dialog?.kind === 'dropIndex');
+
   const { groups, ...current } =
     state?.connectionId === database.id ? state : cachedOverview(overviewCache, database.id);
   const { essentials } = groups;
@@ -98,7 +149,15 @@ export function PlatformOverviewTab({
   const failure = pageFailure(groups);
   const { tables, dialect } = database;
   const address = (endpoint && engineMeta(dialect)?.platformProject?.(endpoint)) ?? {};
-  const disabled = database.status !== 'connected' || !isCurrent(essentials);
+  const connected = database.status === 'connected';
+
+  const storageReady = newBucketRequested ? storageForNewBucket(groups) : 'waiting';
+  useEffect(() => {
+    if (storageReady === 'waiting') return;
+    if (storageReady === 'ready') setDialog({ kind: 'bucket' });
+    else toast.error(t('platform.bucket.unavailable'));
+    onNewBucketRequestHandled();
+  }, [storageReady, onNewBucketRequestHandled, t]);
 
   const run = (step: AccessStep) => {
     if (step.kind === 'stage') onStage(step.change);
@@ -112,7 +171,20 @@ export function PlatformOverviewTab({
       </button>
     );
   };
-  const access = { tables, dialect, stagedChanges, disabled, run };
+  const changesWhile = (current: boolean): Changes => ({
+    context: { dialect, t, format },
+    staged: stagedChanges,
+    disabled: !connected || !current,
+    run,
+  });
+  const changes = {
+    essentials: changesWhile(isCurrent(essentials)),
+    details: changesWhile(isCurrent(groups.details)),
+    auth: changesWhile(sectionIsCurrent('auth', groups)),
+    storage: changesWhile(sectionIsCurrent('storage', groups)),
+  };
+  const { section: storage } = countedSection('storage', groups);
+  const access = { tables, dialect, stagedChanges, disabled: changes.essentials.disabled, run };
 
   // The columns fill independently, and stand one above the other in a narrow pane. So the left one
   // has health and risk first, and the right one ends with the settings.
@@ -131,7 +203,15 @@ export function PlatformOverviewTab({
       title: t('platform.security.title'),
       icon: <ShieldAlert className="w-4 h-4 text-amber-400" />,
       summary: (section) => <SecurityCounts section={section} />,
-      body: (section) => <SecurityCard section={section} {...access} />,
+      body: (section) => (
+        <SecurityCard
+          section={section}
+          tables={tables}
+          invokerViews={(database.serverVersionNum ?? 0) >= INVOKER_VIEWS_VERSION}
+          changes={changes.essentials}
+          onNewPolicy={onNewPolicy}
+        />
+      ),
     },
     {
       id: 'performance',
@@ -139,7 +219,17 @@ export function PlatformOverviewTab({
       group: 'details',
       title: t('platform.performance.title'),
       icon: <Gauge className="w-4 h-4 text-sky-400" />,
-      body: (section) => <PerformanceCard section={section} />,
+      body: (section) => (
+        <PerformanceCard
+          section={section}
+          tables={tables}
+          changes={changes.details}
+          onNewIndex={onNewIndex}
+          onDropIndex={(table, index) => setDialog({ kind: 'dropIndex', table, index })}
+          onOpenSql={onOpenSql}
+          onStop={(query) => setDialog({ kind: 'stop', query })}
+        />
+      ),
     },
     {
       id: 'auth',
@@ -147,7 +237,15 @@ export function PlatformOverviewTab({
       group: 'essentials',
       title: SERVICE.auth,
       icon: <Users className="w-4 h-4 text-primary" />,
-      body: () => <AuthCard {...countedSection('auth', groups)} openButton={openButton} />,
+      body: () => (
+        <AuthCard
+          {...countedSection('auth', groups)}
+          openButton={openButton}
+          changes={changes.auth}
+          onBan={(user) => setDialog({ kind: 'ban', user })}
+          onDelete={(user) => setDialog({ kind: 'delete', user })}
+        />
+      ),
     },
     {
       id: 'storage',
@@ -155,7 +253,26 @@ export function PlatformOverviewTab({
       group: 'essentials',
       title: SERVICE.storage,
       icon: <HardDrive className="w-4 h-4 text-purple-400" />,
-      body: () => <StorageCard {...countedSection('storage', groups)} tables={tables} onOpenTable={onOpenTable} />,
+      actions: (
+        <button
+          type="button"
+          className={ACTION}
+          disabled={changes.storage.disabled || storage?.error !== undefined}
+          title={shortcutLabel('file.newBucket')}
+          onClick={() => setDialog({ kind: 'bucket' })}
+        >
+          {t('platform.bucket.new')}
+        </button>
+      ),
+      body: () => (
+        <StorageCard
+          {...countedSection('storage', groups)}
+          tables={tables}
+          onOpenTable={onOpenTable}
+          changes={changes.storage}
+          onEdit={(bucket) => setDialog({ kind: 'bucket', bucket })}
+        />
+      ),
     },
     {
       id: 'realtime',
@@ -171,7 +288,7 @@ export function PlatformOverviewTab({
       group: 'details',
       title: t('platform.jobs.title'),
       icon: <CalendarClock className="w-4 h-4 text-amber-400" />,
-      body: (section) => <JobsCard section={section} />,
+      body: (section) => <JobsCard section={section} changes={changes.details} />,
     },
     {
       id: 'api',
@@ -179,7 +296,13 @@ export function PlatformOverviewTab({
       group: 'details',
       title: SERVICE.api,
       icon: <Webhook className="w-4 h-4 text-primary" />,
-      body: (section) => <ApiCard section={section} />,
+      body: (section) => (
+        <ApiCard
+          section={section}
+          changes={changes.details}
+          onChangeLimit={(role) => setDialog({ kind: 'limit', role })}
+        />
+      ),
     },
     {
       id: 'extensions',
@@ -187,7 +310,7 @@ export function PlatformOverviewTab({
       group: 'essentials',
       title: t('platform.extensions.title'),
       icon: <Puzzle className="w-4 h-4 text-sky-400" />,
-      body: (section) => <ExtensionsCard section={section} />,
+      body: (section) => <ExtensionsCard section={section} changes={changes.essentials} />,
     },
     {
       id: 'vault',
@@ -199,7 +322,7 @@ export function PlatformOverviewTab({
     },
   ];
 
-  const draw = ({ id, group, column, title, icon, summary, body }: Card) => {
+  const draw = ({ id, group, column, title, icon, summary, actions, body }: Card) => {
     const { overview, loading } = groups[group];
     const section = overview && overviewSection(overview, id);
     if (!section && (overview || !loading || !expectsSection(id, essentials))) return null;
@@ -215,6 +338,7 @@ export function PlatformOverviewTab({
             {title}
           </h2>
           {readable && summary?.(section)}
+          {actions && <div className="ml-auto flex items-center gap-2">{actions}</div>}
         </div>
         {section && isRestricted(section) && <Warning>{t('platform.restricted')}</Warning>}
         {section?.error !== undefined ? (
@@ -273,6 +397,52 @@ export function PlatformOverviewTab({
         <div className="min-w-0 flex flex-col gap-6">{inColumn('left')}</div>
         <div className="min-w-0 flex flex-col gap-6">{inColumn('right')}</div>
       </div>
+
+      <OverlayPresence isOpen={dialog !== undefined && dialog.kind !== 'dropIndex'}>
+        {dialog?.kind === 'ban' && <BanUserDialog user={dialog.user} changes={changes.auth} onClose={closeDialog} />}
+        {dialog?.kind === 'delete' && (
+          <DeleteUserDialog user={dialog.user} changes={changes.auth} onClose={closeDialog} />
+        )}
+        {dialog?.kind === 'bucket' && (
+          <BucketDialog
+            bucket={dialog.bucket}
+            taken={[
+              ...(storage ? bucketsOf(storage) : []).map(({ name }) => name),
+              ...createdBuckets(stagedChanges).map(({ name }) => name),
+            ]}
+            known={{
+              sizeLimit: Boolean(storage && metricValue(storage, 'sizeLimitsKnown')),
+              mimeTypes: Boolean(storage && metricValue(storage, 'fileTypesKnown')),
+            }}
+            changes={changes.storage}
+            onClose={closeDialog}
+          />
+        )}
+        {dialog?.kind === 'limit' && (
+          <LimitDialog role={dialog.role} changes={changes.details} onClose={closeDialog} />
+        )}
+        {dialog?.kind === 'stop' && (
+          <StopQueryDialog
+            query={dialog.query}
+            dialect={dialect}
+            disabled={changes.details.disabled}
+            onExecute={onExecute}
+            onStopped={() => void load(database.id)}
+            onClose={closeDialog}
+          />
+        )}
+      </OverlayPresence>
+      {dialog?.kind === 'dropIndex' && (
+        <DropIndexModal
+          isOpen
+          table={dialog.table}
+          index={dialog.index}
+          dialect={dialect}
+          disabled={changes.details.disabled}
+          onClose={closeDialog}
+          onStage={onStage}
+        />
+      )}
     </div>
   );
 }

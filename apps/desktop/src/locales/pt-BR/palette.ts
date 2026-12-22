@@ -15,6 +15,7 @@ export const palette = {
     newQuery: 'Abrir nova aba de consulta SQL',
     newView: 'Criar nova view',
     newFunction: 'Criar nova função',
+    newBucket: 'Criar novo bucket de armazenamento',
     toggleSidebar: 'Alternar barra lateral',
     erd: 'Abrir diagrama visual interativo do schema (ERD)',
     platform: 'Abrir a visão geral do projeto',

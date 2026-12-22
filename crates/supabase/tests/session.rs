@@ -333,19 +333,20 @@ async fn the_overview_reads_the_seeded_project() {
             "provider -.email users=1".to_string(),
             "provider -.google users=1".to_string(),
             format!(
-                "user -.{0} anonymous=true,confirmed=false,createdAt=2026-01-01T12:00:00+00:00,id={0}",
+                "user -.{0} anonymous=true,confirmed=false,createdAt=2026-01-01T12:00:00+00:00,\
+                 emailConfirmed=false,id={0}",
                 id(3)
             ),
             format!(
                 "user -.mock2@example.com anonymous=false,bannedUntil=2099-01-01T00:00:00+00:00,\
-                 confirmed=true,createdAt=2026-01-01T11:00:00+00:00,email=mock2@example.com,id={},\
-                 provider=google",
+                 confirmed=true,createdAt=2026-01-01T11:00:00+00:00,email=mock2@example.com,\
+                 emailConfirmed=true,id={},provider=google",
                 id(2)
             ),
             format!(
                 "user -.mock1@example.com anonymous=false,confirmed=true,\
-                 createdAt=2026-01-01T10:00:00+00:00,email=mock1@example.com,id={},\
-                 lastSignInAt=2026-01-03T10:00:00+00:00,provider=email",
+                 createdAt=2026-01-01T10:00:00+00:00,email=mock1@example.com,\
+                 emailConfirmed=true,id={},lastSignInAt=2026-01-03T10:00:00+00:00,provider=email",
                 id(1)
             ),
         ]

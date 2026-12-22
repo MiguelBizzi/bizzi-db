@@ -39,6 +39,7 @@ export const menu = {
       table: 'Nueva tabla',
       view: 'Nueva vista',
       function: 'Nueva función',
+      bucket: 'Nuevo bucket de almacenamiento',
     },
     table: {
       openSql: 'Abrir en el editor SQL',

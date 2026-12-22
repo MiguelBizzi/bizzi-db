@@ -12,6 +12,7 @@ export const palette = {
     newQuery: 'Open New SQL Query Tab',
     newView: 'Create New View',
     newFunction: 'Create New Function',
+    newBucket: 'Create New Storage Bucket',
     toggleSidebar: 'Toggle Sidebar',
     erd: 'Open Interactive Visual Schema ERD',
     platform: 'Open Project Overview',

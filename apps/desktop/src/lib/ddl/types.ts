@@ -177,6 +177,44 @@ export interface AccessDdl {
   setPublished(publication: string, table: TableRef, published: boolean): string;
 }
 
+export interface BanLength {
+  amount: number;
+  unit: 'hour' | 'day';
+}
+
+/** A setting left out is not written. */
+export interface BucketSettings {
+  isPublic?: boolean;
+  /** Bytes; `null` is no limit. */
+  sizeLimit?: number | null;
+  /** `null` is any type. */
+  mimeTypes?: string[] | null;
+}
+
+export interface RoutineRef extends TableRef {
+  arguments: string;
+  isProcedure: boolean;
+}
+
+/** Changes to a hosted platform's own objects. */
+export interface PlatformDdl {
+  confirmEmail(userId: string): string;
+  banUser(userId: string, length: BanLength | null): string;
+  unbanUser(userId: string): string;
+  signOutUser(userId: string): string;
+  deleteUser(userId: string): string;
+  createBucket(name: string, settings: BucketSettings): string;
+  updateBucket(id: string, changes: BucketSettings): string;
+  setSecurityInvoker(view: TableRef): string;
+  revokeApiAccess(table: TableRef): string;
+  emptySearchPath(routine: RoutineRef): string;
+  createExtension(name: string, schema?: string): string;
+  dropExtension(name: string): string;
+  setStatementTimeout(role: string, ms: number | null): string;
+  setJobActive(jobId: string, active: boolean): string;
+  cancelQuery(pid: number, startedAt: string): string;
+}
+
 export function planScript(plan: DdlPlan, dialect: DatabaseDialect): string {
   if (plan.statements.length === 0) return '';
   const body = plan.statements.join(moduleFor(dialect).scriptSeparator);

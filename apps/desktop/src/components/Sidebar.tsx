@@ -101,6 +101,7 @@ interface SidebarProps {
   routineHandlers?: RoutineMenuHandlers;
   onNewRoutine?: () => void;
   onNewView?: () => void;
+  onNewBucket?: () => void;
   onOpenNewTableModal?: () => void;
   onRefreshSchemas?: () => void | Promise<void>;
   onAddTagToTable?: (tableName: string, tag: string) => void;
@@ -127,6 +128,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   routineHandlers,
   onNewRoutine,
   onNewView,
+  onNewBucket,
   onOpenNewTableModal,
   onRefreshSchemas,
   onAddTagToTable,
@@ -712,6 +714,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
             onNewTable: onOpenNewTableModal,
             onNewView,
             onNewFunction: onNewRoutine,
+            onNewBucket,
           })}
           onClose={() => setCreateMenu(null)}
         />

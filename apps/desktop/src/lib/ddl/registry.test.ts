@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test';
-import { accessDdlFor, insertSqlFor, objectDdlFor, tableDdlFor } from './registry';
+import { dialectMeta } from '@db/database';
+import { accessDdlFor, insertSqlFor, objectDdlFor, platformDdlFor, tableDdlFor } from './registry';
 
 describe('objectDdlFor', () => {
   test('provides PostgreSQL and nothing for dialects not built yet', () => {
@@ -34,6 +35,15 @@ describe('accessDdlFor', () => {
     expect(accessDdlFor('Supabase')).toBeDefined();
     for (const dialect of ['PostgreSQL', 'MySQL', 'SQLServer', 'MongoDB', 'SQLite'] as const) {
       expect(accessDdlFor(dialect)).toBeUndefined();
+    }
+  });
+});
+
+describe('platformDdlFor', () => {
+  test('is defined exactly for the engines with a project overview', () => {
+    for (const dialect of ['Supabase', 'PostgreSQL', 'MySQL', 'SQLServer', 'MongoDB', 'SQLite'] as const) {
+      const overview = Boolean(dialectMeta(dialect)?.capabilities.platformOverview);
+      expect(platformDdlFor(dialect) !== undefined).toBe(overview);
     }
   });
 });

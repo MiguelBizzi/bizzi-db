@@ -23,6 +23,14 @@ export const UPCOMING: UpcomingEntry | null = {
     },
     {
       "kind": "new",
+      "text": "Change your project from the overview. Confirm a user's email, ban a user for a while or until you lift it, sign a user out everywhere, or delete a user. Create a storage bucket (Cmd+Alt+B, or Ctrl+Alt+B) and change who can read it, its size limit and its file types. Turn extensions on and off, pause and resume scheduled jobs, set how long API statements may run, and fix most security findings. Each change waits in Pending Changes with its SQL and says what it will break, and one that finds nothing to change fails instead of looking applied."
+    },
+    {
+      "kind": "new",
+      "text": "From the performance findings you can create the index a foreign key is missing, drop an unused index, open a slow statement in a query tab, and stop a query that has been running too long. Stopping a query happens right after you confirm it."
+    },
+    {
+      "kind": "new",
       "text": "SSL mode Enabled checks that you are talking to your Supabase server, using Supabase's root certificate, which comes with the app. It does not work together with an SSH tunnel. New connections to a remote server still start on Require, which encrypts without checking."
     },
     {

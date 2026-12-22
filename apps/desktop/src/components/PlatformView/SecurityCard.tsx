@@ -1,11 +1,20 @@
 import type { ReactNode } from 'react';
 import type { PlatformSection } from '@db/shared';
 import { useI18n } from '../../i18n';
-import { enableRowSecurityStep, rowSecurityLabel, type AccessStep } from '../../lib/accessChanges';
+import { enableRowSecurityStep, rowSecurityLabel } from '../../lib/accessChanges';
 import { securityFindings, type Severity } from '../../lib/platformCards';
-import { securityView } from '../../lib/platformOverview';
-import type { StagedSchemaChange } from '../../lib/schemaQueue';
-import type { DatabaseDialect, TableSchema } from '../../types';
+import {
+  invokerKey,
+  invokerStep,
+  revokeKey,
+  revokeStep,
+  searchPathKey,
+  searchPathStep,
+  stagedFirst,
+} from '../../lib/platformChanges';
+import { findTable, securityView } from '../../lib/platformOverview';
+import type { TableSchema } from '../../types';
+import { ChangeButton, PendingBadge, StagedDetail, stagedWith, type Changes } from './changes';
 import { ACTION, Badge, Empty, List, Note, PENDING, Row, Subheading, Warning, type Tone } from './parts';
 import { SkeletonBar, SkeletonRows } from './Skeleton';
 
@@ -50,13 +59,13 @@ function Finding<Item>({ severity, title, note, items, children }: FindingProps<
 interface SecurityCardProps {
   section?: PlatformSection;
   tables: TableSchema[];
-  dialect: DatabaseDialect;
-  stagedChanges: StagedSchemaChange[];
-  disabled: boolean;
-  run: (step: AccessStep) => void;
+  /** Whether the server lets a view apply its caller's policies. */
+  invokerViews: boolean;
+  changes: Changes;
+  onNewPolicy: (table: TableSchema) => void;
 }
 
-export function SecurityCard({ section, tables, dialect, stagedChanges, disabled, run }: SecurityCardProps) {
+export function SecurityCard({ section, tables, invokerViews, changes, onNewPolicy }: SecurityCardProps) {
   const { t, format } = useI18n();
   if (!section) {
     return (
@@ -66,6 +75,11 @@ export function SecurityCard({ section, tables, dialect, stagedChanges, disabled
       </>
     );
   }
+  const { context, staged: stagedChanges, disabled, run } = changes;
+  const { dialect } = context;
+  const stagedView = (view: { schema: string; name: string }) => stagedWith(changes, invokerKey(view));
+  const stagedRevoke = (relation: { schema: string; name: string }) => stagedWith(changes, revokeKey(relation));
+  const stagedPath = ({ signature }: { signature: string }) => stagedWith(changes, searchPathKey(signature));
   const { openTables, bypassViews, unprotected } = securityView(tables, section, stagedChanges, dialect);
   const { counts, functions, noPolicy } = securityFindings(section);
   if (counts.error + counts.warning + counts.info === 0) return <Empty>{t('platform.security.empty')}</Empty>;
@@ -105,36 +119,107 @@ export function SecurityCard({ section, tables, dialect, stagedChanges, disabled
         severity="error"
         title={t('platform.security.bypassViews')}
         note={t('platform.security.bypassHint')}
-        items={bypassViews}
+        items={stagedFirst(bypassViews, (view) => Boolean(stagedView(view)))}
       >
-        {({ schema, name }) => (
-          <Row key={`${schema}.${name}`} name={`${schema}.${name}`} />
-        )}
+        {(view) => {
+          const name = `${view.schema}.${view.name}`;
+          const staged = stagedView(view);
+          return (
+            <Row
+              key={name}
+              name={name}
+              badge={staged && <PendingBadge />}
+              detail={staged && <StagedDetail changes={[staged]} />}
+              action={
+                invokerViews && (
+                  <ChangeButton
+                    changes={changes}
+                    staged={staged}
+                    label={t('platform.fix.invoker')}
+                    name={t('platform.fix.invokerLabel', { name })}
+                    onClick={() => run(invokerStep(view, context))}
+                  />
+                )
+              }
+            />
+          );
+        }}
       </Finding>
       <Finding
         severity="warning"
         title={t('platform.security.unprotected')}
         note={t('platform.security.unprotectedNote')}
-        items={unprotected}
+        items={stagedFirst(unprotected, (relation) => Boolean(stagedRevoke(relation)))}
       >
-        {({ schema, name, kind }) => (
-          <Row key={`${schema}.${name}`} name={`${schema}.${name}`} detail={t(`platform.security.${kind}`)} />
-        )}
+        {(relation) => {
+          const name = `${relation.schema}.${relation.name}`;
+          const staged = stagedRevoke(relation);
+          return (
+            <Row
+              key={name}
+              name={name}
+              badge={staged && <PendingBadge />}
+              detail={
+                <>
+                  {t(`platform.security.${relation.kind}`)}
+                  <StagedDetail changes={[staged]} />
+                </>
+              }
+              action={
+                <ChangeButton
+                  changes={changes}
+                  staged={staged}
+                  label={t('platform.fix.revoke')}
+                  name={t('platform.fix.revokeLabel', { name })}
+                  onClick={() => run(revokeStep(relation, context))}
+                />
+              }
+            />
+          );
+        }}
       </Finding>
       <Finding
         severity="warning"
         title={t('platform.security.functions')}
         note={t('platform.security.functionsNote')}
-        items={[...functions].sort((a, b) => Number(a.fixedSearchPath) - Number(b.fixedSearchPath))}
-      >
-        {({ signature, roles, fixedSearchPath }) => (
-          <Row
-            key={signature}
-            name={signature}
-            badge={!fixedSearchPath && <Badge tone="warning">{t('platform.security.openSearchPath')}</Badge>}
-            detail={t('platform.security.callers', { roles: format.list(roles) })}
-          />
+        items={stagedFirst(
+          stagedFirst(functions, (routine) => !routine.fixedSearchPath),
+          (routine) => Boolean(stagedPath(routine)),
         )}
+      >
+        {(routine) => {
+          const { signature, roles, fixedSearchPath } = routine;
+          const staged = stagedPath(routine);
+          return (
+            <Row
+              key={signature}
+              name={signature}
+              badge={
+                <>
+                  {!fixedSearchPath && <Badge tone="warning">{t('platform.security.openSearchPath')}</Badge>}
+                  {staged && <PendingBadge />}
+                </>
+              }
+              detail={
+                <>
+                  {t('platform.security.callers', { roles: format.list(roles) })}
+                  <StagedDetail changes={[staged]} />
+                </>
+              }
+              action={
+                (!fixedSearchPath || staged) && (
+                  <ChangeButton
+                    changes={changes}
+                    staged={staged}
+                    label={t('platform.fix.searchPath')}
+                    name={t('platform.fix.searchPathLabel', { name: signature })}
+                    onClick={() => run(searchPathStep(routine, context))}
+                  />
+                )
+              }
+            />
+          );
+        }}
       </Finding>
       <Finding
         severity="info"
@@ -142,9 +227,26 @@ export function SecurityCard({ section, tables, dialect, stagedChanges, disabled
         note={t('platform.security.noPolicyNote')}
         items={noPolicy}
       >
-        {({ schema, name }) => (
-          <Row key={`${schema}.${name}`} name={`${schema}.${name}`} />
-        )}
+        {({ schema, name }) => {
+          const table = findTable(tables, schema, name);
+          return (
+            <Row
+              key={`${schema}.${name}`}
+              name={`${schema}.${name}`}
+              action={
+                <button
+                  type="button"
+                  className={ACTION}
+                  disabled={!table}
+                  aria-label={t('platform.fix.policyLabel', { name: `${schema}.${name}` })}
+                  onClick={() => table && onNewPolicy(table)}
+                >
+                  {t('platform.fix.policy')}
+                </button>
+              }
+            />
+          );
+        }}
       </Finding>
     </div>
   );
