@@ -260,7 +260,7 @@ describe('COMMANDS registry invariants', () => {
       ['file.newView', 'New View…', 'CmdOrCtrl+Alt+V'],
       ['file.newFunction', 'New Function…', 'CmdOrCtrl+Alt+F'],
       ['file.newIndex', 'New Index…', 'CmdOrCtrl+Shift+I'],
-      ['file.newPolicy', 'New Policy', 'CmdOrCtrl+Alt+P'],
+      ['file.newPolicy', 'New Policy', 'CmdOrCtrl+Alt+R'],
       ['conn.switch', 'Switch Connection…', undefined],
       ['conn.back', 'Back to Connections', undefined],
       ['conn.edit', 'Edit Connection…', undefined],

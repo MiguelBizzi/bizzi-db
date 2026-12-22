@@ -77,7 +77,7 @@ export const COMMANDS: readonly Command[] = [
   },
   {
     id: 'file.newPolicy',
-    accelerator: 'CmdOrCtrl+Alt+P',
+    accelerator: 'CmdOrCtrl+Alt+R',
     enabled: (ctx) => ctx.connectionOpen && ctx.policyTarget,
   },
   { id: 'file.saveQuery', accelerator: 'CmdOrCtrl+S', enabled: queryEditorActive },
