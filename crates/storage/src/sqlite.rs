@@ -945,6 +945,18 @@ mod tests {
         );
     }
 
+    #[test]
+    fn supabase_profile_round_trips() {
+        let db = Storage::open_in_memory().unwrap();
+        let mut profile = sample_profile("supa");
+        profile.dialect = DatabaseDialect::Supabase;
+        db.upsert_connection(&profile).unwrap();
+        assert_eq!(
+            db.list_connections().unwrap()[0].dialect,
+            DatabaseDialect::Supabase
+        );
+    }
+
     fn sample_history(id: &str, timestamp: &str) -> ActivityLogItem {
         ActivityLogItem {
             id: id.into(),

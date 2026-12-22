@@ -16,6 +16,7 @@ pub enum DatabaseDialect {
     ClickHouse,
     DuckDB,
     MongoDB,
+    Supabase,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

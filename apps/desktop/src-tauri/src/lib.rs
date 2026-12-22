@@ -30,6 +30,7 @@ use db_storage::{
     keychain_unavailable_message, DualSecretStore, FileSecrets, KeychainSecrets, Storage,
     StorageError,
 };
+use db_supabase::SupabaseAdapter;
 use documents::{
     collection_create, collection_drop, collection_index_create, collection_index_drop,
     collection_set_validator, document_filter_text, document_statement_ranges,
@@ -57,6 +58,7 @@ static POSTGRES_ADAPTER: PostgresAdapter = PostgresAdapter;
 static MYSQL_ADAPTER: MysqlAdapter = MysqlAdapter;
 static MSSQL_ADAPTER: MssqlAdapter = MssqlAdapter;
 static MONGO_ADAPTER: MongoAdapter = MongoAdapter;
+static SUPABASE_ADAPTER: SupabaseAdapter = SupabaseAdapter;
 static POSTGRES_SQL: PostgresSql = PostgresSql;
 static MYSQL_SQL: MySqlSql = MySqlSql;
 static TSQL_SQL: TSqlSql = TSqlSql;
@@ -145,6 +147,13 @@ static REGISTERED_ENGINES: &[RegisteredEngine] = &[
         dialect: DatabaseDialect::MongoDB,
         kind: EngineKind::Document {
             adapter: &MONGO_ADAPTER,
+        },
+    },
+    RegisteredEngine {
+        dialect: DatabaseDialect::Supabase,
+        kind: EngineKind::Relational {
+            adapter: &SUPABASE_ADAPTER,
+            sql: &POSTGRES_SQL,
         },
     },
 ];

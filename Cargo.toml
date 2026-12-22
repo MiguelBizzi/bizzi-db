@@ -7,6 +7,7 @@ members = [
   "crates/mysql",
   "crates/mssql",
   "crates/mongo",
+  "crates/supabase",
   "crates/storage",
 ]
 
