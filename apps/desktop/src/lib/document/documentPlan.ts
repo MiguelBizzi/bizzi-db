@@ -8,7 +8,7 @@ import type {
 } from '@db/shared';
 import { tEn, type T } from '../../i18n';
 import { localizeInvokeError } from '../rustMessages';
-import { removeChange, type PendingChangeRef, type TablePendingBundle } from '../pendingChanges';
+import { changePart, removeChange, withoutAppliedChanges, type PendingChangeRef, type TablePendingBundle } from '../pendingChanges';
 import type { StagedSchemaChange } from '../schemaQueue';
 import { cellDocValue, MISSING_FIELD, REMOVE_FIELD } from './documentCellCodec';
 import { fieldPath } from './collectionTable';
@@ -183,16 +183,33 @@ function applyError(error: string | null | undefined, t: T): string {
   return error.startsWith(SERVER_CONFLICT) ? t('document.apply.stagedConflict') : localizeInvokeError(error, t);
 }
 
+/** The replace guard must match the stored document, which now has `applied` in it. */
+function rebasedOriginal(
+  pending: PendingModifications,
+  ref: PendingChangeRef & { kind: 'update' },
+  applied: PendingCellUpdate[],
+): PendingModifications {
+  if (!pending.updates.some((cell) => String(cell.primaryKeyValue) === ref.rowId)) return removeChange(pending, ref);
+  const original = pending.documentOriginals?.[ref.rowId];
+  if (!original) return pending;
+  return {
+    ...pending,
+    documentOriginals: { ...pending.documentOriginals, [ref.rowId]: applyCells(original, applied) },
+  };
+}
+
 /**
  * Staging after `documentsApply`: each op that succeeded is removed, the
  * failed one and those never attempted stay. `results` is shorter than
- * `refs` when apply stopped at a failure.
+ * `refs` when apply stopped at a failure. `sent` is staging as apply read it,
+ * so edits staged since then stay.
  */
 export function remainingAfterApply(
   pending: PendingModifications,
   refs: PendingChangeRef[],
   results: DocumentOpResult[],
   t: T = tEn,
+  sent: PendingModifications = pending,
 ): { pending: PendingModifications; failure: string | null } {
   let next = pending;
   let failure: string | null = null;
@@ -202,7 +219,9 @@ export function remainingAfterApply(
       return;
     }
     const ref = refs[i];
-    next = removeChange(next, ref);
+    const part = changePart(sent, ref);
+    next = withoutAppliedChanges(next, part);
+    if (ref.kind === 'update') next = rebasedOriginal(next, ref, part.updates);
     // An edit of a deleted document can never match again.
     if (ref.kind === 'delete') next = removeChange(next, { ...ref, kind: 'update' });
   });

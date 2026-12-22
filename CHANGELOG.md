@@ -10,6 +10,8 @@ New entries go under `## [Unreleased]`; the release process moves them under a v
 
 - Row edits, row deletes and Empty or Drop table actions waiting in Pending Changes now stay with the connection you made them on. Before, switching to another database with a table of the same name could apply them there. They are back when you reopen the first connection, and deleting a connection discards them.
 - Editing a connection to point at another server or database no longer carries its pending changes over. They are discarded when you connect to the new one, with a message saying how many, and open tables reload from it.
+- Changes you make while others are being applied are no longer lost. They stay in Pending Changes, ready to approve.
+- If applying changes fails after you have switched to another connection, the error now names the connection it came from and no longer shows up in the other one's Pending Changes.
 - Your saved tabs and unsaved query text are no longer erased when something fails to load as the app starts, for example a connection type this version does not know. Everything that can be read still opens, and the connection list shows the error with a Retry button. If the tabs themselves cannot be read, they are left untouched and the app tells you that new tabs are not being saved until a retry works.
 - On macOS and Linux, a MySQL connection to a remote server or through an SSH tunnel now always stays on the server you entered. Before, it could silently switch to a MySQL server running on your own computer if that one accepted the same user, password and database.
 

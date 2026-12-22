@@ -3,6 +3,7 @@ import type { TableSchema } from '../types';
 import {
   armedKeyForConfirm,
   changeKey,
+  changePart,
   pendingConfirmForCommand,
   countPendingChanges,
   emptyPending,
@@ -24,6 +25,7 @@ import {
   stageTableAction,
   type TablePendingBundle,
   tableActionCopy,
+  withoutApplied,
 } from './pendingChanges';
 import { translatorFor } from '../i18n';
 
@@ -459,5 +461,70 @@ describe('pendingSummary', () => {
 
   test('English counts stay ungrouped, as the old template printed them', () => {
     expect(pendingSummary(1234, translatorFor('en').t)).toBe('1234 changes waiting for review');
+  });
+});
+
+describe('changes staged while an apply is running', () => {
+  const cell = (pk: number, columnName: string, newValue: unknown) => ({
+    rowId: String(pk), primaryKeyValue: pk, columnName, oldValue: 'old', newValue,
+  });
+  const gone = (pk: number) => ({ rowId: pk, primaryKeyValue: pk, rowData: {} });
+  const applied = {
+    ...emptyPending(),
+    updates: [cell(1, 'name', 'Ada'), cell(1, 'city', 'Rome')],
+    inserts: [{ tempId: 't1', data: { name: 'Bo' } }],
+    deletes: [gone(5)],
+  };
+
+  test('everything applied is cleared', () => {
+    expect(withoutApplied({ orders: applied }, { orders: applied })).toEqual({});
+  });
+
+  test('new edits, inserts, deletes and tables stay', () => {
+    const current = {
+      orders: {
+        ...applied,
+        updates: [...applied.updates, cell(2, 'name', 'Cy')],
+        inserts: [...applied.inserts, { tempId: 't2', data: {} }],
+        deletes: [...applied.deletes, gone(6)],
+      },
+      users: { ...emptyPending(), deletes: [gone(9)] },
+    };
+    expect(withoutApplied(current, { orders: applied })).toEqual({
+      orders: { ...emptyPending(), updates: [cell(2, 'name', 'Cy')], inserts: [{ tempId: 't2', data: {} }], deletes: [gone(6)] },
+      users: current.users,
+    });
+  });
+
+  test('a cell edited again keeps its newer value', () => {
+    const current = { orders: { ...applied, updates: [cell(1, 'name', 'Grace'), applied.updates[1]] } };
+    expect(withoutApplied(current, { orders: applied }).orders.updates).toEqual([cell(1, 'name', 'Grace')]);
+  });
+
+  test('a drop staged over applied edits stays', () => {
+    const current = { orders: stageTableAction(applied, 'drop') };
+    expect(withoutApplied(current, { orders: applied })).toEqual(current);
+  });
+
+  test('an applied empty keeps later inserts, an applied drop leaves nothing', () => {
+    const late = { inserts: [{ tempId: 't9', data: {} }] };
+    const emptied = stageTableAction(emptyPending(), 'truncate');
+    expect(withoutApplied({ orders: { ...emptied, ...late } }, { orders: emptied })).toEqual({
+      orders: { ...emptyPending(), ...late },
+    });
+    const dropped = stageTableAction(emptyPending(), 'drop');
+    expect(withoutApplied({ orders: { ...dropped, ...late } }, { orders: dropped })).toEqual({});
+  });
+
+  test('approving one change clears only that change as it was sent', () => {
+    const sent = changePart(applied, { kind: 'update', tableId: 'orders', rowId: '1' });
+    expect(sent).toEqual({ ...emptyPending(), updates: applied.updates });
+    const current = { orders: { ...applied, updates: [...applied.updates, cell(1, 'zip', '00100')] } };
+    expect(withoutApplied(current, { orders: sent })).toEqual({
+      orders: { ...applied, updates: [cell(1, 'zip', '00100')] },
+    });
+    expect(changePart(applied, { kind: 'insert', tableId: 'orders', tempId: 't1' }).inserts).toHaveLength(1);
+    expect(changePart(applied, { kind: 'delete', tableId: 'orders', rowId: '5' }).deletes).toHaveLength(1);
+    expect(changePart(stageTableAction(applied, 'drop'), { kind: 'drop', tableId: 'orders' }).tableAction).toBe('drop');
   });
 });

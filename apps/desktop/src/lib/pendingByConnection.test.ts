@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import type { TableSchema } from '../types';
 import { stageCollectionAction, withoutDroppedCollections } from './document/documentApply';
 import {
+  applyErrorNotice,
   dropConnectionsPending,
   hasAnyPending,
   pendingForConnection,
@@ -85,4 +86,11 @@ test('deleting connections drops their changes, and a late apply does not bring 
   all = dropConnectionsPending(all, ['a', 'b']);
   expect(Object.keys(all)).toEqual(['c']);
   expect(updateConnectionPending(all, 'a', () => ({}))).toEqual(all);
+});
+
+test('an apply error shows in the drawer of its own connection only', () => {
+  const staging = { id: 's', name: 'Staging' };
+  expect(applyErrorNotice(staging, 's', 'denied')).toEqual({ surface: 'drawer', message: 'denied' });
+  expect(applyErrorNotice(staging, 'p', 'denied')).toEqual({ surface: 'toast', message: 'Staging: denied' });
+  expect(applyErrorNotice(staging, null, 'denied').surface).toBe('toast');
 });
