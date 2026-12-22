@@ -12,6 +12,10 @@ export const UPCOMING: UpcomingEntry | null = {
     {
       "kind": "fixed",
       "text": "Your saved tabs and unsaved query text are no longer erased when something fails to load as the app starts, for example a connection type this version does not know. Everything that can be read still opens, and the connection list shows the error with a Retry button. If the tabs themselves cannot be read, they are left untouched and the app tells you that new tabs are not being saved until a retry works."
+    },
+    {
+      "kind": "fixed",
+      "text": "On macOS and Linux, a MySQL connection to a remote server or through an SSH tunnel now always stays on the server you entered. Before, it could silently switch to a MySQL server running on your own computer if that one accepted the same user, password and database."
     }
   ]
 };
