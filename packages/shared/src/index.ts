@@ -164,6 +164,16 @@ export interface TableSchema {
   /** Absent when unknown or when the engine has no row level security. */
   rowSecurity?: boolean;
   policies?: PolicyDefinition[];
+  /**
+   * What the view's `WITH (...)` clause sets. Absent when unknown or when the engine does not
+   * report it; empty when the view sets none.
+   */
+  viewOptions?: ViewOption[];
+}
+
+export interface ViewOption {
+  name: string;
+  value: string;
 }
 
 export interface PolicyDefinition {

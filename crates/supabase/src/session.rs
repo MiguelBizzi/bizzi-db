@@ -278,7 +278,8 @@ mod tests {
     async fn introspect_applies_the_access_facts() {
         let facts = json!({
             "tables": [{ "schema": "public", "table": "todos", "rowSecurity": true }],
-            "policies": []
+            "policies": [],
+            "views": []
         });
         let session = session(
             vec![table("public", "todos")],

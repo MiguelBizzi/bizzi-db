@@ -29,6 +29,7 @@ interface ViewDesignerProps {
   defaultSchema: string;
   schemas: string[];
   dialect: DatabaseDialect;
+  serverVersionNum?: number;
   disabled?: boolean;
   /** Runs a new view's DDL, reloads the schema and points the tab at it. */
   onExecute: (sql: string, target: { schema: string; name: string }) => Promise<{ error?: string }>;
@@ -76,6 +77,7 @@ export const ViewDesigner: React.FC<ViewDesignerProps> = ({
   defaultSchema,
   schemas,
   dialect,
+  serverVersionNum,
   disabled,
   onExecute,
   onStage,
@@ -90,7 +92,7 @@ export const ViewDesigner: React.FC<ViewDesignerProps> = ({
   const creating = !view;
   const platformOwned = Boolean(view?.managed);
   const initial = (): ViewDraft | null =>
-    ddl ? (view ? ddl.viewDraftFrom(view) : ddl.emptyViewDraft(defaultSchema)) : null;
+    ddl ? (view ? ddl.viewDraftFrom(view) : ddl.emptyViewDraft(defaultSchema, serverVersionNum)) : null;
   const [draft, setDraft] = useTabFormState<ViewDraft | null>(tabId, "draft", initial);
   // The view as it was when the draft was taken from it.
   const signature = view
@@ -327,6 +329,15 @@ export const ViewDesigner: React.FC<ViewDesignerProps> = ({
                     />
                   )}
                 </>
+              )}
+              {draft.securityInvoker !== undefined && !draft.materialized && (
+                <CheckRow
+                  checked={draft.securityInvoker}
+                  disabled={busy}
+                  label="security_invoker" // i18n-ignore: SQL option
+                  hint={t("viewDesigner.securityInvokerHint")}
+                  onChange={(securityInvoker) => set({ securityInvoker })}
+                />
               )}
             </>
           ) : (

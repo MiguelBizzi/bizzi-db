@@ -19,6 +19,7 @@ export const viewDesigner = {
   comment: 'Comment',
   commentPlaceholder: 'What it shows',
   checkOptionHint: 'Reject inserts and updates that the view itself would not return.',
+  securityInvokerHint: 'Rows the view returns respect row level security for the user who queries it.',
   definition: 'Definition (SELECT)',
   definitionLabel: 'View definition',
   sqlPreview: 'SQL preview',

@@ -7,6 +7,7 @@ import * as mysqlTables from './mysql/tableDdl';
 import * as mysqlViews from './mysql/viewDdl';
 import * as postgresAccess from './postgres/accessDdl';
 import * as postgresIndexes from './postgres/indexDdl';
+import * as rowSecurityViews from './postgres/rowSecurityViewDdl';
 import * as postgresRoutines from './postgres/routineDdl';
 import * as postgresTables from './postgres/tableDdl';
 import * as postgresViews from './postgres/viewDdl';
@@ -57,6 +58,13 @@ const POSTGRES: ObjectDdl = {
   createView: postgresViews.createView,
   planViewChange: postgresViews.planViewChange,
   dropView: postgresViews.dropView,
+};
+
+const POSTGRES_ROW_SECURITY: ObjectDdl = {
+  ...POSTGRES,
+  emptyViewDraft: rowSecurityViews.emptyViewDraft,
+  createView: rowSecurityViews.createView,
+  planViewChange: rowSecurityViews.planViewChange,
 };
 
 const MYSQL_TABLES: TableDdl = {
@@ -129,6 +137,10 @@ const OBJECT_DDL: Record<SqlFamily, ObjectDdl> = {
   SQLServer: SQLSERVER,
 };
 
+const ROW_SECURITY_OBJECT_DDL: Partial<Record<SqlFamily, ObjectDdl>> = {
+  PostgreSQL: POSTGRES_ROW_SECURITY,
+};
+
 const TABLE_DDL: Record<SqlFamily, TableDdl> = {
   PostgreSQL: POSTGRES_TABLES,
   MySQL: MYSQL_TABLES,
@@ -156,8 +168,9 @@ export function insertSqlFor(
 }
 
 export function objectDdlFor(dialect: DatabaseDialect): ObjectDdl | undefined {
-  const family = dialectMeta(dialect)?.family;
-  return family && OBJECT_DDL[family];
+  const meta = dialectMeta(dialect);
+  if (!meta?.family) return undefined;
+  return (meta.capabilities.rowSecurity && ROW_SECURITY_OBJECT_DDL[meta.family]) || OBJECT_DDL[meta.family];
 }
 
 export function tableDdlFor(dialect: DatabaseDialect): TableDdl | undefined {

@@ -1535,7 +1535,13 @@ async fn introspect_has_no_platform_fields() {
         &serde_json::to_value(&schema).expect("serialize"),
         &mut keys,
     );
-    for field in ["managed", "rowsReadOnly", "rowSecurity", "policies"] {
+    for field in [
+        "managed",
+        "rowsReadOnly",
+        "rowSecurity",
+        "policies",
+        "viewOptions",
+    ] {
         assert!(!keys.contains(field), "{field}");
     }
 }

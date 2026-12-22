@@ -138,6 +138,7 @@ async fn introspect_reads_rls_and_policies() {
     let view = table(&schema, "public.todo_titles");
     assert_eq!(view.row_security, None);
     assert_eq!(view.policies, None);
+    assert_eq!(view.view_options, Some(Vec::new()));
 
     let users = table(&schema, "auth.users");
     assert_eq!(users.managed, Some(true));
@@ -194,6 +195,10 @@ async fn fingerprint_changes_with_rls_policy_and_publication() {
         (
             "ALTER PUBLICATION supabase_realtime ADD TABLE public.open_notes",
             "ALTER PUBLICATION supabase_realtime DROP TABLE public.open_notes",
+        ),
+        (
+            "ALTER VIEW public.todo_titles SET (security_invoker = true)",
+            "ALTER VIEW public.todo_titles RESET (security_invoker)",
         ),
     ];
     for (change, undo) in changes {
@@ -1008,4 +1013,68 @@ async fn a_locked_table_fails_only_its_section() {
     let error = section(&sections, "auth").error.as_deref().expect("auth");
     assert!(error.contains("lock timeout"), "{error}");
     assert_eq!(section(&sections, "extensions").error, None);
+}
+
+#[tokio::test]
+#[ignore = "requires the Supabase seed (docker compose up -d --wait supabase)"]
+async fn a_view_keeps_its_options_through_replace_and_recreate() {
+    let _guard = CATALOG.lock().await;
+    in_new_database("bizzi_view", |cfg| async move {
+        let session = connect_as(&cfg).await;
+        let session = session.as_ref();
+        ddl(session, "CREATE TABLE public.t (one int, two int)").await;
+        ddl(
+            session,
+            "CREATE VIEW public.v WITH (security_invoker = true, check_option = local, \
+             security_barrier = on) AS SELECT one FROM public.t",
+        )
+        .await;
+        ddl(
+            session,
+            "CREATE MATERIALIZED VIEW public.mv WITH (fillfactor = 70) AS SELECT 1 AS one",
+        )
+        .await;
+        let options = |schema: &DatabaseSchema, id: &str| -> Vec<(String, String)> {
+            let read = table(schema, id).view_options.clone().expect("options");
+            read.into_iter().map(|o| (o.name, o.value)).collect()
+        };
+        let before = session.introspect().await.expect("introspect");
+        let expected = [
+            ("check_option", "local"),
+            ("security_barrier", "on"),
+            ("security_invoker", "true"),
+        ]
+        .map(|(name, value)| (name.to_string(), value.to_string()));
+        assert_eq!(options(&before, "public.v"), expected);
+
+        // The statements `viewDdl.test.ts` expects from `viewDdl.ts` for these options.
+        let with = "WITH (check_option = 'local', security_barrier = 'on', security_invoker = true)";
+        for sql in [
+            format!("CREATE OR REPLACE VIEW \"public\".\"v\" {with} AS\nSELECT one, two FROM public.t;"),
+            format!(
+                "BEGIN;\nDROP VIEW \"public\".\"v\";\n\
+                 CREATE VIEW \"public\".\"v\" {with} AS\nSELECT two FROM public.t;\nCOMMIT;"
+            ),
+            "BEGIN;\nDROP MATERIALIZED VIEW \"public\".\"mv\";\n\
+             CREATE MATERIALIZED VIEW \"public\".\"mv\" WITH (fillfactor = 70) AS\nSELECT 2 AS two;\nCOMMIT;"
+                .to_string(),
+        ] {
+            let results = session.execute(&sql, None).await.expect("execute");
+            for result in results {
+                assert_eq!(result.error, None, "{sql}");
+            }
+            let after = session.introspect().await.expect("introspect");
+            assert_eq!(options(&after, "public.v"), expected, "{sql}");
+            assert_eq!(
+                options(&after, "public.mv"),
+                [("fillfactor".to_string(), "70".to_string())]
+            );
+        }
+        let sections = session.platform_overview().await.unwrap().sections;
+        assert!(section(&sections, "security")
+            .items
+            .iter()
+            .all(|item| item.name != "v"));
+    })
+    .await;
 }

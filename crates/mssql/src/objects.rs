@@ -94,6 +94,7 @@ pub async fn introspect(
             rows_read_only: None,
             row_security: None,
             policies: None,
+            view_options: None,
         })
         .collect();
     listed.sort_by(|a, b| (&a.schema, &a.name).cmp(&(&b.schema, &b.name)));

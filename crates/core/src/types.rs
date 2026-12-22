@@ -334,6 +334,17 @@ pub struct TableSchema {
     pub row_security: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub policies: Option<Vec<PolicyDefinition>>,
+    /// What the view's `WITH (...)` clause sets. Absent when unknown or when the engine does not
+    /// report it; empty when the view sets none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub view_options: Option<Vec<ViewOption>>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct ViewOption {
+    pub name: String,
+    pub value: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]

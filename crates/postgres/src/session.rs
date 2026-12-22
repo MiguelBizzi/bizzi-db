@@ -803,6 +803,7 @@ async fn introspect(session: &PostgresSession) -> Result<DatabaseSchema, Adapter
             rows_read_only: None,
             row_security: None,
             policies: None,
+            view_options: None,
         });
     }
 

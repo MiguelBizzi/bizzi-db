@@ -2834,6 +2834,7 @@ export default function App() {
             }
             schemas={schemas}
             dialect={currentDatabase.dialect}
+            serverVersionNum={currentDatabase.serverVersionNum}
             disabled={currentDatabase.status !== "connected"}
             onExecute={(sql, target) => executeViewCreate(tab.id, sql, target)}
             onStage={stageSchema}

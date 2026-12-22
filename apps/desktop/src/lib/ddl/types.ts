@@ -103,6 +103,8 @@ export interface ViewDraft {
   checkOption?: boolean;
   /** MySQL `SQL SECURITY`. Omitted means DEFINER, the server default. */
   sqlSecurity?: 'DEFINER' | 'INVOKER';
+  /** New PostgreSQL views: run as the caller, so row level security applies. Absent when not offered. */
+  securityInvoker?: boolean;
 }
 
 /**
@@ -159,7 +161,7 @@ export interface ObjectDdl {
   ): DdlResult;
   dropRoutine(routine: RoutineDefinition, t?: T): DdlResult;
 
-  emptyViewDraft(schema: string): ViewDraft;
+  emptyViewDraft(schema: string, serverVersionNum?: number): ViewDraft;
   viewDraftFrom(view: TableSchema): ViewDraft;
   validateView(draft: ViewDraft, t?: T): string[];
   createView(draft: ViewDraft, t?: T): DdlResult;

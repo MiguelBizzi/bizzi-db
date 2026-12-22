@@ -383,6 +383,12 @@ export const schema = {
         'A exclusão falha se outras views ou funções dependerem dela, e os privilégios concedidos a ela são perdidos.',
       replaceKeepsColumns:
         'CREATE OR REPLACE VIEW mantém as colunas existentes: pode adicionar colunas no final, mas não pode removê-las, renomeá-las nem mudar o tipo. Se o PostgreSQL rejeitar a alteração, use Excluir e recriar.',
+      ownerSkipsRowSecurity:
+        'Esta view roda com as permissões do dono, então pode retornar linhas que a segurança em nível de linha oculta nas tabelas que ela lê.',
+      materializedSkipsRowSecurity:
+        'Uma view materializada armazena as linhas e não tem segurança em nível de linha: quem pode ler a view vê todas elas.',
+      optionsUnknown:
+        'Não foi possível ler as opções atuais desta view, como security_invoker. Aplicar esta alteração volta todas ao padrão. Atualize o esquema e tente de novo.',
       noMaterialized: 'O MySQL não tem views materializadas.',
       noComment: 'Views do MySQL não têm comentário. O comentário não é salvo.',
       replaceCommits: 'CREATE OR REPLACE VIEW é confirmado imediatamente.',

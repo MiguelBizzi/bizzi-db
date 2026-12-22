@@ -1,12 +1,13 @@
 use std::collections::HashMap;
 
-use db_core::{DatabaseSchema, PolicyDefinition};
+use db_core::{DatabaseSchema, PolicyDefinition, ViewOption};
 use serde::Deserialize;
 
 #[derive(Debug, Deserialize)]
 pub(crate) struct AccessFacts {
     tables: Vec<TableAccess>,
     policies: Vec<TablePolicy>,
+    views: Vec<ViewOptions>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -23,6 +24,13 @@ struct TablePolicy {
     table: String,
     #[serde(flatten)]
     policy: PolicyDefinition,
+}
+
+#[derive(Debug, Deserialize)]
+struct ViewOptions {
+    schema: String,
+    view: String,
+    options: Vec<ViewOption>,
 }
 
 pub const MANAGED_SCHEMAS: &[&str] = &[
@@ -71,6 +79,18 @@ SELECT json_build_object(
       'usingExpr', qual, 'checkExpr', with_check)
       ORDER BY schemaname, tablename, policyname)
     FROM pg_policies
+  ), '[]'),
+  'views', COALESCE((
+    SELECT json_agg(json_build_object(
+      'schema', n.nspname, 'view', c.relname, 'options', COALESCE((
+        SELECT json_agg(json_build_object(
+          'name', o.option_name, 'value', COALESCE(o.option_value, '')) ORDER BY o.option_name)
+        FROM pg_options_to_table(c.reloptions) o
+      ), '[]')))
+    FROM pg_class c
+    JOIN pg_namespace n ON n.oid = c.relnamespace
+    WHERE c.relkind IN ('v', 'm')
+      AND n.nspname NOT IN ('pg_catalog', 'information_schema', 'pg_toast')
   ), '[]')
 )::text AS json";
 
@@ -86,6 +106,12 @@ FROM (
   SELECT concat_ws(':', 'policy', schemaname, tablename, policyname, cmd, permissive,
     roles::text, COALESCE(qual, ''), COALESCE(with_check, ''))
   FROM pg_policies
+  UNION ALL
+  SELECT concat_ws(':', 'view options', n.nspname, c.relname, c.reloptions::text)
+  FROM pg_class c
+  JOIN pg_namespace n ON n.oid = c.relnamespace
+  WHERE c.relkind IN ('v', 'm')
+    AND n.nspname NOT IN ('pg_catalog', 'information_schema', 'pg_toast')
   UNION ALL
   SELECT concat_ws(':', 'publication', pubname, schemaname, tablename)
   FROM pg_publication_tables
@@ -104,7 +130,8 @@ pub(crate) fn mark_managed(schema: &mut DatabaseSchema) {
     }
 }
 
-/// Views, and tables the facts do not list, stay unknown rather than reading as "RLS off".
+/// Row security of a view, or of a table the facts do not list, stays unknown rather than reading as
+/// "RLS off".
 pub(crate) fn apply_access(schema: &mut DatabaseSchema, facts: AccessFacts) {
     let row_security: HashMap<_, _> = facts
         .tables
@@ -120,12 +147,18 @@ pub(crate) fn apply_access(schema: &mut DatabaseSchema, facts: AccessFacts) {
     {
         policies.entry((schema, table)).or_default().push(policy);
     }
+    let mut view_options: HashMap<_, _> = facts
+        .views
+        .into_iter()
+        .map(|view| ((view.schema, view.view), view.options))
+        .collect();
     for table in &mut schema.tables {
         let key = (table.schema.clone(), table.name.clone());
         table.row_security = row_security.get(&key).copied();
         table.policies = table
             .row_security
             .map(|_| policies.remove(&key).unwrap_or_default());
+        table.view_options = view_options.remove(&key);
     }
 }
 
@@ -133,6 +166,7 @@ pub(crate) fn apply_access(schema: &mut DatabaseSchema, facts: AccessFacts) {
 pub(crate) mod tests {
     use db_core::{
         DatabaseSchema, PolicyDefinition, RoutineDefinition, RoutineKind, Session, TableSchema,
+        ViewOption,
     };
     use serde_json::json;
 
@@ -242,6 +276,10 @@ pub(crate) mod tests {
                 "schema": "public", "table": "todos", "name": "own rows", "command": "ALL",
                 "permissive": true, "roles": ["authenticated"],
                 "usingExpr": "(user_id = 1)", "checkExpr": null
+            }],
+            "views": [{
+                "schema": "public", "view": "todo_titles",
+                "options": [{ "name": "security_invoker", "value": "true" }]
             }]
         }))
         .unwrap();
@@ -271,5 +309,13 @@ pub(crate) mod tests {
         assert_eq!(notes.policies, Some(Vec::new()));
         assert_eq!(view.row_security, None);
         assert_eq!(view.policies, None);
+        assert_eq!(
+            view.view_options,
+            Some(vec![ViewOption {
+                name: "security_invoker".into(),
+                value: "true".into(),
+            }])
+        );
+        assert_eq!(todos.view_options, None);
     }
 }

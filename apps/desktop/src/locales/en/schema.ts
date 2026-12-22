@@ -368,6 +368,12 @@ export const schema = {
       dropFails: 'The drop fails if other views or functions depend on it, and privileges granted on it are lost.',
       replaceKeepsColumns:
         'CREATE OR REPLACE VIEW keeps existing columns: it can add columns at the end but cannot remove, rename or retype them. If PostgreSQL rejects the change, use Drop and recreate.',
+      ownerSkipsRowSecurity:
+        "This view runs with its owner's permissions, so it can return rows that row level security hides on the tables it reads.",
+      materializedSkipsRowSecurity:
+        'A materialized view stores its rows and has no row level security: anyone allowed to read it sees all of them.',
+      optionsUnknown:
+        "This view's current options, such as security_invoker, could not be read. Applying this change resets them to the defaults. Refresh the schema and try again.",
       noMaterialized: 'MySQL has no materialized views.',
       noComment: 'MySQL views have no comment. The comment is not saved.',
       replaceCommits: 'CREATE OR REPLACE VIEW commits immediately.',

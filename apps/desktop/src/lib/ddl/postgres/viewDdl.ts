@@ -1,6 +1,6 @@
 import { DIALECTS } from '@db/database';
 import { tEn, type T } from '../../../i18n';
-import type { TableSchema } from '../../../types';
+import type { TableSchema, ViewOption } from '../../../types';
 import { qualifyTable as qualifyQuoted } from '../../schemaChange';
 import type { DdlResult, ViewDraft } from '../types';
 
@@ -57,8 +57,23 @@ function word(materialized: boolean): string {
   return materialized ? 'MATERIALIZED VIEW' : 'VIEW';
 }
 
-function createStatement(draft: ViewDraft, orReplace = false, schema = draft.schema, name = draft.name) {
-  const head = `CREATE ${orReplace ? 'OR REPLACE ' : ''}${word(draft.materialized)} ${qualifyTable(schema.trim(), name.trim())} AS`;
+function withClause(options: ViewOption[]): string {
+  if (options.length === 0) return '';
+  const list = options.map(({ name, value }) => {
+    const key = /^[a-z_][a-z0-9_]*$/.test(name) ? name : quoteIdent(name);
+    return `${key} = ${/^(true|false|\d+)$/.test(value) ? value : quoteLiteral(value)}`;
+  });
+  return ` WITH (${list.join(', ')})`;
+}
+
+function createStatement(
+  draft: ViewDraft,
+  options: ViewOption[],
+  orReplace = false,
+  schema = draft.schema,
+  name = draft.name
+) {
+  const head = `CREATE ${orReplace ? 'OR REPLACE ' : ''}${word(draft.materialized)} ${qualifyTable(schema.trim(), name.trim())}${withClause(options)} AS`;
   const noData = draft.materialized && !draft.withData ? '\nWITH NO DATA' : '';
   return `${head}\n${cleanDefinition(draft.definition)}${noData};`;
 }
@@ -75,7 +90,9 @@ function refuse(reason: string): DdlResult {
 export function createView(draft: ViewDraft, t: T = tEn): DdlResult {
   const errors = validateView(draft, t);
   if (errors.length > 0) return refuse(errors[0]);
-  const statements = [createStatement(draft)];
+  const options =
+    draft.securityInvoker && !draft.materialized ? [{ name: 'security_invoker', value: 'true' }] : [];
+  const statements = [createStatement(draft, options)];
   if (draft.comment.trim()) statements.push(commentStatement(draft));
   return { ok: true, mode: 'create', statements, transactional: true, warnings: [] };
 }
@@ -94,11 +111,13 @@ export function planViewChange(view: TableSchema, draft: ViewDraft, t: T = tEn):
   const oldName = qualifyTable(view.schema, view.name);
   const newName = draft.name.trim();
   const newSchema = draft.schema.trim();
+  // A replaced or recreated view keeps only the options the new statement names.
+  const options = view.viewOptions ?? [];
   const definitionChanged = !sameDefinition(before.definition, draft.definition);
   const commentChanged = before.comment.trim() !== draft.comment.trim();
 
   if (definitionChanged && (materialized || draft.recreate)) {
-    const statements = [`DROP ${kind} ${oldName};`, createStatement(target)];
+    const statements = [`DROP ${kind} ${oldName};`, createStatement(target, options)];
     if (draft.comment.trim()) statements.push(commentStatement(target));
     return {
       ok: true,
@@ -117,7 +136,7 @@ export function planViewChange(view: TableSchema, draft: ViewDraft, t: T = tEn):
   const statements: string[] = [];
   const warnings: string[] = [];
   if (definitionChanged) {
-    statements.push(createStatement(target, true, view.schema, view.name));
+    statements.push(createStatement(target, options, true, view.schema, view.name));
     warnings.push(t('schema.ddl.view.replaceKeepsColumns'));
   }
   if (newName !== view.name) statements.push(`ALTER ${kind} ${oldName} RENAME TO ${quoteIdent(newName)};`);
