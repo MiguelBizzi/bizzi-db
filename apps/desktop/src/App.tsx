@@ -1990,16 +1990,7 @@ export default function App() {
       (entry) => entry.key === change.key,
     );
     setSchemaQueue((prev) =>
-      stageSchemaChange(
-        prev.filter(
-          (entry) =>
-            !(
-              entry.key === change.key &&
-              entry.connectionId !== currentDatabase.id
-            ),
-        ),
-        { ...change, connectionId: currentDatabase.id },
-      ),
+      stageSchemaChange(prev, { ...change, connectionId: currentDatabase.id }),
     );
     setPendingError(null);
     setPendingStatus(null);
@@ -2113,10 +2104,7 @@ export default function App() {
 
   const handleCancelSchemaChange = (key: string) => {
     setSchemaQueue((prev) =>
-      prev.filter(
-        (entry) =>
-          !(entry.key === key && entry.connectionId === currentDatabase?.id),
-      ),
+      removeSchemaChange(prev, key, currentDatabase?.id),
     );
     setPendingStatus(t("app.pending.discarded"));
     setPendingError(null);

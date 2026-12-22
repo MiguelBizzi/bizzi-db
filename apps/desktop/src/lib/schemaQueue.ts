@@ -34,7 +34,7 @@ export type DocumentSchemaOp =
   | { kind: 'setValidator'; ns: Namespace; validator: CollectionValidator | null };
 
 export interface StagedSchemaChange {
-  /** The object changed; staging the same key again replaces the earlier change. */
+  /** The object changed; staging the same key on the same connection replaces the earlier change. */
   key: string;
   /** The connection it was staged on; set by the app. */
   connectionId?: string;
@@ -61,13 +61,20 @@ export function stageSchemaChange(
   queue: StagedSchemaChange[],
   change: StagedSchemaChange
 ): StagedSchemaChange[] {
-  const index = queue.findIndex((entry) => entry.key === change.key);
+  // Keys name the object only, so two connections with the same table share them.
+  const index = queue.findIndex(
+    (entry) => entry.key === change.key && entry.connectionId === change.connectionId,
+  );
   if (index === -1) return [...queue, change];
   return queue.map((entry, i) => (i === index ? change : entry));
 }
 
-export function removeSchemaChange(queue: StagedSchemaChange[], key: string): StagedSchemaChange[] {
-  return queue.filter((entry) => entry.key !== key);
+export function removeSchemaChange(
+  queue: StagedSchemaChange[],
+  key: string,
+  connectionId: string | undefined,
+): StagedSchemaChange[] {
+  return queue.filter((entry) => entry.key !== key || entry.connectionId !== connectionId);
 }
 
 /** Changes run after row changes, so these would fail against a table that is being dropped. */

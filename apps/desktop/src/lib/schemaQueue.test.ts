@@ -40,7 +40,7 @@ describe('stageSchemaChange', () => {
   });
 
   test('removes by key', () => {
-    expect(removeSchemaChange([change()], 'index:shop.idx_a')).toEqual([]);
+    expect(removeSchemaChange([change()], 'index:shop.idx_a', undefined)).toEqual([]);
   });
 });
 
@@ -167,5 +167,24 @@ describe('access changes', () => {
       change({ connectionId: 'a' }),
     ];
     expect(withoutAccessChanges(queue, 'a', table.id)).toEqual(queue.slice(3));
+  });
+});
+
+describe('two connections with the same table', () => {
+  const rls = (connectionId: string, title = 'Enable') =>
+    change({ key: 'rls:public.todos', tableId: 'public.todos', connectionId, title });
+
+  test("staging on one keeps the other's change", () => {
+    const queue = stageSchemaChange([rls('a')], rls('b'));
+    expect(queue).toEqual([rls('a'), rls('b')]);
+    expect(stageSchemaChange(queue, rls('b', 'Disable'))).toEqual([rls('a'), rls('b', 'Disable')]);
+    expect(stageSchemaChange(queue, rls('a', 'Disable'))).toEqual([rls('a', 'Disable'), rls('b')]);
+  });
+
+  test("discarding on one keeps the other's change", () => {
+    const queue = [rls('a'), rls('b')];
+    expect(removeSchemaChange(queue, 'rls:public.todos', 'b')).toEqual([rls('a')]);
+    expect(removeSchemaChange(queue, 'rls:public.todos', 'a')).toEqual([rls('b')]);
+    expect(removeSchemaChange(queue, 'rls:public.todos', 'c')).toEqual(queue);
   });
 });
