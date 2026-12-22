@@ -108,7 +108,7 @@ import {
   writeSidebarWidth,
 } from "./lib/sidebarLayout";
 import { firstExecutionError } from "./lib/executionResult";
-import { localizeApplyError } from "./lib/platformChanges";
+import { createApplyReport, type ApplyReport } from "./lib/applyReport";
 import { overviewCache } from "./lib/platformOverview";
 import { dashboardUrl } from "./lib/supabaseLinks";
 import {
@@ -178,10 +178,8 @@ import {
   type TablePendingBundle,
 } from "./lib/pendingChanges";
 import {
-  applyErrorNotice,
   dropConnectionsPending,
   hasAnyPending,
-  interruptedApply,
   pendingForConnection,
   updateConnectionPending,
   type PendingByConnection,
@@ -243,6 +241,7 @@ import {
 } from "./lib/tabFormState";
 import {
   cachedPage as cachedTablePage,
+  createStaleTables,
   loadedElsewhere,
   loadFailureToShow,
   tablesLoadedFrom,
@@ -505,6 +504,7 @@ export default function App() {
   const [sessions] = useState(createConnectionSessions);
   /** A move took the open tabs off screen; they come back from the workspace. */
   const unloadedRef = useRef(false);
+  const staleTablesRef = useRef(createStaleTables());
   /** An apply may have emptied some of it since a reconnect was asked for. */
   const stagedRef = useRef({ pendingByConnection, schemaQueue });
   stagedRef.current = { pendingByConnection, schemaQueue };
@@ -1899,34 +1899,27 @@ export default function App() {
   const profileName = (id: string) =>
     profiles.find((profile) => profile.id === id)?.name ?? id;
 
-  const reportApplyError = (hold: SessionHold, message: string) => {
-    const notice = applyErrorNotice(
+  const reportFor = (hold: SessionHold) =>
+    createApplyReport(
       hold,
       profileName(hold.connectionId),
-      currentDbIdRef.current,
-      localizeApplyError(message, t),
-    );
-    if (notice.surface === "drawer") setPendingError(notice.message);
-    else toast.error(notice.message);
-  };
-
-  const reportInterruption = (
-    hold: SessionHold,
-    counts: { applied: number; unsent: number },
-  ) => {
-    const message = interruptedApply(
-      hold,
-      profileName(hold.connectionId),
-      counts,
+      () => currentDbIdRef.current,
+      {
+        drawer: setPendingError,
+        error: (message) => toast.error(message),
+        info: (message) => toast(message),
+      },
       t,
     );
-    if (!message) return;
-    if (counts.unsent > 0) toast.error(message);
-    else toast(message);
+
+  /** For rows an apply changed and could not load again; the next connect loads them. */
+  const markStale = (hold: SessionHold, tableIds: string[]) => {
+    if (!hold.moved()) staleTablesRef.current.mark(hold.connectionId, tableIds);
   };
 
   const applyDocumentChanges = async (
     hold: SessionHold,
+    report: ApplyReport,
     bundles: TablePendingBundle[],
     only: PendingChangeRef | null,
   ): Promise<DocumentApplyResult> => {
@@ -1954,14 +1947,20 @@ export default function App() {
           if (isStillOpen(hold))
             closeTabsWhere((tab) => closing.has(tab.id));
         }
-        bumpDataRevisions(touched);
+        if (isStillOpen(hold)) bumpDataRevisions(touched);
+        else markStale(hold, touched);
         await refreshHistory();
       },
       reloadSchema: async () => {
-        if (isStillOpen(hold)) await loadSchema(connectionId);
+        if (!isStillOpen(hold)) return;
+        try {
+          await loadSchema(connectionId);
+        } catch (e: unknown) {
+          if (isStillOpen(hold)) throw e;
+        }
       },
     }, t);
-    if (result.failure) reportApplyError(hold, result.failure);
+    if (result.failure) report.failed(result.failure);
     if (!isStillOpen(hold)) return result;
     const status = documentApplyStatus(result.applied, only, t);
     if (status) setPendingStatus(status);
@@ -1983,14 +1982,16 @@ export default function App() {
     );
     const bundle = bundles.find((item) => item.tableId === ref.tableId);
     if (!bundle) return;
+    const report = reportFor(hold);
     if (documentConnection) {
       setApplyingChangeKey(changeKey(ref));
       setPendingError(null);
       try {
-        reportInterruption(hold, await applyDocumentChanges(hold, [bundle], ref));
+        report.interrupted(
+          await applyDocumentChanges(hold, report, [bundle], ref),
+        );
       } catch (e: unknown) {
-        reportApplyError(
-          hold,
+        report.failed(
           invokeErrorMessage(e, t("app.errors.applyChangeFailed"), t),
         );
       } finally {
@@ -2000,23 +2001,30 @@ export default function App() {
     }
     const sql = sqlForChange(bundle, ref, currentDatabase.dialect);
     if (!sql) return;
+    const counts = { applied: 0, unsent: 0 };
+    /** Ends an apply whose connection is no longer the one on screen. */
+    const leave = async () => {
+      markStale(hold, [ref.tableId]);
+      report.interrupted(counts);
+      await refreshHistory();
+    };
     setApplyingChangeKey(changeKey(ref));
     setPendingError(null);
     try {
       const res = await queryExecute({ connectionId: currentDatabase.id, sql });
       const error = firstExecutionError(res.results);
       if (error) {
-        reportApplyError(hold, error);
+        report.failed(error);
         return;
       }
+      counts.applied = 1;
       if (!hold.moved()) {
         const sent = { [ref.tableId]: changePart(getPending(ref.tableId), ref) };
         setPendingByTable((prev) => withoutApplied(prev, sent));
       }
       reloadOverview();
       if (!isStillOpen(hold)) {
-        reportInterruption(hold, { applied: 1, unsent: 0 });
-        await refreshHistory();
+        await leave();
         return;
       }
       if (ref.kind === "drop") {
@@ -2028,10 +2036,13 @@ export default function App() {
       bumpDataRevisions([ref.tableId]);
       await refreshHistory();
       if (isStillOpen(hold)) setPendingStatus(t("lib.document.applied.single"));
+      else await leave();
     } catch (e: unknown) {
-      reportApplyError(
-        hold,
+      if (counts.applied > 0 && !isStillOpen(hold))
+        markStale(hold, [ref.tableId]);
+      report.rejected(
         invokeErrorMessage(e, t("app.errors.applyChangeFailed"), t),
+        counts,
       );
     } finally {
       setApplyingChangeKey(null);
@@ -2041,6 +2052,8 @@ export default function App() {
   const handleApproveAllChanges = async () => {
     const hold = holdForApply();
     if (!hold || !currentDatabase) return;
+    const report = reportFor(hold);
+    const counts = { applied: 0, unsent: 0 };
     const bundles = flattenPending(
       pendingByTable,
       pendingTables,
@@ -2055,14 +2068,18 @@ export default function App() {
       setApplyingAllChanges(true);
       setPendingError(null);
       try {
-        const rows = await applyDocumentChanges(hold, bundles, null);
+        const rows = await applyDocumentChanges(hold, report, bundles, null);
+        counts.applied = rows.applied;
+        counts.unsent = rows.unsent;
         const remaining = documentSchemaStep(
           collectionChanges,
           connectionId,
           rows,
         );
         if (!remaining) {
-          reportInterruption(hold, rows);
+          if (rows.failure && !hold.canSend())
+            counts.unsent += collectionChanges.length;
+          report.interrupted(counts);
           return;
         }
         const { applied, failure, unsent } = await applyDocumentSchemaChanges(
@@ -2071,32 +2088,33 @@ export default function App() {
           hold.canSend,
           t,
         );
-        const count = rows.applied + applied.length;
+        counts.applied += applied.length;
+        counts.unsent += unsent;
         await refreshHistory();
         if (applied.length > 0) {
           setSchemaQueue((prev) =>
             prev.filter((entry) => !applied.includes(entry)),
           );
         }
-        if (failure) reportApplyError(hold, failure);
-        reportInterruption(hold, {
-          applied: count,
-          unsent: rows.unsent + unsent,
-        });
+        if (failure) report.failed(failure);
+        report.interrupted(counts);
         if (applied.length > 0 && isStillOpen(hold)) {
           await loadSchema(connectionId);
-          if (!isStillOpen(hold)) return;
+          if (!isStillOpen(hold)) {
+            report.interrupted(counts);
+            return;
+          }
           setPendingStatus(
             t("lib.document.applied.many", {
-              count,
-              changes: String(count),
+              count: counts.applied,
+              changes: String(counts.applied),
             }),
           );
         }
       } catch (e: unknown) {
-        reportApplyError(
-          hold,
+        report.rejected(
           invokeErrorMessage(e, t("app.errors.applyChangesFailed"), t),
+          counts,
         );
       } finally {
         setApplyingAllChanges(false);
@@ -2119,21 +2137,41 @@ export default function App() {
     const hasTransaction = Boolean(rowSql.trim()) || transactional.length > 0;
     const applied: StagedSchemaChange[] = [];
     let rowsApplied = false;
+    const execute = (sql: string) =>
+      report.attempt(
+        async () => {
+          const res = await queryExecute({
+            connectionId: currentDatabase.id,
+            sql,
+          });
+          return firstExecutionError(res.results) ?? null;
+        },
+        (e) => invokeErrorMessage(e, t("app.errors.applyChangesFailed"), t),
+      );
+    const markRowsStale = () => {
+      if (rowsApplied)
+        markStale(hold, bundles.map((bundle) => bundle.tableId));
+    };
+    /** Ends an apply whose connection is no longer the one on screen. */
+    const leave = async () => {
+      markRowsStale();
+      report.interrupted(counts);
+      await refreshHistory();
+    };
     setApplyingAllChanges(true);
     setPendingError(null);
     try {
       let next = 0;
       if (hasTransaction) {
-        const res = await queryExecute({
-          connectionId: currentDatabase.id,
-          sql: scripts[next++],
-        });
-        const error = firstExecutionError(res.results);
+        const error = await execute(scripts[next++]);
         if (error) {
-          reportApplyError(hold, error);
+          report.failed(error);
+          if (!hold.canSend())
+            report.interrupted({ applied: 0, unsent: separate.length });
           return;
         }
         rowsApplied = true;
+        counts.applied = countPendingChanges(pendingByTable) + transactional.length;
         reloadOverview();
         applied.push(...transactional);
         if (!hold.moved())
@@ -2145,27 +2183,22 @@ export default function App() {
       const { failure, unsent } = await sendInOrder(
         separate,
         async (change) => {
-          const res = await queryExecute({
-            connectionId: currentDatabase.id,
-            sql: scripts[next++],
-          });
-          const error = firstExecutionError(res.results);
+          const error = await execute(scripts[next++]);
           return error ? `${change.title}: ${error}` : null;
         },
         hold.canSend,
         (change) => {
           applied.push(change);
+          counts.applied += 1;
           reloadOverview();
           setSchemaQueue((prev) => prev.filter((entry) => entry !== change));
         },
       );
-      if (failure) reportApplyError(hold, failure);
-      const count =
-        (rowsApplied ? countPendingChanges(pendingByTable) : 0) +
-        applied.length;
-      reportInterruption(hold, { applied: count, unsent });
+      counts.unsent = unsent;
+      if (failure) report.failed(failure);
+      report.interrupted(counts);
       if (!isStillOpen(hold)) {
-        await refreshHistory();
+        await leave();
         return;
       }
       const droppedIds = rowsApplied
@@ -2175,7 +2208,10 @@ export default function App() {
         : [];
       if (droppedIds.length > 0 || applied.length > 0) {
         const schema = await loadSchema(currentDatabase.id);
-        if (!isStillOpen(hold)) return;
+        if (!isStillOpen(hold)) {
+          await leave();
+          return;
+        }
         applySchemaEffects(applied, schema, droppedIds);
       }
       if (rowsApplied) {
@@ -2187,17 +2223,19 @@ export default function App() {
         bumpDataRevisions(bundles.map((bundle) => bundle.tableId));
       }
       await refreshHistory();
-      if (count > 0 && isStillOpen(hold))
+      if (!isStillOpen(hold)) await leave();
+      else if (counts.applied > 0)
         setPendingStatus(
           t("lib.document.applied.many", {
-            count,
-            changes: String(count),
+            count: counts.applied,
+            changes: String(counts.applied),
           }),
         );
     } catch (e: unknown) {
-      reportApplyError(
-        hold,
+      if (!isStillOpen(hold)) markRowsStale();
+      report.rejected(
         invokeErrorMessage(e, t("app.errors.applyChangesFailed"), t),
+        counts,
       );
     } finally {
       setApplyingAllChanges(false);
@@ -2281,6 +2319,8 @@ export default function App() {
     const change = currentSchemaChanges.find((entry) => entry.key === key);
     const hold = change && holdForApply();
     if (!hold || !currentDatabase) return;
+    const report = reportFor(hold);
+    const counts = { applied: 0, unsent: 0 };
     setApplyingChangeKey(`schema:${key}`);
     setPendingError(null);
     try {
@@ -2293,14 +2333,14 @@ export default function App() {
         );
         await refreshHistory();
         if (failure) {
-          reportApplyError(hold, failure);
+          report.failed(failure);
           return;
         }
         setSchemaQueue((prev) => prev.filter((entry) => entry !== change));
-        reportInterruption(hold, { applied: 1, unsent: 0 });
-        if (!isStillOpen(hold)) return;
-        await loadSchema(currentDatabase.id);
+        counts.applied = 1;
+        if (isStillOpen(hold)) await loadSchema(currentDatabase.id);
         if (isStillOpen(hold)) setPendingStatus(t("lib.document.applied.single"));
+        else report.interrupted(counts);
         return;
       }
       const res = await queryExecute({
@@ -2309,25 +2349,30 @@ export default function App() {
       });
       const error = firstExecutionError(res.results);
       if (error) {
-        reportApplyError(hold, error);
+        report.failed(error);
         return;
       }
       setSchemaQueue((prev) => prev.filter((entry) => entry !== change));
-      reportInterruption(hold, { applied: 1, unsent: 0 });
+      counts.applied = 1;
       if (!isStillOpen(hold)) {
+        report.interrupted(counts);
         await refreshHistory();
         return;
       }
       reloadOverview();
       const schema = await loadSchema(currentDatabase.id);
-      if (!isStillOpen(hold)) return;
+      if (!isStillOpen(hold)) {
+        report.interrupted(counts);
+        return;
+      }
       applySchemaEffects([change], schema);
       await refreshHistory();
-      setPendingStatus(t("lib.document.applied.single"));
+      if (isStillOpen(hold)) setPendingStatus(t("lib.document.applied.single"));
+      else report.interrupted(counts);
     } catch (e: unknown) {
-      reportApplyError(
-        hold,
+      report.rejected(
         invokeErrorMessage(e, t("app.errors.applyChangeFailed"), t),
+        counts,
       );
     } finally {
       setApplyingChangeKey(null);
@@ -2420,6 +2465,7 @@ export default function App() {
       ) +
       stagedRef.current.schemaQueue.filter((change) => change.connectionId === id).length;
     dropStagedChanges([id]);
+    staleTablesRef.current.take(id);
     const loaded = tablesLoadedFrom(tableFetchRef.current, id);
     for (const tableId of loaded) {
       delete tableFetchRef.current[tableId];
@@ -2477,6 +2523,15 @@ export default function App() {
         const unloaded = unloadedRef.current;
         unloadedRef.current = false;
         setCurrentDbId(schema.id);
+        const stale = staleTablesRef.current.take(id);
+        if (currentDbId === id) {
+          for (const table of schema.tables)
+            if (stale.includes(table.id)) void refreshTableRows(table);
+        } else {
+          // Their tabs are not on screen yet, and load what is missing when they are.
+          for (const tableId of stale) delete tableFetchRef.current[tableId];
+        }
+        if (stale.length > 0) bumpDataRevisions(stale);
         if (currentDbId && currentDbId !== id)
           overviewCache.forget([currentDbId]);
         if (options?.reconnect) setOverviewRevision((n) => n + 1);
@@ -2539,6 +2594,7 @@ export default function App() {
       currentDbId,
       loadSchema,
       refreshHistory,
+      refreshTableRows,
       sessions,
       t,
       tabs,

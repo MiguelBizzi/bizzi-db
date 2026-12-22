@@ -156,6 +156,24 @@ describe('runDocumentApply', () => {
     expect(h.log).toEqual(['settle touched=shop.users dropped=']);
   });
 
+  test('counts what a failure leaves unsent once the connection may have moved', async () => {
+    const pending = { 'shop.users': deleting('1'), 'shop.orders': deleting('8', '9') };
+    for (const answer of [[{ ok: false, error: 'boom' }], new Error('boom')]) {
+      let here = true;
+      const h = harness(
+        pending,
+        () => {
+          here = false;
+          return answer;
+        },
+        { canSend: () => here },
+      );
+      const result = await runDocumentApply(bundles(pending), null, h.effects);
+      expect(result).toEqual({ applied: 0, failure: 'boom', dropped: [], unsent: 2 });
+      expect(h.calls).toHaveLength(1);
+    }
+  });
+
   test('a successful drop is settled and reloads the schema', async () => {
     const pending = { 'shop.users': dropping() };
     const h = harness(pending, (_ns, ops) => ok(ops));

@@ -113,13 +113,16 @@ describe('an apply that ends after its connection changed', () => {
   });
 
   test('says what was applied and what was not sent', () => {
-    expect(interruptedApply(hold({}), 'Staging', { applied: 1, unsent: 2 })).toBe(
+    expect(interruptedApply(hold({}), 'Staging', 's', { applied: 1, unsent: 2 })).toBe(
       'Staging (old.local:5432/shop): Applied: 1. Not sent: 2, because the connection was closed or reconnected in the meantime.',
     );
-    expect(interruptedApply(hold({ moved: true }), 'Staging', { applied: 1, unsent: 0 })).toBe(
+    expect(interruptedApply(hold({ moved: true }), 'Staging', 's', { applied: 1, unsent: 0 })).toBe(
       'Staging (old.local:5432/shop): Applied: 1, before the connection moved to another database.',
     );
-    expect(interruptedApply(hold({}), 'Staging', { applied: 1, unsent: 0 })).toBeNull();
-    expect(interruptedApply(hold({ moved: true }), 'Staging', { applied: 0, unsent: 0 })).toBeNull();
+    const closed = 'Staging (old.local:5432/shop): Applied: 1. The connection was closed or reconnected in the meantime.';
+    expect(interruptedApply(hold({}), 'Staging', 's', { applied: 1, unsent: 0 })).toBe(closed);
+    expect(interruptedApply(hold({ current: true }), 'Staging', null, { applied: 1, unsent: 0 })).toBe(closed);
+    expect(interruptedApply(hold({ current: true }), 'Staging', 's', { applied: 1, unsent: 0 })).toBeNull();
+    expect(interruptedApply(hold({ moved: true }), 'Staging', 's', { applied: 0, unsent: 0 })).toBeNull();
   });
 });

@@ -146,7 +146,8 @@ export function applyAllScripts(
 
 /**
  * Sends each change on its own and stops at the first failure, or once `canSend` says the connection
- * may no longer be the one the changes were staged on. `unsent` counts only the latter.
+ * may no longer be the one the changes were staged on. `unsent` counts what was left out while
+ * `canSend` said so, also after a failure.
  */
 export async function sendInOrder<T>(
   changes: T[],
@@ -157,7 +158,7 @@ export async function sendInOrder<T>(
   for (const [index, change] of changes.entries()) {
     if (!canSend()) return { failure: null, unsent: changes.length - index };
     const failure = await send(change);
-    if (failure !== null) return { failure, unsent: 0 };
+    if (failure !== null) return { failure, unsent: canSend() ? 0 : changes.length - index - 1 };
     onApplied(change);
   }
   return { failure: null, unsent: 0 };

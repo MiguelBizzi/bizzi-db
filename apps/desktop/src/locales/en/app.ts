@@ -70,6 +70,7 @@ export const app = {
     stopped:
       'Applied: {applied}. Not sent: {unsent}, because the connection was closed or reconnected in the meantime.',
     appliedBeforeMove: 'Applied: {applied}, before the connection moved to another database.',
+    appliedBeforeClose: 'Applied: {applied}. The connection was closed or reconnected in the meantime.',
   },
   tableLoad: {
     failed: 'Could not load this table',

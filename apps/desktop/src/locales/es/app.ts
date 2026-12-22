@@ -73,6 +73,7 @@ export const app = {
     stopped:
       'Aplicados: {applied}. No enviados: {unsent}, porque la conexión se cerró o se reconectó mientras tanto.',
     appliedBeforeMove: 'Aplicados: {applied}, antes de que la conexión pasara a otra base de datos.',
+    appliedBeforeClose: 'Aplicados: {applied}. La conexión se cerró o se reconectó mientras tanto.',
   },
   tableLoad: {
     failed: 'No se pudo cargar esta tabla',

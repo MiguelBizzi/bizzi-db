@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { cachedPage, loadFailureToShow, loadedElsewhere, tablesLoadedFrom, withoutTables } from './tableCache';
+import { cachedPage, createStaleTables, loadFailureToShow, loadedElsewhere, tablesLoadedFrom, withoutTables } from './tableCache';
 
 const fetches = {
   'public.users': { connectionId: 'c1', limit: 100 },
@@ -64,5 +64,17 @@ describe('loadFailureToShow', () => {
     expect(loadFailureToShow({ ...view, loading: true })).toBeUndefined();
     expect(loadFailureToShow({ ...view, failure: undefined })).toBeUndefined();
     expect(loadFailureToShow({ ...view, connectionId: 'c2' })).toBeUndefined();
+  });
+});
+
+describe('createStaleTables', () => {
+  test('returns the tables of one connection once', () => {
+    const stale = createStaleTables();
+    stale.mark('c1', ['public.users', 'public.orders']);
+    stale.mark('c1', ['public.users']);
+    stale.mark('c2', ['public.users']);
+    expect(stale.take('c1')).toEqual(['public.users', 'public.orders']);
+    expect(stale.take('c1')).toEqual([]);
+    expect(stale.take('c2')).toEqual(['public.users']);
   });
 });

@@ -91,7 +91,15 @@ export const UPCOMING: UpcomingEntry | null = {
     },
     {
       "kind": "fixed",
-      "text": "If a connection is closed, reconnected or pointed at another database while changes are being applied, the ones not yet sent now stay unsent. Before, the rest could run on the new database. A message says how many were applied, to which database, and how many were not sent."
+      "text": "If a connection is closed, reconnected or pointed at another database while changes are being applied, the ones not yet sent now stay unsent. Before, the rest could run on the new database. A message always says how many were applied, to which database, and how many were not sent, also when one of them fails or the new connection is not ready yet."
+    },
+    {
+      "kind": "fixed",
+      "text": "After you apply an edit while the connection is reconnecting to the same database, the table shows the new values once it is back."
+    },
+    {
+      "kind": "fixed",
+      "text": "The connection list in the title bar closes when you choose a connection."
     },
     {
       "kind": "fixed",

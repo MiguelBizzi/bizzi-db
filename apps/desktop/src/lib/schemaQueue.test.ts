@@ -238,4 +238,13 @@ describe('sendInOrder', () => {
       unsent: 0,
     });
   });
+
+  test('counts what a failure leaves unsent once the connection may have moved', async () => {
+    expect(await run({ failOn: 'drop index a', moveAfter: 'drop index a' })).toEqual({
+      sent: ['drop index a'],
+      applied: [],
+      failure: 'boom',
+      unsent: 2,
+    });
+  });
 });

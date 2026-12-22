@@ -57,20 +57,31 @@ export function applyErrorNotice(
   return { surface: 'toast', message: `${source}: ${message}` };
 }
 
+export interface ApplyCounts {
+  applied: number;
+  /** Held back because the connection changed, not because a change before them failed. */
+  unsent: number;
+}
+
 /**
  * What to tell the user, always as a toast because the drawer may be closed by now, when the
  * connection changed under an apply; null when all went as asked.
  */
 export function interruptedApply(
-  hold: Pick<SessionHold, 'profile' | 'moved'>,
+  hold: Pick<SessionHold, 'connectionId' | 'profile' | 'isCurrent' | 'moved'>,
   name: string,
-  counts: { applied: number; unsent: number },
+  openConnectionId: string | null,
+  counts: ApplyCounts,
   t: T = tEn,
 ): string | null {
   const applied = String(counts.applied);
   const source = hold.profile ? `${name} (${targetLabel(hold.profile)})` : name;
   if (counts.unsent > 0) return `${source}: ${t('app.pending.stopped', { applied, unsent: String(counts.unsent) })}`;
+  if (counts.applied === 0) return null;
   // The message about discarded changes counts the ones that were still on their way.
-  if (hold.moved() && counts.applied > 0) return `${source}: ${t('app.pending.appliedBeforeMove', { applied })}`;
+  if (hold.moved()) return `${source}: ${t('app.pending.appliedBeforeMove', { applied })}`;
+  // A reconnect under way may still end on another database, so this only says what is known.
+  if (hold.connectionId !== openConnectionId || !hold.isCurrent())
+    return `${source}: ${t('app.pending.appliedBeforeClose', { applied })}`;
   return null;
 }

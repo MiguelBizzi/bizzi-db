@@ -28,6 +28,21 @@ export function cachedPage<F extends Loaded>(
   return fetched && fetched.connectionId === connectionId && hasRows ? fetched : undefined;
 }
 
+/** Tables whose rows an apply changed when they could not be loaded again, by connection. */
+export function createStaleTables() {
+  const stale = new Map<string, Set<string>>();
+  return {
+    mark(connectionId: string, tableIds: readonly string[]) {
+      stale.set(connectionId, new Set([...(stale.get(connectionId) ?? []), ...tableIds]));
+    },
+    take(connectionId: string): string[] {
+      const tableIds = [...(stale.get(connectionId) ?? [])];
+      stale.delete(connectionId);
+      return tableIds;
+    },
+  };
+}
+
 /** A failed refresh keeps the rows it had, and only its toast reports it. */
 export function loadFailureToShow({
   failure,
