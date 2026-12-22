@@ -5,6 +5,7 @@ export const platform = {
   refreshing: 'Refreshing…',
   loadFailed: 'Could not load the project overview',
   restricted: 'Row level security applies to this role, so these counts may be incomplete.',
+  stale: 'The data below is from the previous load.',
   stagedAdd: 'Added after you apply',
   stagedRemove: 'Removed after you apply',
   undo: 'Undo',

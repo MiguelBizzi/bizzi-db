@@ -16,6 +16,11 @@ const shared = (table: Pick<TableSchema, 'id' | 'schema'>, dialect: DatabaseDial
   transactional: dialectModule(dialect)?.capabilities.transactionalDdl !== false,
 });
 
+/** For a caller that just read row security as off, which the cached schema may not know yet. */
+export function enableRowSecurityStep(table: TableSchema, dialect: DatabaseDialect, t: T): AccessStep {
+  return rowSecurityStep({ ...table, rowSecurity: false }, true, dialect, t);
+}
+
 /** Asking for the state the table already has withdraws the staged change instead of staging a no-op. */
 export function rowSecurityStep(
   table: TableSchema,

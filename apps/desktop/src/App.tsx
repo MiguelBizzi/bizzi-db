@@ -338,7 +338,7 @@ export default function App() {
   const [dataRevisions, setDataRevisions] = useState<Record<string, number>>(
     {},
   );
-  /** Bumped on a manual refresh and after an applied change. */
+  /** Bumped on a manual refresh, a reconnect and after an applied change. */
   const [overviewRevision, setOverviewRevision] = useState(0);
   const reloadOverview = () => setOverviewRevision((n) => n + 1);
   const [bootstrapped, setBootstrapped] = useState(false);
@@ -1937,6 +1937,7 @@ export default function App() {
           return;
         }
         rowsApplied = true;
+        reloadOverview();
         applied.push(...transactional);
         setPendingByTable({});
         setSchemaQueue((prev) =>
@@ -1954,6 +1955,7 @@ export default function App() {
           break;
         }
         applied.push(change);
+        reloadOverview();
         setSchemaQueue((prev) => prev.filter((entry) => entry !== change));
       }
       const droppedIds = rowsApplied
@@ -1989,7 +1991,6 @@ export default function App() {
         invokeErrorMessage(e, t("app.errors.applyChangesFailed"), t),
       );
     } finally {
-      if (rowsApplied || applied.length > 0) reloadOverview();
       setApplyingAllChanges(false);
     }
   };
@@ -2184,6 +2185,7 @@ export default function App() {
         await connectionsConnect(id);
         const schema = await loadSchema(id);
         setCurrentDbId(schema.id);
+        if (options?.reconnect) setOverviewRevision((n) => n + 1);
         // Park the connection we are leaving, then restore the target's own workspace.
         let stored = workspaceRef.current ?? EMPTY_WORKSPACE;
         if (currentDbId) {

@@ -5,6 +5,7 @@ export const platform = {
   refreshing: 'Actualizando…',
   loadFailed: 'No se pudo cargar el resumen del proyecto',
   restricted: 'La seguridad a nivel de fila se aplica a este rol, así que estos conteos pueden estar incompletos.',
+  stale: 'Los datos de abajo son de la carga anterior.',
   stagedAdd: 'Se agregará cuando apliques',
   stagedRemove: 'Se quitará cuando apliques',
   undo: 'Deshacer',

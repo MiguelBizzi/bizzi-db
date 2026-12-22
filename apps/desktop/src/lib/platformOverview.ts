@@ -1,7 +1,7 @@
 import type { PlatformOverview, PlatformSection } from '@db/shared';
 import type { DatabaseDialect, FilterClause, TableSchema } from '../types';
-import { rowSecurityShown } from './accessChanges';
-import { publicationKey, rowSecurityKey, type StagedSchemaChange } from './schemaQueue';
+import { accessDdlFor } from './ddl/registry';
+import { publicationKey, type StagedSchemaChange } from './schemaQueue';
 
 export const REALTIME_PUBLICATION = 'supabase_realtime';
 
@@ -97,6 +97,8 @@ export interface OpenTableRow {
   name: string;
   table?: TableSchema;
   enabling: boolean;
+  /** The staged change to withdraw, while `enabling`. */
+  stagedKey?: string;
   warnings: string[];
 }
 
@@ -110,10 +112,16 @@ export function securityView(
     .filter((item) => item.kind === 'openTable')
     .map((item): OpenTableRow => {
       const schema = item.schema ?? '';
-      const table = findTable(tables, schema, item.name);
-      const staged = table && stagedChanges.find((change) => change.key === rowSecurityKey(table));
-      const enabling = Boolean(table && staged && rowSecurityShown(table, staged, dialect));
-      return { schema, name: item.name, table, enabling, warnings: enabling ? (staged?.warnings ?? []) : [] };
+      const enable = accessDdlFor(dialect)?.setRowSecurity({ schema, name: item.name }, true);
+      const staged = stagedChanges.find((change) => change.objectKind === 'rowSecurity' && change.sql === enable);
+      return {
+        schema,
+        name: item.name,
+        table: findTable(tables, schema, item.name),
+        enabling: Boolean(staged),
+        stagedKey: staged?.key,
+        warnings: staged?.warnings ?? [],
+      };
     });
   const bypassViews = section.items
     .filter((item) => item.kind === 'bypassView')
@@ -155,6 +163,14 @@ export interface OverviewState {
   /** Wrapped so that a rejection with no value still counts as a failure. */
   failure?: { cause: unknown };
   loading: boolean;
+}
+
+export function isBusy(state: OverviewState | undefined): boolean {
+  return state?.loading ?? true;
+}
+
+export function isStale(state: OverviewState | undefined): boolean {
+  return Boolean(state?.failure && state.overview);
 }
 
 /**

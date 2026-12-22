@@ -3,6 +3,7 @@ import { tEn, translatorFor } from '../i18n';
 import type { DatabaseDialect, PolicyDefinition, TableSchema } from '../types';
 import {
   createTableScript,
+  enableRowSecurityStep,
   policyDropChange,
   policyTarget,
   rowSecurityLabel,
@@ -165,5 +166,16 @@ describe('policyDropChange warnings', () => {
 
   test('has no warning for a permissive policy', () => {
     expect(policyDropChange(target, 'own rows', 'Supabase', tEn).warnings).toEqual([]);
+  });
+});
+
+describe('enableRowSecurityStep', () => {
+  test('stages enabling even when the cached schema says it is already on', () => {
+    for (const rowSecurity of [true, false, undefined]) {
+      expect(enableRowSecurityStep(table({ rowSecurity }), 'Supabase', tEn)).toMatchObject({
+        kind: 'stage',
+        change: { key: 'rls:public.todos', sql: 'ALTER TABLE "public"."todos" ENABLE ROW LEVEL SECURITY;' },
+      });
+    }
   });
 });

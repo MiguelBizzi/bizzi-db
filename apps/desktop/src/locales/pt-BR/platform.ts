@@ -5,6 +5,7 @@ export const platform = {
   refreshing: 'Atualizando…',
   loadFailed: 'Não foi possível carregar a visão geral do projeto',
   restricted: 'A segurança em nível de linha se aplica a esta role, então essas contagens podem estar incompletas.',
+  stale: 'Os dados abaixo são do carregamento anterior.',
   stagedAdd: 'Será adicionada quando você aplicar',
   stagedRemove: 'Será removida quando você aplicar',
   undo: 'Desfazer',

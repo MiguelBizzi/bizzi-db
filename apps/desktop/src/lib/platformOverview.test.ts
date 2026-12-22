@@ -2,13 +2,15 @@ import { describe, expect, test } from 'bun:test';
 import type { PlatformItem, PlatformOverview, PlatformSection } from '@db/shared';
 import { tEn } from '../i18n';
 import type { TableSchema } from '../types';
-import { publicationStep } from './accessChanges';
+import { enableRowSecurityStep, publicationStep } from './accessChanges';
 import {
   REALTIME_PUBLICATION,
   bucketFilter,
   bucketsOf,
   createOverviewLoader,
+  isBusy,
   isRestricted,
+  isStale,
   findTable,
   metricValue,
   overviewSection,
@@ -196,6 +198,17 @@ describe('securityView', () => {
     expect(shown.bypassViews.map((entry) => entry.name)).toEqual(['titles']);
   });
 
+  test('takes the staged state from the change, whatever the cached schema says', () => {
+    const change = enableRowSecurityStep(todos, 'Supabase', tEn);
+    if (change.kind !== 'stage') throw new Error('expected a staged change');
+    for (const rowSecurity of [true, undefined]) {
+      const cached = [table('public', 'todos', { rowSecurity })];
+      expect(securityView(cached, security, [change.change], 'Supabase').openTables[0].enabling).toBe(true);
+    }
+    const [withoutSchema] = securityView([], security, [change.change], 'Supabase').openTables;
+    expect(withoutSchema).toMatchObject({ enabling: true, stagedKey: 'rls:public.todos' });
+  });
+
   test('marks a table whose row level security is staged', () => {
     const change: StagedSchemaChange = {
       key: 'rls:public.todos',
@@ -258,6 +271,21 @@ describe('overview lookups', () => {
 });
 
 describe('overview state', () => {
+  const overview = overviewOf();
+  const failure = { cause: 'gone' };
+
+  test('blocks staging while loading', () => {
+    expect(isBusy({ connectionId: 'a', loading: true })).toBe(true);
+    expect(isBusy({ connectionId: 'a', overview, loading: false })).toBe(false);
+    expect(isBusy(undefined)).toBe(true);
+  });
+
+  test('content is stale only when a failed refresh left it on screen', () => {
+    expect(isStale({ connectionId: 'a', overview, failure, loading: false })).toBe(true);
+    expect(isStale({ connectionId: 'a', failure, loading: false })).toBe(false);
+    expect(isStale({ connectionId: 'a', overview, loading: true })).toBe(false);
+  });
+
   test('reads whether a section was counted under row level security', () => {
     expect(isRestricted(section('auth', { metrics: [{ key: 'restricted', value: 1 }] }))).toBe(true);
     expect(isRestricted(section('auth', { metrics: [{ key: 'restricted', value: 0 }] }))).toBe(false);

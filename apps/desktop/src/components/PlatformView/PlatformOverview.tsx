@@ -3,7 +3,12 @@ import { AlertTriangle, Database, HardDrive, LayoutDashboard, Puzzle, Radio, Shi
 import { platformOverview } from '@db/core';
 import type { PlatformSection } from '@db/shared';
 import { useI18n } from '../../i18n';
-import { publicationStep, rowSecurityLabel, rowSecurityStep, type AccessStep } from '../../lib/accessChanges';
+import {
+  enableRowSecurityStep,
+  publicationStep,
+  rowSecurityLabel,
+  type AccessStep,
+} from '../../lib/accessChanges';
 import { formatIndexSize } from '../../lib/indexInsights';
 import { invokeErrorMessage } from '../../lib/invokeError';
 import {
@@ -12,7 +17,9 @@ import {
   bucketsOf,
   createOverviewLoader,
   findTable,
+  isBusy,
   isRestricted,
+  isStale,
   metricValue,
   overviewSection,
   realtimeView,
@@ -21,7 +28,7 @@ import {
   type OverviewState,
   type PublishedRow,
 } from '../../lib/platformOverview';
-import { rowSecurityKey, type StagedSchemaChange } from '../../lib/schemaQueue';
+import type { StagedSchemaChange } from '../../lib/schemaQueue';
 import type { DatabaseSchema, FilterClause, TableSchema } from '../../types';
 import { ErrorNotice } from '../ui/ErrorNotice';
 import { Select } from '../ui/Select';
@@ -61,7 +68,8 @@ export function PlatformOverviewTab({
   const current = state?.connectionId === database.id ? state : undefined;
   const overview = current?.overview;
   const { tables, dialect } = database;
-  const disabled = database.status !== 'connected';
+  // Blocked while loading: an applied change would still look unapplied and could be staged again.
+  const disabled = database.status !== 'connected' || isBusy(current);
 
   const run = (step: AccessStep) => {
     if (step.kind === 'stage') onStage(step.change);
@@ -243,7 +251,7 @@ export function PlatformOverviewTab({
             <Subheading>{t('platform.security.openTables')}</Subheading>
             <p className="text-muted-foreground">{t('platform.security.openTablesNote')}</p>
             <Rows>
-              {openTables.map(({ schema, name, table, enabling, warnings }) => (
+              {openTables.map(({ schema, name, table, enabling, stagedKey, warnings }) => (
                 <Row
                   key={`${schema}.${name}`}
                   name={`${schema}.${name}`}
@@ -258,12 +266,11 @@ export function PlatformOverviewTab({
                     <button
                       type="button"
                       className={ACTION}
-                      disabled={disabled || !table}
+                      disabled={disabled || (!table && !enabling)}
                       aria-label={enabling ? undefined : t('platform.security.enableLabel', { name })}
                       onClick={() => {
-                        if (!table) return;
-                        if (enabling) onUnstage(rowSecurityKey(table));
-                        else run(rowSecurityStep(table, true, dialect, t));
+                        if (stagedKey) onUnstage(stagedKey);
+                        else if (table) run(enableRowSecurityStep(table, dialect, t));
                       }}
                     >
                       {enabling ? t('platform.undo') : t('platform.security.enable')}
@@ -350,6 +357,8 @@ export function PlatformOverviewTab({
           message={invokeErrorMessage(current.failure.cause, t('platform.loadFailed'), t)}
         />
       )}
+
+      {isStale(current) && <p className="text-xs font-mono text-amber-400">{t('platform.stale')}</p>}
 
       {!overview && !current?.failure && (
         <div role="status" className="flex items-center gap-2 text-sm text-muted-foreground">
