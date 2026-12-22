@@ -32,6 +32,7 @@ export function routineMenuItems(
     kind: routine.kind,
     editable: !routine.hasSqlBody,
     disabled: opts?.disabled,
+    managed: routine.managed,
   }).map((item) => {
     if (item.separator) return { id: item.id, label: '', separator: true };
     const id = item.id as RoutineActionId;

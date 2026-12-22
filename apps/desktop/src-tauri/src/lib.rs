@@ -15,10 +15,11 @@ use db_core::{
     ssh_tunnel_from_profile, ssh_tunnel_from_save, validate_folder_name, validate_save_input,
     ActivityLogItem, Adapter, AppSettings, ConnectionFolder, ConnectionProfile, ConnectionStatus,
     DatabaseDialect, DatabaseSchema, DocumentAdapter, DocumentSession, ExecuteQueryRequest,
-    Paradigm, PostgresSql, QueryExecuteResponse, QueryExecutionResult, QueryPageRequest,
-    RoutineSource, RoutineSourceRequest, SaveConnectionInput, SaveFolderInput, SavedQuery,
-    SchemaSyncRequest, SchemaSyncResponse, Session, SqlDialect, SqlRange, SshAuthMethod,
-    TablePreviewRequest, TestConnectionResult, WorkspaceState,
+    Paradigm, PlatformGroup, PlatformOverview, PlatformSection, PostgresSql, QueryExecuteResponse,
+    QueryExecutionResult, QueryPageRequest, RoutineSource, RoutineSourceRequest,
+    SaveConnectionInput, SaveFolderInput, SavedQuery, SchemaSyncRequest, SchemaSyncResponse,
+    Session, SqlDialect, SqlRange, SshAuthMethod, TablePreviewRequest, TestConnectionResult,
+    WorkspaceState,
 };
 use db_mongo::MongoAdapter;
 use db_mssql::MssqlAdapter;
@@ -30,6 +31,7 @@ use db_storage::{
     keychain_unavailable_message, DualSecretStore, FileSecrets, KeychainSecrets, Storage,
     StorageError,
 };
+use db_supabase::SupabaseAdapter;
 use documents::{
     collection_create, collection_drop, collection_index_create, collection_index_drop,
     collection_set_validator, document_filter_text, document_statement_ranges,
@@ -47,6 +49,25 @@ pub struct AppState {
     secrets: AppSecrets,
     sessions: tokio::sync::Mutex<HashMap<String, LiveSession>>,
     tunnels: tokio::sync::Mutex<HashMap<String, SshTunnel>>,
+    attempts: ConnectAttempts,
+}
+
+/// Numbers the connects and disconnects of each connection, so that a slow connect that ends after
+/// a newer one, or after a disconnect, does not put its session in place.
+#[derive(Default)]
+struct ConnectAttempts(Mutex<HashMap<String, u64>>);
+
+impl ConnectAttempts {
+    fn begin(&self, id: &str) -> Result<u64, String> {
+        let mut latest = self.0.lock().map_err(map_err)?;
+        let number = latest.entry(id.to_string()).or_default();
+        *number += 1;
+        Ok(*number)
+    }
+
+    fn is_latest(&self, id: &str, number: u64) -> Result<bool, String> {
+        Ok(self.0.lock().map_err(map_err)?.get(id) == Some(&number))
+    }
 }
 
 fn map_err(err: impl std::fmt::Display) -> String {
@@ -57,6 +78,7 @@ static POSTGRES_ADAPTER: PostgresAdapter = PostgresAdapter;
 static MYSQL_ADAPTER: MysqlAdapter = MysqlAdapter;
 static MSSQL_ADAPTER: MssqlAdapter = MssqlAdapter;
 static MONGO_ADAPTER: MongoAdapter = MongoAdapter;
+static SUPABASE_ADAPTER: SupabaseAdapter = SupabaseAdapter;
 static POSTGRES_SQL: PostgresSql = PostgresSql;
 static MYSQL_SQL: MySqlSql = MySqlSql;
 static TSQL_SQL: TSqlSql = TSqlSql;
@@ -145,6 +167,13 @@ static REGISTERED_ENGINES: &[RegisteredEngine] = &[
         dialect: DatabaseDialect::MongoDB,
         kind: EngineKind::Document {
             adapter: &MONGO_ADAPTER,
+        },
+    },
+    RegisteredEngine {
+        dialect: DatabaseDialect::Supabase,
+        kind: EngineKind::Relational {
+            adapter: &SUPABASE_ADAPTER,
+            sql: &POSTGRES_SQL,
         },
     },
 ];
@@ -248,7 +277,10 @@ fn profile_from_input(input: SaveConnectionInput) -> ConnectionProfile {
 }
 
 async fn drop_session(state: &AppState, id: &str) {
-    state.sessions.lock().await.remove(id);
+    let mut sessions = state.sessions.lock().await;
+    // Fails only on a poisoned lock, which also stops the connect it would have outdated.
+    let _ = state.attempts.begin(id);
+    sessions.remove(id);
     state.tunnels.lock().await.remove(id);
 }
 
@@ -437,6 +469,7 @@ async fn connections_connect(
     state: State<'_, AppState>,
     id: String,
 ) -> Result<ConnectionProfile, String> {
+    let attempt = state.attempts.begin(&id)?;
     let mut profile = state
         .storage
         .lock()
@@ -481,7 +514,11 @@ async fn connections_connect(
                 .map_err(map_err)?,
         )),
     };
-    state.sessions.lock().await.insert(id.clone(), session);
+    let mut sessions = state.sessions.lock().await;
+    if !state.attempts.is_latest(&id, attempt)? {
+        return Err("Not connected".into());
+    }
+    sessions.insert(id.clone(), session);
     if let Some(tunnel) = tunnel {
         state.tunnels.lock().await.insert(id, tunnel);
     }
@@ -543,6 +580,26 @@ async fn schema_routine_source(
         .routine_source(&input.schema, &input.oid)
         .await
         .map_err(map_err)
+}
+
+#[tauri::command]
+async fn platform_overview(
+    state: State<'_, AppState>,
+    connection_id: String,
+    group: PlatformGroup,
+) -> Result<PlatformOverview, String> {
+    let session = session_for(&state, &connection_id).await?;
+    session.platform_overview(group).await.map_err(map_err)
+}
+
+#[tauri::command]
+async fn platform_users(
+    state: State<'_, AppState>,
+    connection_id: String,
+    term: String,
+) -> Result<PlatformSection, String> {
+    let session = session_for(&state, &connection_id).await?;
+    session.platform_users(&term).await.map_err(map_err)
 }
 
 #[tauri::command]
@@ -955,6 +1012,7 @@ pub fn run() {
                 secrets,
                 sessions: tokio::sync::Mutex::new(HashMap::new()),
                 tunnels: tokio::sync::Mutex::new(HashMap::new()),
+                attempts: ConnectAttempts::default(),
             });
             #[cfg(target_os = "macos")]
             if let Some(window) = app.get_webview_window("main") {
@@ -977,6 +1035,8 @@ pub fn run() {
             schema_introspect,
             schema_routine_source,
             schema_sync,
+            platform_overview,
+            platform_users,
             table_preview,
             query_execute,
             query_page,
@@ -1029,6 +1089,18 @@ mod tests {
 
     fn failing_probe() -> Result<(), StorageError> {
         Err(StorageError::msg("x"))
+    }
+
+    #[test]
+    fn a_newer_connect_or_disconnect_outdates_an_older_attempt() {
+        let attempts = ConnectAttempts::default();
+        let first = attempts.begin("a").unwrap();
+        assert!(attempts.is_latest("a", first).unwrap());
+        attempts.begin("b").unwrap();
+        assert!(attempts.is_latest("a", first).unwrap());
+        let second = attempts.begin("a").unwrap();
+        assert!(!attempts.is_latest("a", first).unwrap());
+        assert!(attempts.is_latest("a", second).unwrap());
     }
 
     #[test]

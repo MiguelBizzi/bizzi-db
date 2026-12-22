@@ -4,6 +4,7 @@ import {
   createSchemaSyncQueue,
   mergeExplorerTags,
   shouldSkipSchemaIntrospect,
+  createSchemaGuard,
 } from './schemaSync';
 
 function table(id: string, extras: Partial<TableSchema> = {}): TableSchema {
@@ -92,5 +93,37 @@ describe('createSchemaSyncQueue', () => {
     expect(started).toBe(2);
     expect(gates).toHaveLength(2);
     gates[1]();
+  });
+});
+
+describe('createSchemaGuard', () => {
+  const deferred = () => {
+    let resolve!: (value: string) => void;
+    const promise = new Promise<string>((done) => (resolve = done));
+    return { promise, resolve };
+  };
+
+  test('passes on an answer from the database still connected', async () => {
+    const guard = createSchemaGuard();
+    expect(await guard.ask('c1', async () => 'a')).toEqual({ answer: 'a', stale: false });
+  });
+
+  test('marks an answer asked for before the connection moved, even if it arrives last', async () => {
+    const guard = createSchemaGuard();
+    const old = deferred();
+    const asked = guard.ask('c1', () => old.promise);
+    guard.forget('c1');
+    expect(await guard.ask('c1', async () => 'b')).toEqual({ answer: 'b', stale: false });
+    old.resolve('a');
+    expect(await asked).toEqual({ answer: 'a', stale: true });
+  });
+
+  test('leaves other connections alone', async () => {
+    const guard = createSchemaGuard();
+    const other = deferred();
+    const asked = guard.ask('c2', () => other.promise);
+    guard.forget('c1');
+    other.resolve('z');
+    expect(await asked).toEqual({ answer: 'z', stale: false });
   });
 });

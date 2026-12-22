@@ -39,11 +39,13 @@ export const menu = {
       table: 'Nueva tabla',
       view: 'Nueva vista',
       function: 'Nueva función',
+      bucket: 'Nuevo bucket de almacenamiento',
     },
     table: {
       openSql: 'Abrir en el editor SQL',
       editTable: 'Editar tabla',
       editView: 'Editar vista',
+      viewStructure: 'Ver estructura',
       newIndex: 'Nuevo índice…',
       copyTableSchema: 'Copiar esquema de la tabla',
       copyViewDefinition: 'Copiar definición de la vista',

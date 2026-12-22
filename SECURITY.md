@@ -23,7 +23,24 @@ On Unix (macOS and Linux), `Storage::open` sets the app-data directory to `0700`
 
 ## Transit
 
-TLS is optional and the same three modes apply to PostgreSQL, MySQL, SQL Server, and MongoDB. `Disabled` is plain TCP. `Require` is TLS that accepts a certificate the system would not trust. `Enabled` verifies the certificate against the system CAs. New connections default SSL on for non-loopback hosts and off for `127.0.0.1` / `localhost` / `::1`. Disabling SSL for a remote host shows a warning in the connection form.
+TLS is optional and the same three modes apply to PostgreSQL, MySQL, SQL Server, MongoDB, and Supabase. `Disabled` is plain TCP. `Require` is TLS that accepts any certificate. `Enabled` verifies the certificate chain and host name (which roots it trusts is listed below). New connections default SSL on for non-loopback hosts and off for `127.0.0.1` / `localhost` / `::1`. Disabling SSL for a remote host shows a warning in the connection form.
+
+Under `Enabled`, the trusted roots depend on the database type:
+
+- PostgreSQL, MySQL and SQL Server: the operating system's roots, through `native-tls` (Security.framework on macOS, SChannel on Windows, and on Linux an OpenSSL bundled with the app that reads the system's certificate store).
+- MongoDB: Mozilla's, as shipped in `webpki-roots`, verified with rustls.
+- Supabase: Mozilla's, as for MongoDB, plus Supabase's own root (below).
+
+So a CA installed only on the machine (a corporate TLS proxy, say) is trusted for PostgreSQL, MySQL and SQL Server, but not for MongoDB or Supabase, whose root changes arrive with app releases.
+
+Supabase signs its database and pooler certificates with its own root, which no system trusts. Supabase connections therefore also trust `crates/supabase/certs/prod-ca-2021.crt` ("Supabase Root 2021 CA"), the public certificate offered under Database Settings → SSL Configuration in the dashboard, copied unchanged. No other database type trusts it.
+
+- SHA-256: `80:70:25:AD:50:D4:ED:21:9D:2C:9C:7D:29:9C:00:4F:82:4E:B0:0C:F7:F6:5A:FE:F6:07:D0:7B:72:E6:CA:FA`
+- Valid until 2031-04-26. After that, `Enabled` fails for Supabase unless the server moves to a root already trusted, or a release ships the next one.
+
+For Supabase with `Enabled`, the app verifies with rustls and its standard WebPKI verifier on every platform. The system verifier cannot be used: Apple's refuses Supabase's server certificates, which are valid for longer than 825 days. This path checks no revocation and does not use SCRAM channel binding (the password exchange is `SCRAM-SHA-256` inside the verified connection). Under `Require`, Supabase uses `native-tls`, as PostgreSQL does.
+
+Over an SSH tunnel the app connects to `127.0.0.1`, so under `Enabled` the host name check fails for every database type whose certificate does not name that address, Supabase included.
 
 ## Accepted risks
 

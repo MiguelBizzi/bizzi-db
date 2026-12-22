@@ -1,4 +1,4 @@
-import type { ColumnDefinition, TableSchema } from '../types';
+import type { DatabaseDialect, ColumnDefinition, TableSchema } from '../types';
 import { resolveReferencedTable } from './foreignKeyLookup';
 
 export const ERD_NODE_WIDTH = 260;
@@ -83,13 +83,13 @@ export function nodeHeight(visibleCount: number, hasOverflow: boolean): number {
   );
 }
 
-function buildFkTargets(tables: TableSchema[]): Map<string, string[]> {
+function buildFkTargets(tables: TableSchema[], dialect?: DatabaseDialect): Map<string, string[]> {
   const targets = new Map<string, string[]>();
   for (const table of tables) {
     const ids: string[] = [];
     for (const column of table.columns) {
       if (!column.foreignKey) continue;
-      const target = resolveReferencedTable(tables, table, column.foreignKey);
+      const target = resolveReferencedTable(tables, table, column.foreignKey, dialect);
       if (target && target.id !== table.id) ids.push(target.id);
     }
     targets.set(table.id, [...new Set(ids)]);
@@ -265,10 +265,11 @@ function stackRank(
 
 export function layoutErd(
   tables: TableSchema[],
-  customPositions: Record<string, ErdPoint> = {}
+  customPositions: Record<string, ErdPoint> = {},
+  dialect?: DatabaseDialect
 ): ErdNode[] {
   const tablesById = new Map(tables.map((table) => [table.id, table]));
-  const targets = buildFkTargets(tables);
+  const targets = buildFkTargets(tables, dialect);
   const connected = connectedIds(targets);
   const connectedList = tables.map((t) => t.id).filter((id) => connected.has(id));
   const isolated = tables.filter((t) => !connected.has(t.id));

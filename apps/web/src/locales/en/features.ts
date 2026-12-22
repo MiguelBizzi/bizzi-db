@@ -2,7 +2,7 @@ export const features = {
   kicker: 'What ships in v{version}',
   title: 'The workspace you actually get',
   intro:
-    'SQL, tables, schema, and connections — for PostgreSQL, MySQL, and SQL Server, running on your machine.',
+    'SQL, tables, schema, and connections — for PostgreSQL, MySQL, SQL Server, and Supabase, running on your machine. MongoDB has its own document views.',
   tableGrid: {
     title: 'Table grid with pending commits',
     body: 'Browse rows with search, filters, and paging. Edit cells inline, insert or delete rows, then review the SQL in the pending-changes drawer before anything hits your database.',

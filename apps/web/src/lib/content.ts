@@ -15,7 +15,7 @@ export type Feature = {
 };
 
 export type Database = {
-  id: 'postgres' | 'mysql' | 'sqlserver';
+  id: 'postgres' | 'mysql' | 'sqlserver' | 'supabase' | 'mongodb';
   name: string;
   body: string;
   highlights: string[];
@@ -55,17 +55,44 @@ export function databases(t: T): Database[] {
         t('databases.sqlserver.highlight3'),
       ],
     },
+    {
+      id: 'supabase',
+      name: t('common.engines.supabase'),
+      body: t('databases.supabase.body'),
+      highlights: [
+        t('databases.supabase.highlight1'),
+        t('databases.supabase.highlight2'),
+        t('databases.supabase.highlight3'),
+      ],
+    },
+    {
+      id: 'mongodb',
+      name: t('common.engines.mongodb'),
+      body: t('databases.mongodb.body'),
+      highlights: [
+        t('databases.mongodb.highlight1'),
+        t('databases.mongodb.highlight2'),
+        t('databases.mongodb.highlight3'),
+      ],
+    },
   ];
 }
 
 export function sharedCapabilities(t: T): string[] {
   return [
     t('databases.capabilities.tableGrid'),
-    t('databases.capabilities.sqlEditor'),
-    t('common.terms.schemaDesigner'),
+    t('databases.capabilities.export'),
     t('common.terms.sshTunnels'),
     t('databases.capabilities.sslModes'),
     t('common.terms.osKeychain'),
+  ];
+}
+
+export function sqlCapabilities(t: T): string[] {
+  return [
+    t('databases.capabilities.sqlEditor'),
+    t('common.terms.schemaDesigner'),
+    t('features.erd.title'),
   ];
 }
 

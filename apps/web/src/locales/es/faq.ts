@@ -5,7 +5,7 @@ export const faq = {
   title: 'Preguntas frecuentes',
   databases: {
     q: '¿Qué bases de datos admite Bizzi DB?',
-    a: 'PostgreSQL, MySQL y SQL Server (2017 o posterior, inicio de sesión SQL). Cada uno tiene su propio adaptador nativo en Rust, y los tres comparten la misma cuadrícula, el mismo editor SQL, el ERD y el diseñador de esquema. Elige el motor al agregar una conexión.',
+    a: 'PostgreSQL, MySQL, SQL Server (2017 o posterior, inicio de sesión SQL), MongoDB y Supabase. Cada uno funciona con un adaptador nativo en Rust, y el de Supabase se construye sobre el de PostgreSQL. Las bases de datos SQL comparten la cuadrícula, el editor SQL, el ERD y el diseñador de esquema; MongoDB abre las colecciones en la misma cuadrícula y acepta comandos del shell en la pestaña de consulta. Elige el motor al agregar una conexión.',
   },
   passwords: {
     q: '¿Dónde se guardan las contraseñas de las conexiones?',
@@ -13,11 +13,11 @@ export const faq = {
   },
   offline: {
     q: '¿Funciona sin internet?',
-    a: 'Sí. La app de escritorio no necesita internet para conectarse a instancias locales o privadas de PostgreSQL, MySQL y SQL Server. La búsqueda de actualizaciones usa GitHub Releases solo cuando se lo pides.',
+    a: 'Sí. La app de escritorio no necesita internet para conectarse a instancias locales o privadas de PostgreSQL, MySQL, SQL Server y MongoDB, ni a un Supabase que corra en tu máquina. La búsqueda de actualizaciones usa GitHub Releases solo cuando se lo pides.',
   },
   ssh: {
     q: '¿Puedo conectarme por SSH?',
-    a: 'Sí. Cada conexión puede abrir un túnel SSH con contraseña o con clave privada. Los modos SSL se configuran por perfil.',
+    a: 'Sí. Una conexión puede abrir un túnel SSH con contraseña o con clave privada. El túnel llega a un solo host, así que no funciona con direcciones mongodb+srv ni con conexiones de MongoDB que incluyen varios hosts. Los modos SSL se configuran por perfil.',
   },
   install: {
     q: '¿Cómo se instala?',

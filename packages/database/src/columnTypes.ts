@@ -1,4 +1,5 @@
 import type { DatabaseDialect } from '@db/shared';
+import { dialectMeta, type SqlFamily } from './index';
 
 export type ColumnTypeParams = 'none' | 'length' | 'precisionScale' | 'custom';
 
@@ -148,12 +149,13 @@ const SQLSERVER_COLUMN_TYPES: ColumnTypeDef[] = [
   { id: 'custom', label: 'Custom…', sqlName: '', family: 'other', params: 'custom' },
 ];
 
-const COLUMN_TYPES: Partial<Record<DatabaseDialect, ColumnTypeDef[]>> = {
+const COLUMN_TYPES: Record<SqlFamily, ColumnTypeDef[]> = {
   PostgreSQL: POSTGRES_COLUMN_TYPES,
   MySQL: MYSQL_COLUMN_TYPES,
   SQLServer: SQLSERVER_COLUMN_TYPES,
 };
 
 export function columnTypesFor(dialect: DatabaseDialect): ColumnTypeDef[] | undefined {
-  return COLUMN_TYPES[dialect];
+  const family = dialectMeta(dialect)?.family;
+  return family && COLUMN_TYPES[family];
 }

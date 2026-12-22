@@ -1,3 +1,4 @@
+import type { DatabaseDialect } from '../types';
 import type { ErdNode, ErdPoint } from './erdLayout';
 import {
   ERD_HEADER_HEIGHT,
@@ -44,7 +45,7 @@ function portYForColumn(node: ErdNode, columnName: string): number {
   return node.y + columnPortY(node.visibleColumns.length, true);
 }
 
-export function buildErdEdges(nodes: ErdNode[]): ErdEdge[] {
+export function buildErdEdges(nodes: ErdNode[], dialect?: DatabaseDialect): ErdEdge[] {
   const byId = new Map(nodes.map((node) => [node.id, node]));
   const tables = nodes.map((node) => node.table);
   const edges: ErdEdge[] = [];
@@ -52,7 +53,7 @@ export function buildErdEdges(nodes: ErdNode[]): ErdEdge[] {
   for (const node of nodes) {
     for (const column of node.table.columns) {
       if (!column.foreignKey) continue;
-      const targetTable = resolveReferencedTable(tables, node.table, column.foreignKey);
+      const targetTable = resolveReferencedTable(tables, node.table, column.foreignKey, dialect);
       if (!targetTable || targetTable.id === node.id) continue;
       const targetNode = byId.get(targetTable.id);
       if (!targetNode) continue;

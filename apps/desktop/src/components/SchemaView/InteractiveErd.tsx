@@ -119,10 +119,10 @@ export const InteractiveErd: React.FC<InteractiveErdProps> = ({
   }, [database.id]);
 
   const nodes = useMemo(
-    () => layoutErd(database.tables, customPositions),
-    [database.tables, customPositions]
+    () => layoutErd(database.tables, customPositions, database.dialect),
+    [database.tables, customPositions, database.dialect]
   );
-  const edges = useMemo(() => buildErdEdges(nodes), [nodes]);
+  const edges = useMemo(() => buildErdEdges(nodes, database.dialect), [nodes, database.dialect]);
   const bounds = useMemo(() => layoutBounds(nodes), [nodes]);
   const hits = useMemo(
     () => searchErd(database.tables, searchTerm),

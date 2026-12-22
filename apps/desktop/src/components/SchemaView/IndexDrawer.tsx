@@ -50,6 +50,8 @@ interface IndexDrawerProps {
   serverVersionNum?: number;
   /** The index being edited; absent to create one. */
   index: IndexDefinition | null;
+  /** What a new index starts with. */
+  columns?: string[];
   disabled?: boolean;
   onClose: () => void;
   /** Runs a new index's DDL right away. */
@@ -95,6 +97,7 @@ const IndexDrawerBody: React.FC<IndexDrawerProps> = ({
   dialect,
   serverVersionNum,
   index,
+  columns,
   disabled,
   onClose,
   onExecute,
@@ -110,6 +113,7 @@ const IndexDrawerBody: React.FC<IndexDrawerProps> = ({
   const initial = (): IndexDraft => {
     if (!ddl) throw new Error("No index DDL for this database");
     if (index) return ddl.indexDraftFrom(index);
+    if (columns?.length) return { ...ddl.emptyIndexDraft(table), keys: columns.map(emptyKeyDraft) };
     const firstColumn = table.columns.find((column) => !column.isPrimary) ?? table.columns[0];
     return { ...ddl.emptyIndexDraft(table), keys: [emptyKeyDraft(firstColumn?.name ?? "")] };
   };

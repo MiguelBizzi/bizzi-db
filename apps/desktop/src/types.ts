@@ -44,6 +44,7 @@ export type {
   SchemaSyncRequest,
   SchemaSyncResponse,
   TableSchema,
+  ViewOption,
   TabType,
   TestConnectionResult,
   WorkspaceState,

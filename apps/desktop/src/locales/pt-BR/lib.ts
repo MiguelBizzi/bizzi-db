@@ -72,6 +72,9 @@ export const lib = {
   connection: {
     portRange: 'Informe uma porta de 1 a 65535',
     poolSizeRange: 'Informe um tamanho de pool de 1 a 32',
+    transactionPooler:
+      'Use a porta 5432. O modo de transação do pooler compartilhado (6543) não suporta prepared statements.',
+    poolerUser: 'O pooler compartilhado precisa da referência do projeto no nome de usuário, como postgres.abcdefghijkl.',
     sshNeedsKeychain:
       'Ative o armazenamento seguro do sistema ({store}) para usar a autenticação SSH por senha',
     modal: {

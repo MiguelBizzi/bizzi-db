@@ -149,6 +149,7 @@ export const NEVER_TRANSLATE: readonly string[] = [
   'MySQL',
   'SQL Server',
   'MongoDB',
+  'Supabase',
   'mongosh',
   'Tauri',
   'Rust',

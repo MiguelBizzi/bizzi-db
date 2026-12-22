@@ -2,6 +2,7 @@ import { tEn, type T } from '../i18n';
 import type { ColumnDefinition, QueryExecutionResult, TableSchema } from '../types';
 import { inferQualifiedTable } from './dataExport';
 import { resultTotalRows } from './queryPaging';
+import { rowsReadOnlyReason } from './schemaScope';
 
 export interface QueryResultAnalysis {
   /** Table the grid renders: the source table when editable, a read-only stand-in otherwise. */
@@ -106,6 +107,8 @@ function editabilityProblem(
   if (source === 'ambiguous') return t('lib.queryResult.ambiguousTable');
   if (!source) return t('lib.queryResult.sourceMissing');
   if (source.isView) return t('lib.queryResult.view');
+  const locked = rowsReadOnlyReason(source, t);
+  if (locked) return locked;
   if (new Set(columns).size !== columns.length) return t('lib.queryResult.duplicateColumns');
   const keys = source.columns.filter((column) => column.isPrimary);
   if (keys.length === 0) return t('lib.queryResult.noPrimaryKey');

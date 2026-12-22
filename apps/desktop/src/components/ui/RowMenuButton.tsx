@@ -20,9 +20,7 @@ export function RowMenuButton({
       aria-haspopup="menu"
       aria-expanded={open}
       title={t('ui.moreActions')}
-      // The menu closes on any outside mousedown; keep this one from closing
-      // it first so a second click toggles it shut instead of reopening it.
-      onMouseDown={(event) => event.stopPropagation()}
+      data-menu-trigger
       onClick={(event) => {
         event.stopPropagation();
         if (open) {

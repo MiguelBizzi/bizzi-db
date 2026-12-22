@@ -6,6 +6,7 @@ export const schema = {
   staging: 'Preparando…',
   stageDelete: 'Preparar exclusão',
   typeToConfirm: 'Digite <code>{name}</code> para confirmar',
+  managedByPlatform: 'Gerenciado pelo {engine}. A estrutura não pode ser alterada aqui.',
   designer: {
     title: 'Schema — {name}',
     viewReadOnly: 'View · somente leitura',
@@ -15,6 +16,8 @@ export const schema = {
       columns: 'Colunas ({count})',
       indexes: 'Índices ({count})',
       ddl: 'Prévia do DDL',
+      policies: 'Políticas',
+      policiesCount: 'Políticas ({count})',
     },
     columnHead: {
       name: 'Nome da coluna',
@@ -47,6 +50,24 @@ export const schema = {
     scansNote:
       'As varreduras contam as buscas no índice desde a última vez que as estatísticas do {engine} foram zeradas, somente neste servidor.',
   },
+  policies: {
+    title: 'Segurança em nível de linha',
+    on: 'Ativada',
+    off: 'Desativada',
+    unknown: 'Não foi possível ler a segurança em nível de linha',
+    none: 'Nenhuma política nesta tabela.',
+    newPolicy: 'Nova política',
+    name: 'Nome',
+    command: 'Comando',
+    roles: 'Para as roles',
+    pending: 'Uma alteração nesta política está aguardando em Alterações pendentes',
+    onPending: 'Ativada depois que você aplicar',
+    offPending: 'Desativada depois que você aplicar',
+    restrictiveDropWarning: 'Excluir uma política restritiva permite que as políticas restantes liberem linhas que ela bloqueava.',
+    pendingSwitch: 'Uma alteração na segurança em nível de linha está aguardando em Alterações pendentes',
+    enableWarning: 'As roles da API não podem ler nem gravar nesta tabela até que você adicione uma política.',
+    disableWarning: 'Qualquer role com permissão nesta tabela pode ler e gravar nela pela API.',
+  },
   staged: {
     addColumn: 'Adicionar coluna {name} a {table}',
     editColumn: 'Editar coluna {name} em {table}',
@@ -55,6 +76,11 @@ export const schema = {
     renameIndex: 'Renomear índice {name} para {target}',
     alterIndex: 'Alterar índice {name}',
     deleteIndex: 'Excluir índice {name}',
+    enableRowSecurity: 'Ativar a segurança em nível de linha em {table}',
+    disableRowSecurity: 'Desativar a segurança em nível de linha em {table}',
+    publishTable: 'Adicionar {table} ao Realtime',
+    unpublishTable: 'Remover {table} do Realtime',
+    dropPolicy: 'Excluir a política {name} de {table}',
   },
   columnFields: {
     name: 'Nome da coluna',
@@ -177,6 +203,7 @@ export const schema = {
     create: 'Criar índice',
   },
   createTable: {
+    rowSecurity: 'Ativar a segurança em nível de linha',
     heading: 'Nova tabela',
     subtitle: 'Defina as colunas e depois crie a tabela',
     creating: 'Criando…',
@@ -356,6 +383,14 @@ export const schema = {
         'A exclusão falha se outras views ou funções dependerem dela, e os privilégios concedidos a ela são perdidos.',
       replaceKeepsColumns:
         'CREATE OR REPLACE VIEW mantém as colunas existentes: pode adicionar colunas no final, mas não pode removê-las, renomeá-las nem mudar o tipo. Se o PostgreSQL rejeitar a alteração, use Excluir e recriar.',
+      ownerSkipsRowSecurity:
+        'Esta view roda com as permissões do dono, então pode retornar linhas que a segurança em nível de linha oculta nas tabelas que ela lê.',
+      materializedSkipsRowSecurity:
+        'Uma view materializada armazena as linhas e não tem segurança em nível de linha: quem pode ler a view vê todas elas.',
+      optionsUnknown:
+        'Não foi possível ler as opções atuais desta view, como security_invoker. Aplicar esta alteração volta todas ao padrão. Atualize o esquema e tente de novo.',
+      copyOptionsUnknown:
+        'As opções desta view, como security_invoker, não puderam ser lidas, então a cópia não as inclui. Atualize o schema e copie de novo.',
       noMaterialized: 'O MySQL não tem views materializadas.',
       noComment: 'Views do MySQL não têm comentário. O comentário não é salvo.',
       replaceCommits: 'CREATE OR REPLACE VIEW é confirmado imediatamente.',

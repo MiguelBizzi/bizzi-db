@@ -757,6 +757,14 @@ const OBJECT_LABEL_KEYS = {
   view: 'common.terms.view',
   function: 'pending.objects.function',
   procedure: 'pending.objects.procedure',
+  rowSecurity: 'pending.objects.rowSecurity',
+  policy: 'pending.objects.policy',
+  publication: 'pending.objects.publication',
+  user: 'pending.objects.user',
+  bucket: 'pending.objects.bucket',
+  extension: 'pending.objects.extension',
+  role: 'pending.objects.role',
+  job: 'pending.objects.job',
 } as const satisfies Record<StagedSchemaChange['objectKind'], Parameters<T>[0]>;
 
 function SchemaChangeVisual({ change }: { change: StagedSchemaChange }) {
@@ -770,7 +778,7 @@ function SchemaChangeVisual({ change }: { change: StagedSchemaChange }) {
             : t(OBJECT_LABEL_KEYS[change.objectKind])}
         </span>
         <span className="text-foreground break-all">
-          {change.parent ? `${change.parent} · ` : `${change.schema}.`}
+          {change.parent ? `${change.parent} · ` : change.schema && `${change.schema}.`}
           {change.name}
         </span>
       </div>

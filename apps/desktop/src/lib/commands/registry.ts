@@ -26,6 +26,7 @@ const paneHasTabs =
 const tabActive = (ctx: CommandContext): boolean => ctx.activeTabType !== null;
 const tableDataActive = (ctx: CommandContext): boolean => ctx.activeTabType === 'table_data';
 const collectionActive = (ctx: CommandContext): boolean => ctx.activeTabType === 'collection_documents';
+const overviewActive = (ctx: CommandContext): boolean => ctx.activeTabType === 'platform_overview';
 const queryEditorActive = (ctx: CommandContext): boolean =>
   ctx.activeTabType === 'sql_editor' || ctx.activeTabType === 'document_query';
 const isDocument = (ctx: CommandContext): boolean => ctx.paradigm === 'document';
@@ -70,9 +71,20 @@ export const COMMANDS: readonly Command[] = [
     accelerator: 'CmdOrCtrl+Shift+I',
     enabled: (ctx) =>
       ctx.connectionOpen &&
+      !ctx.structureLocked &&
       (ctx.activeTabType === 'table_data' ||
         ctx.activeTabType === 'schema_designer' ||
         (collectionActive(ctx) && !ctx.collectionIndexesReadOnly)),
+  },
+  {
+    id: 'file.newPolicy',
+    accelerator: 'CmdOrCtrl+Alt+R',
+    enabled: (ctx) => ctx.connectionOpen && ctx.policyTarget,
+  },
+  {
+    id: 'file.newBucket',
+    accelerator: 'CmdOrCtrl+Alt+B',
+    enabled: (ctx) => ctx.connectionOpen && ctx.capabilities.platformOverview,
   },
   { id: 'file.saveQuery', accelerator: 'CmdOrCtrl+S', enabled: queryEditorActive },
   {
@@ -177,10 +189,17 @@ export const COMMANDS: readonly Command[] = [
   },
   {
     id: 'conn.refreshTable',
-    dynamicLabel: (ctx, t) => t(collectionActive(ctx) ? 'commands.variants.conn.refreshTable' : 'commands.conn.refreshTable'),
+    dynamicLabel: (ctx, t) =>
+      t(
+        collectionActive(ctx)
+          ? 'commands.variants.conn.refreshTable'
+          : overviewActive(ctx)
+            ? 'commands.variants.conn.refreshOverview'
+            : 'commands.conn.refreshTable',
+      ),
     accelerator: 'CmdOrCtrl+R',
     nonMacAccelerator: 'F5',
-    enabled: (ctx) => tableDataActive(ctx) || collectionActive(ctx),
+    enabled: (ctx) => tableDataActive(ctx) || collectionActive(ctx) || overviewActive(ctx),
   },
   {
     id: 'view.palette',
@@ -191,6 +210,16 @@ export const COMMANDS: readonly Command[] = [
   },
   { id: 'view.toggleSidebar', accelerator: 'CmdOrCtrl+B', enabled: connectionOpen },
   { id: 'view.erd', accelerator: 'CmdOrCtrl+Shift+E', enabled: relationalOpen },
+  {
+    id: 'view.platform',
+    accelerator: 'CmdOrCtrl+Alt+P',
+    enabled: (ctx) => ctx.connectionOpen && ctx.capabilities.platformOverview,
+  },
+  {
+    id: 'view.dashboard',
+    accelerator: 'CmdOrCtrl+Alt+O',
+    enabled: (ctx) => ctx.connectionOpen && ctx.dashboardLink,
+  },
   { id: 'view.metrics', accelerator: 'CmdOrCtrl+Shift+M', enabled: relationalOpen },
   { id: 'view.activity', accelerator: 'CmdOrCtrl+Shift+L', enabled: connectionOpen },
   { id: 'view.nextTab', accelerator: 'CmdOrCtrl+Shift+]', nonMacAccelerator: 'CmdOrCtrl+Tab', enabled: paneHasTabs(2) },

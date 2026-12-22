@@ -11,6 +11,7 @@ import { menu } from './menu';
 import { metrics } from './metrics';
 import { palette } from './palette';
 import { pending } from './pending';
+import { platform } from './platform';
 import { routine } from './routine';
 import { schema } from './schema';
 import { settings } from './settings';
@@ -34,6 +35,7 @@ export const enApp = {
   metrics,
   palette,
   pending,
+  platform,
   routine,
   schema,
   settings,

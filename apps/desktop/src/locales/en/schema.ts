@@ -3,6 +3,7 @@ export const schema = {
   staging: 'Staging…',
   stageDelete: 'Stage delete',
   typeToConfirm: 'Type <code>{name}</code> to confirm',
+  managedByPlatform: 'Managed by {engine}. Its structure cannot be changed here.',
   designer: {
     title: 'Schema — {name}',
     viewReadOnly: 'View · read-only',
@@ -12,6 +13,8 @@ export const schema = {
       columns: 'Columns ({count})',
       indexes: 'Indexes ({count})',
       ddl: 'DDL Preview',
+      policies: 'Policies',
+      policiesCount: 'Policies ({count})',
     },
     columnHead: {
       name: 'Column Name',
@@ -43,6 +46,24 @@ export const schema = {
     definitionLabel: '{name} definition',
     scansNote: 'Scans count index lookups since {engine} statistics were last reset, on this server only.',
   },
+  policies: {
+    title: 'Row level security',
+    on: 'On',
+    off: 'Off',
+    unknown: 'Could not read row level security',
+    none: 'No policies on this table.',
+    newPolicy: 'New policy',
+    name: 'Name',
+    command: 'Command',
+    roles: 'Roles',
+    pending: 'A change to this policy is waiting in Pending Changes',
+    onPending: 'On after you apply',
+    offPending: 'Off after you apply',
+    restrictiveDropWarning: 'Dropping a restrictive policy lets the remaining policies allow rows it was blocking.',
+    pendingSwitch: 'A change to row level security is waiting in Pending Changes',
+    enableWarning: 'The API roles cannot read or write this table until you add a policy.',
+    disableWarning: 'Any role with a grant on this table can read and write it through the API.',
+  },
   staged: {
     addColumn: 'Add column {name} to {table}',
     editColumn: 'Edit column {name} on {table}',
@@ -51,6 +72,11 @@ export const schema = {
     renameIndex: 'Rename index {name} to {target}',
     alterIndex: 'Alter index {name}',
     deleteIndex: 'Delete index {name}',
+    enableRowSecurity: 'Enable row level security on {table}',
+    disableRowSecurity: 'Disable row level security on {table}',
+    publishTable: 'Add {table} to Realtime',
+    unpublishTable: 'Remove {table} from Realtime',
+    dropPolicy: 'Delete policy {name} from {table}',
   },
   columnFields: {
     name: 'Column name',
@@ -173,6 +199,7 @@ export const schema = {
     create: 'Create index',
   },
   createTable: {
+    rowSecurity: 'Enable row level security',
     heading: 'New table',
     subtitle: 'Define columns, then create the table',
     creating: 'Creating…',
@@ -341,6 +368,14 @@ export const schema = {
       dropFails: 'The drop fails if other views or functions depend on it, and privileges granted on it are lost.',
       replaceKeepsColumns:
         'CREATE OR REPLACE VIEW keeps existing columns: it can add columns at the end but cannot remove, rename or retype them. If PostgreSQL rejects the change, use Drop and recreate.',
+      ownerSkipsRowSecurity:
+        "This view runs with its owner's permissions, so it can return rows that row level security hides on the tables it reads.",
+      materializedSkipsRowSecurity:
+        'A materialized view stores its rows and has no row level security: anyone allowed to read it sees all of them.',
+      optionsUnknown:
+        "This view's current options, such as security_invoker, could not be read. Applying this change resets them to the defaults. Refresh the schema and try again.",
+      copyOptionsUnknown:
+        "This view's options, such as security_invoker, could not be read, so the copy leaves them out. Refresh the schema and copy again.",
       noMaterialized: 'MySQL has no materialized views.',
       noComment: 'MySQL views have no comment. The comment is not saved.',
       replaceCommits: 'CREATE OR REPLACE VIEW commits immediately.',

@@ -8,6 +8,7 @@ import type {
 import { tEn, type T } from '../../i18n';
 import { emptyPending, stageTableAction, type PendingChangeRef, type TablePendingBundle } from '../pendingChanges';
 import type { StagedSchemaChange } from '../schemaQueue';
+import { invokeErrorMessage } from '../invokeError';
 import { withoutCollectionSchemaOps } from './collectionStructure';
 import { documentOpsForBundle, remainingAfterApply, sameRef } from './documentPlan';
 
@@ -16,6 +17,8 @@ export interface DocumentApplyEffects {
   /** Staging as it was when apply started; it holds the replace guards. */
   pending: (tableId: string) => PendingModifications;
   documentsApply: (ns: Namespace, ops: DocumentOp[]) => Promise<DocumentOpResult[]>;
+  /** False once the connection may have moved; what is left is then not sent. */
+  canSend: () => boolean;
   stage: (tableId: string, update: (pending: PendingModifications) => PendingModifications) => void;
   /** Purges dropped collections, closes their tabs, bumps revisions and refreshes history. */
   settle: (outcome: { touched: string[]; dropped: CollectionSchema[] }) => Promise<void>;
@@ -26,6 +29,8 @@ export interface DocumentApplyResult {
   applied: number;
   failure: string | null;
   dropped: Namespace[];
+  /** Changes not sent while `canSend` was false, also after a failure. */
+  unsent: number;
 }
 
 const nsOf = (collection: CollectionSchema): Namespace => ({
@@ -41,7 +46,8 @@ export function missingCollectionFailure(tableId: string, t: T = tEn): string {
  * Applies collection bundles in drawer order, one `documentsApply` call per
  * collection, and stops at the first failed op (`only` limits it to one
  * change). What succeeded leaves staging; the rest stays for another try.
- * Once a drop has succeeded the sidebar must be reloaded even if a later
+ * A rejected call counts as such a failure once `canSend` is false, so that the changes after it are
+ * still counted. Once a drop has succeeded the sidebar must be reloaded even if a later
  * bundle throws, but that reload must not hide the error that stopped apply.
  */
 export async function runDocumentApply(
@@ -52,26 +58,39 @@ export async function runDocumentApply(
 ): Promise<DocumentApplyResult> {
   let applied = 0;
   let failure: string | null = null;
+  let unsent = 0;
   const touched: string[] = [];
   const dropped: CollectionSchema[] = [];
   let thrown = false;
   try {
     for (const bundle of bundles) {
+      if (failure && effects.canSend()) break;
       const collection = effects.findCollection(bundle.tableId);
       if (!collection) {
-        failure = missingCollectionFailure(bundle.tableId, t);
-        break;
+        failure ??= missingCollectionFailure(bundle.tableId, t);
+        continue;
       }
       const planned = documentOpsForBundle(
         bundle,
         effects.pending(bundle.tableId).documentOriginals ?? {},
       ).filter((item) => !only || sameRef(item.ref, only));
       if (planned.length === 0) continue;
+      if (!effects.canSend()) {
+        unsent += planned.length;
+        continue;
+      }
       const refs = planned.map((item) => item.ref);
-      const results = await effects.documentsApply(
-        nsOf(collection),
-        planned.map((item) => item.op),
-      );
+      let results: DocumentOpResult[];
+      try {
+        results = await effects.documentsApply(
+          nsOf(collection),
+          planned.map((item) => item.op),
+        );
+      } catch (error) {
+        if (effects.canSend()) throw error;
+        failure = invokeErrorMessage(error, t('app.errors.applyChangeFailed'), t);
+        continue;
+      }
       const sent = effects.pending(bundle.tableId);
       effects.stage(bundle.tableId, (current) => remainingAfterApply(current, refs, results, t, sent).pending);
       const succeeded = results.filter((result) => result.ok).length;
@@ -81,7 +100,7 @@ export async function runDocumentApply(
         dropped.push(collection);
       }
       failure = remainingAfterApply(sent, refs, results, t).failure;
-      if (failure) break;
+      if (failure && !effects.canSend()) unsent += planned.length - results.length;
     }
   } catch (error) {
     thrown = true;
@@ -99,7 +118,7 @@ export async function runDocumentApply(
       }
     }
   }
-  return { applied, failure, dropped: dropped.map(nsOf) };
+  return { applied, failure, dropped: dropped.map(nsOf), unsent };
 }
 
 /** Edits staged after a drop, or left behind by approving only the drop, target nothing now. */

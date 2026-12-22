@@ -26,4 +26,10 @@ describe('routineActionDescriptors', () => {
     const disabled = items.filter((item) => item.disabled).map((item) => item.id);
     expect(disabled).toEqual(['edit', 'openSql', 'drop']);
   });
+
+  test('a managed routine can be read and copied, not changed', () => {
+    const items = routineActionDescriptors({ t: tEn, kind: 'function', editable: true, managed: true });
+    const disabled = items.filter((item) => item.disabled).map((item) => item.id);
+    expect(disabled).toEqual(['edit', 'drop']);
+  });
 });

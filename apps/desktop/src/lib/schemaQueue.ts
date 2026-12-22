@@ -8,7 +8,21 @@ import type { CollectionValidator, Namespace } from '@db/shared';
 import type { DatabaseDialect } from '../types';
 import { moduleFor, wrapTransaction } from './dialectQuote';
 
-export type SchemaObjectKind = 'column' | 'index' | 'table' | 'view' | 'function' | 'procedure';
+export type SchemaObjectKind =
+  | 'column'
+  | 'index'
+  | 'table'
+  | 'view'
+  | 'function'
+  | 'procedure'
+  | 'rowSecurity'
+  | 'policy'
+  | 'publication'
+  | 'user'
+  | 'bucket'
+  | 'extension'
+  | 'role'
+  | 'job';
 
 export type SchemaChangeAction = 'add' | 'alter' | 'replace' | 'recreate' | 'drop';
 
@@ -25,7 +39,7 @@ export type DocumentSchemaOp =
   | { kind: 'setValidator'; ns: Namespace; validator: CollectionValidator | null };
 
 export interface StagedSchemaChange {
-  /** The object changed; staging the same key again replaces the earlier change. */
+  /** The object changed; staging the same key on the same connection replaces the earlier change. */
   key: string;
   /** The connection it was staged on; set by the app. */
   connectionId?: string;
@@ -33,8 +47,10 @@ export interface StagedSchemaChange {
   action: SchemaChangeAction;
   schema: string;
   name: string;
-  /** The table a column or index belongs to. */
+  /** The table a column, index or policy belongs to. */
   parent?: string;
+  /** Set on row level security, policy and publication changes. */
+  tableId?: string;
   title: string;
   /** Statements without BEGIN/COMMIT. */
   sql: string;
@@ -50,13 +66,29 @@ export function stageSchemaChange(
   queue: StagedSchemaChange[],
   change: StagedSchemaChange
 ): StagedSchemaChange[] {
-  const index = queue.findIndex((entry) => entry.key === change.key);
+  // Keys name the object only, so two connections with the same table share them.
+  const index = queue.findIndex(
+    (entry) => entry.key === change.key && entry.connectionId === change.connectionId,
+  );
   if (index === -1) return [...queue, change];
   return queue.map((entry, i) => (i === index ? change : entry));
 }
 
-export function removeSchemaChange(queue: StagedSchemaChange[], key: string): StagedSchemaChange[] {
-  return queue.filter((entry) => entry.key !== key);
+export function removeSchemaChange(
+  queue: StagedSchemaChange[],
+  key: string,
+  connectionId: string | undefined,
+): StagedSchemaChange[] {
+  return queue.filter((entry) => entry.key !== key || entry.connectionId !== connectionId);
+}
+
+/** Changes run after row changes, so these would fail against a table that is being dropped. */
+export function withoutAccessChanges(
+  queue: StagedSchemaChange[],
+  connectionId: string,
+  tableId: string,
+): StagedSchemaChange[] {
+  return queue.filter((change) => change.connectionId !== connectionId || change.tableId !== tableId);
 }
 
 export function dropConnectionsSchemaChanges(
@@ -112,6 +144,26 @@ export function applyAllScripts(
   return scripts;
 }
 
+/**
+ * Sends each change on its own and stops at the first failure, or once `canSend` says the connection
+ * may no longer be the one the changes were staged on. `unsent` counts what was left out while
+ * `canSend` said so, also after a failure.
+ */
+export async function sendInOrder<T>(
+  changes: T[],
+  send: (change: T) => Promise<string | null>,
+  canSend: () => boolean,
+  onApplied: (change: T) => void,
+): Promise<{ failure: string | null; unsent: number }> {
+  for (const [index, change] of changes.entries()) {
+    if (!canSend()) return { failure: null, unsent: changes.length - index };
+    const failure = await send(change);
+    if (failure !== null) return { failure, unsent: canSend() ? 0 : changes.length - index - 1 };
+    onApplied(change);
+  }
+  return { failure: null, unsent: 0 };
+}
+
 export function stagedFromPlan(
   plan: { statements: string[]; transactional: boolean; warnings: string[] },
   meta: Omit<StagedSchemaChange, 'sql' | 'transactional' | 'warnings'>,
@@ -148,4 +200,16 @@ export function routineChangeKey(routine: { id: string }): string {
 
 export function viewChangeKey(view: { id: string }): string {
   return `view:${view.id}`;
+}
+
+export function rowSecurityKey(table: { id: string }): string {
+  return `rls:${table.id}`;
+}
+
+export function policyChangeKey(table: { id: string }, policy: string): string {
+  return `policy:${table.id}:${policy}`;
+}
+
+export function publicationKey(publication: string, table: { id: string }): string {
+  return `publication:${publication}:${table.id}`;
 }

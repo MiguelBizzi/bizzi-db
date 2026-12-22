@@ -22,6 +22,15 @@ describe('createMenuItems', () => {
     expect(calls).toEqual(['table', 'view', 'function']);
   });
 
+  test('offers a storage bucket only where there is storage', () => {
+    let opened = false;
+    const items = createMenuItems(tEn, { onNewBucket: () => (opened = true) });
+    const bucket = items.find((item) => item.id === 'new-bucket');
+    expect(bucket?.hint).toBe(shortcutLabel('file.newBucket'));
+    bucket?.onSelect?.();
+    expect(opened).toBe(true);
+  });
+
   test('disables entries without a handler', () => {
     expect(createMenuItems(tEn, {}).every((item) => item.disabled)).toBe(true);
   });

@@ -1,6 +1,8 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { AlertTriangle, Check, Code, Eye, Trash2 } from "lucide-react";
 import { ErrorNotice } from "../ui/ErrorNotice";
+import { ReadOnlyNotice } from "../ui/ReadOnlyNotice";
+import { managedByMessage } from "../../lib/schemaScope";
 import type { DatabaseDialect, TableSchema } from "../../types";
 import { dialectModule } from "@db/database";
 import { objectDdlFor } from "../../lib/ddl/registry";
@@ -27,6 +29,7 @@ interface ViewDesignerProps {
   defaultSchema: string;
   schemas: string[];
   dialect: DatabaseDialect;
+  serverVersionNum?: number;
   disabled?: boolean;
   /** Runs a new view's DDL, reloads the schema and points the tab at it. */
   onExecute: (sql: string, target: { schema: string; name: string }) => Promise<{ error?: string }>;
@@ -74,6 +77,7 @@ export const ViewDesigner: React.FC<ViewDesignerProps> = ({
   defaultSchema,
   schemas,
   dialect,
+  serverVersionNum,
   disabled,
   onExecute,
   onStage,
@@ -86,8 +90,9 @@ export const ViewDesigner: React.FC<ViewDesignerProps> = ({
   const ddl = objectDdlFor(dialect);
   const caps = dialectModule(dialect)?.capabilities;
   const creating = !view;
+  const platformOwned = Boolean(view?.managed);
   const initial = (): ViewDraft | null =>
-    ddl ? (view ? ddl.viewDraftFrom(view) : ddl.emptyViewDraft(defaultSchema)) : null;
+    ddl ? (view ? ddl.viewDraftFrom(view) : ddl.emptyViewDraft(defaultSchema, serverVersionNum)) : null;
   const [draft, setDraft] = useTabFormState<ViewDraft | null>(tabId, "draft", initial);
   // The view as it was when the draft was taken from it.
   const signature = view
@@ -130,7 +135,7 @@ export const ViewDesigner: React.FC<ViewDesignerProps> = ({
 
   const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
-    if (!plan || plan.statements.length === 0 || submitting || disabled) return;
+    if (!plan || plan.statements.length === 0 || submitting || disabled || platformOwned) return;
     const target = { schema: draft.schema.trim(), name: draft.name.trim() };
     if (view) {
       const toId = `${target.schema}.${target.name}`;
@@ -172,7 +177,7 @@ export const ViewDesigner: React.FC<ViewDesignerProps> = ({
     }
   };
 
-  const busy = disabled || submitting;
+  const busy = disabled || submitting || platformOwned;
   const canSubmit = Boolean(plan && plan.statements.length > 0) && !busy;
 
   return (
@@ -212,33 +217,41 @@ export const ViewDesigner: React.FC<ViewDesignerProps> = ({
                 <Code className="w-3.5 h-3.5" />
                 <span>{t("viewDesigner.query")}</span>
               </button>
-              <button
-                type="button"
-                disabled={disabled}
-                onClick={() => onDelete(view)}
-                className="pressable flex items-center gap-1.5 px-3 py-2 rounded-lg bg-background hover:bg-rose-500/10 hover:text-rose-300 text-muted-foreground border border-border text-xs font-medium transition-colors disabled:opacity-50"
-              >
-                <Trash2 className="w-3.5 h-3.5" />
-                <span>{t("common.actions.delete")}</span>
-              </button>
+              {!platformOwned && (
+                <button
+                  type="button"
+                  disabled={disabled}
+                  onClick={() => onDelete(view)}
+                  className="pressable flex items-center gap-1.5 px-3 py-2 rounded-lg bg-background hover:bg-rose-500/10 hover:text-rose-300 text-muted-foreground border border-border text-xs font-medium transition-colors disabled:opacity-50"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                  <span>{t("common.actions.delete")}</span>
+                </button>
+              )}
             </>
           )}
-          <button
-            type="submit"
-            disabled={!canSubmit}
-            className="pressable flex items-center gap-1.5 px-4 py-2 rounded-lg bg-primary hover:opacity-90 text-primary-foreground font-bold text-xs shadow-md transition-colors disabled:opacity-50"
-          >
-            <Check className="w-4 h-4" />
-            <span>
-              {submitting
-                ? t("viewDesigner.creating")
-                : creating
-                  ? t("viewDesigner.create", { noun })
-                  : t("viewDesigner.stageChanges")}
-            </span>
-          </button>
+          {!platformOwned && (
+            <button
+              type="submit"
+              disabled={!canSubmit}
+              className="pressable flex items-center gap-1.5 px-4 py-2 rounded-lg bg-primary hover:opacity-90 text-primary-foreground font-bold text-xs shadow-md transition-colors disabled:opacity-50"
+            >
+              <Check className="w-4 h-4" />
+              <span>
+                {submitting
+                  ? t("viewDesigner.creating")
+                  : creating
+                    ? t("viewDesigner.create", { noun })
+                    : t("viewDesigner.stageChanges")}
+              </span>
+            </button>
+          )}
         </div>
       </div>
+
+      {platformOwned && (
+        <ReadOnlyNotice message={managedByMessage(dialect, t)} />
+      )}
 
       {stagedChange && (
         <div className="px-4 py-2 text-[11px] font-mono border-b bg-amber-500/10 text-amber-300 border-amber-500/20 flex items-center justify-between gap-2">
@@ -316,6 +329,15 @@ export const ViewDesigner: React.FC<ViewDesignerProps> = ({
                     />
                   )}
                 </>
+              )}
+              {draft.securityInvoker !== undefined && !draft.materialized && (
+                <CheckRow
+                  checked={draft.securityInvoker}
+                  disabled={busy}
+                  label="security_invoker" // i18n-ignore: SQL option
+                  hint={t("viewDesigner.securityInvokerHint")}
+                  onChange={(securityInvoker) => set({ securityInvoker })}
+                />
               )}
             </>
           ) : (

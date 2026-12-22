@@ -4,6 +4,10 @@ import { tEn, type T } from '../i18n';
 
 type RustKey = MessageKey<DesktopMessages>;
 
+// Rust appends this to another message, which is translated on its own; driver text stays as written.
+const IPV6_HINT =
+  'This host may only be reachable over IPv6. If your network has no IPv6, use the session pooler string from Connect in your Supabase dashboard.';
+
 // Each key is the message exactly as the Rust source writes it, `{}` or `{name}` placeholders included.
 export const RUST_MESSAGES: Record<string, RustKey> = {
   'Folder name is required': 'errors.rust.folderNameRequired',
@@ -60,11 +64,23 @@ export const RUST_MESSAGES: Record<string, RustKey> = {
     'errors.rust.unrepresentable',
   'No database is selected. Run use <database> first.': 'errors.rust.noDatabaseSelected',
   'A filter needs a field name.': 'errors.rust.filterNeedsField',
+  'This database has no project overview': 'errors.rust.noProjectOverview',
+  'No user has exactly this email or phone, and looking for it inside longer ones took too long, so the search was stopped. Type the whole email, phone or ID.':
+    'errors.rust.userSearchTooSlow',
   'Connected ({version})': 'errors.rust.connected',
+  "Use port 5432. The shared pooler's transaction mode (6543) does not support prepared statements.":
+    'lib.connection.transactionPooler',
+  'The shared pooler needs the project ref in the username, such as postgres.abcdefghijkl.':
+    'lib.connection.poolerUser',
+  [IPV6_HINT]: 'errors.rust.ipv6Hint',
+  'The server did not answer within 15 seconds.': 'errors.rust.connectTimeout',
+  'Could not reach the server: {cause}': 'errors.rust.serverUnreachable',
+  'The TLS connection failed: {cause}': 'errors.rust.tlsFailed',
+  'Could not read a trusted root certificate: {e}': 'errors.rust.rootCertificate',
 };
 
 // The labels crates/core/src/engines.rs registers, plus the "Unknown" fallback; server text such as "COPY is not supported" is left alone.
-const DIALECTS = 'PostgreSQL|MySQL|SQL Server|SQLite|ClickHouse|DuckDB|MongoDB|Unknown';
+const DIALECTS = 'PostgreSQL|MySQL|SQL Server|SQLite|ClickHouse|DuckDB|MongoDB|Supabase|Unknown';
 const OPTION_NAMES = 'srv|directConnection|authSource|authMechanism|replicaSet|readPreference|hosts';
 
 // What each placeholder of a Rust template may capture. `{}` is the dialect label.
@@ -109,7 +125,9 @@ const NUMERIC_PATTERNS: readonly Pattern[] = [
 ];
 
 const EXACT = new Map(
-  Object.entries(RUST_MESSAGES).filter(([message]) => !message.includes('{') && !/\d/.test(message))
+  Object.entries(RUST_MESSAGES).filter(
+    ([message]) => !message.includes('{') && !NUMERIC_PATTERNS.some(({ expression }) => expression.test(message))
+  )
 );
 
 const TEMPLATES: readonly Pattern[] = [
@@ -123,6 +141,10 @@ const TEMPLATES: readonly Pattern[] = [
 export function localizeInvokeError(message: string, t: T = tEn): string {
   const exact = EXACT.get(message);
   if (exact) return t(exact);
+  if (message.endsWith(` ${IPV6_HINT}`)) {
+    const before = message.slice(0, -IPV6_HINT.length - 1);
+    return `${localizeInvokeError(before, t)} ${t('errors.rust.ipv6Hint')}`;
+  }
   for (const { expression, key, params } of TEMPLATES) {
     const match = expression.exec(message);
     if (match) {

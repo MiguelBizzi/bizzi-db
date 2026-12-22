@@ -17,6 +17,7 @@ db-mssql = { path = "../../../crates/mssql" }
 db-mysql = { path = "../../../crates/mysql" }
 db-postgres = { path = "../../../crates/postgres" }
 db-storage = { path = "../../../crates/storage" }
+db-supabase = { path = "../../../crates/supabase" }
 serde.workspace = true
 serde_json.workspace = true
 tauri = { version = "=2.2.0", features = [] }

@@ -69,6 +69,9 @@ export const lib = {
   connection: {
     portRange: 'Enter a port from 1 to 65535',
     poolSizeRange: 'Enter a pool size from 1 to 32',
+    transactionPooler:
+      "Use port 5432. The shared pooler's transaction mode (6543) does not support prepared statements.",
+    poolerUser: 'The shared pooler needs the project ref in the username, such as postgres.abcdefghijkl.',
     sshNeedsKeychain: 'Enable the {store} to use SSH password authentication',
     modal: {
       editTitle: 'Update Database Connection Profile',

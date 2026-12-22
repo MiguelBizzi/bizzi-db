@@ -154,6 +154,44 @@ describe('planViewChange', () => {
   });
 });
 
+describe('view options', () => {
+  const viewOptions = [
+    { name: 'check_option', value: 'local' },
+    { name: 'security_barrier', value: 'on' },
+    { name: 'security_invoker', value: 'true' },
+  ];
+  const WITH = "WITH (check_option = 'local', security_barrier = 'on', security_invoker = true)";
+  const edit = (table: TableSchema, recreate = false) =>
+    plan(planViewChange(table, { ...viewDraftFrom(table), definition: 'SELECT 2', recreate })).statements;
+
+  test('survive replace and recreate', () => {
+    expect(edit(view({ viewOptions }))).toEqual([`CREATE OR REPLACE VIEW "shop"."v_paid" ${WITH} AS\nSELECT 2;`]);
+    expect(edit(view({ viewOptions }), true)).toEqual([
+      'DROP VIEW "shop"."v_paid";',
+      `CREATE VIEW "shop"."v_paid" ${WITH} AS\nSELECT 2;`,
+    ]);
+  });
+
+  test('a materialized view keeps its storage parameters', () => {
+    const mv = view({ isMaterialized: true, viewOptions: [{ name: 'fillfactor', value: '70' }] });
+    expect(edit(mv)[1]).toBe('CREATE MATERIALIZED VIEW "shop"."v_paid" WITH (fillfactor = 70) AS\nSELECT 2;');
+  });
+
+  test('names and values are quoted', () => {
+    const odd = view({ viewOptions: [{ name: 'a") AS SELECT 1; --', value: "x'); DROP TABLE t; --" }] });
+    expect(edit(odd)[0]).toBe(
+      `CREATE OR REPLACE VIEW "shop"."v_paid" WITH ("a"") AS SELECT 1; --" = 'x''); DROP TABLE t; --') AS\nSELECT 2;`
+    );
+  });
+
+  test('none set, or none reported, adds nothing', () => {
+    for (const options of [[], undefined]) {
+      expect(edit(view({ viewOptions: options }))).toEqual(['CREATE OR REPLACE VIEW "shop"."v_paid" AS\nSELECT 2;']);
+      expect(edit(view({ viewOptions: options }), true)[1]).toBe('CREATE VIEW "shop"."v_paid" AS\nSELECT 2;');
+    }
+  });
+});
+
 describe('dropView', () => {
   test('drops the right kind without CASCADE', () => {
     expect(plan(dropView(view())).statements).toEqual(['DROP VIEW "shop"."v_paid";']);

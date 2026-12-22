@@ -53,7 +53,11 @@ interface Harness {
 function harness(
   pending: Record<string, PendingModifications>,
   results: (ns: Namespace, ops: DocumentOp[]) => DocumentOpResult[] | Error,
-  options: { collections?: CollectionSchema[]; reload?: () => Promise<void> } = {},
+  options: {
+    collections?: CollectionSchema[];
+    reload?: () => Promise<void>;
+    canSend?: () => boolean;
+  } = {},
 ): Harness {
   const collections = options.collections ?? [users, orders];
   const calls: Harness['calls'] = [];
@@ -68,6 +72,7 @@ function harness(
       if (out instanceof Error) throw out;
       return out;
     },
+    canSend: options.canSend ?? (() => true),
     stage: (id, update) => {
       staged[id] = update(staged[id] ?? emptyPending());
     },
@@ -89,7 +94,7 @@ describe('runDocumentApply', () => {
     const pending = { 'shop.users': deleting('1', '2') };
     const h = harness(pending, (_ns, ops) => ok(ops));
     const result = await runDocumentApply(bundles(pending), null, h.effects);
-    expect(result).toEqual({ applied: 2, failure: null, dropped: [] });
+    expect(result).toEqual({ applied: 2, failure: null, dropped: [], unsent: 0 });
     expect(h.calls[0].ns).toEqual({ database: 'shop', collection: 'users' });
     expect(h.staged['shop.users'].deletes).toEqual([]);
     expect(h.log).toEqual(['settle touched=shop.users dropped=']);
@@ -128,9 +133,45 @@ describe('runDocumentApply', () => {
       ns.collection === 'users' ? [{ ok: false, error: 'boom' }] : [{ ok: true }],
     );
     const result = await runDocumentApply(bundles(pending), null, h.effects);
-    expect(result).toEqual({ applied: 0, failure: 'boom', dropped: [] });
+    expect(result).toEqual({ applied: 0, failure: 'boom', dropped: [], unsent: 0 });
     expect(h.calls).toHaveLength(1);
     expect(h.log).toEqual(['settle touched= dropped=']);
+  });
+
+  test('sends nothing more once the connection may have moved, and settles what ran', async () => {
+    const pending = { 'shop.users': deleting('1'), 'shop.orders': deleting('8', '9') };
+    let here = true;
+    const h = harness(
+      pending,
+      (_ns, ops) => {
+        here = false;
+        return ok(ops);
+      },
+      { canSend: () => here },
+    );
+    const result = await runDocumentApply(bundles(pending), null, h.effects);
+    expect(h.calls.map((call) => call.ns.collection)).toEqual(['users']);
+    expect(result).toEqual({ applied: 1, failure: null, dropped: [], unsent: 2 });
+    expect(h.staged['shop.orders']).toEqual(pending['shop.orders']);
+    expect(h.log).toEqual(['settle touched=shop.users dropped=']);
+  });
+
+  test('counts what a failure leaves unsent once the connection may have moved', async () => {
+    const pending = { 'shop.users': deleting('1'), 'shop.orders': deleting('8', '9') };
+    for (const answer of [[{ ok: false, error: 'boom' }], new Error('boom')]) {
+      let here = true;
+      const h = harness(
+        pending,
+        () => {
+          here = false;
+          return answer;
+        },
+        { canSend: () => here },
+      );
+      const result = await runDocumentApply(bundles(pending), null, h.effects);
+      expect(result).toEqual({ applied: 0, failure: 'boom', dropped: [], unsent: 2 });
+      expect(h.calls).toHaveLength(1);
+    }
   });
 
   test('a successful drop is settled and reloads the schema', async () => {

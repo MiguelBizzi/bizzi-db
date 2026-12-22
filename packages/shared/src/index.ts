@@ -2,6 +2,7 @@ export type DatabaseDialect =
   | 'PostgreSQL'
   | 'MySQL'
   | 'SQLServer'
+  | 'Supabase'
   | 'MongoDB'
   | 'SQLite'
   | 'ClickHouse'
@@ -125,6 +126,8 @@ export interface RoutineDefinition {
   dataAccess?: string;
   /** SQL Server `EXECUTE AS` (`CALLER`, `SELF`, `OWNER`, or a user). */
   executeAs?: string;
+  /** The platform owns the structure. */
+  managed?: boolean;
 }
 
 export interface RoutineSource {
@@ -155,6 +158,58 @@ export interface TableSchema {
   isMaterialized?: boolean;
   /** MySQL `SQL SECURITY` (`DEFINER` or `INVOKER`). */
   sqlSecurity?: string;
+  /** The platform owns the structure. */
+  managed?: boolean;
+  rowsReadOnly?: boolean;
+  /** Absent when unknown or when the engine has no row level security. */
+  rowSecurity?: boolean;
+  policies?: PolicyDefinition[];
+  /**
+   * What the view's `WITH (...)` clause sets. Absent when unknown or when the engine does not
+   * report it; empty when the view sets none.
+   */
+  viewOptions?: ViewOption[];
+}
+
+export interface ViewOption {
+  name: string;
+  value: string;
+}
+
+export interface PolicyDefinition {
+  name: string;
+  command: 'ALL' | 'SELECT' | 'INSERT' | 'UPDATE' | 'DELETE';
+  permissive: boolean;
+  roles: string[];
+  usingExpr?: string;
+  checkExpr?: string;
+}
+
+/** Read apart, so that slow `details` never hold back the `essentials`. */
+export type PlatformGroup = 'essentials' | 'details';
+
+export interface PlatformOverview {
+  sections: PlatformSection[];
+}
+
+export interface PlatformSection {
+  id: string;
+  /** Set when the section could not be read; `metrics` and `items` are then empty. */
+  error?: string;
+  metrics: PlatformMetric[];
+  items: PlatformItem[];
+}
+
+export interface PlatformMetric {
+  key: string;
+  value: number;
+}
+
+export interface PlatformItem {
+  kind: string;
+  schema?: string;
+  name: string;
+  details: Record<string, string>;
 }
 
 export interface DatabaseSchema {
@@ -184,6 +239,7 @@ export type TabType =
   | 'metrics'
   | 'activity_log'
   | 'schema_designer'
+  | 'platform_overview'
   | 'function_designer'
   | 'view_designer'
   | 'collection_documents'

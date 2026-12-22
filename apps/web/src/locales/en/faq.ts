@@ -2,7 +2,7 @@ export const faq = {
   title: 'Frequently asked questions',
   databases: {
     q: 'Which databases does Bizzi DB support?',
-    a: 'PostgreSQL, MySQL, and SQL Server (2017 or newer, SQL login). Each has its own native Rust adapter, and all three share the same grid, SQL editor, ERD, and schema designer. Pick the engine when you add a connection.',
+    a: 'PostgreSQL, MySQL, SQL Server (2017 or newer, SQL login), MongoDB, and Supabase. Each runs on a native Rust adapter, and Supabase builds on the PostgreSQL one. The SQL databases share the grid, SQL editor, ERD, and schema designer; MongoDB opens collections in the same grid and takes shell commands in its query tab. Pick the engine when you add a connection.',
   },
   passwords: {
     q: 'Where are connection passwords stored?',
@@ -10,11 +10,11 @@ export const faq = {
   },
   offline: {
     q: 'Does it work offline?',
-    a: 'Yes. The desktop app does not need the internet to connect to local or private PostgreSQL, MySQL, and SQL Server instances. Checking for updates uses GitHub Releases when you ask it to.',
+    a: 'Yes. The desktop app does not need the internet to connect to local or private PostgreSQL, MySQL, SQL Server, and MongoDB servers, or to a local Supabase stack. Checking for updates uses GitHub Releases when you ask it to.',
   },
   ssh: {
     q: 'Can I connect through SSH?',
-    a: 'Yes. Each connection can open an SSH tunnel with a password or a private key. SSL modes are configured per profile.',
+    a: 'Yes. A connection can open an SSH tunnel with a password or a private key. A tunnel reaches a single host, so it does not work with mongodb+srv addresses or MongoDB connections that list several hosts. SSL modes are configured per profile.',
   },
   install: {
     q: 'How do I install it?',

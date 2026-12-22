@@ -1,6 +1,6 @@
 # Local databases
 
-`bun run db:up` starts Postgres, MySQL, SQL Server, and MongoDB and waits until each healthcheck passes. `bun run db:reset` drops the volumes and seeds again.
+`bun run db:up` starts Postgres, MySQL, SQL Server, MongoDB, and the Supabase-shaped Postgres and waits until each healthcheck passes. `bun run db:reset` drops the volumes and seeds again.
 
 | Engine | Host | Port | User | Password | Database |
 | --- | --- | --- | --- | --- | --- |
@@ -8,6 +8,7 @@
 | MySQL 8.4 | 127.0.0.1 | 3307 (`MYSQL_PORT`) | root | mysql | shop |
 | SQL Server 2022 | 127.0.0.1 | 1434 (`MSSQL_PORT`) | sa | `Mssql_dev_1` | shop |
 | MongoDB 8.0 | 127.0.0.1 | 27018 (`MONGO_PORT`) | root | mongo | (empty; auth source `admin`) |
+| Supabase (PostgreSQL 17) | 127.0.0.1 | 5434 (`SUPABASE_PORT`) | postgres | postgres | postgres |
 
 These passwords are for the local seed only.
 
@@ -28,3 +29,11 @@ The image is `mongo:8.0`. To start only this engine, run `docker compose up -d -
 The user `reader` / `reader` (auth source `admin`) has only the `read` role on `shop`: no `listDatabases` and nothing on `analytics`, like a least-privilege Atlas user. The user `limited` / `limited` (auth source `admin`) has the custom role `limitedReader`: `find` and `listCollections` on `shop` only, so `$collStats` and `listIndexes` are refused and introspection must still succeed.
 
 CI uses a plain `mongo:8.0` service container, which does not mount the init directory, so `.github/workflows/test.yml` installs `mongosh` and runs the same scripts in filename order against it. To seed a server you started yourself: `for f in docker/mongo/init/*.js; do mongosh "mongodb://root:mongo@127.0.0.1:27018/admin" --quiet --file "$f"; done`.
+
+## Supabase
+
+The service is a plain `postgres:17-alpine` that imitates the shape of a Supabase project: its schemas, their owner roles, the `supabase_realtime` publication, and what `postgres` may and may not do there. It does not run any Supabase service (no Auth, Storage, Realtime, PostgREST, or dashboard), and all rows are mock data. To start only this engine, run `docker compose up -d --wait supabase`.
+
+`docker/supabase/init/*.sql` run on the first start of an empty volume, as the superuser `supabase_admin` (password `postgres`). Connect as `postgres`, which is not a superuser and bypasses row level security, as on the platform. `limited` / `limited` can read `public` only. `04_overview.sql` adds what the Project Overview reads: API role settings, MFA factors, migrations, and plain tables that stand in for `pg_cron` and Vault, whose "secrets" are mock text that no query may return. `docker compose rm -sfv supabase` and removing the `supabase-data` volume reseeds it.
+
+CI runs the same scripts in filename order against a service container.

@@ -66,7 +66,10 @@ describe('EMPTY_CONTEXT', () => {
       collectionReadOnly: false,
       collectionIndexesReadOnly: false,
       fieldExpandable: false,
-      capabilities: { routines: true },
+      structureLocked: false,
+      policyTarget: false,
+      dashboardLink: false,
+      capabilities: { routines: true, platformOverview: false },
     });
   });
 });

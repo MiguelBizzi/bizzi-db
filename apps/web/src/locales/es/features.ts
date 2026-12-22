@@ -5,7 +5,7 @@ export const features = {
   kicker: 'Qué incluye la v{version}',
   title: 'El espacio de trabajo que tienes hoy',
   intro:
-    'SQL, tablas, esquema y conexiones, para PostgreSQL, MySQL y SQL Server, funcionando en tu máquina.',
+    'SQL, tablas, esquema y conexiones, para PostgreSQL, MySQL, SQL Server y Supabase, funcionando en tu máquina. MongoDB tiene sus propias vistas de documentos.',
   tableGrid: {
     title: 'Cuadrícula de tabla con cambios pendientes',
     body: 'Explora las filas con búsqueda, filtros y paginación. Edita las celdas directamente en la cuadrícula, inserta o elimina filas y revisa el SQL en el panel de cambios pendientes antes de que algo llegue a tu base de datos.',

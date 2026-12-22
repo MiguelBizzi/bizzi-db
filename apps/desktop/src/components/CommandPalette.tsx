@@ -15,8 +15,11 @@ import {
   ListChecks,
   SquareFunction,
   Workflow,
+  ExternalLink,
   Eye,
+  HardDrive,
   PanelLeft,
+  LayoutDashboard,
 } from 'lucide-react';
 import { DatabaseSchema, RoutineDefinition, TableSchema, SavedQuery } from '../types';
 import { knownRowCount } from '../lib/format';
@@ -36,12 +39,15 @@ interface CommandPaletteProps {
   /** The relational-only actions are omitted for other paradigms, which hides them. */
   onOpenErd?: () => void;
   onOpenMetrics?: () => void;
+  onOpenPlatformOverview?: () => void;
+  onOpenDashboard?: () => void;
   onOpenActivityLog: () => void;
   onOpenPendingChanges?: () => void;
   onOpenNewQuery: () => void;
   onSelectRoutine?: (routine: RoutineDefinition) => void;
   onNewRoutine?: () => void;
   onNewView?: () => void;
+  onNewBucket?: () => void;
   onToggleSidebar?: () => void;
   onSelectDatabase: (dbId: string) => void;
 }
@@ -60,12 +66,15 @@ const CommandPaletteBody: React.FC<CommandPaletteProps> = ({
   onSelectQuery,
   onOpenErd,
   onOpenMetrics,
+  onOpenPlatformOverview,
+  onOpenDashboard,
   onOpenActivityLog,
   onOpenPendingChanges,
   onOpenNewQuery,
   onSelectRoutine,
   onNewRoutine,
   onNewView,
+  onNewBucket,
   onToggleSidebar,
 }) => {
   const { t, systemFormat } = useI18n();
@@ -124,6 +133,21 @@ const CommandPaletteBody: React.FC<CommandPaletteProps> = ({
               },
             ]
           : []),
+        ...(onNewBucket
+          ? [
+              {
+                id: 'action-new-bucket',
+                label: t('palette.actions.newBucket'),
+                icon: HardDrive,
+                iconClass: 'text-purple-400',
+                shortcut: shortcutLabel('file.newBucket'),
+                run: () => {
+                  onNewBucket();
+                  onClose();
+                },
+              },
+            ]
+          : []),
         ...(onToggleSidebar
           ? [
               {
@@ -134,6 +158,36 @@ const CommandPaletteBody: React.FC<CommandPaletteProps> = ({
                 shortcut: shortcutLabel('view.toggleSidebar'),
                 run: () => {
                   onToggleSidebar();
+                  onClose();
+                },
+              },
+            ]
+          : []),
+        ...(onOpenPlatformOverview
+          ? [
+              {
+                id: 'action-platform',
+                label: t('palette.actions.platform'),
+                icon: LayoutDashboard,
+                iconClass: 'text-emerald-400',
+                shortcut: shortcutLabel('view.platform'),
+                run: () => {
+                  onOpenPlatformOverview();
+                  onClose();
+                },
+              },
+            ]
+          : []),
+        ...(onOpenDashboard
+          ? [
+              {
+                id: 'action-dashboard',
+                label: t('palette.actions.dashboard'),
+                icon: ExternalLink,
+                iconClass: 'text-emerald-400',
+                shortcut: shortcutLabel('view.dashboard'),
+                run: () => {
+                  onOpenDashboard();
                   onClose();
                 },
               },
@@ -200,9 +254,12 @@ const CommandPaletteBody: React.FC<CommandPaletteProps> = ({
       onOpenPendingChanges,
       onOpenErd,
       onOpenMetrics,
+      onOpenPlatformOverview,
+      onOpenDashboard,
       onOpenNewQuery,
       onNewRoutine,
       onNewView,
+      onNewBucket,
       onToggleSidebar,
     ]
   );

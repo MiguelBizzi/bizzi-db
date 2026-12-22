@@ -12,6 +12,7 @@ export const app = {
     newCollection: 'New Collection',
     newTable: 'New Table Schema',
     erd: 'Schema ERD',
+    platform: 'Project Overview',
     metrics: 'Database Metrics',
   },
   loading: 'Loading database schema…',
@@ -22,6 +23,7 @@ export const app = {
     selectTable: 'Select a table to inspect its schema.',
     routine: 'This routine no longer exists in the current schema.',
     view: 'This view no longer exists in the current schema.',
+    platform: 'This connection has no project overview.',
     closedTab: 'No closed tab to reopen',
   },
   errors: {
@@ -46,11 +48,17 @@ export const app = {
     collectionCreated: 'Created {name}',
     tableCreated: 'Table {name} created',
     connectionUpdated: 'Connection updated',
+    connectionUpdatedElsewhere:
+      'Connection updated. What is open stays on the previous database until you choose Reconnect.',
     signatureCopied: 'Signature copied',
     viewDefinitionCopied: 'View definition copied',
     tableSchemaCopied: 'Table schema copied',
     staged: 'Staged: {title}. Review it in Pending Changes.',
     stagedUpdated: 'Updated staged change: {title}. Review it in Pending Changes.',
+    accessChangesRemoved: {
+      one: 'Also removed {changes} staged access change for {name}.',
+      other: 'Also removed {changes} staged access changes for {name}.',
+    },
   },
   pending: {
     discarded: 'Change discarded',
@@ -59,6 +67,14 @@ export const app = {
       one: 'Discarded {changes} staged change: this connection now points to another database',
       other: 'Discarded {changes} staged changes: this connection now points to another database',
     },
+    stopped:
+      'Applied: {applied}. Not sent: {unsent}, because the connection was closed or reconnected in the meantime.',
+    appliedBeforeMove: 'Applied: {applied}, before the connection moved to another database.',
+    appliedBeforeClose: 'Applied: {applied}. The connection was closed or reconnected in the meantime.',
+  },
+  tableLoad: {
+    failed: 'Could not load this table',
+    retry: 'Retry',
   },
   staged: {
     deleteView: 'Delete {noun} {name}',

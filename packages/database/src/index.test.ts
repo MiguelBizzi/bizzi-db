@@ -28,7 +28,7 @@ describe('dialectMeta', () => {
     expect(dialectMeta('SQLServer')?.quoteIdent('a]b')).toBe('[a]]b]');
     expect(dialectMeta('MySQL')?.capabilities.transactionalDdl).toBe(false);
     expect(dialectMeta('SQLite')).toBeUndefined();
-    expect(SUPPORTED_DIALECTS.map((d) => d.id)).toEqual(['PostgreSQL', 'MySQL', 'SQLServer']);
+    expect(SUPPORTED_DIALECTS.map((d) => d.id)).toEqual(['PostgreSQL', 'MySQL', 'SQLServer', 'Supabase']);
   });
 });
 
@@ -43,6 +43,10 @@ describe('columnTypesFor', () => {
     expect(byId.jsonb?.sqlName).toBe('jsonb');
     expect(byId.custom?.params).toBe('custom');
     expect(types?.some((entry) => entry.id === 'text[]')).toBe(true);
+  });
+
+  test('gives Supabase the PostgreSQL catalog', () => {
+    expect(columnTypesFor('Supabase')).toBe(columnTypesFor('PostgreSQL')!);
   });
 
   test('returns undefined for dialects without a catalog', () => {

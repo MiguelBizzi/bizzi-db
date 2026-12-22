@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { defaultQuerySql, nextUntitledQueryTitle, queryErrorText, resultTabLabel } from './sqlQuery';
+import { defaultQuerySql, newQuerySql, nextUntitledQueryTitle, queryErrorText, resultTabLabel } from './sqlQuery';
 
 describe('defaultQuerySql', () => {
   test('qualifies schema and table with Postgres identifiers', () => {
@@ -16,6 +16,27 @@ describe('defaultQuerySql', () => {
 
   test('falls back to pg_catalog when no table is available', () => {
     expect(defaultQuerySql(undefined, 'PostgreSQL')).toBe('SELECT * FROM pg_catalog.pg_tables LIMIT 50;');
+  });
+});
+
+describe('newQuerySql', () => {
+  const authUsers = { schema: 'auth', name: 'users', managed: true };
+  const todos = { schema: 'public', name: 'todos' };
+  const posts = { schema: 'public', name: 'posts' };
+
+  test('starts from the first table the platform does not own', () => {
+    expect(newQuerySql([authUsers, todos, posts], 'Supabase')).toBe('SELECT * FROM "public"."todos" LIMIT 50;');
+  });
+
+  test('uses the empty editor text when the platform owns every table', () => {
+    expect(newQuerySql([authUsers], 'Supabase')).toBe(defaultQuerySql(undefined, 'Supabase'));
+  });
+
+  test('starts from the first table when nothing is managed', () => {
+    for (const dialect of ['PostgreSQL', 'MySQL', 'SQLServer'] as const) {
+      expect(newQuerySql([posts, todos], dialect)).toBe(defaultQuerySql(posts, dialect));
+      expect(newQuerySql([], dialect)).toBe(defaultQuerySql(undefined, dialect));
+    }
   });
 });
 

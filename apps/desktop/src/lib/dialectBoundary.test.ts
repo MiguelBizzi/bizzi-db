@@ -22,8 +22,14 @@ function stripComments(text: string): string {
   return text.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '');
 }
 
-const ENGINE_COMPARE =
-  /(?:===|!==)\s*['"](?:PostgreSQL|MySQL|SQLServer|MongoDB)['"]|['"](?:PostgreSQL|MySQL|SQLServer|MongoDB)['"]\s*(?:===|!==)/;
+const ENGINE = `['"](?:PostgreSQL|MySQL|SQLServer|Supabase|MongoDB)['"]`;
+const ENGINE_COMPARE = new RegExp(
+  `(?:===|!==)\\s*${ENGINE}|${ENGINE}\\s*(?:===|!==)|\\bcase\\s+${ENGINE}|\\.(?:includes|has)\\(\\s*${ENGINE}`,
+);
+
+/** Engines may be keys of a table looked up by family; a platform's own facts belong in its metadata. */
+const PLATFORM_KEY = /^\s*['"]?Supabase['"]?\s*:/m;
+const PLATFORM_KEY_ALLOWED = ['components/icons/EngineLogo.tsx'];
 
 describe('dialect boundary', () => {
   test('shared UI does not import the PostgreSQL module', () => {
@@ -51,6 +57,28 @@ describe('dialect boundary', () => {
       }
     }
     expect(offenders).toEqual([]);
+  });
+
+  test('shared code does not look up a platform by name', () => {
+    const offenders = files(root)
+      .filter((path) => PLATFORM_KEY.test(stripComments(readFileSync(path, 'utf8'))))
+      .map((path) => relative(root, path).replaceAll('\\', '/'));
+    expect(offenders).toEqual(PLATFORM_KEY_ALLOWED);
+  });
+
+  test.each([
+    "if (dialect === 'Supabase') {",
+    "switch (dialect) { case 'Supabase': return 1; }",
+    "['Supabase', 'Neon'].includes(dialect) || names.includes('Supabase')",
+    'platforms.has("Supabase")',
+  ])('notices the engine branch in %s', (code) => {
+    expect(ENGINE_COMPARE.test(code)).toBe(true);
+  });
+
+  test('notices a platform key and leaves text alone', () => {
+    expect(PLATFORM_KEY.test("const HINTS = {\n  Supabase: 'x',\n};")).toBe(true);
+    const text = "hint: 'Open Supabase: buckets', supabase: { mode: 'case Supabase' }";
+    expect(PLATFORM_KEY.test(text) || ENGINE_COMPARE.test(text)).toBe(false);
   });
 
   test('shared code does not emit engine SQL literals', () => {

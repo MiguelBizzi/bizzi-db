@@ -789,3 +789,38 @@ async fn session_matches_the_shared_conformance_suite() {
     .await
     .expect("postgres conformance");
 }
+
+/// Every object key in the serialized schema, at any depth.
+fn json_keys(value: &serde_json::Value, keys: &mut std::collections::BTreeSet<String>) {
+    match value {
+        serde_json::Value::Object(map) => {
+            for (key, value) in map {
+                keys.insert(key.clone());
+                json_keys(value, keys);
+            }
+        }
+        serde_json::Value::Array(items) => items.iter().for_each(|item| json_keys(item, keys)),
+        _ => {}
+    }
+}
+
+#[tokio::test]
+#[ignore = "requires local Postgres (bun run db:up / TEST_PG=1)"]
+async fn introspect_has_no_platform_fields() {
+    let schema = connect().await.introspect().await.expect("introspect");
+    assert!(!schema.tables.is_empty());
+    let mut keys = Default::default();
+    json_keys(
+        &serde_json::to_value(&schema).expect("serialize"),
+        &mut keys,
+    );
+    for field in [
+        "managed",
+        "rowsReadOnly",
+        "rowSecurity",
+        "policies",
+        "viewOptions",
+    ] {
+        assert!(!keys.contains(field), "{field}");
+    }
+}

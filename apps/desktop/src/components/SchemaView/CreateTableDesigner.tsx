@@ -16,12 +16,14 @@ import {
   validatorFromFields,
   type ValidatorField,
 } from "../../lib/document/validator";
-import { tableDdlFor } from "../../lib/ddl/registry";
+import { accessDdlFor, tableDdlFor } from "../../lib/ddl/registry";
+import { createTableScript } from "../../lib/accessChanges";
 import {
   emptyNewTableColumn,
   validateNewTable,
   type NewTableColumn,
 } from "../../lib/schemaChange";
+import { creatableSchemas } from "../../lib/schemaScope";
 import { Checkbox } from "../ui/Checkbox";
 import { Select } from "../ui/Select";
 import { ColumnDraftFields } from "./ColumnDraftFields";
@@ -95,7 +97,7 @@ const SqlTableDesigner: React.FC<SqlTableDesignerProps> = ({
   const { t } = useI18n();
   const types = useMemo(() => columnTypesFor(dialect) ?? [], [dialect]);
   const schemas = useMemo(() => {
-    const names = Array.from(new Set(tables.map((entry) => entry.schema)));
+    const names = creatableSchemas(tables);
     const fallback = dialectModule(dialect)?.defaultSchema ?? "public";
     if (fallback && !names.includes(fallback)) names.unshift(fallback);
     return names;
@@ -114,6 +116,7 @@ const SqlTableDesigner: React.FC<SqlTableDesignerProps> = ({
     initialColumns(dialect),
   );
   const [showErrors, setShowErrors] = useTabFormState(tabId, "showErrors", false);
+  const [rowSecurity, setRowSecurity] = useTabFormState(tabId, "rowSecurity", true);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
@@ -130,10 +133,15 @@ const SqlTableDesigner: React.FC<SqlTableDesignerProps> = ({
   const sql = useMemo(
     () =>
       name.trim() && columns.length > 0 && columns.every((c) => c.name.trim())
-        ? (tableDdlFor(dialect)?.buildCreateTableSql(ref, columns, types) ?? "")
+        ? createTableScript(
+            tableDdlFor(dialect)?.buildCreateTableSql(ref, columns, types) ?? "",
+            ref,
+            dialect,
+            rowSecurity,
+          )
         : "",
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [schema, name, columns, types],
+    [schema, name, columns, types, rowSecurity],
   );
   const readOnly = disabled || types.length === 0;
 
@@ -156,6 +164,7 @@ const SqlTableDesigner: React.FC<SqlTableDesignerProps> = ({
       onCreated?.({ schema, name: name.trim() });
       setName("");
       setColumns(initialColumns(dialect));
+      setRowSecurity(true);
       setShowErrors(false);
     } catch (error: unknown) {
       setSubmitError(
@@ -332,6 +341,17 @@ const SqlTableDesigner: React.FC<SqlTableDesignerProps> = ({
             );
           })}
         </div>
+
+        {accessDdlFor(dialect) && (
+          <label className="flex items-center gap-2 text-xs font-mono">
+            <Checkbox
+              checked={rowSecurity}
+              onCheckedChange={setRowSecurity}
+              aria-label={t("schema.createTable.rowSecurity")}
+            />
+            {t("schema.createTable.rowSecurity")}
+          </label>
+        )}
 
         <div className="rounded-xl bg-background border border-primary/20 p-2.5 space-y-1">
           <div className="text-[10px] font-bold uppercase tracking-wider text-primary">

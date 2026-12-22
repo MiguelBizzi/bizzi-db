@@ -4,6 +4,7 @@ export const commonEn = {
     mysql: 'MySQL',
     sqlserver: 'SQL Server',
     mongodb: 'MongoDB',
+    supabase: 'Supabase',
   },
   terms: {
     table: 'Table',

@@ -8,7 +8,8 @@ import { useMotionPreference } from '../../lib/motionPreference';
 
 const ENTER_EXIT = enterTransition(DURATION.base);
 
-export function Toaster() {
+/** `aboveFooter` keeps the buttons at the bottom of an open drawer in reach. */
+export function Toaster({ aboveFooter }: { aboveFooter: boolean }) {
   const [toasts, setToasts] = useState<Toast[]>([]);
   const { reduced: reduceMotion } = useMotionPreference();
 
@@ -19,7 +20,9 @@ export function Toaster() {
   const transition = reduceMotion ? { duration: 0 } : ENTER_EXIT;
 
   return createPortal(
-    <div className="fixed bottom-4 right-4 z-[300] flex flex-col-reverse gap-2 w-[min(20rem,calc(100vw-2rem))] pointer-events-none">
+    <div
+      className={`fixed ${aboveFooter ? 'bottom-[4.5rem]' : 'bottom-4'} right-4 z-[300] flex flex-col-reverse gap-2 w-[min(20rem,calc(100vw-2rem))] pointer-events-none`}
+    >
       <AnimatePresence>
         {toasts.map((item) => (
           <motion.div

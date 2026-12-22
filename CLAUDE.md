@@ -1,6 +1,6 @@
 # Bizzi DB
 
-You are working in the Bizzi DB repository: a local PostgreSQL, MySQL, SQL Server, and MongoDB desktop client. Act as a senior engineer on this codebase. Match the existing architecture. Do not introduce a second state library, a second SQL path, or a second way to register menus.
+You are working in the Bizzi DB repository: a local PostgreSQL, MySQL, SQL Server, MongoDB, and Supabase desktop client. Act as a senior engineer on this codebase. Match the existing architecture. Do not introduce a second state library, a second SQL path, or a second way to register menus.
 
 `AGENTS.md` is the shared map (structure, call flow, quirks). This file is how to work in Claude. `.claude/rules/` is loaded automatically and overrides a looser reading of either doc. `.cursor/rules/*.mdc` are symlinks of those rules.
 
@@ -26,10 +26,11 @@ The marketing site is `apps/web`. It does not talk to databases.
 - `packages/i18n` — `@db/i18n`: locales, detection, translator, formatters, React provider, shared `common` catalog, glossary, catalog checks. Each app keeps its own catalogs in `src/locales/<locale>/`; every user-visible string goes through them in all three locales.
 - `crates/core` — `Adapter`, `Session`, `SqlDialect`, validation, query errors, statement splitting.
 - `crates/postgres`, `crates/mysql`, `crates/mssql` — sessions. Catalog SQL, filters, value decoding, driver errors mapped to `QueryError`.
+- `crates/supabase` — `SupabaseAdapter`, which wraps the Postgres adapter and session: endpoint rules, managed schemas, row level security, project overview.
 - `crates/storage` — `workspace.sqlite` and secrets (keychain or `secrets.json`).
 - `apps/desktop/src/lib/document/`, `components/DocumentView/` — everything MongoDB-specific in the UI: the typed document tree, shell-syntax parsing helpers, the document tab. Shared UI never branches on an engine name.
 - `crates/mongo` — `MongoAdapter` and its `DocumentSession`: introspection, find, edit, indexes, export, shell-syntax parser. BSON never leaves this crate; documents cross IPC as a typed ordered tree.
-- `docker/` — Postgres 16 on 127.0.0.1:5433 (`postgres`/`postgres`), MySQL 8.4 on 127.0.0.1:3307 (`root`/`mysql`), SQL Server 2022 on 127.0.0.1:1434 (`sa` / `Mssql_dev_1`, database `shop`), and MongoDB 8.0 on 127.0.0.1:27018 (`root`/`mongo`, databases `shop` and `analytics`; `reader` and `limited` are least-privilege users). The SQL Server image is x86-64 only.
+- `docker/` — Postgres 16 on 127.0.0.1:5433 (`postgres`/`postgres`), MySQL 8.4 on 127.0.0.1:3307 (`root`/`mysql`), SQL Server 2022 on 127.0.0.1:1434 (`sa` / `Mssql_dev_1`, database `shop`), and MongoDB 8.0 on 127.0.0.1:27018 (`root`/`mongo`, databases `shop` and `analytics`; `reader` and `limited` are least-privilege users). A Supabase-shaped Postgres 17 is on 127.0.0.1:5434 (`postgres`/`postgres`); no Supabase service runs behind it. The SQL Server image is x86-64 only.
 - `docs/adding-a-database.md` — the only path for a new engine.
 - `docs/adding-a-language.md` — the only path for a new locale. `docs/localization.md` is the translation style guide.
 
@@ -49,14 +50,14 @@ The native menu reads a derived `CommandContext`, not React state. Focused grids
 component or App.tsx
   → @db/core or @db/storage invoke()
   → Tauri command in src-tauri/src/lib.rs
-  → PostgresAdapter, MysqlAdapter, or MssqlAdapter
+  → PostgresAdapter, MysqlAdapter, MssqlAdapter, or SupabaseAdapter
   → Session (introspect, execute, query_page, preview, routine_source)
 
   → MongoAdapter (document commands, via document_session_for)
   → DocumentSession (introspect, find, edit, indexes, export)
 ```
 
-`adapter_for` returns PostgreSQL, MySQL, or SQL Server; MongoDB is a second paradigm, so its commands go through `document_session_for` to a `DocumentSession` and a relational command refuses a document connection (and the reverse). `sql_dialect_for` picks the splitter used for paging and for editor statement ranges (UTF-16 offsets).
+`adapter_for` returns PostgreSQL, MySQL, SQL Server, or Supabase (PostgreSQL underneath); MongoDB is a second paradigm, so its commands go through `document_session_for` to a `DocumentSession` and a relational command refuses a document connection (and the reverse). `sql_dialect_for` picks the splitter used for paging and for editor statement ranges (UTF-16 offsets).
 
 SQL the user typed is sent unchanged. `query_execute` must stay unrestricted. SQL the app builds (filters, preview, DDL, DML) quotes identifiers and escapes literals for that engine. PostgreSQL uses double quotes. MySQL uses backticks, and its string literals also escape `\`. Postgres filters send untyped literals so the column type coerces them; leave that path alone. New engines should bind parameters.
 
@@ -92,7 +93,7 @@ Run `bun run test` before you consider a change done. Run `bun run test:all` whe
 
 ## Quirks
 
-- `SslMode::Require` is TLS that accepts invalid certificates. `Enabled` verifies. `Disabled` is plain TCP. Both engines share this. `SECURITY.md` is the threat model; where it disagrees with `SslMode`, follow the code.
+- `SslMode::Require` is TLS that accepts invalid certificates. `Enabled` verifies. `Disabled` is plain TCP. Every engine shares this. `SECURITY.md` is the threat model; where it disagrees with `SslMode`, follow the code.
 - CodeMirror and Lezer packages must resolve to one copy. A second copy throws when the editor mounts or drops syntax colors. Root `package.json` `overrides` pin them. Do not bump one package past the pin.
 - MySQL's database field may be empty; the sidebar then lists every user database. PostgreSQL requires a database name. MySQL DDL commits implicitly.
 - Linux and Windows show the menu as a popup. Do not attach a native menu bar there. Linux Quit is the `app.quit` command.

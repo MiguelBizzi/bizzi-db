@@ -169,6 +169,8 @@ describe('COMMANDS registry invariants', () => {
         'file.newView',
         'file.newFunction',
         'file.newIndex',
+        'file.newPolicy',
+        'file.newBucket',
         'conn.switch',
         'conn.back',
         'conn.edit',
@@ -178,6 +180,8 @@ describe('COMMANDS registry invariants', () => {
         'view.palette',
         'view.toggleSidebar',
         'view.erd',
+        'view.platform',
+        'view.dashboard',
         'view.metrics',
         'view.activity',
         'view.nextTab',
@@ -259,6 +263,8 @@ describe('COMMANDS registry invariants', () => {
       ['file.newView', 'New View…', 'CmdOrCtrl+Alt+V'],
       ['file.newFunction', 'New Function…', 'CmdOrCtrl+Alt+F'],
       ['file.newIndex', 'New Index…', 'CmdOrCtrl+Shift+I'],
+      ['file.newPolicy', 'New Policy', 'CmdOrCtrl+Alt+R'],
+      ['file.newBucket', 'New Storage Bucket…', 'CmdOrCtrl+Alt+B'],
       ['conn.switch', 'Switch Connection…', undefined],
       ['conn.back', 'Back to Connections', undefined],
       ['conn.edit', 'Edit Connection…', undefined],
@@ -317,10 +323,39 @@ describe('isCommandEnabled', () => {
     ['file.newFunction', { connectionOpen: true, paradigm: 'relational' }, true],
     ['file.newFunction', { connectionOpen: true, capabilities: { routines: false } }, false],
     ['file.newFunction', { connectionOpen: false, capabilities: { routines: true } }, false],
+    ['file.newIndex', { connectionOpen: true, activeTabType: 'table_data' }, true],
+    ['file.newIndex', { connectionOpen: true, activeTabType: 'table_data', structureLocked: true }, false],
+    ['file.newPolicy', { connectionOpen: true, policyTarget: true }, true],
+    ['file.newPolicy', { connectionOpen: true, policyTarget: true, structureLocked: true }, true],
+    ['file.newPolicy', { connectionOpen: true }, false],
+    ['file.newPolicy', { connectionOpen: false, policyTarget: true }, false],
+    ['file.newPolicy', { connectionOpen: true, policyTarget: true, modalOpen: true }, false],
+    ['file.newIndex', { connectionOpen: true, activeTabType: 'schema_designer', structureLocked: true }, false],
     ['file.newQuery', { connectionOpen: true }, true],
     ['file.newQuery', {}, false],
     ['view.erd', { connectionOpen: true, paradigm: 'relational' }, true],
     ['view.erd', {}, false],
+    ['view.platform', { connectionOpen: true, capabilities: { routines: true, platformOverview: true } }, true],
+    ['view.platform', { connectionOpen: true }, false],
+    ['file.newBucket', { connectionOpen: true, capabilities: { routines: true, platformOverview: true } }, true],
+    ['file.newBucket', { connectionOpen: true }, false],
+    ['file.newBucket', { connectionOpen: false, capabilities: { routines: true, platformOverview: true } }, false],
+    [
+      'file.newBucket',
+      { connectionOpen: true, modalOpen: true, capabilities: { routines: true, platformOverview: true } },
+      false,
+    ],
+    ['view.platform', { connectionOpen: false, capabilities: { routines: true, platformOverview: true } }, false],
+    [
+      'view.platform',
+      { connectionOpen: true, modalOpen: true, capabilities: { routines: true, platformOverview: true } },
+      false,
+    ],
+    ['view.dashboard', { connectionOpen: true, dashboardLink: true }, true],
+    ['view.dashboard', { connectionOpen: true }, false],
+    ['view.dashboard', { connectionOpen: false, dashboardLink: true }, false],
+    ['view.dashboard', { connectionOpen: true, dashboardLink: true, modalOpen: true }, false],
+    ['conn.refreshTable', { activeTabType: 'platform_overview' }, true],
     ['view.toggleSidebar', { connectionOpen: true }, true],
     ['view.toggleSidebar', {}, false],
     ['view.toggleSidebar', { connectionOpen: true, modalOpen: true }, false],
@@ -686,6 +721,19 @@ describe('menuState for realistic app contexts', () => {
     for (const id of ['view.erd', 'view.toggleSidebar', 'view.metrics', 'view.activity', 'file.newQuery', 'query.review']) {
       expect(state.enabled[id]).toBe(false);
     }
+  });
+});
+
+describe('the Project Overview commands', () => {
+  test('Refresh Table reads Refresh Overview on the overview tab', () => {
+    expect(commandLabel('conn.refreshTable', tEn, ctx({ activeTabType: 'platform_overview' }))).toBe('Refresh Overview');
+  });
+
+  test('View Project Overview is bound to CmdOrCtrl+Alt+P', () => {
+    expect(commandById('view.platform').accelerator).toBe('CmdOrCtrl+Alt+P');
+    expect(commandLabel('view.platform', tEn)).toBe('Project Overview');
+    expect(commandById('view.dashboard').accelerator).toBe('CmdOrCtrl+Alt+O');
+    expect(commandLabel('view.dashboard', tEn)).toBe('Open Supabase Dashboard');
   });
 });
 

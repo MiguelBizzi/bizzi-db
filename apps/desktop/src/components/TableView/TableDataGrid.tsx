@@ -29,6 +29,8 @@ import {
   type DatabaseDialect,
 } from "../../types";
 import { TableToolbar, type FilterDraftRequest } from "./TableToolbar";
+import { ReadOnlyNotice } from "../ui/ReadOnlyNotice";
+import { rowsReadOnlyReason } from "../../lib/schemaScope";
 import type { FilterExpressionInputHandle } from "./FilterExpressionInput";
 import { registerScope, type CommandScope } from "../../lib/commands/commandBus";
 import { Checkbox } from "../ui/Checkbox";
@@ -326,6 +328,7 @@ export const TableDataGrid: React.FC<TableDataGridProps> = ({
     [format],
   );
   const isQuery = variant === "query";
+  const lockedRowsReason = rowsReadOnlyReason(table, t);
   const paged = !isQuery || pagination !== undefined;
   const [searchInput, setSearchInput] = useState("");
   const searchTerm = useDebouncedValue(searchInput);
@@ -783,7 +786,7 @@ export const TableDataGrid: React.FC<TableDataGridProps> = ({
     }
     const text = cellCodec.editText(display, column);
     const target = column.foreignKey
-      ? resolveReferencedTable(tables, table, column.foreignKey)
+      ? resolveReferencedTable(tables, table, column.foreignKey, dialect)
       : undefined;
     if (column.foreignKey && target) {
       setEditingCell(null);
@@ -934,7 +937,7 @@ export const TableDataGrid: React.FC<TableDataGridProps> = ({
     event.preventDefault();
     event.stopPropagation();
     const gen = ++fkLookupGen.current;
-    const target = resolveReferencedTable(tables, table, fk);
+    const target = resolveReferencedTable(tables, table, fk, dialect);
     setFkFloater({
       targetTableName: fk.targetTable,
       targetColumn: fk.targetColumn,
@@ -1077,6 +1080,8 @@ export const TableDataGrid: React.FC<TableDataGridProps> = ({
         paradigm={paradigm}
         exportMenu={exportMenu}
       />
+
+      {lockedRowsReason && <ReadOnlyNotice message={lockedRowsReason} />}
 
       {body !== undefined && (
         <div className="flex-1 min-h-0 flex flex-col">{body}</div>

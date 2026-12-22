@@ -144,6 +144,8 @@ jobs:
       - run: cargo fmt --check
       # db-desktop needs the Linux webview libraries, so its clippy runs in the macOS build job and unit-linux.
       - run: cargo clippy --workspace --exclude db-desktop --all-targets --locked -- -D warnings
+      # Compiles the cloud tests, which only run by hand against a real project.
+      - run: cargo clippy -p db-supabase --features cloud-tests --all-targets --locked -- -D warnings
       - name: Test the DCO check
         run: bash .github/scripts/check-dco.test.sh
       - name: Test the changed-areas rules
@@ -226,6 +228,19 @@ jobs:
           --health-timeout 10s
           --health-retries 30
           --health-start-period 10s
+      supabase:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: supabase_admin
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: postgres
+        ports:
+          - 5434:5432
+        options: >-
+          --health-cmd "pg_isready -U supabase_admin -d postgres"
+          --health-interval 2s
+          --health-timeout 5s
+          --health-retries 30
     env:
       TEST_PG: "1"
       TEST_PG_HOST: 127.0.0.1
@@ -249,6 +264,11 @@ jobs:
       TEST_MONGO_PORT: "27018"
       TEST_MONGO_USER: root
       TEST_MONGO_PASSWORD: mongo
+      TEST_SUPABASE_HOST: 127.0.0.1
+      TEST_SUPABASE_PORT: "5434"
+      TEST_SUPABASE_USER: postgres
+      TEST_SUPABASE_PASSWORD: postgres
+      TEST_SUPABASE_DB: postgres
     steps:
       - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
@@ -291,10 +311,18 @@ jobs:
           for f in docker/mongo/init/*.js; do
             mongosh "mongodb://root:${TEST_MONGO_PASSWORD}@127.0.0.1:27018/admin" --quiet --file "$f"
           done
+      - name: Seed Supabase
+        env:
+          PGPASSWORD: postgres
+        run: |
+          for f in docker/supabase/init/*.sql; do
+            psql -h 127.0.0.1 -p 5434 -U supabase_admin -d postgres -v ON_ERROR_STOP=1 -f "$f"
+          done
       - run: cargo test -p db-postgres --locked -- --include-ignored
       - run: cargo test -p db-mysql --locked -- --include-ignored
       - run: cargo test -p db-mssql --locked -- --include-ignored
       - run: cargo test -p db-mongo --locked -- --include-ignored
+      - run: cargo test -p db-supabase --locked -- --include-ignored
 
   # Compile check on every platform a contributor might use. Only macOS ships installers today.
   build:

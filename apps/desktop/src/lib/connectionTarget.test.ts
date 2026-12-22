@@ -1,6 +1,12 @@
 import { describe, expect, test } from 'bun:test';
-import type { ConnectionProfile } from '../types';
-import { connectionTarget } from './connectionTarget';
+import type { ConnectionProfile, DatabaseSchema } from '../types';
+import {
+  connectionTarget,
+  pointsElsewhere,
+  targetLabel,
+  unloadedByMove,
+  withOpenedAddress,
+} from './connectionTarget';
 
 const staging: ConnectionProfile = {
   id: 'c1',
@@ -56,5 +62,89 @@ describe('connectionTarget', () => {
     const a = { ...staging, params: { srv: 'true', hosts: 'b' } };
     const b = { ...staging, params: { hosts: 'b', srv: 'true' } };
     expect(connectionTarget(a)).toBe(connectionTarget(b));
+  });
+});
+
+describe('connectionTarget on the Supabase shared pooler', () => {
+  const host = 'aws-0-eu-west-1.pooler.supabase.com';
+  const pooled = { ...staging, dialect: 'Supabase', host, database: 'postgres', user: 'postgres.refa' } as ConnectionProfile;
+  const profiles = [
+    ['Supabase', pooled],
+    ['PostgreSQL', { ...pooled, dialect: 'PostgreSQL' } as ConnectionProfile],
+  ] as const;
+  const to = (from: ConnectionProfile, edit: Partial<ConnectionProfile>) =>
+    connectionTarget({ ...from, ...edit });
+
+  test.each(profiles)('changes with the project of a %s profile', (_, from) => {
+    expect(to(from, { user: 'postgres.refb' })).not.toBe(connectionTarget(from));
+    expect(to(from, { user: 'postgres.refb', host: host.toUpperCase() })).not.toBe(connectionTarget(from));
+  });
+
+  test.each(profiles)('stays the same for another role of a %s profile', (_, from) => {
+    expect(to(from, { user: 'app.refa' })).toBe(connectionTarget(from));
+    expect(to(from, { user: 'reporting.readonly.refa' })).toBe(connectionTarget(from));
+  });
+
+  test('reads the host whatever its case', () => {
+    expect(to(pooled, { host: host.toUpperCase() })).toBe(connectionTarget(pooled));
+  });
+
+  test.each(['db.refa.supabase.co', 'staging.local', 'pooler.supabase.com.evil.com'])(
+    'ignores the user on %s',
+    (other) => {
+      const from = { ...pooled, host: other };
+      expect(to(from, { user: 'postgres.refb' })).toBe(connectionTarget(from));
+    },
+  );
+});
+
+describe('a saved edit of an open connection', () => {
+  const production = { ...staging, host: 'production.local', port: 5433, environment: 'production' } as ConnectionProfile;
+  const loaded = { id: 'c1', connectionHost: 'production.local', connectionPort: 5433, environment: 'production' } as DatabaseSchema;
+
+  test('points elsewhere only when it changes the database reached', () => {
+    expect(pointsElsewhere(staging, production)).toBe(true);
+    expect(pointsElsewhere(staging, { ...staging, name: 'Renamed', poolSize: 2 })).toBe(false);
+    expect(pointsElsewhere(undefined, production)).toBe(false);
+  });
+
+  test('leaves the loaded schema with the address its data came from', () => {
+    expect(withOpenedAddress(loaded, staging, production)).toMatchObject({
+      connectionHost: 'staging.local',
+      connectionPort: 5432,
+      environment: 'staging',
+    });
+  });
+
+  test('that reaches the same database shows its new environment', () => {
+    const relabelled = { ...staging, environment: 'production' } as ConnectionProfile;
+    const schema = { ...loaded, connectionHost: 'staging.local' };
+    expect(withOpenedAddress(schema, staging, relabelled)).toBe(schema);
+    expect(withOpenedAddress(schema, undefined, relabelled)).toBe(schema);
+  });
+});
+
+describe('targetLabel', () => {
+  test('tells apart the addresses one connection can have', () => {
+    expect(targetLabel(staging)).toBe('staging.local:5432/shop');
+    expect(targetLabel({ ...staging, database: '' })).toBe('staging.local:5432');
+    expect(targetLabel(tunnelled)).toBe('bastion-a > staging.local:5432/shop');
+  });
+
+  test('names the project on the shared pooler, where the host is the same for all', () => {
+    const pooled = { ...staging, host: 'aws-0-eu-west-1.pooler.supabase.com', user: 'postgres.refa' };
+    expect(targetLabel(pooled)).toBe('refa');
+  });
+});
+
+describe('unloadedByMove', () => {
+  test('is true when the open connection reaches another database', () => {
+    expect(unloadedByMove({ moved: true, openId: 'c1', id: 'c1' })).toBe(true);
+  });
+
+  test('is false for a plain reconnect, or a move of a connection that is not open', () => {
+    expect(unloadedByMove({ moved: false, openId: 'c1', id: 'c1' })).toBe(false);
+    expect(unloadedByMove({ moved: true, openId: 'c2', id: 'c1' })).toBe(false);
+    expect(unloadedByMove({ moved: true, openId: null, id: 'c1' })).toBe(false);
   });
 });

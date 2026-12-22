@@ -1,6 +1,6 @@
 # Bizzi DB — guide for coding agents
 
-Bizzi DB is a local desktop client for PostgreSQL, MySQL, SQL Server, and MongoDB. There is no application server and no account. The React UI talks to Rust over Tauri IPC. Connections, query history, and saved SQL live in a local SQLite file. Passwords live in the OS keychain or a user-only secrets file, never in SQLite.
+Bizzi DB is a local desktop client for PostgreSQL, MySQL, SQL Server, MongoDB, and Supabase. There is no application server and no account. The React UI talks to Rust over Tauri IPC. Connections, query history, and saved SQL live in a local SQLite file. Passwords live in the OS keychain or a user-only secrets file, never in SQLite.
 
 Read this file before changing code. The same constraints are enforced by `.claude/rules/` (Claude) and `.cursor/rules/` (Cursor; those files are symlinks of the Claude rules).
 
@@ -8,11 +8,11 @@ Read this file before changing code. The same constraints are enforced by `.clau
 
 - Desktop UI: React 19, TypeScript, Vite, Tailwind 4, CodeMirror 6, Motion. Package `apps/desktop` (`desktop`).
 - Shell: Tauri 2.2 (`apps/desktop/src-tauri`, crate `db-desktop`). Bundle id `com.bizzidb.app` is locked; it is the app-data path, keychain service, and updater identity.
-- Engines: `db-core`, `db-postgres` (tokio-postgres), `db-mysql` (mysql_async), `db-mssql` (tiberius), `db-mongo` (mongodb driver).
+- Engines: `db-core`, `db-postgres` (tokio-postgres), `db-mysql` (mysql_async), `db-mssql` (tiberius), `db-mongo` (mongodb driver), `db-supabase` (wraps `db-postgres`).
 - Local persistence: `db-storage` (rusqlite + keyring).
 - Shared TS packages: `@db/shared` (DTOs), `@db/database` (dialect modules), `@db/core` (IPC wrappers), `@db/storage` (saved-query IPC), `@db/i18n` (localization: English, Brazilian Portuguese, Spanish).
 - Marketing site: `apps/web`. It is not the product.
-- Tooling: Bun 1.3 workspaces, Turborepo, Rust 1.88, Cargo workspace. Versions in the root `package.json`, `[workspace.package]` in `Cargo.toml`, and `apps/desktop/src-tauri/tauri.conf.json` move together (currently 0.1.27).
+- Tooling: Bun 1.3 workspaces, Turborepo, Rust 1.88, Cargo workspace. Versions in the root `package.json`, `[workspace.package]` in `Cargo.toml`, and `apps/desktop/src-tauri/tauri.conf.json` move together (currently 0.1.31).
 - Tests: `bun test` for TypeScript, `cargo test` for Rust. No Cypress, Playwright, or Tauri window drivers.
 
 ## Directory map
@@ -25,6 +25,7 @@ apps/desktop/src/lib/commands/    menu registry, menu model, keyboard, command b
 apps/desktop/src/lib/ddl/         SQL the app builds, split by engine (postgres/, mysql/, sqlserver/)
 apps/desktop/src/lib/document/    MongoDB: typed document tree, edit text, shell-syntax helpers
 apps/desktop/src/components/DocumentView/  MongoDB document list, editor, indexes, query tab
+apps/desktop/src/components/PlatformView/  Project Overview tab (platforms such as Supabase)
 apps/desktop/src-tauri/src/lib.rs Tauri commands, adapter selection, session map
 apps/desktop/src-tauri/permissions/app.toml   IPC allowlist
 packages/shared/src/index.ts      TypeScript DTOs (camelCase, mirrors Rust serde)
@@ -39,8 +40,9 @@ crates/postgres/src/              Postgres session, catalog, filters, values, er
 crates/mysql/src/                 MySQL session, catalog, filters, values, DELIMITER splitter
 crates/mssql/src/                 SQL Server session, catalog, filters, values
 crates/mongo/src/                 MongoDB session, introspection, edits, indexes, export, shell parser
+crates/supabase/src/              wraps Postgres: endpoint rules, managed schemas, RLS and policies, overview
 crates/storage/src/               workspace.sqlite and secrets
-docker/                           Postgres 16, MySQL 8.4, SQL Server 2022, and MongoDB 8.0 seeds
+docker/                           Postgres 16, MySQL 8.4, SQL Server 2022, MongoDB 8.0, and Supabase-shaped Postgres 17 seeds
 apps/web/                         landing page
 docs/adding-a-database.md         checklist for a new engine
 docs/adding-a-language.md         checklist for a new locale
@@ -52,7 +54,7 @@ docs/localization.md              translation style guide and glossary
 1. A component or `App.tsx` calls a function in `@db/core` or `@db/storage`.
 2. That function `invoke`s a Tauri command. The command name must also appear in `permissions/app.toml` or the webview gets "not allowed".
 3. `apps/desktop/src-tauri/src/lib.rs` loads the profile, opens an SSH tunnel when configured, and stores `Arc<dyn Session>` in `AppState.sessions`.
-4. `adapter_for` returns `PostgresAdapter`, `MysqlAdapter`, or `MssqlAdapter`. Anything else is refused. `sql_dialect_for` returns `PostgresSql`, `MySqlSql`, or `TSqlSql` for splitting and paging.
+4. `adapter_for` returns `PostgresAdapter`, `MysqlAdapter`, `MssqlAdapter`, or `SupabaseAdapter`. Anything else is refused. `sql_dialect_for` returns `PostgresSql` (PostgreSQL and Supabase), `MySqlSql`, or `TSqlSql` for splitting and paging.
    MongoDB is a document engine, not a relational one: `EngineKind::Document` holds a `DocumentAdapter`, `LiveSession::Document` holds `Arc<dyn DocumentSession>`, and its commands (`document_*`) call `document_session_for`. Relational commands refuse a document session. Documents cross IPC as a typed ordered tree (numbers as strings); edits travel as text that Rust parses. The query editor parses shell syntax in Rust and never evaluates JavaScript.
 5. The session runs catalog SQL or the user's SQL. Constructed SQL (filters, preview, DDL) quotes identifiers and escapes literals in that engine's crate or in `lib/ddl`. SQL the user typed is sent as written.
 
@@ -85,13 +87,15 @@ Rust types in `crates/core/src/types.rs` and TypeScript types in `packages/share
 
 `@db/database` decides what the UI may offer. `EngineCapabilities` flags hide controls (materialized views, `ILIKE`, `CONCURRENTLY`, partial indexes, empty database name, and so on). Do not emit another engine's syntax under a renamed flag.
 
+What a platform knows beyond the catalog arrives as generic fields (`managed`, `rowsReadOnly`, `rowSecurity`, `policies`) and one optional `platform_overview` call. Shared UI reads those and the capability flags, never the engine name. An absent `rowSecurity` means unknown, not off.
+
 Quoting for SQL the app builds:
 
 - PostgreSQL identifiers use `"`, with `"` doubled. Literals use `'`, with `'` doubled.
 - MySQL identifiers use backticks. String literals also escape `\`, because MySQL treats it as an escape unless `NO_BACKSLASH_ESCAPES` is on.
 - Prefer bind parameters in new engine code. Postgres table filters are the exception already shipped: they send untyped literals so the column type coerces the value (`crates/postgres/src/filter.rs`). Do not "simplify" that into a cast.
 
-`lib/ddl/registry.ts` picks `TableDdl` and `ObjectDdl` for the connection's dialect. Index, view, routine, and table SQL live in `lib/ddl/<engine>/`. Row insert SQL goes through `lib/insertRow.ts` and `lib/ddl/<engine>/rowDml.ts`.
+`lib/ddl/registry.ts` picks `TableDdl` and `ObjectDdl` by the dialect's `family`, so Supabase uses the PostgreSQL builders. Index, view, routine, and table SQL live in `lib/ddl/<engine>/`. Row insert SQL goes through `lib/insertRow.ts` and `lib/ddl/<engine>/rowDml.ts`.
 
 Schema refresh uses a cheap catalog fingerprint (`schema_fingerprint`). A match skips full introspection. Connect, manual refresh, and known DDL pass force.
 
@@ -101,7 +105,7 @@ Autocomplete: `lib/sqlContext.ts` decides what token is legal at the caret. `lib
 
 ## Engines today
 
-PostgreSQL, MySQL, and SQL Server are the registered relational adapters; MongoDB is the registered document adapter. `docs/adding-a-database.md` starts with choosing a paradigm, then is the checklist: one crate, one `DialectModule` with `lib/ddl/<engine>/`, one registry entry on each side, one seed, and one live test file. The SQL Server parity matrix is `docs/superpowers/specs/2026-11-02-sql-server-design.md`; MongoDB's is `docs/superpowers/specs/2026-11-17-mongodb-multi-paradigm-design.md`.
+PostgreSQL, MySQL, SQL Server, and Supabase are the registered relational adapters; MongoDB is the registered document adapter. `docs/adding-a-database.md` starts with choosing a paradigm, then is the checklist: one crate, one `DialectModule` with `lib/ddl/<engine>/`, one registry entry on each side, one seed, and one live test file; a platform on an existing engine follows its last section. The SQL Server parity matrix is `docs/superpowers/specs/2026-11-02-sql-server-design.md`; MongoDB's is `docs/superpowers/specs/2026-11-17-mongodb-multi-paradigm-design.md`; Supabase's design and verification results are `docs/superpowers/specs/2026-12-21-supabase-integration-design.md` and `2026-12-21-supabase-verification.md`.
 
 MySQL treats the database field as an optional default schema and lists every user database. Other engines require a database name. Postgres DDL is transactional. MySQL DDL commits implicitly. SQL Server DDL is transactional when the script sets `XACT_ABORT` and splits batches on `GO`.
 
@@ -129,7 +133,7 @@ Platform menu differences live in `lib/commands/platformAdapter.ts` and `menuHos
 - Do not add Tauri shell, fs, or http plugins. The updater and `allow-restart` are the existing exception.
 - Unix app-data dir is `0700`, `workspace.sqlite` is `0600`.
 - Do not log SQL that may contain secrets.
-- `SslMode::Require` is TLS that accepts invalid certificates. `SslMode::Enabled` verifies. `Disabled` is plain TCP. This is deliberate and shared by both engines. Do not "fix" Require into verification.
+- `SslMode::Require` is TLS that accepts invalid certificates. `SslMode::Enabled` verifies. `Disabled` is plain TCP. This is deliberate and shared by every engine. Do not "fix" Require into verification.
 - Query history stores full statement text locally. That is the product.
 
 `SECURITY.md` is the threat model. Where it disagrees with `SslMode`, the code wins.
@@ -142,6 +146,7 @@ bun run db:up     # Postgres 127.0.0.1:5433 postgres/postgres
                   # MySQL 8.4 127.0.0.1:3307 root/mysql, database shop
 # SQL Server 2022 127.0.0.1:1434 sa/Mssql_dev_1, database shop
                   # MongoDB 8.0 127.0.0.1:27018 root/mongo (auth source admin), databases shop, analytics
+                  # Supabase-shaped Postgres 17 127.0.0.1:5434 postgres/postgres (no Supabase services)
 bun run dev       # desktop
 bun run dev:web   # landing page
 bun run test      # TS tests + cargo test --workspace --exclude db-desktop
@@ -185,7 +190,7 @@ Comment the constraint a reader cannot see in the next line: an engine rule, a T
 | Connection form, URI, SSL, SSH | `lib/connectionForm.ts`, `lib/connectionString.ts`, `src-tauri/src/ssh_tunnel.rs` |
 | Introspection | `crates/<engine>/src/objects.rs`, `schema_fingerprint` on the session |
 | Saved queries | `packages/storage`, `saved_queries_*` commands |
-| A new engine | `docs/adding-a-database.md` |
+| A new engine or platform | `docs/adding-a-database.md` |
 | A new language | `docs/adding-a-language.md` |
 | Any user-visible string | `.claude/rules/i18n.md`, `docs/localization.md` |
 | Release | `.cursor/rules/cut-release.mdc` and `RELEASING.md` |

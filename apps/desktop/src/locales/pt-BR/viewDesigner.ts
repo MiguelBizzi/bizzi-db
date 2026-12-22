@@ -23,6 +23,7 @@ export const viewDesigner = {
   comment: 'Comentário',
   commentPlaceholder: 'O que ela mostra',
   checkOptionHint: 'Rejeita inserções e atualizações que a própria view não retornaria.',
+  securityInvokerHint: 'As linhas que a view retorna respeitam a segurança em nível de linha de quem faz a consulta.',
   definition: 'Definição (SELECT)',
   definitionLabel: 'Definição da view',
   sqlPreview: 'Prévia do SQL',

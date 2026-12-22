@@ -5,7 +5,7 @@ export const features = {
   kicker: 'O que vem na v{version}',
   title: 'O espaço de trabalho como ele é',
   intro:
-    'SQL, tabelas, schema e conexões, para PostgreSQL, MySQL e SQL Server, rodando na sua máquina.',
+    'SQL, tabelas, schema e conexões, para PostgreSQL, MySQL, SQL Server e Supabase, rodando na sua máquina. O MongoDB tem as próprias telas de documentos.',
   tableGrid: {
     title: 'Grade de tabela com alterações pendentes',
     body: 'Navegue pelas linhas com busca, filtros e paginação. Edite células direto na grade, insira ou exclua linhas e revise o SQL no painel de alterações pendentes antes que qualquer coisa chegue ao seu banco.',

@@ -1,6 +1,6 @@
 /**
  * External pages the app opens in the default browser. Keep in sync with the `opener:allow-open-url`
- * scope in `src-tauri/capabilities/default.json`, which allows exactly these URLs.
+ * scope in `src-tauri/capabilities/default.json`, which allows these URLs and the ones of `supabaseLinks.ts`.
  */
 export const REPO_URL = 'https://github.com/MiguelBizzi/bizzi-db';
 

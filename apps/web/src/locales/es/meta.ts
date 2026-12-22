@@ -2,7 +2,7 @@ import type { Translation } from '@db/i18n';
 import type { meta as en } from '../en/meta';
 
 export const meta = {
-  title: 'Bizzi DB — Cliente nativo para PostgreSQL, MySQL y SQL Server, hecho con Rust y Tauri',
+  title: 'Bizzi DB — Postgres, MySQL, SQL Server, MongoDB y Supabase',
   description:
-    'Un cliente de escritorio local-first para PostgreSQL, MySQL y SQL Server. Las conexiones, las consultas y SSH se ejecutan en Rust. La interfaz es Tauri 2: una WebView del sistema, no Electron.',
+    'Cliente de escritorio local-first para PostgreSQL, MySQL, SQL Server, MongoDB y Supabase. Conexiones y consultas en Rust. Hecho con Tauri 2, sin Electron.',
 } satisfies Translation<typeof en>;

@@ -179,9 +179,18 @@ describe('applyDocumentSchemaChanges', () => {
     const ran: string[] = [];
     const result = await applyDocumentSchemaChanges([drop, sqlChange, rules], async (op) => {
       ran.push(op.kind);
-    });
+    }, () => true);
     expect(ran).toEqual(['dropIndex', 'setValidator']);
-    expect(result).toEqual({ applied: [drop, rules], failure: null });
+    expect(result).toEqual({ applied: [drop, rules], failure: null, unsent: 0 });
+  });
+
+  test('sends nothing more once the connection may have moved', async () => {
+    const ran: string[] = [];
+    const result = await applyDocumentSchemaChanges([drop, sqlChange, rules], async (op) => {
+      ran.push(op.kind);
+    }, () => ran.length === 0);
+    expect(ran).toEqual(['dropIndex']);
+    expect(result).toEqual({ applied: [drop], failure: null, unsent: 1 });
   });
 
   test('stops at the first failure and keeps the rest staged', async () => {
@@ -189,7 +198,7 @@ describe('applyDocumentSchemaChanges', () => {
     const result = await applyDocumentSchemaChanges([drop, rules], async (op) => {
       ran.push(op.kind);
       throw new Error('index not found with name [a_1]');
-    });
+    }, () => true);
     expect(ran).toEqual(['dropIndex']);
     expect(result.applied).toEqual([]);
     expect(result.failure).toBe(`${drop.title}: index not found with name [a_1]`);
@@ -275,6 +284,7 @@ describe('collection structure copy localized', () => {
       async () => {
         throw new Error('');
       },
+      () => true,
       pt,
     );
     expect(failure).toBe('Excluir índice a_1: Não foi possível aplicar a alteração');

@@ -15,6 +15,7 @@ export const app = {
     newCollection: 'Nova coleção',
     newTable: 'Nova tabela',
     erd: 'ERD do schema',
+    platform: 'Visão geral do projeto',
     metrics: 'Métricas do banco de dados',
   },
   loading: 'Carregando o schema do banco de dados…',
@@ -25,6 +26,7 @@ export const app = {
     selectTable: 'Selecione uma tabela para inspecionar o schema dela.',
     routine: 'Esta rotina não existe mais no schema atual.',
     view: 'Esta view não existe mais no schema atual.',
+    platform: 'Esta conexão não tem uma visão geral do projeto.',
     closedTab: 'Nenhuma aba fechada para reabrir',
   },
   errors: {
@@ -49,11 +51,17 @@ export const app = {
     collectionCreated: 'Coleção {name} criada',
     tableCreated: 'Tabela {name} criada',
     connectionUpdated: 'Conexão atualizada',
+    connectionUpdatedElsewhere:
+      'Conexão atualizada. O que está aberto continua no banco de dados anterior até você escolher Reconectar.',
     signatureCopied: 'Assinatura copiada',
     viewDefinitionCopied: 'Definição da view copiada',
     tableSchemaCopied: 'Schema da tabela copiado',
     staged: 'Preparado: {title}. Revise em Alterações pendentes.',
     stagedUpdated: 'Alteração preparada atualizada: {title}. Revise em Alterações pendentes.',
+    accessChangesRemoved: {
+      one: '{changes} alteração de acesso preparada para {name} também foi removida.',
+      other: '{changes} alterações de acesso preparadas para {name} também foram removidas.',
+    },
   },
   pending: {
     discarded: 'Alteração descartada',
@@ -62,6 +70,14 @@ export const app = {
       one: '{changes} alteração preparada descartada: esta conexão agora aponta para outro banco de dados',
       other: '{changes} alterações preparadas descartadas: esta conexão agora aponta para outro banco de dados',
     },
+    stopped:
+      'Aplicadas: {applied}. Não enviadas: {unsent}, porque a conexão foi fechada ou reconectada nesse meio-tempo.',
+    appliedBeforeMove: 'Aplicadas: {applied}, antes de a conexão passar para outro banco de dados.',
+    appliedBeforeClose: 'Aplicadas: {applied}. A conexão foi fechada ou reconectada nesse meio-tempo.',
+  },
+  tableLoad: {
+    failed: 'Não foi possível carregar esta tabela',
+    retry: 'Tentar novamente',
   },
   staged: {
     deleteView: 'Excluir {noun} {name}',

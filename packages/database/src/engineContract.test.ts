@@ -19,6 +19,9 @@ const CAPABILITY_FLAGS: (keyof EngineCapabilities)[] = [
   'bracketIdents',
   'batchSeparator',
   'identityColumns',
+  'rowSecurity',
+  'platformOverview',
+  'caseInsensitiveNames',
 ];
 
 describe('engine contract', () => {
@@ -44,6 +47,11 @@ describe('engine contract', () => {
         expect(typeof engine.capabilities[flag]).toBe('boolean');
       }
     }
+  });
+
+  test('only MySQL compares schema and table names without case', () => {
+    const folding = SUPPORTED_DIALECTS.filter((engine) => engine.capabilities.caseInsensitiveNames);
+    expect(folding.map((engine) => engine.id)).toEqual(['MySQL']);
   });
 
   test('every document engine fills the document hooks', () => {

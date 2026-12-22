@@ -4,6 +4,8 @@ import type { TabType } from '../../types';
 export interface CommandCapabilities {
   /** New Function is available. Engines without routines leave it off. */
   routines: boolean;
+  /** The connected platform can report on its own services. */
+  platformOverview: boolean;
 }
 
 export interface CommandContext {
@@ -28,6 +30,12 @@ export interface CommandContext {
   collectionIndexesReadOnly: boolean;
   /** The focused collection grid's active column is an object that can expand, or a field inside an expanded one. */
   fieldExpandable: boolean;
+  /** The active tab shows a table whose structure the platform owns. */
+  structureLocked: boolean;
+  /** The active tab shows a table that policies can be written for. */
+  policyTarget: boolean;
+  /** The connection's address tells which hosted project it is, so its dashboard can be opened. */
+  dashboardLink: boolean;
   capabilities: CommandCapabilities;
 }
 
@@ -48,7 +56,10 @@ export const EMPTY_CONTEXT: CommandContext = {
   collectionReadOnly: false,
   collectionIndexesReadOnly: false,
   fieldExpandable: false,
-  capabilities: { routines: true },
+  structureLocked: false,
+  policyTarget: false,
+  dashboardLink: false,
+  capabilities: { routines: true, platformOverview: false },
 };
 
 /** Input types that take no typed text (a focused row checkbox is not typing). */

@@ -1,7 +1,8 @@
-import { SUPPORTED_ENGINES, type EngineModule } from '@db/database';
+import { engineMeta, SUPPORTED_ENGINES, type EngineModule } from '@db/database';
 import { tEn, type T } from '../i18n';
 import type { DatabaseDialect, SslMode } from '../types';
 import {
+  applyDialectDefaults,
   defaultConnectionForm,
   type ConnectionFormValues,
 } from './connectionForm';
@@ -18,11 +19,22 @@ export type ParsedConnection = {
   params: Record<string, string>;
 };
 
+export type ConnectionNotice = 'sessionPooler' | 'passwordPlaceholder';
+
 export type ParseConnectionStringResult =
   | { ok: true; empty: true }
   /** `ignoredOptions` lists URI options dropped as given, and is absent when none were. */
-  | { ok: true; empty: false; value: ParsedConnection; ignoredOptions?: string[] }
+  | {
+      ok: true;
+      empty: false;
+      value: ParsedConnection;
+      ignoredOptions?: string[];
+      /** Changes made to what was pasted, absent when none were. */
+      notices?: ConnectionNotice[];
+    }
   | { ok: false; error: string };
+
+const PASSWORD_PLACEHOLDERS = new Set(['[YOUR-PASSWORD]', '[YOUR-DATABASE-PASSWORD]']);
 
 const UNSUPPORTED_SCHEMES: Record<string, string> = {
   mariadb: 'MariaDB',
@@ -53,7 +65,6 @@ export function parseConnectionString(raw: string, t: T = tEn): ParseConnectionS
   if (!meta) {
     return { ok: false, error: genericError };
   }
-  const dialect: DatabaseDialect = meta.id;
 
   if (meta.paradigm === 'document') {
     return parseDocumentUri(trimmed, meta, t);
@@ -76,7 +87,8 @@ export function parseConnectionString(raw: string, t: T = tEn): ParseConnectionS
     return { ok: false, error: genericError };
   }
 
-  const port = url.port ? Number(url.port) : meta.defaultPort;
+  const engine = engineForHost(meta, host);
+  let port = url.port ? Number(url.port) : engine.defaultPort;
   if (!Number.isFinite(port) || port < 1 || port > 65535) {
     return { ok: false, error: genericError };
   }
@@ -84,13 +96,23 @@ export function parseConnectionString(raw: string, t: T = tEn): ParseConnectionS
   const pathDatabase = url.pathname.replace(/^\/+/, '').split('/')[0] ?? '';
   const database = params.get('dbname')?.trim() || params.get('database')?.trim() || pathDatabase;
   const username = params.get('user') ?? decodeComponent(url.username);
-  const password = params.get('password') ?? decodeComponent(url.password);
+  let password = params.get('password') ?? decodeComponent(url.password);
+
+  const notices: ConnectionNotice[] = [];
+  if (engine.endpointIssue?.({ host, port, user: username }) === 'transactionPooler') {
+    port = engine.defaultPort;
+    notices.push('sessionPooler');
+  }
+  if (engine.hostSuffixes && PASSWORD_PLACEHOLDERS.has(password)) {
+    password = '';
+    notices.push('passwordPlaceholder');
+  }
 
   return {
     ok: true,
     empty: false,
     value: {
-      dialect,
+      dialect: engine.id,
       host,
       port,
       username,
@@ -99,6 +121,7 @@ export function parseConnectionString(raw: string, t: T = tEn): ParseConnectionS
       sslMode: sslModeFromParams(params, host),
       params: {},
     },
+    ...(notices.length > 0 ? { notices } : {}),
   };
 }
 
@@ -108,9 +131,9 @@ export function applyParsedConnection(
 ): ConnectionFormValues {
   const defaultName = defaultConnectionForm().name;
   const replaceName = !form.name.trim() || form.name === defaultName;
+  const dialect = dialectToApply(form.dialect, parsed.dialect);
   return {
-    ...form,
-    dialect: parsed.dialect,
+    ...applyDialectDefaults(form, dialect),
     host: parsed.host,
     port: parsed.port,
     username: parsed.username,
@@ -120,6 +143,23 @@ export function applyParsedConnection(
     params: parsed.params,
     name: replaceName ? (parsed.database ? `${parsed.database} @ ${parsed.host}` : parsed.host) : form.name,
   };
+}
+
+/** A self-hosted or local server of a host-matched engine has no domain to recognize it by. */
+function dialectToApply(selected: DatabaseDialect, parsed: DatabaseDialect): DatabaseDialect {
+  const current = engineMeta(selected);
+  const sharesScheme = engineMeta(parsed)?.uriSchemes.some((s) => current?.uriSchemes.includes(s));
+  return current?.hostSuffixes && sharesScheme ? selected : parsed;
+}
+
+function engineForHost(byScheme: EngineModule, host: string): EngineModule {
+  const name = host.toLowerCase();
+  const byHost = SUPPORTED_ENGINES.find(
+    (engine) =>
+      engine.uriSchemes.some((scheme) => byScheme.uriSchemes.includes(scheme)) &&
+      engine.hostSuffixes?.some((suffix) => name === suffix || name.endsWith(`.${suffix}`)),
+  );
+  return byHost ?? byScheme;
 }
 
 function dialectForScheme(scheme: string) {

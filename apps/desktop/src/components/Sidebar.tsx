@@ -13,9 +13,11 @@ import {
   Workflow,
   PanelLeftClose,
   PanelLeftOpen,
+  Lock,
+  LayoutDashboard,
 } from 'lucide-react';
 import { CollectionSchema, DatabaseSchema, RoutineDefinition, TableSchema } from '../types';
-import { engineMeta } from '@db/database';
+import { dialectModule, engineMeta } from '@db/database';
 import { CollectionList } from './DocumentView/CollectionList';
 import { collectionDatabases, filterCollections } from '../lib/document/explorer';
 import { filterRoutines } from '../lib/routineTabs';
@@ -24,6 +26,17 @@ import { createMenuItems } from './createMenu';
 import { useI18n } from '../i18n';
 import { tableStatParts } from '../lib/format';
 import { explorerListMode } from '../lib/explorerList';
+import {
+  hasNoOwnTables,
+  inScope,
+  resolveSchemaScope,
+  rowSecurityBadge,
+  schemaFromSelectValue,
+  managedByMessage,
+  schemaScopeOptions,
+  schemaSelectValue,
+  type SchemaScope,
+} from '../lib/schemaScope';
 import { Select } from './ui/Select';
 import { ContextMenu } from './ui/ContextMenu';
 import { EngineLogo } from './icons/EngineLogo';
@@ -38,8 +51,17 @@ import { shortcutLabel } from '../lib/commands/shortcutLabel';
 import { COLLAPSED_SIDEBAR_WIDTH, DEFAULT_SIDEBAR_WIDTH } from '../lib/sidebarLayout';
 
 const TOGGLE_SIDEBAR_SHORTCUT = shortcutLabel('view.toggleSidebar');
+const PLATFORM_SHORTCUT = shortcutLabel('view.platform');
 const RAIL_BUTTON_CLASS =
   'p-2 rounded-md bg-muted hover:bg-accent text-primary border border-sidebar-border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60 disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-muted';
+
+function ManagedLock({ label }: { label: string }) {
+  return (
+    <span className="shrink-0 text-muted-foreground" title={label} aria-label={label}>
+      <Lock className="w-3 h-3" />
+    </span>
+  );
+}
 
 const EXPLORER_SKELETON_COUNT = 7;
 const EXPLORER_SKELETON_NAME_WIDTHS = [
@@ -71,12 +93,15 @@ interface SidebarProps {
   activeTableId?: string;
   onSelectTableData: (table: TableSchema) => void;
   onOpenErd: () => void;
+  /** Absent when the connection has no platform overview. */
+  onOpenPlatformOverview?: () => void;
   onOpenSchemaDesigner?: (table: TableSchema) => void;
   onNewIndex?: (table: TableSchema) => void;
   onOpenRoutine?: (routine: RoutineDefinition) => void;
   routineHandlers?: RoutineMenuHandlers;
   onNewRoutine?: () => void;
   onNewView?: () => void;
+  onNewBucket?: () => void;
   onOpenNewTableModal?: () => void;
   onRefreshSchemas?: () => void | Promise<void>;
   onAddTagToTable?: (tableName: string, tag: string) => void;
@@ -96,12 +121,14 @@ export const Sidebar: React.FC<SidebarProps> = ({
   activeTableId,
   onSelectTableData,
   onOpenErd,
+  onOpenPlatformOverview,
   onOpenSchemaDesigner,
   onNewIndex,
   onOpenRoutine,
   routineHandlers,
   onNewRoutine,
   onNewView,
+  onNewBucket,
   onOpenNewTableModal,
   onRefreshSchemas,
   onAddTagToTable,
@@ -115,7 +142,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
   const [searchTerm, setSearchTerm] = useState('');
   const [refreshingSchemas, setRefreshingSchemas] = useState(false);
   const [selectedTag, setSelectedTag] = useState<string>('ALL');
-  const [selectedSchema, setSelectedSchema] = useState<string>('ALL');
+  const [selectedScope, setSelectedScope] = useState<SchemaScope | null>(null);
+  const [selectedDatabase, setSelectedDatabase] = useState<string>('ALL');
   const [tagInputTable, setTagInputTable] = useState<string | null>(null);
   const [newTagText, setNewTagText] = useState('');
   const [menu, setMenu] = useState<{ x: number; y: number; table: TableSchema } | null>(
@@ -168,22 +196,23 @@ export const Sidebar: React.FC<SidebarProps> = ({
   const allTags = Array.from(
     new Set(currentDatabase.tables.flatMap((item) => item.tags))
   );
-  const allSchemas = Array.from(
-    new Set([...currentDatabase.tables.map((item) => item.schema), ...routines.map((r) => r.schema)])
-  );
+  const schemaObjects = [...currentDatabase.tables, ...routines];
+  const scope = resolveSchemaScope(selectedScope, schemaObjects);
+  const scopeOptions = schemaScopeOptions(schemaObjects, t, meta?.label ?? currentDatabase.dialect);
+  const schemaCount = new Set(schemaObjects.map((item) => item.schema)).size;
+  const hasManagedSchemas = schemaObjects.some((item) => item.managed);
+  const defaultSchema = dialectModule(currentDatabase.dialect)?.defaultSchema ?? '';
 
   const filteredTables = currentDatabase.tables.filter((table) => {
     const matchesSearch = tableMatchesSearch(table.name, searchTerm);
     const matchesTag =
       selectedTag === 'ALL' || table.tags.includes(selectedTag);
-    const matchesSchema =
-      selectedSchema === 'ALL' || table.schema === selectedSchema;
-    return matchesSearch && matchesTag && matchesSchema;
+    return matchesSearch && matchesTag && inScope(scope, table);
   });
   const filteredCollections = isDocument
     ? filterCollections(currentDatabase.collections ?? [], {
         search: searchTerm,
-        database: selectedSchema,
+        database: selectedDatabase,
       })
     : [];
   const documentDatabases = isDocument ? collectionDatabases(currentDatabase) : [];
@@ -191,7 +220,10 @@ export const Sidebar: React.FC<SidebarProps> = ({
     refreshingSchemas,
     isDocument ? filteredCollections.length : filteredTables.length,
   );
-  const filteredRoutines = filterRoutines(routines, { search: searchTerm, schema: selectedSchema });
+  const filteredRoutines = filterRoutines(
+    routines.filter((routine) => inScope(scope, routine)),
+    { search: searchTerm, schema: 'ALL' },
+  );
 
   const handleAddTagSubmit = (e: React.FormEvent, tableName: string) => {
     e.preventDefault();
@@ -259,7 +291,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 aria-label={t('shell.sidebar.createAria')}
                 aria-haspopup="menu"
                 aria-expanded={createMenu != null}
-                onMouseDown={(event) => event.stopPropagation()}
+                data-menu-trigger
                 onClick={toggleCreateMenu}
                 className={`p-1 rounded-md hover:bg-accent text-primary border border-sidebar-border transition-colors ${
                   createMenu ? 'bg-accent' : 'bg-muted'
@@ -315,8 +347,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
         {isDocument && nouns && documentDatabases.length > 1 && (
           <Select
             size="sm"
-            value={selectedSchema}
-            onChange={setSelectedSchema}
+            value={selectedDatabase}
+            onChange={setSelectedDatabase}
             aria-label={t('shell.sidebar.database')}
             options={[
               { value: 'ALL', label: t('shell.sidebar.allDatabases') },
@@ -325,16 +357,13 @@ export const Sidebar: React.FC<SidebarProps> = ({
           />
         )}
 
-        {isRelational && allSchemas.length > 1 && (
+        {isRelational && (schemaCount > 1 || hasManagedSchemas) && (
           <Select
             size="sm"
-            value={selectedSchema}
-            onChange={setSelectedSchema}
+            value={schemaSelectValue(scope)}
+            onChange={(value) => setSelectedScope(schemaFromSelectValue(value))}
             aria-label={t('shell.sidebar.schema')}
-            options={[
-              { value: 'ALL', label: t('shell.sidebar.allSchemas') },
-              ...allSchemas.map((sch) => ({ value: sch, label: sch })),
-            ]}
+            options={scopeOptions}
           />
         )}
 
@@ -390,7 +419,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
           <CollectionList
             collections={filteredCollections}
             activeId={activeTableId}
-            showDatabase={selectedSchema === 'ALL' && documentDatabases.length > 1}
+            showDatabase={selectedDatabase === 'ALL' && documentDatabases.length > 1}
             disabled={currentDatabase.status !== 'connected'}
             handlers={collectionHandlers}
           />
@@ -427,9 +456,18 @@ export const Sidebar: React.FC<SidebarProps> = ({
                         <span className="font-mono text-xs font-medium truncate text-foreground">
                           {table.name}
                         </span>
+                        {table.managed && <ManagedLock label={managedByMessage(currentDatabase.dialect, t)} />}
                         {table.isView && (
                           <span className="text-[9px] px-1 py-0.2 rounded bg-amber-500/10 text-amber-400 border border-amber-500/30 uppercase font-bold">
                             {t('shell.sidebar.viewBadge')}
+                          </span>
+                        )}
+                        {rowSecurityBadge(table, defaultSchema) && (
+                          <span
+                            className="shrink-0 text-[9px] px-1 py-0.2 rounded bg-rose-500/10 text-rose-400 border border-rose-500/30 uppercase font-bold"
+                            title={t('shell.sidebar.rlsOffTitle')}
+                          >
+                            {t('shell.sidebar.rlsOffBadge')}
                           </span>
                         )}
                       </div>
@@ -458,7 +496,9 @@ export const Sidebar: React.FC<SidebarProps> = ({
               ? searchTerm
                 ? t('shell.sidebar.emptyCollectionsSearch', { search: searchTerm })
                 : t('shell.sidebar.emptyCollections')
-              : t('shell.sidebar.emptyTablesSearch', { search: searchTerm })}
+              : hasNoOwnTables(scope, currentDatabase.tables, searchTerm)
+                ? t('shell.sidebar.emptyUserSchemas')
+                : t('shell.sidebar.emptyTablesSearch', { search: searchTerm })}
           </div>
         )}
 
@@ -511,17 +551,20 @@ export const Sidebar: React.FC<SidebarProps> = ({
                         <SquareFunction className="w-4 h-4 shrink-0 text-sky-400" />
                       )}
                       <div className="min-w-0">
-                        <div className="font-mono text-xs font-medium truncate text-foreground">
-                          {routine.name}
-                          <span className="text-muted-foreground">
-                            ({routine.parameters.filter((p) => p.mode !== 'out' && p.mode !== 'table').length})
+                        <div className="flex items-center gap-1.5">
+                          <span className="font-mono text-xs font-medium truncate text-foreground">
+                            {routine.name}
+                            <span className="text-muted-foreground">
+                              ({routine.parameters.filter((p) => p.mode !== 'out' && p.mode !== 'table').length})
+                            </span>
                           </span>
+                          {routine.managed && <ManagedLock label={managedByMessage(currentDatabase.dialect, t)} />}
                         </div>
                         <div className="text-[10px] text-muted-foreground font-mono truncate">
                           {[
                             routine.kind === 'procedure' ? t('shell.sidebar.procedureKind') : routine.returnType ?? '',
                             routine.language,
-                            selectedSchema === 'ALL' && allSchemas.length > 1 ? routine.schema : '',
+                            typeof scope === 'string' && schemaCount > 1 ? routine.schema : '',
                           ]
                             .filter(Boolean)
                             .join(' • ')}
@@ -558,6 +601,18 @@ export const Sidebar: React.FC<SidebarProps> = ({
             <Network className="w-4 h-4" />
             <span>{t('shell.sidebar.erd')}</span>
           </button>
+          {onOpenPlatformOverview && (
+            <button
+              type="button"
+              onClick={onOpenPlatformOverview}
+              title={t('shell.sidebar.overviewTitle', { shortcut: PLATFORM_SHORTCUT })}
+              className="w-full flex items-center gap-2 px-3 py-2 rounded-lg bg-primary/10 hover:bg-primary/20 text-primary border border-primary/20 text-xs font-medium transition-colors"
+            >
+              <LayoutDashboard className="w-4 h-4 shrink-0" />
+              <span className="min-w-0 truncate">{t('shell.sidebar.overview')}</span>
+              <kbd className="ml-auto shrink-0 text-[10px] font-mono opacity-70">{PLATFORM_SHORTCUT}</kbd>
+            </button>
+          )}
         </div>
       )}
       </div>
@@ -608,7 +663,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
             aria-label={t('shell.sidebar.createAria')}
             aria-haspopup="menu"
             aria-expanded={createMenu != null}
-            onMouseDown={(event) => event.stopPropagation()}
+            data-menu-trigger
             onClick={toggleCreateMenu}
             className={`${RAIL_BUTTON_CLASS} ${createMenu ? 'bg-accent' : ''}`}
           >
@@ -624,6 +679,17 @@ export const Sidebar: React.FC<SidebarProps> = ({
             className="mt-auto p-2 rounded-md bg-primary/10 hover:bg-primary/20 text-primary border border-primary/20 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
           >
             <Network className="w-4 h-4" />
+          </button>
+        )}
+        {onOpenPlatformOverview && (
+          <button
+            type="button"
+            onClick={onOpenPlatformOverview}
+            title={t('shell.sidebar.overviewTitle', { shortcut: PLATFORM_SHORTCUT })}
+            aria-label={t('shell.sidebar.overview')}
+            className="p-2 rounded-md bg-primary/10 hover:bg-primary/20 text-primary border border-primary/20 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
+          >
+            <LayoutDashboard className="w-4 h-4" />
           </button>
         )}
       </div>
@@ -648,6 +714,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
             onNewTable: onOpenNewTableModal,
             onNewView,
             onNewFunction: onNewRoutine,
+            onNewBucket,
           })}
           onClose={() => setCreateMenu(null)}
         />

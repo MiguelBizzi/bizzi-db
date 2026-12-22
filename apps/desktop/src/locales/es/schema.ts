@@ -6,6 +6,7 @@ export const schema = {
   staging: 'Preparando…',
   stageDelete: 'Preparar eliminación',
   typeToConfirm: 'Escribe <code>{name}</code> para confirmar',
+  managedByPlatform: 'Administrado por {engine}. Su estructura no se puede cambiar aquí.',
   designer: {
     title: 'Esquema — {name}',
     viewReadOnly: 'Vista · solo lectura',
@@ -15,6 +16,8 @@ export const schema = {
       columns: 'Columnas ({count})',
       indexes: 'Índices ({count})',
       ddl: 'Vista previa del DDL',
+      policies: 'Políticas',
+      policiesCount: 'Políticas ({count})',
     },
     columnHead: {
       name: 'Nombre de la columna',
@@ -47,6 +50,24 @@ export const schema = {
     scansNote:
       'Los escaneos cuentan las búsquedas en el índice desde la última vez que se reiniciaron las estadísticas de {engine}, solo en este servidor.',
   },
+  policies: {
+    title: 'Seguridad a nivel de fila',
+    on: 'Activada',
+    off: 'Desactivada',
+    unknown: 'No se pudo leer la seguridad a nivel de fila',
+    none: 'Esta tabla no tiene políticas.',
+    newPolicy: 'Nueva política',
+    name: 'Nombre',
+    command: 'Comando',
+    roles: 'Para los roles',
+    pending: 'Hay un cambio en esta política preparado en Cambios pendientes',
+    onPending: 'Activada cuando apliques',
+    offPending: 'Desactivada cuando apliques',
+    restrictiveDropWarning: 'Eliminar una política restrictiva permite que las políticas restantes dejen pasar filas que esta bloqueaba.',
+    pendingSwitch: 'Hay un cambio en la seguridad a nivel de fila preparado en Cambios pendientes',
+    enableWarning: 'Los roles de la API no pueden leer ni escribir en esta tabla hasta que agregues una política.',
+    disableWarning: 'Cualquier rol con permisos en esta tabla puede leer y escribir en ella a través de la API.',
+  },
   staged: {
     addColumn: 'Agregar columna {name} a {table}',
     editColumn: 'Editar columna {name} en {table}',
@@ -55,6 +76,11 @@ export const schema = {
     renameIndex: 'Renombrar índice {name} a {target}',
     alterIndex: 'Modificar índice {name}',
     deleteIndex: 'Eliminar índice {name}',
+    enableRowSecurity: 'Activar la seguridad a nivel de fila en {table}',
+    disableRowSecurity: 'Desactivar la seguridad a nivel de fila en {table}',
+    publishTable: 'Agregar {table} a Realtime',
+    unpublishTable: 'Quitar {table} de Realtime',
+    dropPolicy: 'Eliminar la política {name} de {table}',
   },
   columnFields: {
     name: 'Nombre de la columna',
@@ -177,6 +203,7 @@ export const schema = {
     create: 'Crear índice',
   },
   createTable: {
+    rowSecurity: 'Activar la seguridad a nivel de fila',
     heading: 'Nueva tabla',
     subtitle: 'Define las columnas y luego crea la tabla',
     creating: 'Creando…',
@@ -352,6 +379,14 @@ export const schema = {
         'La eliminación falla si otras vistas o funciones dependen de ella, y se pierden los privilegios otorgados sobre ella.',
       replaceKeepsColumns:
         'CREATE OR REPLACE VIEW conserva las columnas existentes: puede agregar columnas al final, pero no puede quitarlas, renombrarlas ni cambiarles el tipo. Si PostgreSQL rechaza el cambio, usa Eliminar y recrear.',
+      ownerSkipsRowSecurity:
+        'Esta vista se ejecuta con los permisos de su propietario, así que puede devolver filas que la seguridad a nivel de fila oculta en las tablas que lee.',
+      materializedSkipsRowSecurity:
+        'Una vista materializada guarda sus filas y no tiene seguridad a nivel de fila: quien puede leerla las ve todas.',
+      optionsUnknown:
+        'No se pudieron leer las opciones actuales de esta vista, como security_invoker. Aplicar este cambio las restablece a los valores predeterminados. Actualiza el esquema e inténtalo de nuevo.',
+      copyOptionsUnknown:
+        'No se pudieron leer las opciones de esta vista, como security_invoker, así que la copia no las incluye. Actualiza el esquema y vuelve a copiar.',
       noMaterialized: 'MySQL no tiene vistas materializadas.',
       noComment: 'Las vistas de MySQL no tienen comentario. El comentario no se guarda.',
       replaceCommits: 'CREATE OR REPLACE VIEW se confirma de inmediato.',

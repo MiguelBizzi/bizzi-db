@@ -1,4 +1,7 @@
 import type { PendingModifications } from '../types';
+import { tEn, type T } from '../i18n';
+import type { SessionHold } from './connectionSessions';
+import { targetLabel } from './connectionTarget';
 import { hasPending } from './pendingChanges';
 
 /** Keyed by table id, which repeats across databases that have the same schema and table names. */
@@ -37,13 +40,48 @@ export function hasAnyPending(all: PendingByConnection): boolean {
   return Object.values(all).some((pending) => Object.values(pending).some(hasPending));
 }
 
-/** An apply can fail after the user has left its connection; the drawer then shows another one's changes. */
+/**
+ * An apply can end after the user has left its connection, or after that connection has moved to
+ * another database; the drawer then shows other changes than the ones applied.
+ */
 export function applyErrorNotice(
-  appliedOn: { id: string; name: string },
+  hold: Pick<SessionHold, 'connectionId' | 'profile' | 'isCurrent' | 'moved'>,
+  name: string,
   openConnectionId: string | null,
   message: string,
 ): { surface: 'drawer' | 'toast'; message: string } {
-  return appliedOn.id === openConnectionId
-    ? { surface: 'drawer', message }
-    : { surface: 'toast', message: `${appliedOn.name}: ${message}` };
+  const isOpen = hold.connectionId === openConnectionId;
+  if (isOpen && hold.isCurrent()) return { surface: 'drawer', message };
+  // The name alone would point at the database the connection reaches now.
+  const source = hold.profile && (isOpen || hold.moved()) ? `${name} (${targetLabel(hold.profile)})` : name;
+  return { surface: 'toast', message: `${source}: ${message}` };
+}
+
+export interface ApplyCounts {
+  applied: number;
+  /** Held back because the connection changed, not because a change before them failed. */
+  unsent: number;
+}
+
+/**
+ * What to tell the user, always as a toast because the drawer may be closed by now, when the
+ * connection changed under an apply; null when all went as asked.
+ */
+export function interruptedApply(
+  hold: Pick<SessionHold, 'connectionId' | 'profile' | 'isCurrent' | 'moved'>,
+  name: string,
+  openConnectionId: string | null,
+  counts: ApplyCounts,
+  t: T = tEn,
+): string | null {
+  const applied = String(counts.applied);
+  const source = hold.profile ? `${name} (${targetLabel(hold.profile)})` : name;
+  if (counts.unsent > 0) return `${source}: ${t('app.pending.stopped', { applied, unsent: String(counts.unsent) })}`;
+  if (counts.applied === 0) return null;
+  // The message about discarded changes counts the ones that were still on their way.
+  if (hold.moved()) return `${source}: ${t('app.pending.appliedBeforeMove', { applied })}`;
+  // A reconnect under way may still end on another database, so this only says what is known.
+  if (hold.connectionId !== openConnectionId || !hold.isCurrent())
+    return `${source}: ${t('app.pending.appliedBeforeClose', { applied })}`;
+  return null;
 }

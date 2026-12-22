@@ -80,5 +80,14 @@ export const errors = {
     noDatabaseSelected: 'No hay una base de datos seleccionada. Ejecuta use <database> primero.',
     filterNeedsField: 'Un filtro necesita un nombre de campo.',
     connected: 'Conectado ({version})',
+    connectTimeout: 'El servidor no respondió en 15 segundos.',
+    serverUnreachable: 'No se pudo acceder al servidor: {cause}',
+    tlsFailed: 'Falló la conexión TLS: {cause}',
+    rootCertificate: 'No se pudo leer un certificado raíz de confianza: {e}',
+    userSearchTooSlow:
+      'Ningún usuario tiene exactamente este correo o teléfono, y buscarlo dentro de otros tardó demasiado, así que la búsqueda se detuvo. Escribe el correo, teléfono o ID completo.',
+    noProjectOverview: 'Esta base de datos no tiene un resumen del proyecto',
+    ipv6Hint:
+      'Es posible que este host solo sea accesible por IPv6. Si tu red no tiene IPv6, usa la cadena del pooler de sesión desde Connect en el panel de Supabase.',
   },
 } satisfies Translation<typeof en>;

@@ -1,4 +1,5 @@
-use std::time::Instant;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::{Duration, Instant};
 
 use async_trait::async_trait;
 use chrono::Utc;
@@ -7,12 +8,14 @@ use db_core::{
     Adapter, AdapterError, ConnectConfig, ConnectionStatus, DatabaseDialect, DatabaseSchema,
     QueryError, QueryErrorCategory, QueryExecutionResult, RoutineSource, Session, TableFilter,
 };
-use deadpool_postgres::{ManagerConfig, Pool, RecyclingMethod, Runtime};
-use native_tls::TlsConnector;
-use postgres_native_tls::MakeTlsConnector;
-use tokio_postgres::{config::SslMode, NoTls};
+use deadpool_postgres::{ManagerConfig, Pool, PoolError, RecyclingMethod, Runtime};
+use tokio_postgres::types::{FromSql, ToSql, Type};
+use tokio_postgres::{
+    config::SslMode, error::Severity, Error as PgError, NoTls, Row, SimpleQueryMessage,
+};
 use uuid::Uuid;
 
+use crate::connect_error::connect_failure;
 use crate::error::query_error_from;
 use crate::filter::where_clause;
 use crate::ident::qualify_table;
@@ -20,19 +23,46 @@ use crate::objects::{
     index_from_row, index_query, routine_from_row, routine_query, LANGUAGE_QUERY,
     ROUTINE_SOURCE_QUERY,
 };
+use crate::tls::tls_connector;
 use crate::values::{collect_simple, first_count};
+use crate::verified::VerifiedTls;
 
 pub struct PostgresAdapter;
 
 pub struct PostgresSession {
     pool: Pool,
+    /// Set by the first connection. Failures after it keep the pool's own wording.
+    connected: AtomicBool,
 }
 
-#[async_trait]
-impl Adapter for PostgresAdapter {
-    async fn test_connection(&self, cfg: &ConnectConfig) -> Result<(u64, String), AdapterError> {
+impl PostgresAdapter {
+    /// Opens no connection until the session is first used.
+    pub fn session_with_roots(
+        &self,
+        cfg: &ConnectConfig,
+        extra_roots_pem: &[&[u8]],
+    ) -> Result<PostgresSession, AdapterError> {
+        Ok(PostgresSession {
+            pool: create_pool(cfg, extra_roots_pem)?,
+            connected: AtomicBool::new(false),
+        })
+    }
+
+    pub async fn connect_with_roots(
+        &self,
+        cfg: &ConnectConfig,
+        extra_roots_pem: &[&[u8]],
+    ) -> Result<Box<dyn Session>, AdapterError> {
+        Ok(Box::new(self.session_with_roots(cfg, extra_roots_pem)?))
+    }
+
+    pub async fn test_connection_with_roots(
+        &self,
+        cfg: &ConnectConfig,
+        extra_roots_pem: &[&[u8]],
+    ) -> Result<(u64, String), AdapterError> {
         let started = Instant::now();
-        let session = self.connect(cfg).await?;
+        let session = self.connect_with_roots(cfg, extra_roots_pem).await?;
         let result = session.execute("SELECT version()", None).await?;
         let first = result
             .into_iter()
@@ -65,11 +95,16 @@ impl Adapter for PostgresAdapter {
             .unwrap_or_else(|| "PostgreSQL".to_string());
         Ok((latency, version))
     }
+}
+
+#[async_trait]
+impl Adapter for PostgresAdapter {
+    async fn test_connection(&self, cfg: &ConnectConfig) -> Result<(u64, String), AdapterError> {
+        self.test_connection_with_roots(cfg, &[]).await
+    }
 
     async fn connect(&self, cfg: &ConnectConfig) -> Result<Box<dyn Session>, AdapterError> {
-        Ok(Box::new(PostgresSession {
-            pool: create_pool(cfg)?,
-        }))
+        self.connect_with_roots(cfg, &[]).await
     }
 }
 
@@ -165,22 +200,16 @@ fn tokio_ssl_mode(mode: db_core::SslMode) -> SslMode {
     }
 }
 
-fn create_pool(cfg: &ConnectConfig) -> Result<Pool, AdapterError> {
+fn create_pool(cfg: &ConnectConfig, extra_roots_pem: &[&[u8]]) -> Result<Pool, AdapterError> {
     let manager_cfg = ManagerConfig {
         recycling_method: RecyclingMethod::Fast,
     };
     let size = clamp_pool_size(cfg.pool_size) as usize;
-    let manager = if cfg.ssl_mode.uses_tls() {
-        let mut builder = TlsConnector::builder();
-        if cfg.ssl_mode.danger_accept_invalid_certs() {
-            builder.danger_accept_invalid_certs(true);
-            builder.danger_accept_invalid_hostnames(true);
-        }
-        let tls = MakeTlsConnector::new(
-            builder
-                .build()
-                .map_err(|e| AdapterError::msg(e.to_string()))?,
-        );
+    let manager = if cfg.ssl_mode == db_core::SslMode::Enabled && !extra_roots_pem.is_empty() {
+        let tls = VerifiedTls::new(extra_roots_pem)?;
+        deadpool_postgres::Manager::from_config(pg_config(cfg), tls, manager_cfg)
+    } else if cfg.ssl_mode.uses_tls() {
+        let tls = tls_connector(cfg.ssl_mode, extra_roots_pem)?;
         deadpool_postgres::Manager::from_config(pg_config(cfg), tls, manager_cfg)
     } else {
         deadpool_postgres::Manager::from_config(pg_config(cfg), NoTls, manager_cfg)
@@ -192,42 +221,135 @@ fn create_pool(cfg: &ConnectConfig) -> Result<Pool, AdapterError> {
         .map_err(|e| AdapterError::msg(e.to_string()))
 }
 
-impl PostgresSession {
-    async fn client(&self) -> Result<deadpool_postgres::Client, AdapterError> {
-        self.pool
-            .get()
-            .await
-            .map_err(|e| AdapterError::msg(e.to_string()))
-    }
+/// Why `read_only` has no answer.
+#[derive(Debug)]
+pub enum ReadFailure {
+    /// No connection could be opened, or it ended before the answer.
+    Disconnected(AdapterError),
+    /// The server refused the query, and the connection goes on.
+    Refused(AdapterError),
+}
 
-    async fn query_one_i64(&self, sql: &str) -> Result<i64, AdapterError> {
-        let client = self.client().await?;
-        let row = client
-            .query_one(sql, &[])
-            .await
-            .map_err(|e| AdapterError::msg(e.to_string()))?;
-        row.try_get::<_, i64>(0)
-            .or_else(|_| row.try_get::<_, i32>(0).map(|v| v as i64))
-            .map_err(|e| AdapterError::msg(e.to_string()))
-    }
-
-    async fn query_one_string(&self, sql: &str) -> Result<String, AdapterError> {
-        let client = self.client().await?;
-        let row = client
-            .query_one(sql, &[])
-            .await
-            .map_err(|e| AdapterError::msg(e.to_string()))?;
-        row.try_get(0).map_err(|e| AdapterError::msg(e.to_string()))
-    }
-
-    async fn query_rows(&self, sql: &str) -> Result<Vec<tokio_postgres::Row>, AdapterError> {
-        self.client()
-            .await?
-            .query(sql, &[])
-            .await
-            .map_err(|e| AdapterError::msg(e.to_string()))
+impl ReadFailure {
+    fn of(error: &tokio_postgres::Error, sql: &str) -> Self {
+        let message = AdapterError::msg(query_error_from(error, sql).message);
+        let goes_on = error.as_db_error().is_some_and(|db| {
+            !matches!(
+                db.parsed_severity(),
+                Some(Severity::Fatal | Severity::Panic)
+            )
+        });
+        if goes_on {
+            Self::Refused(message)
+        } else {
+            Self::Disconnected(message)
+        }
     }
 }
+
+impl std::fmt::Display for ReadFailure {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Disconnected(error) | Self::Refused(error) => error.fmt(f),
+        }
+    }
+}
+
+impl From<ReadFailure> for AdapterError {
+    fn from(failure: ReadFailure) -> Self {
+        match failure {
+            ReadFailure::Disconnected(error) | ReadFailure::Refused(error) => error,
+        }
+    }
+}
+
+async fn first_cell(
+    client: &tokio_postgres::Client,
+    sql: &str,
+    params: &[&str],
+) -> Result<Option<String>, tokio_postgres::Error> {
+    if params.is_empty() {
+        let answer = client.simple_query(sql).await?;
+        return Ok(answer.iter().find_map(|message| match message {
+            SimpleQueryMessage::Row(row) => row.get(0).map(str::to_string),
+            _ => None,
+        }));
+    }
+    let params: Vec<(&(dyn ToSql + Sync), Type)> = params
+        .iter()
+        .map(|param| (param as &(dyn ToSql + Sync), Type::TEXT))
+        .collect();
+    match client.query_typed(sql, &params).await?.first() {
+        Some(row) => row.try_get(0),
+        None => Ok(None),
+    }
+}
+
+impl PostgresSession {
+    /// Runs one query in a read-only transaction of its own, in a single round trip, and returns
+    /// the first column of its first row. `sql` is built by the app and holds no other statement.
+    /// `params` are bound as text, so they are no part of it.
+    pub async fn read_only(
+        &self,
+        sql: &str,
+        params: &[&str],
+        statement_timeout: Duration,
+        lock_timeout: Duration,
+    ) -> Result<Option<String>, ReadFailure> {
+        let client = self.client().await.map_err(ReadFailure::Disconnected)?;
+        let begin = format!(
+            "BEGIN READ ONLY; SET LOCAL statement_timeout = {}; SET LOCAL lock_timeout = {}",
+            statement_timeout.as_millis(),
+            lock_timeout.as_millis()
+        );
+        // Three messages: a failed query skips the rest of its own, and the COMMIT must still run to
+        // roll back. Before PostgreSQL 13 one timer covered a whole message, so limits set beside the
+        // query would not apply to it. The driver sends on the first poll, which `biased` orders.
+        let (begun, answer, ended) = tokio::join!(
+            biased;
+            client.batch_execute(&begin),
+            first_cell(&client, sql, params),
+            client.batch_execute("COMMIT"),
+        );
+        let failure = |error| ReadFailure::of(&error, sql);
+        begun.map_err(failure)?;
+        let answer = answer.map_err(failure)?;
+        ended.map_err(failure)?;
+        Ok(answer)
+    }
+
+    async fn client(&self) -> Result<deadpool_postgres::Client, AdapterError> {
+        match self.pool.get().await {
+            Ok(client) => {
+                self.connected.store(true, Ordering::Relaxed);
+                Ok(client)
+            }
+            Err(PoolError::Backend(e)) if !self.connected.load(Ordering::Relaxed) => {
+                Err(connect_failure(&e))
+            }
+            Err(e) => Err(AdapterError::msg(e.to_string())),
+        }
+    }
+}
+
+/// One round trip, unlike `Client::query`, which prepares the statement in another. Reads that are
+/// polled together on one client also share theirs, and each still has its own error.
+async fn read_rows(client: &deadpool_postgres::Client, sql: &str) -> Result<Vec<Row>, PgError> {
+    client.query_typed(sql, &[]).await
+}
+
+/// The first column of the only row.
+async fn read_value<T>(client: &deadpool_postgres::Client, sql: &str) -> Result<T, PgError>
+where
+    T: for<'a> FromSql<'a>,
+{
+    client.query_typed_one(sql, &[]).await?.try_get(0)
+}
+
+fn driver_error(error: PgError) -> AdapterError {
+    AdapterError::msg(error.to_string())
+}
+
 struct PageRequest {
     limit: i64,
     offset: i64,
@@ -527,140 +649,205 @@ FROM (
 "#;
 
 async fn schema_fingerprint(session: &PostgresSession) -> Result<String, AdapterError> {
-    session.query_one_string(SCHEMA_FINGERPRINT_SQL).await
+    let client = session.client().await?;
+    read_value(&client, SCHEMA_FINGERPRINT_SQL)
+        .await
+        .map_err(driver_error)
+}
+
+const TABLE_QUERY: &str = r#"
+SELECT
+  n.nspname::text AS schema_name,
+  c.relname::text AS table_name,
+  c.relkind::text AS kind,
+  COALESCE(c.reltuples, 0)::bigint AS est_rows,
+  COALESCE(pg_total_relation_size(c.oid), 0)::bigint AS size_bytes,
+  COALESCE(obj_description(c.oid, 'pg_class'), '')::text AS comment,
+  CASE WHEN c.relkind IN ('v', 'm') THEN pg_get_viewdef(c.oid, true)::text END AS view_sql
+FROM pg_class c
+JOIN pg_namespace n ON n.oid = c.relnamespace
+WHERE n.nspname NOT IN ('pg_catalog', 'information_schema', 'pg_toast')
+  AND c.relkind IN ('r', 'p', 'v', 'm')
+ORDER BY n.nspname, c.relname
+"#;
+
+const COLUMN_QUERY: &str = r#"
+SELECT
+  n.nspname::text,
+  c.relname::text,
+  a.attname::text,
+  pg_catalog.format_type(a.atttypid, a.atttypmod)::text,
+  NOT a.attnotnull AS is_nullable,
+  COALESCE(pg_get_expr(ad.adbin, ad.adrelid), '')::text AS default_value,
+  COALESCE(col_description(c.oid, a.attnum), '')::text AS comment,
+  COALESCE((
+    SELECT array_agg(e.enumlabel::text ORDER BY e.enumsortorder)
+    FROM pg_enum e
+    WHERE e.enumtypid = CASE
+      WHEN t.typtype = 'e' THEN t.oid
+      WHEN et.typtype = 'e' THEN et.oid
+      ELSE NULL
+    END
+  ), ARRAY[]::text[]) AS enum_values
+FROM pg_attribute a
+JOIN pg_class c ON c.oid = a.attrelid
+JOIN pg_namespace n ON n.oid = c.relnamespace
+JOIN pg_type t ON t.oid = a.atttypid
+LEFT JOIN pg_type et ON et.oid = t.typelem
+LEFT JOIN pg_attrdef ad ON ad.adrelid = a.attrelid AND ad.adnum = a.attnum
+WHERE a.attnum > 0
+  AND NOT a.attisdropped
+  AND n.nspname NOT IN ('pg_catalog', 'information_schema', 'pg_toast')
+  AND c.relkind IN ('r', 'p', 'v', 'm')
+ORDER BY n.nspname, c.relname, a.attnum
+"#;
+
+const PRIMARY_KEY_QUERY: &str = r#"
+SELECT
+  n.nspname::text,
+  c.relname::text,
+  a.attname::text
+FROM pg_index i
+JOIN pg_class c ON c.oid = i.indrelid
+JOIN pg_namespace n ON n.oid = c.relnamespace
+JOIN pg_attribute a ON a.attrelid = c.oid AND a.attnum = ANY (i.indkey)
+WHERE i.indisprimary
+  AND n.nspname NOT IN ('pg_catalog', 'information_schema', 'pg_toast')
+"#;
+
+const FOREIGN_KEY_QUERY: &str = r#"
+SELECT
+  n.nspname::text,
+  src.relname::text,
+  src_att.attname::text,
+  tn.nspname::text,
+  tgt.relname::text,
+  tgt_att.attname::text,
+  COALESCE(confdeltype::text, '')
+FROM pg_constraint con
+JOIN pg_class src ON src.oid = con.conrelid
+JOIN pg_namespace n ON n.oid = src.relnamespace
+JOIN pg_class tgt ON tgt.oid = con.confrelid
+JOIN pg_namespace tn ON tn.oid = tgt.relnamespace
+JOIN unnest(con.conkey) WITH ORDINALITY AS src_cols(attnum, ord) ON true
+JOIN unnest(con.confkey) WITH ORDINALITY AS tgt_cols(attnum, ord) ON src_cols.ord = tgt_cols.ord
+JOIN pg_attribute src_att ON src_att.attrelid = src.oid AND src_att.attnum = src_cols.attnum
+JOIN pg_attribute tgt_att ON tgt_att.attrelid = tgt.oid AND tgt_att.attnum = tgt_cols.attnum
+WHERE con.contype = 'f'
+  AND n.nspname NOT IN ('pg_catalog', 'information_schema', 'pg_toast')
+"#;
+
+/// The reads that need no other's answer, sent together. The ones with a default do not fail the
+/// introspection.
+struct FirstReads {
+    version: String,
+    server_version_num: i32,
+    db_name: String,
+    active_connections: i64,
+    total_size: i64,
+    languages: Vec<String>,
+    tables: Result<Vec<Row>, PgError>,
+    columns: Result<Vec<Row>, PgError>,
+    primary_keys: Result<Vec<Row>, PgError>,
+    foreign_keys: Result<Vec<Row>, PgError>,
+}
+
+impl FirstReads {
+    async fn on(client: &deadpool_postgres::Client) -> Self {
+        let (
+            version,
+            server_version_num,
+            db_name,
+            active_connections,
+            total_size,
+            languages,
+            tables,
+            columns,
+            primary_keys,
+            foreign_keys,
+        ) = tokio::join!(
+            read_value(client, "SELECT version()"),
+            read_value::<String>(client, "SHOW server_version_num"),
+            read_value(client, "SELECT current_database()"),
+            read_value(client, "SELECT COUNT(*)::bigint FROM pg_stat_activity"),
+            read_value(
+                client,
+                "SELECT pg_database_size(current_database())::bigint"
+            ),
+            read_rows(client, LANGUAGE_QUERY),
+            read_rows(client, TABLE_QUERY),
+            read_rows(client, COLUMN_QUERY),
+            read_rows(client, PRIMARY_KEY_QUERY),
+            read_rows(client, FOREIGN_KEY_QUERY),
+        );
+        Self {
+            version: version.unwrap_or_else(|_| "PostgreSQL".to_string()),
+            server_version_num: server_version_num
+                .ok()
+                .and_then(|v| v.trim().parse().ok())
+                .unwrap_or(0),
+            db_name: db_name.unwrap_or_else(|_| "postgres".to_string()),
+            active_connections: active_connections.unwrap_or(0),
+            total_size: total_size.unwrap_or(0),
+            languages: languages
+                .map(|rows| rows.iter().map(|row| row.get(0)).collect())
+                .unwrap_or_default(),
+            tables,
+            columns,
+            primary_keys,
+            foreign_keys,
+        }
+    }
+
+    fn lost_connection(&self) -> bool {
+        [
+            &self.tables,
+            &self.columns,
+            &self.primary_keys,
+            &self.foreign_keys,
+        ]
+        .into_iter()
+        .any(|read| read.as_ref().is_err_and(PgError::is_closed))
+    }
 }
 
 async fn introspect(session: &PostgresSession) -> Result<DatabaseSchema, AdapterError> {
-    let version = session
-        .query_one_string("SELECT version()")
-        .await
-        .unwrap_or_else(|_| "PostgreSQL".to_string());
-    let server_version_num = session
-        .query_one_string("SHOW server_version_num")
-        .await
-        .ok()
-        .and_then(|v| v.trim().parse::<i32>().ok())
-        .unwrap_or(0);
-    let db_name = session
-        .query_one_string("SELECT current_database()")
-        .await
-        .unwrap_or_else(|_| "postgres".to_string());
-    let active_connections = session
-        .query_one_i64("SELECT COUNT(*)::bigint FROM pg_stat_activity")
-        .await
-        .unwrap_or(0);
-    let total_size = session
-        .query_one_i64("SELECT pg_database_size(current_database())::bigint")
-        .await
-        .unwrap_or(0);
+    let mut client = session.client().await?;
+    let mut first = FirstReads::on(&client).await;
+    // The pool cannot tell that the server dropped an idle connection until something is sent on it.
+    if first.lost_connection() {
+        drop(client);
+        client = session.client().await?;
+        first = FirstReads::on(&client).await;
+    }
+    let FirstReads {
+        version,
+        server_version_num,
+        db_name,
+        active_connections,
+        total_size,
+        languages,
+        tables,
+        columns,
+        primary_keys,
+        foreign_keys,
+    } = first;
+    let table_rows = tables.map_err(driver_error)?;
+    let column_rows = columns.map_err(driver_error)?;
+    let pk_rows = primary_keys.map_err(driver_error)?;
+    let fk_rows = foreign_keys.map_err(driver_error)?;
 
-    let table_rows = session
-        .query_rows(
-            r#"
-            SELECT
-              n.nspname::text AS schema_name,
-              c.relname::text AS table_name,
-              c.relkind::text AS kind,
-              COALESCE(c.reltuples, 0)::bigint AS est_rows,
-              COALESCE(pg_total_relation_size(c.oid), 0)::bigint AS size_bytes,
-              COALESCE(obj_description(c.oid, 'pg_class'), '')::text AS comment,
-              CASE WHEN c.relkind IN ('v', 'm') THEN pg_get_viewdef(c.oid, true)::text END AS view_sql
-            FROM pg_class c
-            JOIN pg_namespace n ON n.oid = c.relnamespace
-            WHERE n.nspname NOT IN ('pg_catalog', 'information_schema', 'pg_toast')
-              AND c.relkind IN ('r', 'p', 'v', 'm')
-            ORDER BY n.nspname, c.relname
-            "#,
-        )
-        .await?;
-
-    let column_rows = session
-        .query_rows(
-            r#"
-            SELECT
-              n.nspname::text,
-              c.relname::text,
-              a.attname::text,
-              pg_catalog.format_type(a.atttypid, a.atttypmod)::text,
-              NOT a.attnotnull AS is_nullable,
-              COALESCE(pg_get_expr(ad.adbin, ad.adrelid), '')::text AS default_value,
-              COALESCE(col_description(c.oid, a.attnum), '')::text AS comment,
-              COALESCE((
-                SELECT array_agg(e.enumlabel::text ORDER BY e.enumsortorder)
-                FROM pg_enum e
-                WHERE e.enumtypid = CASE
-                  WHEN t.typtype = 'e' THEN t.oid
-                  WHEN et.typtype = 'e' THEN et.oid
-                  ELSE NULL
-                END
-              ), ARRAY[]::text[]) AS enum_values
-            FROM pg_attribute a
-            JOIN pg_class c ON c.oid = a.attrelid
-            JOIN pg_namespace n ON n.oid = c.relnamespace
-            JOIN pg_type t ON t.oid = a.atttypid
-            LEFT JOIN pg_type et ON et.oid = t.typelem
-            LEFT JOIN pg_attrdef ad ON ad.adrelid = a.attrelid AND ad.adnum = a.attnum
-            WHERE a.attnum > 0
-              AND NOT a.attisdropped
-              AND n.nspname NOT IN ('pg_catalog', 'information_schema', 'pg_toast')
-              AND c.relkind IN ('r', 'p', 'v', 'm')
-            ORDER BY n.nspname, c.relname, a.attnum
-            "#,
-        )
-        .await?;
-
-    let pk_rows = session
-        .query_rows(
-            r#"
-            SELECT
-              n.nspname::text,
-              c.relname::text,
-              a.attname::text
-            FROM pg_index i
-            JOIN pg_class c ON c.oid = i.indrelid
-            JOIN pg_namespace n ON n.oid = c.relnamespace
-            JOIN pg_attribute a ON a.attrelid = c.oid AND a.attnum = ANY (i.indkey)
-            WHERE i.indisprimary
-              AND n.nspname NOT IN ('pg_catalog', 'information_schema', 'pg_toast')
-            "#,
-        )
-        .await?;
-
-    let fk_rows = session
-        .query_rows(
-            r#"
-            SELECT
-              n.nspname::text,
-              src.relname::text,
-              src_att.attname::text,
-              tn.nspname::text,
-              tgt.relname::text,
-              tgt_att.attname::text,
-              COALESCE(confdeltype::text, '')
-            FROM pg_constraint con
-            JOIN pg_class src ON src.oid = con.conrelid
-            JOIN pg_namespace n ON n.oid = src.relnamespace
-            JOIN pg_class tgt ON tgt.oid = con.confrelid
-            JOIN pg_namespace tn ON tn.oid = tgt.relnamespace
-            JOIN unnest(con.conkey) WITH ORDINALITY AS src_cols(attnum, ord) ON true
-            JOIN unnest(con.confkey) WITH ORDINALITY AS tgt_cols(attnum, ord) ON src_cols.ord = tgt_cols.ord
-            JOIN pg_attribute src_att ON src_att.attrelid = src.oid AND src_att.attnum = src_cols.attnum
-            JOIN pg_attribute tgt_att ON tgt_att.attrelid = tgt.oid AND tgt_att.attnum = tgt_cols.attnum
-            WHERE con.contype = 'f'
-              AND n.nspname NOT IN ('pg_catalog', 'information_schema', 'pg_toast')
-            "#,
-        )
-        .await?;
-
-    let index_rows = session.query_rows(&index_query(server_version_num)).await?;
-    let routine_rows = session
-        .query_rows(&routine_query(server_version_num))
-        .await?;
-    let languages: Vec<String> = session
-        .query_rows(LANGUAGE_QUERY)
-        .await
-        .map(|rows| rows.iter().map(|row| row.get(0)).collect())
-        .unwrap_or_default();
+    let (index_sql, routine_sql) = (
+        index_query(server_version_num),
+        routine_query(server_version_num),
+    );
+    let (index_rows, routine_rows) = tokio::join!(
+        read_rows(&client, &index_sql),
+        read_rows(&client, &routine_sql)
+    );
+    let index_rows = index_rows.map_err(driver_error)?;
+    let routine_rows = routine_rows.map_err(driver_error)?;
+    drop(client);
 
     use db_core::{ColumnDefinition, ForeignKeyRef, IndexDefinition, TableSchema};
     use std::collections::HashMap;
@@ -799,6 +986,11 @@ async fn introspect(session: &PostgresSession) -> Result<DatabaseSchema, Adapter
             view_sql,
             is_materialized: if kind == "m" { Some(true) } else { None },
             sql_security: None,
+            managed: None,
+            rows_read_only: None,
+            row_security: None,
+            policies: None,
+            view_options: None,
         });
     }
 
@@ -829,9 +1021,17 @@ async fn introspect(session: &PostgresSession) -> Result<DatabaseSchema, Adapter
 
 #[cfg(test)]
 mod tests {
-    use super::{on_delete_from_confdeltype, tokio_ssl_mode, SCHEMA_FINGERPRINT_SQL};
-    use db_core::SslMode as AppSslMode;
+    use std::sync::atomic::AtomicBool;
+
+    use db_core::{ConnectConfig, DatabaseDialect, SslMode as AppSslMode};
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    use tokio::net::TcpListener;
     use tokio_postgres::config::SslMode;
+
+    use super::{
+        create_pool, on_delete_from_confdeltype, tokio_ssl_mode, PostgresSession,
+        SCHEMA_FINGERPRINT_SQL,
+    };
 
     #[test]
     fn maps_confdeltype_codes() {
@@ -873,5 +1073,46 @@ mod tests {
         assert!(!SCHEMA_FINGERPRINT_SQL.contains("reltuples"));
         assert!(!SCHEMA_FINGERPRINT_SQL.contains("pg_total_relation_size"));
         assert!(!SCHEMA_FINGERPRINT_SQL.contains("pg_database_size"));
+    }
+
+    #[tokio::test]
+    async fn a_new_connection_that_fails_later_keeps_the_pool_wording() {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let cfg = ConnectConfig {
+            dialect: DatabaseDialect::PostgreSQL,
+            host: "127.0.0.1".into(),
+            port: listener.local_addr().unwrap().port(),
+            database: "postgres".into(),
+            user: "postgres".into(),
+            password: "postgres".into(),
+            ssl_mode: AppSslMode::Disabled,
+            pool_size: 2,
+            params: Default::default(),
+        };
+        // Accepts one login, then stops listening.
+        let server = tokio::spawn(async move {
+            let (mut socket, _) = listener.accept().await.unwrap();
+            drop(listener);
+            let mut startup = [0; 512];
+            assert!(socket.read(&mut startup).await.unwrap() > 0);
+            // AuthenticationOk, then ReadyForQuery.
+            socket
+                .write_all(b"R\0\0\0\x08\0\0\0\0Z\0\0\0\x05I")
+                .await
+                .unwrap();
+            socket
+        });
+        let session = PostgresSession {
+            pool: create_pool(&cfg, &[]).unwrap(),
+            connected: AtomicBool::new(false),
+        };
+        let held = session.client().await.unwrap();
+        let _socket = server.await.unwrap();
+        let error = session.client().await.err().unwrap();
+        assert_eq!(
+            error.to_string(),
+            "Error occurred while creating a new object: error connecting to server"
+        );
+        drop(held);
     }
 }

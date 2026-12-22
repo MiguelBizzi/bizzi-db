@@ -147,6 +147,15 @@ const ENGINES: &[EngineSpec] = &[
         paradigm: Paradigm::Document,
         params: MONGO_PARAMS,
     },
+    EngineSpec {
+        dialect: DatabaseDialect::Supabase,
+        label: "Supabase",
+        supported: true,
+        database_required: true,
+        default_port: 5432,
+        paradigm: Paradigm::Relational,
+        params: &[],
+    },
 ];
 
 pub fn engine_specs() -> &'static [EngineSpec] {
@@ -247,6 +256,17 @@ mod tests {
     }
 
     #[test]
+    fn supabase_spec_is_relational_and_needs_a_database() {
+        let s = engine_spec(DatabaseDialect::Supabase).unwrap();
+        assert!(s.supported);
+        assert_eq!(s.label, "Supabase");
+        assert_eq!(s.paradigm, Paradigm::Relational);
+        assert_eq!(s.default_port, 5432);
+        assert!(s.database_required);
+        assert!(s.params.is_empty());
+    }
+
+    #[test]
     fn mongodb_is_supported() {
         assert!(engine_spec(DatabaseDialect::MongoDB).unwrap().supported);
     }
@@ -303,6 +323,7 @@ mod tests {
             DatabaseDialect::ClickHouse,
             DatabaseDialect::DuckDB,
             DatabaseDialect::MongoDB,
+            DatabaseDialect::Supabase,
         ];
         assert_eq!(engine_specs().len(), variants.len());
         for dialect in variants {

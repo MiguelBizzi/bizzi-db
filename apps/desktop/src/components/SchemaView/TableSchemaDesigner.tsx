@@ -17,7 +17,7 @@ import {
   Trash2,
 } from "lucide-react";
 import { tableStatParts } from "../../lib/format";
-import { tableDdlFor } from "../../lib/ddl/registry";
+import { accessDdlFor, tableDdlFor } from "../../lib/ddl/registry";
 import { dialectModule } from "@db/database";
 import { objectDdlFor } from "../../lib/ddl/registry";
 import {
@@ -39,6 +39,10 @@ import { EditColumnModal } from "./EditColumnModal";
 import { DeleteColumnModal } from "./DeleteColumnModal";
 import { IndexDrawer } from "./IndexDrawer";
 import { DropIndexModal } from "./DropIndexModal";
+import { PoliciesPanel } from "./PoliciesPanel";
+import { shortcutLabel } from "../../lib/commands/shortcutLabel";
+import { ReadOnlyNotice } from "../ui/ReadOnlyNotice";
+import { managedByMessage } from "../../lib/schemaScope";
 
 const BADGE = "px-1.5 py-0.5 rounded border text-[10px] whitespace-nowrap";
 const PENDING_BADGE = `${BADGE} bg-amber-500/10 text-amber-400 border-amber-500/30`;
@@ -75,10 +79,14 @@ interface TableSchemaDesignerProps {
   disabled?: boolean;
   serverVersionNum?: number;
   newIndexRequested?: boolean;
+  newIndexColumns?: string[];
   onNewIndexRequestHandled?: () => void;
   onExecute: (sql: string) => Promise<{ error?: string }>;
   onStage: (change: StagedSchemaChange) => void;
   stagedKeys?: ReadonlySet<string>;
+  stagedChanges: StagedSchemaChange[];
+  onUnstage: (key: string) => void;
+  onNewPolicy: (table: TableSchema) => void;
 }
 
 export const TableSchemaDesigner: React.FC<TableSchemaDesignerProps> = ({
@@ -88,17 +96,21 @@ export const TableSchemaDesigner: React.FC<TableSchemaDesignerProps> = ({
   disabled,
   serverVersionNum,
   newIndexRequested,
+  newIndexColumns,
   onNewIndexRequestHandled,
   onExecute,
   onStage,
   stagedKeys,
+  stagedChanges,
+  onUnstage,
+  onNewPolicy,
 }) => {
   const { t, format, systemFormat } = useI18n();
-  const [activeTab, setActiveTab] = useState<"columns" | "indexes" | "ddl">(
-    "columns",
-  );
+  const [activeTab, setActiveTab] = useState<
+    "columns" | "indexes" | "policies" | "ddl"
+  >("columns");
   const [indexEditor, setIndexEditor] = useState<
-    { index: IndexDefinition | null } | null
+    { index: IndexDefinition | null; columns?: string[] } | null
   >(null);
   const [dropIndex, setDropIndex] = useState<IndexDefinition | null>(null);
   const [expandedIndex, setExpandedIndex] = useState<string | null>(null);
@@ -108,14 +120,16 @@ export const TableSchemaDesigner: React.FC<TableSchemaDesignerProps> = ({
     null,
   );
   const types = useMemo(() => columnTypesFor(dialect) ?? [], [dialect]);
-  const readOnly = Boolean(table.isView) || disabled || types.length === 0;
+  const platformOwned = Boolean(table.managed);
+  const readOnly = platformOwned || Boolean(table.isView) || disabled || types.length === 0;
   const columns = table.columns;
   const indexes = table.indexes;
   const objectDdl = objectDdlFor(dialect);
   const tableName = `${table.schema}.${table.name}`;
+  const hasPolicies = !table.isView && Boolean(accessDdlFor(dialect));
   // Indexes can be managed on tables and materialized views, but the schema
   // doesn't tell the two kinds of view apart, so views stay read-only here.
-  const indexesReadOnly = Boolean(table.isView) || disabled || !objectDdl;
+  const indexesReadOnly = platformOwned || Boolean(table.isView) || disabled || !objectDdl;
   const insights = useMemo(
     () =>
       indexInsights(table, {
@@ -127,9 +141,9 @@ export const TableSchemaDesigner: React.FC<TableSchemaDesignerProps> = ({
   useEffect(() => {
     if (!newIndexRequested) return;
     setActiveTab("indexes");
-    if (!indexesReadOnly) setIndexEditor({ index: null });
+    if (!indexesReadOnly) setIndexEditor({ index: null, columns: newIndexColumns });
     onNewIndexRequestHandled?.();
-  }, [newIndexRequested, indexesReadOnly, onNewIndexRequestHandled]);
+  }, [newIndexRequested, newIndexColumns, indexesReadOnly, onNewIndexRequestHandled]);
 
   useMenuModalGate(
     `schema:${table.id}`,
@@ -166,7 +180,18 @@ export const TableSchemaDesigner: React.FC<TableSchemaDesignerProps> = ({
             </div>
           </div>
         </div>
-        {activeTab === "indexes" ? (
+        {activeTab === "policies" ? (
+          <button
+            type="button"
+            disabled={disabled}
+            title={shortcutLabel("file.newPolicy")}
+            onClick={() => onNewPolicy(table)}
+            className="pressable flex items-center gap-1.5 px-4 py-2 rounded-lg bg-primary hover:opacity-90 text-primary-foreground font-bold text-xs shadow-md transition-colors disabled:opacity-50 shrink-0"
+          >
+            <Plus className="w-4 h-4" />
+            <span>{t("schema.policies.newPolicy")}</span>
+          </button>
+        ) : platformOwned ? null : activeTab === "indexes" ? (
           <button
             type="button"
             disabled={indexesReadOnly}
@@ -189,6 +214,8 @@ export const TableSchemaDesigner: React.FC<TableSchemaDesignerProps> = ({
         )}
       </div>
 
+      {platformOwned && <ReadOnlyNotice message={managedByMessage(dialect, t)} />}
+
       <div className="flex w-full border-b border-border bg-background font-mono text-xs">
         <button
           type="button"
@@ -204,6 +231,17 @@ export const TableSchemaDesigner: React.FC<TableSchemaDesignerProps> = ({
         >
           {t("schema.designer.tabs.indexes", { count: String(indexes.length) })}
         </button>
+        {hasPolicies && (
+          <button
+            type="button"
+            onClick={() => setActiveTab("policies")}
+            className={tabClass("policies")}
+          >
+            {table.policies
+              ? t("schema.designer.tabs.policiesCount", { count: String(table.policies.length) })
+              : t("schema.designer.tabs.policies")}
+          </button>
+        )}
         <button
           type="button"
           onClick={() => setActiveTab("ddl")}
@@ -273,28 +311,30 @@ export const TableSchemaDesigner: React.FC<TableSchemaDesignerProps> = ({
                         {column.defaultValue || "—"}
                       </td>
                       <td className="p-3 text-right">
-                        <div className="inline-flex items-center gap-1">
-                          <button
-                            type="button"
-                            disabled={readOnly}
-                            onClick={() => setEditColumn(column)}
-                            className="p-1 hover:bg-muted text-muted-foreground hover:text-foreground rounded transition-colors disabled:opacity-40"
-                            aria-label={t("schema.designer.editItem", { name: column.name })}
-                          >
-                            <Pencil className="w-3.5 h-3.5" />
-                          </button>
-                          {!column.isPrimary && (
+                        {!platformOwned && (
+                          <div className="inline-flex items-center gap-1">
                             <button
                               type="button"
                               disabled={readOnly}
-                              onClick={() => setDeleteColumn(column)}
-                              className="p-1 hover:bg-muted text-muted-foreground hover:text-destructive rounded transition-colors disabled:opacity-40"
-                              aria-label={t("schema.designer.deleteItem", { name: column.name })}
+                              onClick={() => setEditColumn(column)}
+                              className="p-1 hover:bg-muted text-muted-foreground hover:text-foreground rounded transition-colors disabled:opacity-40"
+                              aria-label={t("schema.designer.editItem", { name: column.name })}
                             >
-                              <Trash2 className="w-3.5 h-3.5" />
+                              <Pencil className="w-3.5 h-3.5" />
                             </button>
-                          )}
-                        </div>
+                            {!column.isPrimary && (
+                              <button
+                                type="button"
+                                disabled={readOnly}
+                                onClick={() => setDeleteColumn(column)}
+                                className="p-1 hover:bg-muted text-muted-foreground hover:text-destructive rounded transition-colors disabled:opacity-40"
+                                aria-label={t("schema.designer.deleteItem", { name: column.name })}
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            )}
+                          </div>
+                        )}
                       </td>
                     </tr>
                   ))}
@@ -411,7 +451,7 @@ export const TableSchemaDesigner: React.FC<TableSchemaDesignerProps> = ({
                                   >
                                     <Lock className="w-3.5 h-3.5" />
                                   </span>
-                                ) : (
+                                ) : platformOwned ? null : (
                                   <>
                                     <button
                                       type="button"
@@ -482,6 +522,17 @@ export const TableSchemaDesigner: React.FC<TableSchemaDesignerProps> = ({
           </div>
         )}
 
+        {activeTab === "policies" && (
+          <PoliciesPanel
+            table={table}
+            dialect={dialect}
+            disabled={disabled}
+            stagedChanges={stagedChanges}
+            onStage={onStage}
+            onUnstage={onUnstage}
+          />
+        )}
+
         {activeTab === "ddl" && (
           <div className="font-mono text-xs">
             <pre className="p-4 bg-card border border-border rounded-xl text-foreground overflow-x-auto leading-relaxed">
@@ -548,6 +599,7 @@ export const TableSchemaDesigner: React.FC<TableSchemaDesignerProps> = ({
         dialect={dialect}
         serverVersionNum={serverVersionNum}
         index={indexEditor?.index ?? null}
+        columns={indexEditor?.columns}
         disabled={disabled}
         onClose={() => setIndexEditor(null)}
         onExecute={onExecute}

@@ -7,7 +7,7 @@
 
 <h1 align="center">Bizzi DB</h1>
 
-<p align="center"><strong>PostgreSQL, MySQL, SQL Server, and MongoDB, native and fast.</strong><br>A private desktop workspace for browsing data, designing schemas, and running SQL.</p>
+<p align="center"><strong>PostgreSQL, MySQL, SQL Server, MongoDB, and Supabase, native and fast.</strong><br>A private desktop workspace for browsing data, designing schemas, and running SQL.</p>
 
 <p align="center">
   <a href="https://github.com/MiguelBizzi/bizzi-db/releases/latest"><strong>Download</strong></a> ·
@@ -25,7 +25,7 @@
   <a href="https://github.com/MiguelBizzi/bizzi-db/actions/workflows/test.yml"><img src="https://github.com/MiguelBizzi/bizzi-db/actions/workflows/test.yml/badge.svg?branch=main" alt="Test status"></a>
 </p>
 
-Bizzi DB is a PostgreSQL, MySQL, SQL Server, and MongoDB client written with [Tauri](https://tauri.app), React, and Rust. It runs natively on macOS, Windows, and Linux, keeps your connections and passwords local, and starts quickly without a browser engine behind it. There is no account to create and no cloud service in between.
+Bizzi DB is a PostgreSQL, MySQL, SQL Server, MongoDB, and Supabase client written with [Tauri](https://tauri.app), React, and Rust. It runs natively on macOS, Windows, and Linux, keeps your connections and passwords local, and starts quickly without a browser engine behind it. There is no account to create and no cloud service in between.
 
 <!-- Add a screenshot at assets/brand/png/app-screenshot.png and uncomment:
 ![Bizzi DB showing a table grid, schema diagram, and SQL editor](assets/brand/png/app-screenshot.png)
@@ -40,6 +40,7 @@ Bizzi DB is a PostgreSQL, MySQL, SQL Server, and MongoDB client written with [Ta
 | **Schema diagram** | Explore tables and relationships in an interactive entity-relationship diagram. |
 | **Schema designer** | Add, edit, and delete columns from a visual table designer. |
 | **SQL editor** | Work in multiple tabs with query history and saved statements. Inspect query plans with EXPLAIN output. |
+| **Supabase** | The sidebar shows your own schemas by default and labels the platform's. The Project Overview shows health, security, and performance, and lets you manage row level security, users, buckets, Realtime, scheduled jobs, API time limits, and extensions. Edge Functions, API keys, and file uploads stay in the Supabase dashboard, one click away. |
 | **Metrics and activity** | See open connections, total size, and which tables take the space, plus a log of what you have run. |
 | **Command palette** | Run actions from the keyboard. |
 | **Languages** | English, Portuguese, and Spanish, in the app and on the website. Pick one in Settings; until you do, it follows your system language. |
@@ -61,7 +62,7 @@ The first install is always manual. After that, Bizzi DB updates itself from the
 
 ## Start querying
 
-1. Open Bizzi DB and add a connection. Pick PostgreSQL, MySQL, SQL Server, or MongoDB (or paste a connection string), then the host, port, database, and user. The database can be left blank for MySQL; it only sets the default schema. Turn on SSL for remote servers.
+1. Open Bizzi DB and add a connection. Pick PostgreSQL, MySQL, SQL Server, MongoDB, or Supabase (or paste a connection string), then the host, port, database, and user. For Supabase, copy the session pooler or direct string from **Connect** in your dashboard; the shared pooler's transaction mode (`*.pooler.supabase.com` on port 6543) is not supported, while the dedicated pooler on `db.<ref>.supabase.co:6543` is accepted. The database can be left blank for MySQL; it only sets the default schema. Turn on SSL for remote servers.
 2. Pick a table in the sidebar to browse its data, or open the SQL editor to write a query.
 3. Review pending changes before you apply them.
 
@@ -89,7 +90,7 @@ Then, on any platform:
 
 ```sh
 bun install
-bun run db:up   # Postgres on 127.0.0.1:5433 (postgres/postgres), MySQL 8.4 on 127.0.0.1:3307 (root/mysql), SQL Server on 127.0.0.1:1434 (sa/Mssql_dev_1), and MongoDB on 127.0.0.1:27018 (root/mongo)
+bun run db:up   # Postgres on 127.0.0.1:5433 (postgres/postgres), MySQL 8.4 on 127.0.0.1:3307 (root/mysql), SQL Server on 127.0.0.1:1434 (sa/Mssql_dev_1), MongoDB on 127.0.0.1:27018 (root/mongo), and a Supabase-shaped Postgres on 127.0.0.1:5434 (postgres/postgres)
 bun run dev     # launch the desktop app
 ```
 

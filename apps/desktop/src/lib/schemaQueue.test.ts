@@ -2,8 +2,13 @@ import { describe, expect, test } from 'bun:test';
 import {
   applyAllScripts,
   dropConnectionsSchemaChanges,
+  policyChangeKey,
+  publicationKey,
+  rowSecurityKey,
+  withoutAccessChanges,
   removeSchemaChange,
   schemaChangeScript,
+  sendInOrder,
   stageSchemaChange,
   stagedFromPlan,
   validatorChangeKey,
@@ -37,7 +42,7 @@ describe('stageSchemaChange', () => {
   });
 
   test('removes by key', () => {
-    expect(removeSchemaChange([change()], 'index:shop.idx_a')).toEqual([]);
+    expect(removeSchemaChange([change()], 'index:shop.idx_a', undefined)).toEqual([]);
   });
 });
 
@@ -144,7 +149,102 @@ describe('stagedFromPlan', () => {
   });
 });
 
+describe('access changes', () => {
+  const table = { id: 'public.todos' };
+
+  test('have one key per table setting, policy and publication', () => {
+    expect(rowSecurityKey(table)).toBe('rls:public.todos');
+    expect(policyChangeKey(table, 'own rows')).toBe('policy:public.todos:own rows');
+    expect(publicationKey('supabase_realtime', table)).toBe('publication:supabase_realtime:public.todos');
+  });
+
+  test("leave with their table when it is dropped, and only on that connection", () => {
+    const access = (key: string, tableId: string, connectionId = 'a') => change({ key, tableId, connectionId });
+    const queue = [
+      access(rowSecurityKey(table), table.id),
+      access(policyChangeKey(table, 'p'), table.id),
+      access(publicationKey('pub', table), table.id),
+      access(rowSecurityKey({ id: 'public.notes' }), 'public.notes'),
+      access(rowSecurityKey(table), table.id, 'b'),
+      change({ connectionId: 'a' }),
+    ];
+    expect(withoutAccessChanges(queue, 'a', table.id)).toEqual(queue.slice(3));
+  });
+});
+
+describe('two connections with the same table', () => {
+  const rls = (connectionId: string, title = 'Enable') =>
+    change({ key: 'rls:public.todos', tableId: 'public.todos', connectionId, title });
+
+  test("staging on one keeps the other's change", () => {
+    const queue = stageSchemaChange([rls('a')], rls('b'));
+    expect(queue).toEqual([rls('a'), rls('b')]);
+    expect(stageSchemaChange(queue, rls('b', 'Disable'))).toEqual([rls('a'), rls('b', 'Disable')]);
+    expect(stageSchemaChange(queue, rls('a', 'Disable'))).toEqual([rls('a', 'Disable'), rls('b')]);
+  });
+
+  test("discarding on one keeps the other's change", () => {
+    const queue = [rls('a'), rls('b')];
+    expect(removeSchemaChange(queue, 'rls:public.todos', 'b')).toEqual([rls('a')]);
+    expect(removeSchemaChange(queue, 'rls:public.todos', 'a')).toEqual([rls('b')]);
+    expect(removeSchemaChange(queue, 'rls:public.todos', 'c')).toEqual(queue);
+  });
+});
+
 test('deleting connections drops their staged schema changes only', () => {
   const queue = ['a', 'b', 'c'].map((connectionId) => change({ connectionId }));
   expect(dropConnectionsSchemaChanges(queue, ['a', 'b'])).toEqual([queue[2]]);
+});
+
+describe('sendInOrder', () => {
+  const run = async (options: { failOn?: string; moveAfter?: string }) => {
+    let here = true;
+    const sent: string[] = [];
+    const applied: string[] = [];
+    const result = await sendInOrder(
+      ['drop index a', 'drop index b', 'drop index c'],
+      async (sql) => {
+        sent.push(sql);
+        if (sql === options.moveAfter) here = false;
+        return sql === options.failOn ? 'boom' : null;
+      },
+      () => here,
+      (sql) => applied.push(sql),
+    );
+    return { sent, applied, ...result };
+  };
+
+  test('sends every change on its own', async () => {
+    const { sent, applied, failure, unsent } = await run({});
+    expect(sent).toHaveLength(3);
+    expect(applied).toEqual(sent);
+    expect([failure, unsent]).toEqual([null, 0]);
+  });
+
+  test('sends nothing more once the connection may have moved', async () => {
+    expect(await run({ moveAfter: 'drop index a' })).toEqual({
+      sent: ['drop index a'],
+      applied: ['drop index a'],
+      failure: null,
+      unsent: 2,
+    });
+  });
+
+  test('stops at a failure', async () => {
+    expect(await run({ failOn: 'drop index b' })).toEqual({
+      sent: ['drop index a', 'drop index b'],
+      applied: ['drop index a'],
+      failure: 'boom',
+      unsent: 0,
+    });
+  });
+
+  test('counts what a failure leaves unsent once the connection may have moved', async () => {
+    expect(await run({ failOn: 'drop index a', moveAfter: 'drop index a' })).toEqual({
+      sent: ['drop index a'],
+      applied: [],
+      failure: 'boom',
+      unsent: 2,
+    });
+  });
 });

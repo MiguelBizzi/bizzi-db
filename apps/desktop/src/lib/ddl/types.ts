@@ -7,6 +7,7 @@ import type {
   TableSchema,
 } from '../../types';
 import { moduleFor, wrapTransaction } from '../dialectQuote';
+import type { TableRef } from '../schemaChange';
 import type { T } from '../../i18n';
 
 export interface IndexKeyDraft {
@@ -102,6 +103,8 @@ export interface ViewDraft {
   checkOption?: boolean;
   /** MySQL `SQL SECURITY`. Omitted means DEFINER, the server default. */
   sqlSecurity?: 'DEFINER' | 'INVOKER';
+  /** New PostgreSQL views: run as the caller, so row level security applies. Absent when not offered. */
+  securityInvoker?: boolean;
 }
 
 /**
@@ -158,12 +161,65 @@ export interface ObjectDdl {
   ): DdlResult;
   dropRoutine(routine: RoutineDefinition, t?: T): DdlResult;
 
-  emptyViewDraft(schema: string): ViewDraft;
+  emptyViewDraft(schema: string, serverVersionNum?: number): ViewDraft;
   viewDraftFrom(view: TableSchema): ViewDraft;
   validateView(draft: ViewDraft, t?: T): string[];
   createView(draft: ViewDraft, t?: T): DdlResult;
+  copyView(view: TableSchema, t?: T): DdlResult;
   planViewChange(view: TableSchema, draft: ViewDraft, t?: T): DdlResult;
   dropView(view: TableSchema, t?: T): DdlResult;
+}
+
+export interface AccessDdl {
+  setRowSecurity(table: TableRef, enabled: boolean): string;
+  dropPolicy(table: TableRef, policy: string): string;
+  policyTemplate(table: TableRef): string;
+  setPublished(publication: string, table: TableRef, published: boolean): string;
+}
+
+export interface BanLength {
+  amount: number;
+  unit: 'hour' | 'day';
+}
+
+/** A setting left out is not written. */
+export interface BucketSettings {
+  isPublic?: boolean;
+  /** Bytes; `null` is no limit. */
+  sizeLimit?: number | null;
+  /** `null` is any type. */
+  mimeTypes?: string[] | null;
+}
+
+export interface RoutineRef extends TableRef {
+  /** As the server shows them, which leaves out the schemas in the `search_path` of the time. */
+  arguments: string;
+  /** The types of the input arguments with their schemas, which name the same function anywhere. */
+  inputTypes: string;
+  /** Every argument's mode and type. A procedure can differ from another only in an OUT argument. */
+  argumentTypes: string;
+  isProcedure: boolean;
+}
+
+/** Changes to a hosted platform's own objects. */
+export interface PlatformDdl {
+  confirmEmail(userId: string): string;
+  banUser(userId: string, length: BanLength | null): string;
+  unbanUser(userId: string): string;
+  signOutUser(userId: string): string;
+  deleteUser(userId: string): string;
+  createBucket(name: string, settings: BucketSettings): string;
+  updateBucket(id: string, changes: BucketSettings): string;
+  setSecurityInvoker(view: TableRef): string;
+  revokeApiAccess(table: TableRef): string;
+  emptySearchPath(routine: RoutineRef): string;
+  revokeExecute(routine: RoutineRef): string;
+  createExtension(name: string, schema?: string): string;
+  dropExtension(name: string): string;
+  updateExtension(name: string, version: string): string;
+  setStatementTimeout(role: string, ms: number | null): string;
+  setJobActive(jobId: string, active: boolean): string;
+  cancelQuery(pid: number, startedAt: string): string;
 }
 
 export function planScript(plan: DdlPlan, dialect: DatabaseDialect): string {

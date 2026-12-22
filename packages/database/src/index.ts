@@ -2,11 +2,15 @@ import type { DatabaseDialect } from '@db/shared';
 import type { DocumentEngineMeta, EngineMeta } from './engines';
 import { MONGODB } from './mongo';
 import { MYSQL_OBJECTS, POSTGRES_OBJECTS, SQLSERVER_OBJECTS, type ObjectCapabilities } from './objects';
+import { supabaseDialect } from './supabase';
+
+export { sharedPoolerProject } from './supabase';
 
 export type {
   ConnectionParamSpec,
   DocumentCapabilities,
   DocumentEngineMeta,
+  EndpointIssue,
   EngineMeta,
   EngineNouns,
   Paradigm,
@@ -59,10 +63,24 @@ export interface EngineCapabilities {
   batchSeparator: boolean;
   /** Columns can be IDENTITY. The property cannot be added or removed with ALTER COLUMN. */
   identityColumns: boolean;
+  /** Row level security and policies can be managed per table. */
+  rowSecurity: boolean;
+  /** The engine reports a project overview. */
+  platformOverview: boolean;
+  /**
+   * A foreign key may report its target in another case than the catalog lists it. MySQL with
+   * `lower_case_table_names` 1 or 2 ignores case, and with 2 it keeps the case the `REFERENCES`
+   * clause was written in.
+   */
+  caseInsensitiveNames: boolean;
 }
+
+/** The SQL a dialect speaks. DDL builders and column types are looked up by it. */
+export type SqlFamily = 'PostgreSQL' | 'MySQL' | 'SQLServer';
 
 export interface DialectMeta extends EngineMeta {
   paradigm: 'relational';
+  family: SqlFamily;
   /** Schema suggested when creating an object. */
   defaultSchema: string;
   formatterLanguage: 'postgresql' | 'mysql' | 'transactsql';
@@ -166,10 +184,11 @@ const RELATIONAL_NOUNS = {
   records: 'Rows',
 };
 
-export const DIALECTS: Record<'PostgreSQL' | 'MySQL' | 'SQLServer', DialectMeta> = {
+const NATIVE_DIALECTS: Record<SqlFamily, DialectMeta> = {
   PostgreSQL: {
     id: 'PostgreSQL',
     paradigm: 'relational',
+    family: 'PostgreSQL',
     supported: true,
     databaseOptional: false,
     connectionParams: [],
@@ -217,11 +236,15 @@ export const DIALECTS: Record<'PostgreSQL' | 'MySQL' | 'SQLServer', DialectMeta>
       bracketIdents: false,
       batchSeparator: false,
       identityColumns: false,
+      rowSecurity: false,
+      platformOverview: false,
+      caseInsensitiveNames: false,
     },
   },
   MySQL: {
     id: 'MySQL',
     paradigm: 'relational',
+    family: 'MySQL',
     supported: true,
     databaseOptional: true,
     connectionParams: [],
@@ -270,11 +293,15 @@ export const DIALECTS: Record<'PostgreSQL' | 'MySQL' | 'SQLServer', DialectMeta>
       bracketIdents: false,
       batchSeparator: false,
       identityColumns: false,
+      rowSecurity: false,
+      platformOverview: false,
+      caseInsensitiveNames: true,
     },
   },
   SQLServer: {
     id: 'SQLServer',
     paradigm: 'relational',
+    family: 'SQLServer',
     supported: true,
     databaseOptional: false,
     connectionParams: [],
@@ -343,15 +370,20 @@ export const DIALECTS: Record<'PostgreSQL' | 'MySQL' | 'SQLServer', DialectMeta>
       bracketIdents: true,
       batchSeparator: true,
       identityColumns: true,
+      rowSecurity: false,
+      platformOverview: false,
+      caseInsensitiveNames: false,
     },
   },
 };
 
-export const SUPPORTED_DIALECTS: DialectMeta[] = [
-  DIALECTS.PostgreSQL,
-  DIALECTS.MySQL,
-  DIALECTS.SQLServer,
-];
+// PostgreSQL stays first: a plain postgres:// string resolves to the first engine with that scheme.
+export const DIALECTS: Record<SqlFamily | 'Supabase', DialectMeta> = {
+  ...NATIVE_DIALECTS,
+  Supabase: supabaseDialect(NATIVE_DIALECTS.PostgreSQL),
+};
+
+export const SUPPORTED_DIALECTS: DialectMeta[] = Object.values(DIALECTS).filter((d) => d.supported);
 
 const DIALECT_BY_ID: Partial<Record<DatabaseDialect, DialectMeta>> = DIALECTS;
 
@@ -365,7 +397,7 @@ export function dialectModule(id: DatabaseDialect): DialectModule | undefined {
 
 export type EngineModule = DialectMeta | DocumentEngineMeta;
 
-export const ENGINES: Record<'PostgreSQL' | 'MySQL' | 'SQLServer' | 'MongoDB', EngineModule> = {
+export const ENGINES: Record<SqlFamily | 'Supabase' | 'MongoDB', EngineModule> = {
   ...DIALECTS,
   MongoDB: MONGODB,
 };

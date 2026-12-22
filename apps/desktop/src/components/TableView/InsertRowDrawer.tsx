@@ -419,7 +419,7 @@ function ColumnField({
   const fieldId = `insert-field-${column.name}`;
   const invalid = Boolean(error);
   const referencedTable = column.foreignKey
-    ? resolveReferencedTable(tables, sourceTable, column.foreignKey)
+    ? resolveReferencedTable(tables, sourceTable, column.foreignKey, dialect)
     : undefined;
   const fkHint = column.foreignKey
     ? ` · → ${

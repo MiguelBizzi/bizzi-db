@@ -7,6 +7,7 @@ export const commonEs = {
     mysql: 'MySQL',
     sqlserver: 'SQL Server',
     mongodb: 'MongoDB',
+    supabase: 'Supabase',
   },
   terms: {
     table: 'Tabla',

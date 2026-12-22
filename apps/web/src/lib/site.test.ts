@@ -10,7 +10,10 @@ import {
   downloadPlatforms,
 } from './site';
 import rootPackage from '../../../../package.json';
-import { architecture, cta, databases, faq, features, pillars } from './content';
+import { architecture, cta, databases, faq, features, pillars, sharedCapabilities } from './content';
+import { meta as ptBRMeta } from '../locales/pt-BR/meta';
+import { meta as esMeta } from '../locales/es/meta';
+import { meta as enMeta } from '../locales/en/meta';
 import { CHANGELOG } from './changelog';
 import { translatorFor } from '../i18n';
 
@@ -18,6 +21,7 @@ const { t } = translatorFor('en');
 const DATABASES = databases(t);
 const DOWNLOAD_PLATFORMS = downloadPlatforms(t);
 const CTA = cta(t);
+const ENGINES = ['PostgreSQL', 'MySQL', 'SQL Server', 'MongoDB', 'Supabase'];
 
 const BANNED = [
   'homebrew',
@@ -122,15 +126,43 @@ describe('content', () => {
     expect(copy).toContain('tauri');
   });
 
-  test('lists PostgreSQL, MySQL, and SQL Server as supported databases', () => {
-    expect(DATABASES.map((db) => db.id)).toEqual(['postgres', 'mysql', 'sqlserver']);
+  test('answers which databases are supported with every engine', () => {
+    const answer = faq(t)[0]?.a ?? '';
+    for (const engine of ENGINES) {
+      expect(answer).toContain(engine);
+    }
+  });
+
+  test('has a card for every supported database', () => {
+    expect(DATABASES.map((db) => db.id)).toEqual(['postgres', 'mysql', 'sqlserver', 'supabase', 'mongodb']);
     for (const db of DATABASES) {
       expect(db.highlights.length).toBeGreaterThan(0);
     }
-    expect(SITE_TITLE).toContain('SQL Server');
-    expect(SITE_DESCRIPTION).toContain('SQL Server');
-    expect(SITE_TITLE).toContain('MySQL');
-    expect(SITE_DESCRIPTION).toContain('MySQL');
+  });
+
+  test('does not claim SQL-only features for every engine', () => {
+    for (const chip of sharedCapabilities(t)) {
+      expect(chip).not.toMatch(/SQL editor|schema designer|ERD/i);
+    }
+  });
+
+  test.each([enMeta, ptBRMeta, esMeta])('names every engine within search result lengths: $title', (meta) => {
+    for (const engine of ['MySQL', 'SQL Server', 'MongoDB', 'Supabase']) {
+      expect(meta.title).toContain(engine);
+      expect(meta.description).toContain(engine);
+    }
+    expect(meta.title).toContain('Postgres');
+    expect(meta.description).toContain('PostgreSQL');
+    expect(meta.title.length).toBeLessThanOrEqual(60);
+    expect(meta.description.length).toBeLessThanOrEqual(160);
+  });
+
+  test('does not promise an SSH tunnel to addresses that cannot use one', () => {
+    for (const locale of ['en', 'pt-BR', 'es'] as const) {
+      const answer = faq(translatorFor(locale).t)[3]?.a ?? '';
+      expect(answer).toContain('mongodb+srv');
+      expect(answer).toContain('MongoDB');
+    }
   });
 
   test('cta says the product is free and completely free', () => {
@@ -151,9 +183,11 @@ describe('index.html SEO', () => {
     expect(html).toContain(
       'https://github.com/MiguelBizzi/bizzi-db/releases/latest',
     );
-    expect(html).toContain('PostgreSQL');
-    expect(html).toContain('MySQL');
-    expect(html).toContain('SQL Server');
+    expect(html).toContain(`<title>${SITE_TITLE.replace('&', '&amp;')}</title>`);
+    expect(html).toContain(`content="${SITE_DESCRIPTION}"`);
+    for (const engine of ENGINES) {
+      expect(html).toContain(engine);
+    }
     expect(html).toContain('Tauri');
     expect(html).toContain('og:title');
     expect(html).toContain('twitter:card');

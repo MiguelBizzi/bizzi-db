@@ -288,6 +288,11 @@ pub async fn introspect(
             view_sql: view_sql.get(&map_key).cloned(),
             is_materialized: None,
             sql_security: view_security.get(&map_key).cloned(),
+            managed: None,
+            rows_read_only: None,
+            row_security: None,
+            policies: None,
+            view_options: None,
         });
     }
 
@@ -343,6 +348,7 @@ pub async fn introspect(
             owner: None,
             data_access: cell(row, 5).filter(|value| !value.is_empty()),
             execute_as: None,
+            managed: None,
         });
     }
 

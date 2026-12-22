@@ -1101,6 +1101,7 @@ dependencies = [
  "db-mysql",
  "db-postgres",
  "db-storage",
+ "db-supabase",
  "glib",
  "indexmap 2.14.2",
  "objc2 0.5.2",
@@ -1179,10 +1180,13 @@ dependencies = [
  "native-tls",
  "postgres-native-tls",
  "postgres-protocol",
+ "rustls",
  "serde_json",
  "tokio",
  "tokio-postgres",
+ "tokio-rustls",
  "uuid",
+ "webpki-roots",
 ]
 
 [[package]]
@@ -1197,6 +1201,19 @@ dependencies = [
  "tempfile",
  "thiserror 1.0.64",
  "uuid",
+]
+
+[[package]]
+name = "db-supabase"
+version = "0.1.31"
+dependencies = [
+ "async-trait",
+ "db-core",
+ "db-postgres",
+ "native-tls",
+ "serde",
+ "serde_json",
+ "tokio",
 ]
 
 [[package]]

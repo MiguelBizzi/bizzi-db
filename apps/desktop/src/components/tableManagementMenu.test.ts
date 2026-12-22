@@ -1,8 +1,13 @@
 import { describe, expect, test } from 'bun:test';
-import type { CollectionKind, CollectionSchema } from '@db/shared';
+import type { CollectionKind, CollectionSchema, TableSchema } from '@db/shared';
 import { tEn } from '../i18n';
 import { shortcutLabel } from '../lib/commands/shortcutLabel';
-import { collectionMenuItems, type CollectionMenuHandlers } from './tableManagementMenu';
+import {
+  collectionMenuItems,
+  tableManagementMenuItems,
+  type CollectionMenuHandlers,
+  type TableManagementHandlers,
+} from './tableManagementMenu';
 
 const collection = (kind: CollectionKind): CollectionSchema => ({
   id: 'shop.users',
@@ -64,5 +69,54 @@ describe('collectionMenuItems', () => {
 
   test('a disabled menu (connection busy) leaves only Open', () => {
     expect(disabledIds('collection', { disabled: true })).toEqual(['insertDocument', 'newIndex', 'empty', 'drop']);
+  });
+});
+
+describe('tableManagementMenuItems', () => {
+  const table = (extra: Partial<TableSchema> = {}): TableSchema => ({
+    id: 'auth.users',
+    schema: 'auth',
+    name: 'users',
+    rowCount: 0,
+    sizeMb: 0,
+    tags: [],
+    columns: [],
+    indexes: [],
+    createdAt: '',
+    updatedAt: '',
+    ...extra,
+  });
+  const run = () => {};
+  const all: TableManagementHandlers = {
+    onOpen: run,
+    onOpenSql: run,
+    onEdit: run,
+    onNewIndex: run,
+    onCopySchema: run,
+    onEmpty: run,
+    onDelete: run,
+  };
+  const disabled = (target: TableSchema) =>
+    tableManagementMenuItems(tEn, target, all)
+      .filter((item) => !item.separator && item.disabled)
+      .map((item) => item.id);
+
+  const editEntry = (target: TableSchema) =>
+    tableManagementMenuItems(tEn, target, all).find((item) => item.id === 'edit');
+
+  test('a managed table keeps only what leaves its structure alone', () => {
+    expect(disabled(table({ managed: true }))).toEqual(['newIndex', 'empty', 'delete']);
+  });
+
+  test('a managed table or view offers its structure to read', () => {
+    expect(editEntry(table({ managed: true }))?.label).toBe('View Structure');
+    expect(editEntry(table({ managed: true, isView: true }))?.label).toBe('View Structure');
+    expect(editEntry(table())?.label).toBe('Edit Table');
+    expect(editEntry(table({ isView: true }))?.label).toBe('Edit View');
+  });
+
+  test('an unmanaged table offers everything', () => {
+    expect(disabled(table())).toEqual([]);
+    expect(disabled(table({ isView: true }))).toEqual(['newIndex', 'empty']);
   });
 });

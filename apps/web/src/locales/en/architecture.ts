@@ -9,7 +9,7 @@ export const architecture = {
   },
   session: {
     title: 'Rust owns the session',
-    body: 'The PostgreSQL, MySQL, and SQL Server adapters, connection validation, identifier quoting, and SSH tunnel live in Rust. The UI invokes those commands; it does not talk to your database itself.',
+    body: 'The PostgreSQL, MySQL, SQL Server, MongoDB, and Supabase adapters, connection validation, identifier quoting, and SSH tunnel live in Rust. The UI invokes those commands; it does not talk to your database itself.',
   },
   window: {
     title: 'Tauri 2 instead of Electron',

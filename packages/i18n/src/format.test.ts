@@ -46,4 +46,21 @@ describe('createFormatters', () => {
     expect(createFormatters('pt-BR', { englishUsesSystem: true })).toBe(createFormatters('pt-BR'));
     expect(createFormatters('en', { englishUsesSystem: true })).toBe(system);
   });
+
+  test('says how long ago a moment was', () => {
+    const now = Date.UTC(2026, 11, 22, 12);
+    const ago = (seconds: number, locale: 'en' | 'pt-BR' | 'es' = 'en') =>
+      createFormatters(locale).relative(now - seconds * 1000, now);
+    expect(ago(20)).toBe('now');
+    expect(ago(119)).toBe('1 minute ago');
+    expect(ago(5 * 3600)).toBe('5 hours ago');
+    expect(ago(86_400)).toBe('yesterday');
+    expect(ago(29 * 86_400)).toBe('29 days ago');
+    expect(ago(41 * 86_400)).toBe('1 month ago');
+    expect(ago(70 * 86_400)).toBe('2 months ago');
+    expect(ago(800 * 86_400)).toBe('2 years ago');
+    expect(ago(-3 * 86_400)).toBe('in 3 days');
+    expect(ago(3 * 86_400, 'pt-BR')).toBe('há 3 dias');
+    expect(ago(3 * 86_400, 'es')).toBe('hace 3 días');
+  });
 });
