@@ -13,7 +13,7 @@ export const faq = {
   },
   offline: {
     q: '¿Funciona sin internet?',
-    a: 'Sí. La app de escritorio no necesita internet para conectarse a instancias locales o privadas de PostgreSQL, MySQL y SQL Server. La búsqueda de actualizaciones usa GitHub Releases solo cuando se lo pides.',
+    a: 'Sí. La app de escritorio no necesita internet para conectarse a instancias locales o privadas de PostgreSQL, MySQL, SQL Server y MongoDB, ni a un Supabase que corra en tu máquina. La búsqueda de actualizaciones usa GitHub Releases solo cuando se lo pides.',
   },
   ssh: {
     q: '¿Puedo conectarme por SSH?',

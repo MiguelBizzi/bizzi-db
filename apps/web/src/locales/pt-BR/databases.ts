@@ -5,8 +5,9 @@ export const databases = {
   kicker: 'Bancos de dados compatíveis',
   title: 'Um só espaço de trabalho, todos os bancos que você usa',
   intro:
-    'PostgreSQL, MySQL, SQL Server e Supabase dividem o mesmo espaço de trabalho: a grade, o editor SQL, o ERD e o designer de schema funcionam do mesmo jeito nos quatro.',
+    'PostgreSQL, MySQL, SQL Server e Supabase dividem o mesmo espaço de trabalho: a grade, o editor SQL, o ERD e o designer de schema funcionam do mesmo jeito nos quatro. O MongoDB, um banco de documentos, abre coleções na mesma grade, sem ERD nem designer de schema.',
   allEngines: 'Todos os bancos',
+  sqlEngines: 'Bancos SQL',
   postgres: {
     body: 'Um adaptador nativo com tokio-postgres. Navegue pelos schemas, edite linhas e execute SQL em servidores locais ou remotos.',
     highlight1: 'Schemas, tabelas, views e rotinas',
@@ -31,9 +32,16 @@ export const databases = {
     highlight2: 'Segurança em nível de linha e políticas, revisadas antes de aplicar',
     highlight3: 'Visão geral do projeto com Auth, Storage, Realtime e segurança',
   },
+  mongodb: {
+    body: 'Um adaptador nativo com o driver oficial do MongoDB para Rust. Navegue pelas coleções na grade ou em JSON e execute comandos do shell em uma aba de consulta. Não há ERD nem designer de schema para documentos.',
+    highlight1: 'Cole uma string mongodb:// ou mongodb+srv://, inclusive do Atlas',
+    highlight2: 'Edições e exclusões de documentos esperam nas alterações pendentes',
+    highlight3: 'Índices, regras de validação e exportação em JSON, NDJSON ou CSV',
+  },
   capabilities: {
     tableGrid: 'Grade de tabela com alterações pendentes',
     sqlEditor: 'Editor SQL com exportação',
+    export: 'Exportação de dados',
     sslModes: 'Modos SSL',
   },
 } satisfies Translation<typeof en>;

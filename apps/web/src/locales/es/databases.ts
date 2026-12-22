@@ -5,8 +5,9 @@ export const databases = {
   kicker: 'Bases de datos compatibles',
   title: 'Un solo espacio de trabajo para cada motor que usas',
   intro:
-    'PostgreSQL, MySQL, SQL Server y Supabase comparten un mismo espacio de trabajo: la cuadrícula, el editor SQL, el ERD y el diseñador de esquema funcionan igual en los cuatro.',
+    'PostgreSQL, MySQL, SQL Server y Supabase comparten un mismo espacio de trabajo: la cuadrícula, el editor SQL, el ERD y el diseñador de esquema funcionan igual en los cuatro. MongoDB, una base de datos de documentos, abre las colecciones en la misma cuadrícula, sin ERD ni diseñador de esquema.',
   allEngines: 'Todos los motores',
+  sqlEngines: 'Bases de datos SQL',
   postgres: {
     body: 'Un adaptador nativo con tokio-postgres. Explora esquemas, edita filas y ejecuta SQL en servidores locales o remotos.',
     highlight1: 'Esquemas, tablas, vistas y rutinas',
@@ -31,9 +32,16 @@ export const databases = {
     highlight2: 'Seguridad a nivel de fila y políticas, revisadas antes de aplicar',
     highlight3: 'Resumen del proyecto con Auth, Storage, Realtime y seguridad',
   },
+  mongodb: {
+    body: 'Un adaptador nativo con el driver oficial de MongoDB para Rust. Explora las colecciones en la cuadrícula o como JSON y ejecuta comandos del shell en una pestaña de consulta. No hay ERD ni diseñador de esquema para documentos.',
+    highlight1: 'Pega una cadena mongodb:// o mongodb+srv://, incluida la de Atlas',
+    highlight2: 'Las ediciones y eliminaciones de documentos esperan en los cambios pendientes',
+    highlight3: 'Índices, reglas de validación y exportación a JSON, NDJSON o CSV',
+  },
   capabilities: {
     tableGrid: 'Cuadrícula de tabla con cambios pendientes',
     sqlEditor: 'Editor SQL con exportación',
+    export: 'Exportación de datos',
     sslModes: 'Modos SSL',
   },
 } satisfies Translation<typeof en>;

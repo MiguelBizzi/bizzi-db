@@ -10,7 +10,7 @@ export const faq = {
   },
   offline: {
     q: 'Does it work offline?',
-    a: 'Yes. The desktop app does not need the internet to connect to local or private PostgreSQL, MySQL, and SQL Server instances. Checking for updates uses GitHub Releases when you ask it to.',
+    a: 'Yes. The desktop app does not need the internet to connect to local or private PostgreSQL, MySQL, SQL Server, and MongoDB servers, or to a local Supabase stack. Checking for updates uses GitHub Releases when you ask it to.',
   },
   ssh: {
     q: 'Can I connect through SSH?',

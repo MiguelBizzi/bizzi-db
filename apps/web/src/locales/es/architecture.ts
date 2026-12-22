@@ -12,7 +12,7 @@ export const architecture = {
   },
   session: {
     title: 'Rust se encarga de la sesión',
-    body: 'Los adaptadores de PostgreSQL, MySQL y SQL Server, la validación de conexiones, el escape de identificadores y el túnel SSH viven en Rust. La interfaz invoca esos comandos; no habla directamente con tu base de datos.',
+    body: 'Los adaptadores de PostgreSQL, MySQL, SQL Server, MongoDB y Supabase, la validación de conexiones, el escape de identificadores y el túnel SSH viven en Rust. La interfaz invoca esos comandos; no habla directamente con tu base de datos.',
   },
   window: {
     title: 'Tauri 2 en lugar de Electron',

@@ -13,7 +13,7 @@ export const faq = {
   },
   offline: {
     q: 'Funciona offline?',
-    a: 'Sim. O app desktop não precisa de internet para se conectar a instâncias locais ou privadas de PostgreSQL, MySQL e SQL Server. A busca por atualizações usa o GitHub Releases, só quando você pede.',
+    a: 'Sim. O app desktop não precisa de internet para se conectar a instâncias locais ou privadas de PostgreSQL, MySQL, SQL Server e MongoDB, nem a um Supabase rodando localmente. A busca por atualizações usa o GitHub Releases, só quando você pede.',
   },
   ssh: {
     q: 'Posso me conectar por SSH?',

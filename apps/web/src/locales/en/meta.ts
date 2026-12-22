@@ -1,5 +1,5 @@
 export const meta = {
-  title: 'Bizzi DB — Native PostgreSQL, MySQL & SQL Server client, built with Rust and Tauri',
+  title: 'Bizzi DB — Postgres, MySQL, SQL Server, MongoDB & Supabase',
   description:
-    'A local-first desktop client for PostgreSQL, MySQL, and SQL Server. Connections, queries, and SSH run in Rust. The UI is Tauri 2 — a system WebView, not Electron.',
+    'A local-first desktop client for PostgreSQL, MySQL, SQL Server, MongoDB, and Supabase. Connections and queries run in Rust. Built with Tauri 2, not Electron.',
 } as const;
