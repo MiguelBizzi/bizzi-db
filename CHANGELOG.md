@@ -19,8 +19,8 @@ Bizzi DB now has Supabase as its own database type, with your tables, row level 
 - Take away the API's right to run a function that skips row level security, and update an extension when a newer version is available.
 - From the performance findings you can create the index a foreign key is missing, drop an unused index, open a slow statement in a query tab, and stop a query that has been running too long. Stopping a query happens right after you confirm it.
 - SSL mode Enabled checks that you are talking to your Supabase server, using Supabase's root certificate, which comes with the app. It does not work together with an SSH tunnel. New connections to a remote server still start on Require, which encrypts without checking.
-- What Bizzi DB cannot do is one click away. Each part of the overview has an Open in Supabase menu that goes to its own pages in your project's dashboard, and so do each user and each bucket. A list at the end covers what lives only there: Edge Functions, API keys, backups and compute. Open Supabase Dashboard is also in the View menu (Cmd+Alt+O, or Ctrl+Alt+O). The links open in your browser, where you need to be signed in, and they are hidden for a local or self-hosted Supabase.
-- Row and context menus work from the keyboard: the arrow keys move, Enter chooses and Escape goes back to where you were.
+- What Bizzi DB cannot do is one click away. Each part of the overview has an Open in Supabase menu that goes to its own pages in your project's dashboard, and so do each user and each bucket. A list at the end covers what lives only there: Edge Functions, API keys, backups and the size of your server. Open Supabase Dashboard is also in the View menu (Cmd+Alt+O, or Ctrl+Alt+O). The links open in your browser, where you need to be signed in, and they are hidden for a local or self-hosted Supabase.
+- Row and context menus work from the keyboard, also after you open one with the mouse: the arrow keys move, Enter chooses and Escape goes back to where you were.
 - File uploads stay in the Supabase dashboard.
 - A Supabase connection can open up to three connections more than its pool size, for schema checks, the overview and the user search. The connection form shows the total under Pool Size, so you can stay within your project's limit.
 - Once you save a Supabase connection, do not go back to version 0.1.31 or earlier on the same computer. Those versions cannot load your saved connections, and opening one clears your open tabs, including query text you had not saved. The connections come back when you return to this version or a newer one.
@@ -36,6 +36,7 @@ Bizzi DB now has Supabase as its own database type, with your tables, row level 
 - If a connection is closed, reconnected or pointed at another database while changes are being applied, the ones not yet sent now stay unsent. Before, the rest could run on the new database. A message says how many were applied, to which database, and how many were not sent.
 - Saving an edit that points an open connection at another database now tells you that what is open stays on the previous one until you choose Reconnect.
 - When you reconnect twice in a row, a slow first attempt can no longer close or replace the newer connection.
+- Messages no longer cover the Approve all button while Pending Changes is open.
 - A table that fails to load now says why, with a Retry button, instead of staying on its loading placeholder.
 - Changes you make while others are being applied are no longer lost. They stay in Pending Changes, ready to approve.
 - If applying changes fails after you have switched to another connection, the error now names the connection it came from and no longer shows up in the other one's Pending Changes.

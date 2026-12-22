@@ -14,6 +14,15 @@ describe('dashboard links', () => {
     expect(dashboardUrl(REF, 'dataApi')).toBe(`${BASE}/integrations/data_api/overview`);
   });
 
+  test('the advisors and the server size open their own pages', () => {
+    // `/compute` is another Supabase product, and `/advisors/health` leaves out the security findings.
+    expect(dashboardUrl(REF, 'infrastructure')).toBe(`${BASE}/settings/infrastructure`);
+    expect(dashboardUrl(REF, 'securityAdvisor')).toBe(`${BASE}/advisors/security`);
+    expect(dashboardUrl(REF, 'performanceAdvisor')).toBe(`${BASE}/advisors/performance`);
+    expect(CARD_PAGES.security).toContain('securityAdvisor');
+    expect(CARD_PAGES.performance).toEqual(expect.arrayContaining(['performanceAdvisor', 'infrastructure']));
+  });
+
   test('an object is named by its encoded id', () => {
     expect(bucketUrl(REF, 'my files/ä?#')).toBe(`${BASE}/storage/files/buckets/my%20files%2F%C3%A4%3F%23`);
     expect(userUrl(REF, '00000000-0000-4000-8000-000000000001')).toBe(

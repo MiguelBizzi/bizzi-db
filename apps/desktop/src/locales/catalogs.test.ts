@@ -8,7 +8,7 @@ describe('desktop catalogs', () => {
     // window menu item "Zoom" in every language. "Error" is also the Spanish word. "Host / Endpoint" and "Replica set" are
     // the terms drivers and docs use. "Visual" and "FK" read the same in all three languages. "Tags" is what
     // Brazilian developers say, and Strict, Security definer and Leakproof are SQL clauses shown as written. "Tablespace" and the "unique" constraint kind
-    // are SQL terms, and Brazilian developers keep "Schema" in the designer title. Advisors, Vault and Edge Functions are
+    // are SQL terms, and Brazilian developers keep "Schema" in the designer title. The Advisors, Vault and Edge Functions are
     // Supabase's names, and developers say "Logs" and "Backups" in Brazil.
     expect(
       catalogIssues(desktopCatalogs, {
@@ -46,7 +46,8 @@ describe('desktop catalogs', () => {
           'document.toolbar.filterPlaceholder',
           'platform.storage.bucketList',
           'platform.security.error',
-          'platform.dashboard.pages.advisors',
+          'platform.dashboard.pages.securityAdvisor',
+          'platform.dashboard.pages.performanceAdvisor',
           'platform.dashboard.pages.logs',
           'platform.dashboard.pages.vault',
           'platform.dashboard.pages.functions',

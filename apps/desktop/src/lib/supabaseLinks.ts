@@ -21,11 +21,12 @@ export const DASHBOARD_PAGES = {
   s3: '/storage/s3',
   realtimeInspector: '/realtime/inspector',
   realtimeSettings: '/realtime/settings',
-  advisors: '/advisors/health',
+  securityAdvisor: '/advisors/security',
+  performanceAdvisor: '/advisors/performance',
   roles: '/database/roles',
   observability: '/observability',
   logs: '/logs',
-  compute: '/compute',
+  infrastructure: '/settings/infrastructure',
   dataApi: '/integrations/data_api/overview',
   apiKeys: '/settings/api-keys',
   jwt: '/settings/jwt',
@@ -40,8 +41,8 @@ export type DashboardPage = keyof typeof DASHBOARD_PAGES;
 /** The pages about what each card of the overview shows. */
 export const CARD_PAGES = {
   project: ['home', 'general', 'addons', 'databaseSettings', 'migrations'],
-  security: ['advisors', 'roles'],
-  performance: ['observability', 'logs', 'compute'],
+  security: ['securityAdvisor', 'roles'],
+  performance: ['performanceAdvisor', 'observability', 'logs', 'infrastructure'],
   auth: ['users', 'providers', 'urlConfiguration', 'emailTemplates', 'rateLimits', 'mfa', 'authHooks'],
   storage: ['files', 'fileSettings', 'filePolicies', 's3'],
   realtime: ['realtimeInspector', 'realtimeSettings'],
@@ -54,7 +55,7 @@ export const DASHBOARD_ONLY = [
   { id: 'functions', pages: ['functions', 'functionSecrets'] },
   { id: 'apiKeys', pages: ['apiKeys'] },
   { id: 'backups', pages: ['backups'] },
-  { id: 'compute', pages: ['compute'] },
+  { id: 'infrastructure', pages: ['infrastructure'] },
 ] as const satisfies readonly { id: string; pages: readonly DashboardPage[] }[];
 
 export function dashboardUrl(ref: string, page: DashboardPage): string {

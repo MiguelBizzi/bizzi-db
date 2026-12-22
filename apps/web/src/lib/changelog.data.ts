@@ -43,11 +43,11 @@ export const UPCOMING: UpcomingEntry | null = {
     },
     {
       "kind": "new",
-      "text": "What Bizzi DB cannot do is one click away. Each part of the overview has an Open in Supabase menu that goes to its own pages in your project's dashboard, and so do each user and each bucket. A list at the end covers what lives only there: Edge Functions, API keys, backups and compute. Open Supabase Dashboard is also in the View menu (Cmd+Alt+O, or Ctrl+Alt+O). The links open in your browser, where you need to be signed in, and they are hidden for a local or self-hosted Supabase."
+      "text": "What Bizzi DB cannot do is one click away. Each part of the overview has an Open in Supabase menu that goes to its own pages in your project's dashboard, and so do each user and each bucket. A list at the end covers what lives only there: Edge Functions, API keys, backups and the size of your server. Open Supabase Dashboard is also in the View menu (Cmd+Alt+O, or Ctrl+Alt+O). The links open in your browser, where you need to be signed in, and they are hidden for a local or self-hosted Supabase."
     },
     {
       "kind": "new",
-      "text": "Row and context menus work from the keyboard: the arrow keys move, Enter chooses and Escape goes back to where you were."
+      "text": "Row and context menus work from the keyboard, also after you open one with the mouse: the arrow keys move, Enter chooses and Escape goes back to where you were."
     },
     {
       "kind": "new",
@@ -96,6 +96,10 @@ export const UPCOMING: UpcomingEntry | null = {
     {
       "kind": "fixed",
       "text": "When you reconnect twice in a row, a slow first attempt can no longer close or replace the newer connection."
+    },
+    {
+      "kind": "fixed",
+      "text": "Messages no longer cover the Approve all button while Pending Changes is open."
     },
     {
       "kind": "fixed",
