@@ -4,7 +4,7 @@ import { tEn, type T } from '../i18n';
 
 type RustKey = MessageKey<DesktopMessages>;
 
-// Rust appends this to a driver message, which stays as the driver wrote it.
+// Rust appends this to another message, which is translated on its own; driver text stays as written.
 const IPV6_HINT =
   'This host may only be reachable over IPv6. If your network has no IPv6, use the session pooler string from Connect in your Supabase dashboard.';
 
@@ -70,6 +70,7 @@ export const RUST_MESSAGES: Record<string, RustKey> = {
   'The shared pooler needs the project ref in the username, such as postgres.abcdefghijkl.':
     'lib.connection.poolerUser',
   [IPV6_HINT]: 'errors.rust.ipv6Hint',
+  'The server did not answer within 15 seconds.': 'errors.rust.connectTimeout',
 };
 
 // The labels crates/core/src/engines.rs registers, plus the "Unknown" fallback; server text such as "COPY is not supported" is left alone.
@@ -135,8 +136,8 @@ export function localizeInvokeError(message: string, t: T = tEn): string {
   const exact = EXACT.get(message);
   if (exact) return t(exact);
   if (message.endsWith(` ${IPV6_HINT}`)) {
-    const driver = message.slice(0, -IPV6_HINT.length);
-    return `${driver}${t('errors.rust.ipv6Hint')}`;
+    const before = message.slice(0, -IPV6_HINT.length - 1);
+    return `${localizeInvokeError(before, t)} ${t('errors.rust.ipv6Hint')}`;
   }
   for (const { expression, key, params } of TEMPLATES) {
     const match = expression.exec(message);

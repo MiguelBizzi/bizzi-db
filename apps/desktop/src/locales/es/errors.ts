@@ -80,6 +80,7 @@ export const errors = {
     noDatabaseSelected: 'No hay una base de datos seleccionada. Ejecuta use <database> primero.',
     filterNeedsField: 'Un filtro necesita un nombre de campo.',
     connected: 'Conectado ({version})',
+    connectTimeout: 'El servidor no respondió en 15 segundos.',
     ipv6Hint:
       'Es posible que este host solo sea accesible por IPv6. Si tu red no tiene IPv6, usa la cadena del pooler de sesión desde Connect en el panel de Supabase.',
   },

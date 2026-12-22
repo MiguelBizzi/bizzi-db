@@ -182,7 +182,7 @@ describe('localizeInvokeError', () => {
   });
 
   test('translates the IPv6 hint and leaves the driver message before it', () => {
-    const driver = 'db error: FATAL: the database system is starting up\nDETAIL: not yet accepting connections.';
+    const driver = 'Error occurred while creating a new object: error connecting to server.';
     const message = `${driver} This host may only be reachable over IPv6. If your network has no IPv6, use the session pooler string from Connect in your Supabase dashboard.`;
     expect(localizeInvokeError(message, translatorFor('en').t)).toBe(message);
     expect(localizeInvokeError(message, translatorFor('pt-BR').t)).toBe(
@@ -191,6 +191,20 @@ describe('localizeInvokeError', () => {
     expect(localizeInvokeError(message, translatorFor('es').t)).toBe(
       `${driver} Es posible que este host solo sea accesible por IPv6. Si tu red no tiene IPv6, usa la cadena del pooler de sesión desde Connect en el panel de Supabase.`
     );
+  });
+
+  test('translates the connect timeout, alone and before the IPv6 hint', () => {
+    const timeout = 'The server did not answer within 15 seconds.';
+    const hinted = `${timeout} This host may only be reachable over IPv6. If your network has no IPv6, use the session pooler string from Connect in your Supabase dashboard.`;
+    for (const message of [timeout, hinted]) expect(localizeInvokeError(message, translatorFor('en').t)).toBe(message);
+    for (const [locale, translated] of [
+      ['pt-BR', 'O servidor não respondeu em 15 segundos.'],
+      ['es', 'El servidor no respondió en 15 segundos.'],
+    ] as const) {
+      const { t } = translatorFor(locale);
+      expect(localizeInvokeError(timeout, t)).toBe(translated);
+      expect(localizeInvokeError(hinted, t)).toBe(`${translated} ${t('errors.rust.ipv6Hint')}`);
+    }
   });
 
   test('passes anything else through untouched', () => {

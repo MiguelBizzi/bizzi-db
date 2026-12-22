@@ -5,6 +5,11 @@ const POOLER_USER: &str =
     "The shared pooler needs the project ref in the username, such as postgres.abcdefghijkl.";
 const IPV6_HINT: &str = "This host may only be reachable over IPv6. If your network has no IPv6, use the session pooler string from Connect in your Supabase dashboard.";
 
+const TIMED_OUT: &str = "The server did not answer within 15 seconds.";
+/// How tokio-postgres words a refused port, a failed DNS lookup and an OS connect timeout. It words
+/// an answer from the server as `db error`, and the pool drops the SQLSTATE.
+const UNREACHED: &str = "error connecting to server";
+
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) enum Endpoint {
     Direct,
@@ -38,8 +43,25 @@ pub(crate) fn check(host: &str, port: u16, user: &str) -> Result<(), String> {
     Ok(())
 }
 
-/// The webview matches the hint as a suffix to translate it, leaving the driver's text alone.
+pub(crate) fn never_reached(message: &str) -> bool {
+    message.ends_with(UNREACHED)
+}
+
+/// An answer from the server, such as a wrong password, proves the host is reachable.
 pub(crate) fn with_hint(host: &str, message: String) -> String {
+    if never_reached(&message) {
+        on_direct_host(host, message)
+    } else {
+        message
+    }
+}
+
+pub(crate) fn timed_out(host: &str) -> String {
+    on_direct_host(host, TIMED_OUT.into())
+}
+
+/// The webview matches the hint as a suffix to translate it, leaving the text before it alone.
+fn on_direct_host(host: &str, message: String) -> String {
     if classify(host) != Endpoint::Direct {
         return message;
     }
@@ -49,7 +71,7 @@ pub(crate) fn with_hint(host: &str, message: String) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{check, classify, with_hint, Endpoint};
+    use super::{check, classify, timed_out, with_hint, Endpoint};
 
     const POOLER: &str = "aws-0-eu-west-1.pooler.supabase.com";
     const TRANSACTION: &str = "Use port 5432. The shared pooler's transaction mode (6543) does not support prepared statements.";
@@ -108,22 +130,48 @@ mod tests {
         }
     }
 
+    const DIRECT: &str = "db.abc.supabase.co";
+    const UNREACHED: &str =
+        "Error occurred while creating a new object: error connecting to server";
+
     #[test]
-    fn a_direct_host_failure_mentions_ipv6() {
+    fn a_direct_host_that_was_never_reached_mentions_ipv6() {
+        // Refused, a failed DNS lookup and an OS connect timeout all read the same.
         assert_eq!(
-            with_hint("db.abc.supabase.co", "no route to host".into()),
-            format!("no route to host. {IPV6}")
+            with_hint(DIRECT, UNREACHED.into()),
+            format!("{UNREACHED}. {IPV6}")
         );
-        assert_eq!(
-            with_hint("db.abc.supabase.co", "Not found.".into()),
-            format!("Not found. {IPV6}")
-        );
+    }
+
+    #[test]
+    fn an_answer_from_the_server_keeps_its_message() {
+        let answers = [
+            // A wrong password or an unknown database, as the pool reports them.
+            "Error occurred while creating a new object: db error",
+            "password authentication failed for user \"postgres\"",
+            "database \"nope\" does not exist",
+            "Error occurred while creating a new object: authentication error",
+            "Error occurred while creating a new object: error performing TLS handshake",
+            "Error occurred while creating a new object: error communicating with the server",
+            "Error occurred while creating a new object: connection closed",
+            "empty result",
+        ];
+        for message in answers {
+            assert_eq!(with_hint(DIRECT, message.into()), message);
+        }
+    }
+
+    #[test]
+    fn a_timeout_mentions_ipv6_on_a_direct_host_only() {
+        let timeout = "The server did not answer within 15 seconds.";
+        assert_eq!(timed_out(DIRECT), format!("{timeout} {IPV6}"));
+        assert_eq!(timed_out("127.0.0.1"), timeout);
     }
 
     #[test]
     fn other_hosts_keep_the_driver_message() {
         for host in [POOLER, "127.0.0.1"] {
-            assert_eq!(with_hint(host, "refused".into()), "refused", "{host}");
+            assert_eq!(with_hint(host, UNREACHED.into()), UNREACHED, "{host}");
         }
     }
 }
