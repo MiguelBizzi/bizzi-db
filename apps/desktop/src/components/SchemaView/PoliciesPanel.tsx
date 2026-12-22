@@ -1,6 +1,6 @@
 import { AlertTriangle, Shield, Trash2 } from "lucide-react";
 import { useI18n } from "../../i18n";
-import { policyDropChange, rowSecurityShown, rowSecurityStep } from "../../lib/accessChanges";
+import { policyDropChange, rowSecurityLabel, rowSecurityShown, rowSecurityStep } from "../../lib/accessChanges";
 import { policyChangeKey, rowSecurityKey, type StagedSchemaChange } from "../../lib/schemaQueue";
 import type { DatabaseDialect, TableSchema } from "../../types";
 import { Switch } from "../ui/Switch";
@@ -49,7 +49,7 @@ export function PoliciesPanel({ table, dialect, disabled, stagedChanges, onStage
               {t("schema.policies.title")}
             </label>
             <span className="text-muted-foreground">
-              {t(enabled ? "schema.policies.on" : "schema.policies.off")}
+              {rowSecurityLabel(enabled, Boolean(staged), t)}
             </span>
             {staged && (
               <span className={PENDING_BADGE} title={t("schema.policies.pendingSwitch")}>

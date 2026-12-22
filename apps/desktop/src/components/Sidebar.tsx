@@ -53,6 +53,14 @@ const TOGGLE_SIDEBAR_SHORTCUT = shortcutLabel('view.toggleSidebar');
 const RAIL_BUTTON_CLASS =
   'p-2 rounded-md bg-muted hover:bg-accent text-primary border border-sidebar-border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60 disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-muted';
 
+function ManagedLock({ label }: { label: string }) {
+  return (
+    <span className="shrink-0 text-muted-foreground" title={label} aria-label={label}>
+      <Lock className="w-3 h-3" />
+    </span>
+  );
+}
+
 const EXPLORER_SKELETON_COUNT = 7;
 const EXPLORER_SKELETON_NAME_WIDTHS = [
   'w-[62%]',
@@ -441,15 +449,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                         <span className="font-mono text-xs font-medium truncate text-foreground">
                           {table.name}
                         </span>
-                        {table.managed && (
-                          <span
-                            className="shrink-0 text-muted-foreground"
-                            title={managedByMessage(currentDatabase.dialect, t)}
-                            aria-label={managedByMessage(currentDatabase.dialect, t)}
-                          >
-                            <Lock className="w-3 h-3" />
-                          </span>
-                        )}
+                        {table.managed && <ManagedLock label={managedByMessage(currentDatabase.dialect, t)} />}
                         {table.isView && (
                           <span className="text-[9px] px-1 py-0.2 rounded bg-amber-500/10 text-amber-400 border border-amber-500/30 uppercase font-bold">
                             {t('shell.sidebar.viewBadge')}
@@ -544,11 +544,14 @@ export const Sidebar: React.FC<SidebarProps> = ({
                         <SquareFunction className="w-4 h-4 shrink-0 text-sky-400" />
                       )}
                       <div className="min-w-0">
-                        <div className="font-mono text-xs font-medium truncate text-foreground">
-                          {routine.name}
-                          <span className="text-muted-foreground">
-                            ({routine.parameters.filter((p) => p.mode !== 'out' && p.mode !== 'table').length})
+                        <div className="flex items-center gap-1.5">
+                          <span className="font-mono text-xs font-medium truncate text-foreground">
+                            {routine.name}
+                            <span className="text-muted-foreground">
+                              ({routine.parameters.filter((p) => p.mode !== 'out' && p.mode !== 'table').length})
+                            </span>
                           </span>
+                          {routine.managed && <ManagedLock label={managedByMessage(currentDatabase.dialect, t)} />}
                         </div>
                         <div className="text-[10px] text-muted-foreground font-mono truncate">
                           {[

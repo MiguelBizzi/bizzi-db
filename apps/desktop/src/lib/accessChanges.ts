@@ -58,12 +58,18 @@ export function rowSecurityShown(
   return staged.sql === accessDdlFor(dialect)?.setRowSecurity(table, true);
 }
 
+export function rowSecurityLabel(enabled: boolean, staged: boolean, t: T): string {
+  if (staged) return t(enabled ? 'schema.policies.onPending' : 'schema.policies.offPending');
+  return t(enabled ? 'schema.policies.on' : 'schema.policies.off');
+}
+
 export function policyDropChange(
   table: TableSchema,
   policy: string,
   dialect: DatabaseDialect,
   t: T,
 ): StagedSchemaChange {
+  const restrictive = table.policies?.some((entry) => entry.name === policy && !entry.permissive);
   return {
     ...shared(table, dialect),
     key: policyChangeKey(table, policy),
@@ -73,7 +79,7 @@ export function policyDropChange(
     parent: `${table.schema}.${table.name}`,
     title: t('schema.staged.dropPolicy', { name: policy, table: table.name }),
     sql: accessDdlFor(dialect)?.dropPolicy(table, policy) ?? '',
-    warnings: [],
+    warnings: restrictive ? [t('schema.policies.restrictiveDropWarning')] : [],
   };
 }
 

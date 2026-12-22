@@ -5,6 +5,7 @@ import {
   createTableScript,
   policyDropChange,
   policyTarget,
+  rowSecurityLabel,
   rowSecurityShown,
   rowSecurityStep,
 } from './accessChanges';
@@ -137,5 +138,32 @@ describe('createTableScript', () => {
     expect(script('Supabase', false)).toBe(create);
     expect(script('PostgreSQL', true)).toBe(create);
     expect(createTableScript('', { schema: 'public', name: '' }, 'Supabase', true)).toBe('');
+  });
+});
+
+describe('rowSecurityLabel', () => {
+  test('states the current value when nothing is staged', () => {
+    expect(rowSecurityLabel(true, false, tEn)).toBe('On');
+    expect(rowSecurityLabel(false, false, tEn)).toBe('Off');
+  });
+
+  test('says a staged value is not applied yet', () => {
+    expect(rowSecurityLabel(true, true, tEn)).toBe('On after you apply');
+    expect(rowSecurityLabel(false, true, tEn)).toBe('Off after you apply');
+  });
+});
+
+describe('policyDropChange warnings', () => {
+  const restrictive: PolicyDefinition = { ...policy, name: 'tenant', permissive: false };
+  const target = table({ policies: [policy, restrictive] });
+
+  test('warns that dropping a restrictive policy widens access', () => {
+    expect(policyDropChange(target, 'tenant', 'Supabase', tEn).warnings).toEqual([
+      'Dropping a restrictive policy lets the remaining policies allow rows it was blocking.',
+    ]);
+  });
+
+  test('has no warning for a permissive policy', () => {
+    expect(policyDropChange(target, 'own rows', 'Supabase', tEn).warnings).toEqual([]);
   });
 });
