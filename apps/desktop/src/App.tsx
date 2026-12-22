@@ -3830,7 +3830,7 @@ export default function App() {
             />
           ) : null}
         </AnimatePresence>
-        <Toaster />
+        <Toaster aboveFooter={isPendingChangesOpen} />
       </div>
     </MotionConfig>
   );
