@@ -23,17 +23,22 @@ FROM auth.users";
 /// `metadata` is client-supplied, so a size that is not a plain integer counts as 0 instead of
 /// failing the cast, and the total is capped to what an i64 holds.
 const STORAGE_SQL: &str = "\
+WITH per_bucket AS (
+  SELECT bucket_id, count(*) AS objects, sum(
+    CASE WHEN metadata->>'size' ~ '^[0-9]{1,15}$' THEN (metadata->>'size')::bigint ELSE 0 END
+  ) AS bytes
+  FROM storage.objects
+  GROUP BY bucket_id
+)
 SELECT json_build_object(
   'metrics', json_build_array(
     json_build_object('key', 'buckets', 'value', (SELECT count(*) FROM storage.buckets)),
     json_build_object('key', 'publicBuckets', 'value',
       (SELECT count(*) FROM storage.buckets WHERE public)),
-    json_build_object('key', 'objects', 'value', (SELECT count(*) FROM storage.objects)),
-    json_build_object('key', 'totalBytes', 'value', (
-      SELECT LEAST(COALESCE(sum(
-        CASE WHEN metadata->>'size' ~ '^[0-9]{1,15}$' THEN (metadata->>'size')::bigint ELSE 0 END
-      ), 0), 9223372036854775807)::bigint
-      FROM storage.objects))
+    json_build_object('key', 'objects', 'value',
+      (SELECT COALESCE(sum(objects), 0)::bigint FROM per_bucket)),
+    json_build_object('key', 'totalBytes', 'value',
+      (SELECT LEAST(COALESCE(sum(bytes), 0), 9223372036854775807)::bigint FROM per_bucket))
   ),
   'items', COALESCE((
     SELECT json_agg(json_build_object(
@@ -42,9 +47,10 @@ SELECT json_build_object(
         'public', b.public::text,
         'fileSizeLimit', b.file_size_limit::text,
         'allowedMimeTypes', array_to_string(b.allowed_mime_types, ', '),
-        'objects', (SELECT count(*) FROM storage.objects o WHERE o.bucket_id = b.id)::text))
+        'objects', COALESCE(p.objects, 0)::text))
     ) ORDER BY b.name)
     FROM storage.buckets b
+    LEFT JOIN per_bucket p ON p.bucket_id = b.id
   ), '[]')
 )::text AS json";
 
@@ -72,7 +78,10 @@ WITH found AS (
     n.nspname AS schema, c.relname AS name
   FROM pg_class c
   JOIN pg_namespace n ON n.oid = c.relnamespace
-  WHERE n.nspname = 'public' AND (
+  WHERE n.nspname = 'public' AND NOT EXISTS (
+    SELECT 1 FROM pg_depend d
+    WHERE d.classid = 'pg_class'::regclass AND d.objid = c.oid AND d.deptype = 'e'
+  ) AND (
     (c.relkind IN ('r', 'p') AND NOT c.relrowsecurity)
     OR (c.relkind = 'v' AND NOT EXISTS (
       SELECT 1 FROM pg_options_to_table(c.reloptions)
@@ -147,7 +156,7 @@ mod tests {
     };
     use serde_json::{json, Value};
 
-    use super::{read, REALTIME_SQL, SECURITY_SQL, STORAGE_SQL};
+    use super::{read, AUTH_SQL, REALTIME_SQL, SECURITY_SQL, STORAGE_SQL};
     use crate::session::fake::{Answers, FakeSession};
     use crate::SupabaseAdapter;
 
@@ -299,5 +308,72 @@ mod tests {
             .map(|item| item["name"].as_str().unwrap())
             .collect();
         assert_eq!(views, ["bizzi_off", "todo_titles"]);
+    }
+
+    #[test]
+    fn storage_objects_are_read_once() {
+        assert_eq!(STORAGE_SQL.matches("storage.objects").count(), 1);
+    }
+
+    #[tokio::test]
+    #[ignore = "requires the Supabase seed (docker compose up -d --wait supabase)"]
+    async fn a_table_or_view_owned_by_an_extension_is_not_reported() {
+        let data = after(
+            "CREATE EXTENSION ltree; \
+             CREATE TABLE public.bizzi_member (one int); \
+             CREATE VIEW public.bizzi_member_view AS SELECT 1 AS one; \
+             ALTER EXTENSION ltree ADD TABLE public.bizzi_member; \
+             ALTER EXTENSION ltree ADD VIEW public.bizzi_member_view",
+            SECURITY_SQL,
+        )
+        .await;
+        let names: Vec<_> = data["items"]
+            .as_array()
+            .expect("items")
+            .iter()
+            .filter_map(|item| item["name"].as_str())
+            .filter(|name| name.starts_with("bizzi_"))
+            .collect();
+        assert!(names.is_empty(), "{names:?}");
+    }
+
+    #[tokio::test]
+    #[ignore = "requires the Supabase seed (docker compose up -d --wait supabase)"]
+    async fn only_sign_ins_from_the_last_seven_days_are_counted() {
+        let data = after(
+            "UPDATE auth.users SET last_sign_in_at = NULL; \
+             UPDATE auth.users SET last_sign_in_at = now() - interval '6 days' \
+               WHERE id = (SELECT id FROM auth.users ORDER BY id LIMIT 1); \
+             UPDATE auth.users SET last_sign_in_at = now() - interval '8 days' \
+               WHERE id = (SELECT id FROM auth.users ORDER BY id OFFSET 1 LIMIT 1)",
+            AUTH_SQL,
+        )
+        .await;
+        assert_eq!(
+            data["metrics"][4],
+            json!({ "key": "signedInLast7Days", "value": 1 })
+        );
+    }
+
+    #[tokio::test]
+    #[ignore = "requires the Supabase seed (docker compose up -d --wait supabase)"]
+    async fn a_bucket_with_limits_reports_them() {
+        let data = after(
+            "UPDATE storage.buckets SET file_size_limit = 1048576, \
+             allowed_mime_types = ARRAY['image/png', 'image/jpeg'] WHERE id = 'mock-public'",
+            STORAGE_SQL,
+        )
+        .await;
+        let bucket = data["items"]
+            .as_array()
+            .expect("items")
+            .iter()
+            .find(|item| item["name"] == "mock-public")
+            .expect("the seeded bucket");
+        assert_eq!(bucket["details"]["fileSizeLimit"], "1048576");
+        assert_eq!(
+            bucket["details"]["allowedMimeTypes"],
+            "image/png, image/jpeg"
+        );
     }
 }
