@@ -63,6 +63,14 @@ export const UPCOMING: UpcomingEntry | null = {
     },
     {
       "kind": "fixed",
+      "text": "Changes you make while others are being applied are no longer lost. They stay in Pending Changes, ready to approve."
+    },
+    {
+      "kind": "fixed",
+      "text": "If applying changes fails after you have switched to another connection, the error now names the connection it came from and no longer shows up in the other one's Pending Changes."
+    },
+    {
+      "kind": "fixed",
       "text": "Your saved tabs and unsaved query text are no longer erased when something fails to load as the app starts, for example a connection type this version does not know. Everything that can be read still opens, and the connection list shows the error with a Retry button. If the tabs themselves cannot be read, they are left untouched and the app tells you that new tabs are not being saved until a retry works."
     },
     {

@@ -95,6 +95,16 @@ describe('runDocumentApply', () => {
     expect(h.log).toEqual(['settle touched=shop.users dropped=']);
   });
 
+  test('a delete staged while the apply is running stays', async () => {
+    const pending = { 'shop.users': deleting('1') };
+    const h = harness(pending, (_, ops) => {
+      h.staged['shop.users'] = deleting('1', '2');
+      return ops.map(() => ({ ok: true }));
+    });
+    await runDocumentApply(bundles(pending), null, h.effects);
+    expect(h.staged['shop.users'].deletes.map((row) => row.rowId)).toEqual(['2']);
+  });
+
   test('only runs the one change it was asked for', async () => {
     const pending = { 'shop.users': deleting('1', '2') };
     const h = harness(pending, (_ns, ops) => ok(ops));

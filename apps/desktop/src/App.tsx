@@ -158,6 +158,7 @@ import { policyTarget } from "./lib/accessChanges";
 import { planScript } from "./lib/ddl/types";
 import {
   changeKey,
+  changePart,
   countPendingChanges,
   emptyPending,
   flattenPending,
@@ -168,11 +169,13 @@ import {
   rowStatementsForAll,
   sqlForChange,
   stageTableAction,
+  withoutApplied,
   type PendingChangeRef,
   type PendingConfirm,
   type TablePendingBundle,
 } from "./lib/pendingChanges";
 import {
+  applyErrorNotice,
   dropConnectionsPending,
   hasAnyPending,
   pendingForConnection,
@@ -1855,6 +1858,19 @@ export default function App() {
   const isStillOpen = (connectionId: string) =>
     currentDbIdRef.current === connectionId;
 
+  const reportApplyError = (message: string) => {
+    if (!currentDatabase) return;
+    const { id } = currentDatabase;
+    const name = profiles.find((profile) => profile.id === id)?.name ?? id;
+    const notice = applyErrorNotice(
+      { id, name },
+      currentDbIdRef.current,
+      message,
+    );
+    if (notice.surface === "drawer") setPendingError(notice.message);
+    else toast.error(notice.message);
+  };
+
   const applyDocumentChanges = async (
     bundles: TablePendingBundle[],
     only: PendingChangeRef | null,
@@ -1888,8 +1904,8 @@ export default function App() {
         if (isStillOpen(connectionId)) await loadSchema(connectionId);
       },
     }, t);
+    if (result.failure) reportApplyError(result.failure);
     if (!isStillOpen(connectionId)) return result;
-    if (result.failure) setPendingError(result.failure);
     const status = documentApplyStatus(result.applied, only, t);
     if (status) setPendingStatus(status);
     return result;
@@ -1918,7 +1934,7 @@ export default function App() {
       try {
         await applyDocumentChanges([bundle], ref);
       } catch (e: unknown) {
-        setPendingError(
+        reportApplyError(
           invokeErrorMessage(e, t("app.errors.applyChangeFailed"), t),
         );
       } finally {
@@ -1934,19 +1950,12 @@ export default function App() {
       const res = await queryExecute({ connectionId: currentDatabase.id, sql });
       const error = firstExecutionError(res.results);
       if (error) {
-        setPendingError(error);
+        reportApplyError(error);
         return;
       }
       reloadOverview();
-      setPendingByTable((prev) => {
-        const current = prev[ref.tableId] || emptyPending();
-        const nextMods = removeChange(current, ref);
-        if (!hasPending(nextMods)) {
-          const { [ref.tableId]: _, ...rest } = prev;
-          return rest;
-        }
-        return { ...prev, [ref.tableId]: nextMods };
-      });
+      const sent = { [ref.tableId]: changePart(getPending(ref.tableId), ref) };
+      setPendingByTable((prev) => withoutApplied(prev, sent));
       if (!isStillOpen(currentDatabase.id)) {
         await refreshHistory();
         return;
@@ -1961,7 +1970,7 @@ export default function App() {
       await refreshHistory();
       setPendingStatus(t("lib.document.applied.single"));
     } catch (e: unknown) {
-      setPendingError(
+      reportApplyError(
         invokeErrorMessage(e, t("app.errors.applyChangeFailed"), t),
       );
     } finally {
@@ -2005,6 +2014,9 @@ export default function App() {
           setSchemaQueue((prev) =>
             prev.filter((entry) => !applied.includes(entry)),
           );
+        }
+        if (failure) reportApplyError(failure);
+        if (applied.length > 0 && isStillOpen(connectionId)) {
           await loadSchema(connectionId);
           const count = rows.applied + applied.length;
           setPendingStatus(
@@ -2014,9 +2026,8 @@ export default function App() {
             }),
           );
         }
-        if (failure) setPendingError(failure);
       } catch (e: unknown) {
-        setPendingError(
+        reportApplyError(
           invokeErrorMessage(e, t("app.errors.applyChangesFailed"), t),
         );
       } finally {
@@ -2051,13 +2062,13 @@ export default function App() {
         });
         const error = firstExecutionError(res.results);
         if (error) {
-          setPendingError(error);
+          reportApplyError(error);
           return;
         }
         rowsApplied = true;
         reloadOverview();
         applied.push(...transactional);
-        setPendingByTable(() => ({}));
+        setPendingByTable((prev) => withoutApplied(prev, pendingByTable));
         setSchemaQueue((prev) =>
           prev.filter((change) => !transactional.includes(change)),
         );
@@ -2069,7 +2080,7 @@ export default function App() {
         });
         const error = firstExecutionError(res.results);
         if (error) {
-          setPendingError(`${change.title}: ${error}`);
+          reportApplyError(`${change.title}: ${error}`);
           break;
         }
         applied.push(change);
@@ -2109,7 +2120,7 @@ export default function App() {
           }),
         );
     } catch (e: unknown) {
-      setPendingError(
+      reportApplyError(
         invokeErrorMessage(e, t("app.errors.applyChangesFailed"), t),
       );
     } finally {
@@ -2204,10 +2215,11 @@ export default function App() {
         );
         await refreshHistory();
         if (failure) {
-          setPendingError(failure);
+          reportApplyError(failure);
           return;
         }
         setSchemaQueue((prev) => prev.filter((entry) => entry !== change));
+        if (!isStillOpen(currentDatabase.id)) return;
         await loadSchema(currentDatabase.id);
         setPendingStatus(t("lib.document.applied.single"));
         return;
@@ -2218,17 +2230,21 @@ export default function App() {
       });
       const error = firstExecutionError(res.results);
       if (error) {
-        setPendingError(error);
+        reportApplyError(error);
         return;
       }
       setSchemaQueue((prev) => prev.filter((entry) => entry !== change));
+      if (!isStillOpen(currentDatabase.id)) {
+        await refreshHistory();
+        return;
+      }
       reloadOverview();
       const schema = await loadSchema(currentDatabase.id);
       applySchemaEffects([change], schema);
       await refreshHistory();
       setPendingStatus(t("lib.document.applied.single"));
     } catch (e: unknown) {
-      setPendingError(
+      reportApplyError(
         invokeErrorMessage(e, t("app.errors.applyChangeFailed"), t),
       );
     } finally {

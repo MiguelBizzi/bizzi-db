@@ -336,3 +336,63 @@ export function removeChange(
     deletes: pending.deletes.filter((row) => String(row.primaryKeyValue) !== ref.rowId),
   };
 }
+
+/** The part of `pending` that approving `ref` sends to the database. */
+export function changePart(pending: PendingModifications, ref: PendingChangeRef): PendingModifications {
+  switch (ref.kind) {
+    case 'insert':
+      return { ...emptyPending(), inserts: pending.inserts.filter((row) => row.tempId === ref.tempId) };
+    case 'update':
+      return {
+        ...emptyPending(),
+        updates: pending.updates.filter((cell) => String(cell.primaryKeyValue) === ref.rowId),
+      };
+    case 'delete':
+      return {
+        ...emptyPending(),
+        deletes: pending.deletes.filter((row) => String(row.primaryKeyValue) === ref.rowId),
+      };
+    default:
+      return stageTableAction(pending, ref.kind);
+  }
+}
+
+/** `current` less what was `applied`; a cell given another value since then stays staged. */
+export function withoutAppliedChanges(
+  current: PendingModifications,
+  applied: PendingModifications,
+): PendingModifications {
+  // Later edits to a dropped table have nothing left to run against.
+  if (applied.tableAction === 'drop') return emptyPending();
+  const inserts = new Set(applied.inserts.map((row) => row.tempId));
+  const deletes = new Set(applied.deletes.map((row) => String(row.primaryKeyValue)));
+  return {
+    ...current,
+    updates: current.updates.filter(
+      (cell) =>
+        !applied.updates.some(
+          (sent) =>
+            sent.columnName === cell.columnName &&
+            String(sent.primaryKeyValue) === String(cell.primaryKeyValue) &&
+            Object.is(sent.newValue, cell.newValue),
+        ),
+    ),
+    inserts: current.inserts.filter((row) => !inserts.has(row.tempId)),
+    deletes: current.deletes.filter((row) => !deletes.has(String(row.primaryKeyValue))),
+    tableAction: current.tableAction === applied.tableAction ? null : current.tableAction,
+  };
+}
+
+export function withoutApplied(
+  current: Record<string, PendingModifications>,
+  applied: Record<string, PendingModifications>,
+): Record<string, PendingModifications> {
+  return Object.fromEntries(
+    Object.entries(current)
+      .map(([tableId, mods]) => [
+        tableId,
+        applied[tableId] ? withoutAppliedChanges(mods, applied[tableId]) : mods,
+      ] as const)
+      .filter(([, mods]) => hasPending(mods)),
+  );
+}
