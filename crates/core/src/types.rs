@@ -280,6 +280,9 @@ pub struct RoutineDefinition {
     /// SQL Server `EXECUTE AS` clause (`CALLER`, `SELF`, `OWNER`, or a user).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub execute_as: Option<String>,
+    /// The platform owns the structure.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub managed: Option<bool>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -321,6 +324,30 @@ pub struct TableSchema {
     /// MySQL `SQL SECURITY` (`DEFINER` or `INVOKER`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sql_security: Option<String>,
+    /// The platform owns the structure.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub managed: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rows_read_only: Option<bool>,
+    /// Absent when unknown or when the engine has no row level security.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub row_security: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub policies: Option<Vec<PolicyDefinition>>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct PolicyDefinition {
+    pub name: String,
+    /// `ALL`, `SELECT`, `INSERT`, `UPDATE` or `DELETE`.
+    pub command: String,
+    pub permissive: bool,
+    pub roles: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub using_expr: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub check_expr: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -679,6 +706,24 @@ pub struct WorkspaceState {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn platform_facts_are_left_out_of_json_when_absent() {
+        let table = serde_json::json!({
+            "id": "public.t", "name": "t", "schema": "public", "rowCount": 0, "sizeMb": 0.0,
+            "tags": [], "columns": [], "indexes": [], "createdAt": "", "updatedAt": ""
+        });
+        let routine = serde_json::json!({
+            "id": "1", "oid": "1", "schema": "public", "name": "f", "kind": "function",
+            "identityArguments": "", "parameters": [], "returnsSet": false, "language": "sql",
+            "volatility": "stable", "isStrict": false, "securityDefiner": false,
+            "hasSqlBody": false
+        });
+        let parsed: TableSchema = serde_json::from_value(table.clone()).unwrap();
+        assert_eq!(serde_json::to_value(parsed).unwrap(), table);
+        let parsed: RoutineDefinition = serde_json::from_value(routine.clone()).unwrap();
+        assert_eq!(serde_json::to_value(parsed).unwrap(), routine);
+    }
 
     #[test]
     fn workspace_state_loads_without_active_tab_by_connection() {

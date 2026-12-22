@@ -24,6 +24,8 @@ expect "i18n package feeds both apps" "desktop=true web=true deps=false" package
 expect "Rust crate" "$DESKTOP" crates/postgres/src/lib.rs
 expect "MongoDB crate" "$DESKTOP" crates/mongo/src/lib.rs
 expect "Postgres seed" "$DESKTOP" docker/postgres/init/01.sql
+expect "Supabase crate" "$DESKTOP" crates/supabase/src/catalog.rs
+expect "Supabase seed" "$DESKTOP" docker/supabase/init/01_roles.sql
 expect "Cargo.lock also needs the audit" "desktop=true web=false deps=true" Cargo.lock
 expect "cargo audit config" "desktop=true web=false deps=true" .cargo/audit.toml
 

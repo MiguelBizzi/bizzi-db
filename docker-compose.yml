@@ -87,8 +87,31 @@ services:
       retries: 60
       start_period: 10s
 
+  # The shape of a Supabase project on plain PostgreSQL; no Supabase service runs.
+  supabase:
+    image: postgres:17-alpine
+    container_name: db-manager-supabase
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${SUPABASE_PORT:-5434}:5432"
+    environment:
+      POSTGRES_USER: supabase_admin
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: postgres
+    volumes:
+      - supabase-data:/var/lib/postgresql/data
+      - ./docker/supabase/init:/docker-entrypoint-initdb.d:ro
+    # The init scripts run against a server without TCP, so this passes only once seeding is done.
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U supabase_admin -d postgres"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+      start_period: 10s
+
 volumes:
   postgres-data:
   mysql-data:
   mssql-data:
   mongo-data:
+  supabase-data:

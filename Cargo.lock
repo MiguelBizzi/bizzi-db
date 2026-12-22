@@ -1207,6 +1207,7 @@ dependencies = [
  "async-trait",
  "db-core",
  "db-postgres",
+ "serde",
  "serde_json",
  "tokio",
 ]

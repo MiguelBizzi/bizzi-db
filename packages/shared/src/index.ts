@@ -126,6 +126,8 @@ export interface RoutineDefinition {
   dataAccess?: string;
   /** SQL Server `EXECUTE AS` (`CALLER`, `SELF`, `OWNER`, or a user). */
   executeAs?: string;
+  /** The platform owns the structure. */
+  managed?: boolean;
 }
 
 export interface RoutineSource {
@@ -156,6 +158,21 @@ export interface TableSchema {
   isMaterialized?: boolean;
   /** MySQL `SQL SECURITY` (`DEFINER` or `INVOKER`). */
   sqlSecurity?: string;
+  /** The platform owns the structure. */
+  managed?: boolean;
+  rowsReadOnly?: boolean;
+  /** Absent when unknown or when the engine has no row level security. */
+  rowSecurity?: boolean;
+  policies?: PolicyDefinition[];
+}
+
+export interface PolicyDefinition {
+  name: string;
+  command: 'ALL' | 'SELECT' | 'INSERT' | 'UPDATE' | 'DELETE';
+  permissive: boolean;
+  roles: string[];
+  usingExpr?: string;
+  checkExpr?: string;
 }
 
 export interface DatabaseSchema {

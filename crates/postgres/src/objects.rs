@@ -370,6 +370,7 @@ pub(crate) fn routine_from_row(row: &tokio_postgres::Row) -> Option<RoutineDefin
         owner: row.get(17),
         data_access: None,
         execute_as: None,
+        managed: None,
     })
 }
 

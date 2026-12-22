@@ -799,6 +799,10 @@ async fn introspect(session: &PostgresSession) -> Result<DatabaseSchema, Adapter
             view_sql,
             is_materialized: if kind == "m" { Some(true) } else { None },
             sql_security: None,
+            managed: None,
+            rows_read_only: None,
+            row_security: None,
+            policies: None,
         });
     }
 

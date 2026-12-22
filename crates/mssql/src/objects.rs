@@ -90,6 +90,10 @@ pub async fn introspect(
             view_sql: table.view_sql,
             is_materialized: None,
             sql_security: None,
+            managed: None,
+            rows_read_only: None,
+            row_security: None,
+            policies: None,
         })
         .collect();
     listed.sort_by(|a, b| (&a.schema, &a.name).cmp(&(&b.schema, &b.name)));
@@ -565,6 +569,7 @@ async fn routines_from(client: &mut SqlClient) -> Result<Vec<RoutineDefinition>,
             owner: None,
             data_access: None,
             execute_as,
+            managed: None,
         });
     }
     Ok(routines)

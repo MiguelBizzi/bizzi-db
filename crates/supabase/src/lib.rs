@@ -1,4 +1,5 @@
 mod adapter;
+mod catalog;
 mod endpoint;
 mod session;
 
