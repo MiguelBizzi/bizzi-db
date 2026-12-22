@@ -13,7 +13,7 @@ From the controller's full run at c8f4199, with all five database services up. C
 | `cargo fmt --check` | passed |
 | `cargo clippy --workspace --all-targets -- -D warnings` | passed |
 | `bun run lint` | passed, 7 of 7 |
-| Frontend tests | 2250 passed, 0 failed |
+| Frontend tests | 2250 passed, 0 failed; 2258 after merging `main` at 190a570 |
 | Rust tests including the live ones | 428 passed, 0 failed, 0 ignored |
 | `cargo test -p db-desktop` | 38 passed |
 
@@ -27,6 +27,7 @@ From the controller's full run at c8f4199, with all five database services up. C
 | Same, MongoDB | passed | same |
 | Existing tests against `main` | passed | 12 lines removed from existing tests: all imports, engine lists, one fixture and one call whose signature gained a connection id |
 | In-app flows for the other engines | passed | build 0729a1a. PostgreSQL, MySQL, SQL Server and MongoDB: connect, browse, edit and apply a row, query, create and drop an index, quit and reopen with tabs restored. Edits and index changes checked in the database, then undone. No Supabase control appears. Export stopped at the save window |
+| Failed start-up load (merged from `main`) | passed | built app: a saved connection of an unknown type shows the error with Retry, no tab or query text is lost, and Retry brings everything back |
 | Workspace from the released app | not run | a workspace from an earlier build of this branch opened with its connections and tabs |
 
 ## Step 4: cloud tests (`crates/supabase/tests/cloud.rs`)
