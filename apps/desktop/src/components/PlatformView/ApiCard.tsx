@@ -1,6 +1,6 @@
 import type { PlatformSection } from '@db/shared';
 import { useI18n } from '../../i18n';
-import { apiView, exactDuration } from '../../lib/platformCards';
+import { apiView, limitText } from '../../lib/platformCards';
 import { timeoutKey, type RoleLimit } from '../../lib/platformChanges';
 import { ChangeButton, PendingBadge, StagedDetail, stagedWith, type Changes } from './changes';
 import { PageLink } from './Dashboard';
@@ -25,12 +25,6 @@ export function ApiCard({ section, changes, onChangeLimit }: ApiCardProps) {
     );
   }
   const { roles, schemas } = apiView(section);
-  const limit = (ms: number | undefined) =>
-    ms === undefined
-      ? t('platform.api.notSet')
-      : ms === 0
-        ? t('platform.api.noLimit')
-        : exactDuration(ms, format);
   return (
     <>
       <Subheading>{heading}</Subheading>
@@ -54,7 +48,7 @@ export function ApiCard({ section, changes, onChangeLimit }: ApiCardProps) {
                 }
                 action={
                   <>
-                    <span className="text-foreground select-text">{limit(limitMs)}</span>
+                    <span className="text-foreground select-text">{limitText(limitMs, t, format)}</span>
                     <ChangeButton
                       changes={changes}
                       staged={staged}

@@ -1,5 +1,6 @@
 import type { Formatters } from '@db/i18n';
 import type { PlatformGroup, PlatformItem, PlatformSection } from '@db/shared';
+import type { T } from '../i18n';
 import { isCurrent, metricValue, overviewSection, type GroupState } from './platformOverview';
 
 type Groups = Record<PlatformGroup, GroupState>;
@@ -253,28 +254,64 @@ export function performanceView(section: PlatformSection) {
   };
 }
 
-const TIMEOUT_UNITS: Record<string, number> = {
-  us: 0.001,
-  ms: 1,
-  s: 1000,
-  min: 60_000,
-  h: 3_600_000,
-  d: 86_400_000,
-};
+const TIMEOUT_UNITS: [unit: string, ms: number][] = [
+  ['d', 86_400_000],
+  ['h', 3_600_000],
+  ['min', 60_000],
+  ['s', 1000],
+  ['ms', 1],
+  ['us', 0.001],
+];
+const TIMEOUT = /^\s*([+-]?)(0[xX][\da-fA-F]+|(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?)\s*(us|ms|s|min|h|d)?\s*$/;
+/** The largest value PostgreSQL's setting holds. */
+export const LONGEST_LIMIT = 2_147_483_647;
 
-/** Milliseconds, where 0 means no limit. */
+/** As C does: a half goes to the even neighbour. */
+function rint(value: number): number {
+  const below = Math.floor(value);
+  if (value - below !== 0.5) return Math.round(value);
+  return below % 2 === 0 ? below : below + 1;
+}
+
+/** Whole milliseconds as PostgreSQL reads the setting, where 0 means no limit. */
 export function parseTimeout(value: string): number | undefined {
-  const parts = /^\s*(\d+(?:\.\d+)?)\s*(us|ms|s|min|h|d)?\s*$/.exec(value);
-  return parts ? Number(parts[1]) * TIMEOUT_UNITS[parts[2] ?? 'ms'] : undefined;
+  const [, sign, digits, unit] = TIMEOUT.exec(value) ?? [];
+  if (digits === undefined) return undefined;
+  // A whole number that starts with 0 is octal.
+  const octal = /^0\d+$/.test(digits);
+  if (octal && /[89]/.test(digits)) return undefined;
+  const amount = octal ? parseInt(digits, 8) : Number(digits);
+  const at = TIMEOUT_UNITS.findIndex(([name]) => name === unit);
+  let ms = amount;
+  if (at >= 0) {
+    ms = amount * TIMEOUT_UNITS[at][1];
+    const smaller = TIMEOUT_UNITS[at + 1]?.[1];
+    if (smaller !== undefined) ms = rint(ms / smaller) * smaller;
+  }
+  ms = rint(ms);
+  if (ms === 0) return 0;
+  return sign === '-' || ms > LONGEST_LIMIT ? undefined : ms;
+}
+
+/**
+ * Milliseconds, where 0 is no limit. `undefined` is not set, which leaves the server's default, and
+ * `unreadable` is set to something the app does not understand.
+ */
+export type Limit = number | 'unreadable' | undefined;
+
+export function limitText(limit: Limit, t: T, format: Formatters): string {
+  if (limit === undefined) return t('platform.api.notSet');
+  if (limit === 'unreadable') return t('platform.api.unreadable');
+  return limit === 0 ? t('platform.api.noLimit') : exactDuration(limit, format);
 }
 
 const API_ROLES = ['anon', 'authenticated', 'service_role'];
 
 export function apiView(section: PlatformSection) {
   const limits = new Map(ofKind(section, 'apiRole', ({ name, details }) => [name, details.statementTimeout] as const));
-  const limitOf = (role: string) => {
+  const limitOf = (role: string): Limit => {
     const value = limits.get(role);
-    return value === undefined ? undefined : parseTimeout(value);
+    return value === undefined ? undefined : (parseTimeout(value) ?? 'unreadable');
   };
   const [schemas] = ofKind(section, 'apiSchemas', ({ name }) =>
     name

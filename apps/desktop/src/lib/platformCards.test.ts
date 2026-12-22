@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { createFormatters } from '@db/i18n';
+import { tEn } from '../i18n';
 import type { PlatformItem, PlatformOverview, PlatformSection } from '@db/shared';
 import {
   apiView,
@@ -10,6 +11,7 @@ import {
   jobsView,
   missingSections,
   pageFailure,
+  limitText,
   parseTimeout,
   performanceView,
   projectView,
@@ -434,6 +436,16 @@ describe('apiView', () => {
     expect(view.schemas).toEqual(['public', 'graphql_public']);
   });
 
+  test('a limit it cannot read is not taken for none', () => {
+    const { roles } = apiView(section('api', {}, [role('anon', '0x1.8'), role('service_role'), role('authenticator', '0x1.8')]));
+    expect(roles).toEqual([
+      { name: 'anon', limitMs: 'unreadable', inherited: false, fallbackMs: 'unreadable' },
+      { name: 'service_role', limitMs: 'unreadable', inherited: true, fallbackMs: 'unreadable' },
+    ]);
+    const texts = ([undefined, 0, 'unreadable', 8000] as const).map((ms) => limitText(ms, tEn, createFormatters('en')));
+    expect(new Set(texts).size).toBe(4);
+  });
+
   test('says when no limit and no schemas are set', () => {
     const view = apiView(section('api', {}, [role('anon')]));
     expect(view).toEqual({ roles: [{ name: 'anon', limitMs: undefined, inherited: true, fallbackMs: undefined }],
@@ -455,6 +467,33 @@ describe('parseTimeout', () => {
       ['soon', undefined],
     ];
     for (const [text, expected] of cases) expect(parseTimeout(text)).toBe(expected);
+  });
+
+  test('reads numbers as PostgreSQL does, and rounds them to whole milliseconds', () => {
+    // Each is what PostgreSQL 17 answers after SET statement_timeout.
+    const cases: [string, number | undefined][] = [
+      ['8e3', 8000],
+      ['0x10', 16],
+      ['0x1e3', 483],
+      ['010', 8],
+      ['010.5', 10],
+      ['.5s', 500],
+      ['3.', 3],
+      [' +5 s ', 5000],
+      ['500us', 0],
+      ['1500us', 2],
+      ['2.5ms', 2],
+      ['1.5min', 90_000],
+      ['0.0001min', 0],
+      ['1.0005s', 1000],
+      ['-0', 0],
+      ['08', undefined],
+      ['5S', undefined],
+      ['.', undefined],
+      ['1e400', undefined],
+      ['5 s x', undefined],
+    ];
+    expect(cases.map(([text]) => [text, parseTimeout(text)])).toEqual(cases);
   });
 });
 

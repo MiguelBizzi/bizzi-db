@@ -1,6 +1,6 @@
 import { useId, useState } from 'react';
 import { useI18n } from '../../i18n';
-import { exactDuration } from '../../lib/platformCards';
+import { limitText } from '../../lib/platformCards';
 import { limitForm, readLimitForm, timeoutStep, type LimitForm, type RoleLimit } from '../../lib/platformChanges';
 import { Select } from '../ui/Select';
 import { ChangeDialog, FIELD, FIELD_LABEL, previewOf } from './ChangeDialog';
@@ -12,13 +12,7 @@ export function LimitDialog({ role, changes, onClose }: { role: RoleLimit; chang
   const [form, setForm] = useState(() => limitForm(role));
   const set = (part: Partial<LimitForm>) => setForm((current) => ({ ...current, ...part }));
   const limitMs = readLimitForm(form);
-  const { fallbackMs } = role;
-  const fallback =
-    fallbackMs === undefined
-      ? t('platform.api.notSet')
-      : fallbackMs === 0
-        ? t('platform.api.noLimit')
-        : exactDuration(fallbackMs, format);
+  const fallback = limitText(role.fallbackMs, t, format);
   const step = limitMs === undefined ? undefined : timeoutStep(role, limitMs, changes.context);
   return (
     <ChangeDialog

@@ -5,7 +5,7 @@ import type { AccessStep } from './accessChanges';
 import { platformDdlFor } from './ddl/registry';
 import { UNTOUCHED } from './ddl/supabase/platformDdl';
 import type { BanLength, BucketSettings, PlatformDdl, RoutineRef } from './ddl/types';
-import { exactDuration } from './platformCards';
+import { exactDuration, LONGEST_LIMIT, type Limit } from './platformCards';
 import type { Bucket, UnprotectedRow } from './platformOverview';
 import type { TableRef } from './schemaChange';
 import type { StagedSchemaChange } from './schemaQueue';
@@ -356,12 +356,11 @@ export function extensionUpdateStep(
 
 export interface RoleLimit {
   name: string;
-  /** 0 is no limit; absent is the server's default. */
-  limitMs: number | undefined;
+  limitMs: Limit;
   /** The role has none of its own, so it gets `authenticator`'s. */
   inherited: boolean;
   /** `authenticator`'s limit, which the role gets without one of its own. */
-  fallbackMs: number | undefined;
+  fallbackMs: Limit;
 }
 
 export function timeoutKey(role: string): string {
@@ -388,15 +387,15 @@ export function timeoutStep(role: RoleLimit, limitMs: number | null, ctx: Change
     warnings:
       runsFor === undefined
         ? [t('platform.warning.serverLimit', names)]
-        : runsFor === 0
-          ? [t('platform.warning.noLimit', names)]
-          : [],
+        : runsFor === 'unreadable'
+          ? [t('platform.warning.unreadableLimit', names)]
+          : runsFor === 0
+            ? [t('platform.warning.noLimit', names)]
+            : [],
   });
 }
 
 const TIME_UNITS = { second: 1000, minute: 60_000 } as const;
-/** The largest value PostgreSQL's setting holds. */
-const LONGEST_LIMIT = 2_147_483_647;
 
 export interface LimitForm {
   mode: 'own' | 'none' | 'inherit';
@@ -405,11 +404,12 @@ export interface LimitForm {
 }
 
 export function limitForm({ limitMs, inherited }: RoleLimit): LimitForm {
-  const shown = limitMs || 8000;
+  const readable = limitMs !== 'unreadable';
+  const shown = (readable && limitMs) || 8000;
   const unit = shown % TIME_UNITS.minute === 0 ? 'minute' : 'second';
   return {
     mode: inherited ? 'inherit' : limitMs === 0 ? 'none' : 'own',
-    length: String(shown / TIME_UNITS[unit]),
+    length: readable || inherited ? String(shown / TIME_UNITS[unit]) : '',
     unit,
   };
 }

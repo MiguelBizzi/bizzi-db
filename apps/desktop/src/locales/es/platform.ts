@@ -178,6 +178,7 @@ export const platform = {
   api: {
     timeouts: 'Tiempo límite de instrucción por rol',
     notSet: 'Predeterminado del servidor',
+    unreadable: 'Valor no reconocido',
     noLimit: 'Sin límite',
     inherited: 'Usa el límite de {role}',
     noRoles: 'Esta base de datos no tiene roles de la API.',
@@ -198,13 +199,13 @@ export const platform = {
       unknown: 'Este rol no puede leer las ejecuciones',
     },
     empty: 'No hay tareas programadas.',
-    unreadable: 'Este rol no puede leer las tareas programadas.',
+    unreadable: 'Valor no reconocido',
   },
   vault: {
     secrets: 'Secretos',
     namesOnly: 'Aquí solo se leen los nombres, nunca los valores.',
     unnamed: 'Secreto sin nombre',
-    unreadable: 'Este rol no puede leer el vault.',
+    unreadable: 'Valor no reconocido',
   },
   dashboard: {
     open: 'Abrir en Supabase',
@@ -291,6 +292,7 @@ export const platform = {
       'Se elimina todo lo que creó la extensión, incluidas sus tablas y sus datos. Si una tabla, columna, índice o vista depende de ella, la base de datos lo rechaza. No revisa el código de funciones y triggers, ni las tareas programadas: si llaman a la extensión por su nombre, se elimina y empiezan a fallar.',
     noLimit:
       'Las instrucciones enviadas por la API como {role} podrán ejecutarse sin fin y mantener conexiones ocupadas.',
+    unreadableLimit: 'authenticator tiene un límite de tiempo que esta app no puede leer, y {role} lo recibe.',
     serverLimit:
       'authenticator no tiene un límite propio, así que {role} recibe el predeterminado del servidor, que puede ser ninguno. Sus instrucciones podrían ejecutarse sin fin y mantener conexiones ocupadas.',
     revokeExecute: 'Las apps que la llaman por la API como anon o authenticated recibirán un error, igual que las consultas a tablas cuyas políticas la usan. También se quita un permiso dado a todos los roles (PUBLIC), así que los roles que dependían de él, como service_role, también pierden el acceso.',
@@ -405,8 +407,8 @@ export const platform = {
       'No se cambió nada: este rol no ve ningún bucket con el ID {id}. Puede que ya no exista, o la seguridad a nivel de fila lo oculta.',
     job: 'No se cambió nada: este rol no ve ninguna tarea con el ID {id} que pueda modificar.',
     access:
-      'No se cambió nada: el rol anon o authenticated todavía podría leer o modificar {id}. Otro rol puede haber dado el acceso.',
-    execute: 'No se cambió nada: el rol anon o authenticated todavía podría ejecutar {id}. Otro rol puede haber dado el acceso.',
+      'No se cambió nada: el rol anon o authenticated todavía podría leer o modificar {id}. Otro rol puede haber dado el acceso, o anon o authenticated pueden pertenecer a un rol que lo tiene.',
+    execute: 'No se cambió nada: el rol anon o authenticated todavía podría ejecutar {id}. Otro rol puede haber dado el acceso, o anon o authenticated pueden pertenecer a un rol que lo tiene.',
     executeNone: 'No se cambió nada: ni anon ni authenticated podían ejecutar {id}. Puede que el acceso ya se haya revocado.',
     function: 'No se cambió nada: no se encontró la función {id}. Puede que ya no exista, o que sus argumentos hayan cambiado.',
     extensionSame: 'No se cambió nada: la extensión {id} ya está instalada.',

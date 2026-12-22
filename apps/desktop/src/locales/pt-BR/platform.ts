@@ -178,6 +178,7 @@ export const platform = {
   api: {
     timeouts: 'Tempo limite de instrução por role',
     notSet: 'Padrão do servidor',
+    unreadable: 'Valor não reconhecido',
     noLimit: 'Sem limite',
     inherited: 'Usa o limite de {role}',
     noRoles: 'Este banco de dados não tem roles da API.',
@@ -198,13 +199,13 @@ export const platform = {
       unknown: 'Esta role não pode ler as execuções',
     },
     empty: 'Nenhuma tarefa agendada.',
-    unreadable: 'Esta role não pode ler as tarefas agendadas.',
+    unreadable: 'Valor não reconhecido',
   },
   vault: {
     secrets: 'Segredos',
     namesOnly: 'Aqui só os nomes são lidos, nunca os valores.',
     unnamed: 'Segredo sem nome',
-    unreadable: 'Esta role não pode ler o vault.',
+    unreadable: 'Valor não reconhecido',
   },
   dashboard: {
     open: 'Abrir no Supabase',
@@ -290,6 +291,7 @@ export const platform = {
     disableExtension:
       'Tudo o que a extensão criou é excluído, inclusive as tabelas dela e os dados. Se uma tabela, coluna, índice ou view depender dela, o banco de dados recusa. Ele não verifica o código de funções e triggers, nem as tarefas agendadas: se eles chamam a extensão pelo nome, ela é removida e eles começam a falhar.',
     noLimit: 'As instruções enviadas pela API como {role} poderão rodar sem fim e manter conexões ocupadas.',
+    unreadableLimit: 'authenticator tem um limite de tempo que este app não consegue ler, e {role} fica com ele.',
     serverLimit:
       'authenticator não tem um limite próprio, então {role} fica com o padrão do servidor, que pode ser nenhum. As instruções poderiam rodar sem fim e manter conexões ocupadas.',
     revokeExecute: 'Os apps que a chamam pela API como anon ou authenticated vão receber um erro, assim como as consultas a tabelas cujas políticas a usam. Uma permissão dada a todas as roles (PUBLIC) também é removida, então as roles que dependiam dela, como service_role, também perdem o acesso.',
@@ -404,8 +406,8 @@ export const platform = {
       'Nada foi alterado: esta role não vê nenhum bucket com o ID {id}. Ele pode não existir mais, ou a segurança em nível de linha o oculta.',
     job: 'Nada foi alterado: esta role não vê nenhuma tarefa com o ID {id} que possa alterar.',
     access:
-      'Nada foi alterado: a role anon ou authenticated ainda conseguiria ler ou alterar {id}. Outra role pode ter dado o acesso.',
-    execute: 'Nada foi alterado: a role anon ou authenticated ainda conseguiria executar {id}. Outra role pode ter dado o acesso.',
+      'Nada foi alterado: a role anon ou authenticated ainda conseguiria ler ou alterar {id}. Outra role pode ter dado o acesso, ou anon ou authenticated podem pertencer a uma role que o tem.',
+    execute: 'Nada foi alterado: a role anon ou authenticated ainda conseguiria executar {id}. Outra role pode ter dado o acesso, ou anon ou authenticated podem pertencer a uma role que o tem.',
     executeNone: 'Nada foi alterado: nem anon nem authenticated conseguiam executar {id}. O acesso pode já ter sido revogado.',
     function: 'Nada foi alterado: a função {id} não foi encontrada. Ela pode não existir mais, ou seus argumentos podem ter mudado.',
     extensionSame: 'Nada foi alterado: a extensão {id} já está instalada.',

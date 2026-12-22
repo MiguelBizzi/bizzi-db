@@ -178,6 +178,7 @@ export const platform = {
   api: {
     timeouts: 'Statement timeout per role',
     notSet: 'Server default',
+    unreadable: 'Unrecognized value',
     noLimit: 'No limit',
     inherited: 'Uses the limit of {role}',
     noRoles: 'This database has no API roles.',
@@ -198,13 +199,13 @@ export const platform = {
       unknown: 'This role cannot read the runs',
     },
     empty: 'No scheduled jobs.',
-    unreadable: 'This role cannot read the scheduled jobs.',
+    unreadable: 'Unrecognized value',
   },
   vault: {
     secrets: 'Secrets',
     namesOnly: 'Only names are read here, never the values.',
     unnamed: 'Unnamed secret',
-    unreadable: 'This role cannot read the vault.',
+    unreadable: 'Unrecognized value',
   },
   dashboard: {
     open: 'Open in Supabase',
@@ -289,6 +290,7 @@ export const platform = {
     disableExtension:
       'Everything the extension created is deleted, including its tables and their data. If a table, column, index or view depends on it, the database refuses. It does not check the code of functions and triggers, or scheduled jobs: if they call the extension by name, it is removed and they start to fail.',
     noLimit: 'Statements sent through the API as {role} can then run without end and keep connections busy.',
+    unreadableLimit: 'authenticator has a time limit that this app cannot read, and {role} gets it.',
     serverLimit:
       'authenticator has no limit of its own, so {role} gets the server\'s default, which can be none. Its statements could then run without end and keep connections busy.',
     revokeExecute: 'Apps that call it through the API as anon or authenticated will get an error, and so will queries on tables whose policies use it. A grant to every role (PUBLIC) is removed too, so roles that relied on it, such as service_role, lose access as well.',
@@ -402,8 +404,8 @@ export const platform = {
       'Nothing was changed: this role sees no bucket with the ID {id}. The bucket may be gone, or row level security hides it.',
     job: 'Nothing was changed: this role sees no job with the ID {id} that it can change.',
     access:
-      'Nothing was changed: the anon or authenticated role could still read or change {id}. Another role may have granted the access.',
-    execute: 'Nothing was changed: the anon or authenticated role could still run {id}. Another role may have granted the access.',
+      'Nothing was changed: the anon or authenticated role could still read or change {id}. Another role may have granted the access, or anon or authenticated may belong to a role that has it.',
+    execute: 'Nothing was changed: the anon or authenticated role could still run {id}. Another role may have granted the access, or anon or authenticated may belong to a role that has it.',
     executeNone: 'Nothing was changed: neither anon nor authenticated could run {id}. The access may be gone already.',
     function: 'Nothing was changed: the function {id} was not found. It may be gone, or its arguments may have changed.',
     extensionSame: 'Nothing was changed: the extension {id} is already installed.',

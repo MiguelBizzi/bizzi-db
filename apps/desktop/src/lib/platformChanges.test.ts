@@ -30,6 +30,7 @@ import {
   timeoutStep,
   updateBucketStep,
   type ChangeContext,
+  type RoleLimit,
 } from './platformChanges';
 
 const ctx: ChangeContext = { dialect: 'Supabase', t: tEn, format: createFormatters('en') };
@@ -256,10 +257,11 @@ describe('time limits', () => {
   });
 
   test('falling back to a role without a limit is warned about', () => {
-    const warnings = (fallbackMs: number | undefined) => changeOf(timeoutStep({ ...role, fallbackMs }, null, ctx)).warnings;
+    const warnings = (fallbackMs: RoleLimit['fallbackMs']) => changeOf(timeoutStep({ ...role, fallbackMs }, null, ctx)).warnings;
     expect(warnings(8000)).toEqual([]);
     expect(warnings(0)).toEqual([expect.stringContaining('anon can then run without end')]);
     expect(warnings(undefined)).toEqual([expect.stringContaining('authenticator has no limit')]);
+    expect(warnings('unreadable')).toEqual([expect.stringContaining('cannot read')]);
   });
 
   test('a title has the limit that will be set, not a rounded one', () => {
@@ -274,6 +276,7 @@ describe('time limits', () => {
     expect(limitForm(role)).toEqual({ mode: 'own', length: '3', unit: 'second' });
     expect(limitForm({ ...role, limitMs: 120_000 })).toEqual({ mode: 'own', length: '2', unit: 'minute' });
     expect(limitForm({ ...role, limitMs: 0 })).toMatchObject({ mode: 'none' });
+    expect(limitForm({ ...role, limitMs: 'unreadable' })).toEqual({ mode: 'own', length: '', unit: 'second' });
     expect(limitForm({ ...role, inherited: true })).toMatchObject({ mode: 'inherit' });
     expect(readLimitForm({ mode: 'own', length: '1.5', unit: 'second' })).toBe(1500);
     expect(readLimitForm({ mode: 'none', length: '', unit: 'second' })).toBe(0);
