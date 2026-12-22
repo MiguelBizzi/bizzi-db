@@ -389,7 +389,10 @@ const ConnectionModalBody: React.FC<ConnectionModalProps> = ({
                           aria-pressed={selected}
                           aria-label={d.label}
                           title={d.label}
-                          onClick={() => setForm((current) => applyDialectDefaults(current, d.id))}
+                          onClick={() => {
+                            if (!selected) setNotices([]);
+                            setForm((current) => applyDialectDefaults(current, d.id));
+                          }}
                           className={`p-2.5 rounded-xl border font-bold flex items-center justify-center gap-2 ${
                             selected
                               ? "bg-primary/20 border-primary text-primary"

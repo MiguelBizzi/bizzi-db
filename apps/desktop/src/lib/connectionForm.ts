@@ -199,7 +199,6 @@ function newConnectionSsl(meta: EngineModule, host: string): SslMode {
   return meta.defaultSsl ? 'require' : 'disabled';
 }
 
-/** A value still at the previous engine's default follows the new engine. */
 function swap<V>(current: V, from: V, to: V): V {
   return current === from ? to : current;
 }
@@ -213,7 +212,11 @@ export function applyDialectDefaults(
   const previous = engineMeta(values.dialect);
   if (!next || !previous || dialect === values.dialect) return { ...values, dialect };
   const { host: localHost, poolSize } = defaultConnectionForm();
-  const host = swap(values.host, previous.defaultHost ?? localHost, next.defaultHost ?? localHost);
+  // A changed port marks the address as the user's own, such as a local stack on 54322.
+  const host =
+    values.port === previous.defaultPort
+      ? swap(values.host, previous.defaultHost ?? localHost, next.defaultHost ?? localHost)
+      : values.host;
   return {
     ...values,
     dialect,

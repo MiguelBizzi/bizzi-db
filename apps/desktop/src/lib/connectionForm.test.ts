@@ -523,6 +523,15 @@ describe('Supabase connection form', () => {
     expect(applyDialectDefaults(there, 'PostgreSQL')).toEqual(typed);
   });
 
+  test('keeps a local stack on its own port without TLS', () => {
+    const local = { ...defaultConnectionForm(), port: 54322 };
+    expect(applyDialectDefaults(local, 'Supabase')).toMatchObject({
+      host: '127.0.0.1',
+      port: 54322,
+      sslMode: 'disabled',
+    });
+  });
+
   test('switching between local engines leaves host, SSL and pool size', () => {
     const next = applyDialectDefaults(defaultConnectionForm(), 'MySQL');
     expect(next).toMatchObject({ host: '127.0.0.1', sslMode: 'disabled', poolSize: 8 });
