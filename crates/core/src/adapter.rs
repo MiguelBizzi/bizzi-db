@@ -3,7 +3,8 @@ use std::collections::BTreeMap;
 use async_trait::async_trait;
 
 use crate::types::{
-    DatabaseDialect, DatabaseSchema, QueryExecutionResult, RoutineSource, SslMode, TableFilter,
+    DatabaseDialect, DatabaseSchema, PlatformOverview, QueryExecutionResult, RoutineSource,
+    SslMode, TableFilter,
 };
 
 #[derive(Clone)]
@@ -120,6 +121,10 @@ pub trait Session: Send + Sync {
         Err(AdapterError::msg(
             "Viewing routine source is not supported for this database",
         ))
+    }
+    /// What a hosting platform knows beyond the catalog, such as its users and files.
+    async fn platform_overview(&self) -> Result<PlatformOverview, AdapterError> {
+        Err(AdapterError::msg("This database has no project overview"))
     }
 }
 

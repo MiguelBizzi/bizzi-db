@@ -15,10 +15,10 @@ use db_core::{
     ssh_tunnel_from_profile, ssh_tunnel_from_save, validate_folder_name, validate_save_input,
     ActivityLogItem, Adapter, AppSettings, ConnectionFolder, ConnectionProfile, ConnectionStatus,
     DatabaseDialect, DatabaseSchema, DocumentAdapter, DocumentSession, ExecuteQueryRequest,
-    Paradigm, PostgresSql, QueryExecuteResponse, QueryExecutionResult, QueryPageRequest,
-    RoutineSource, RoutineSourceRequest, SaveConnectionInput, SaveFolderInput, SavedQuery,
-    SchemaSyncRequest, SchemaSyncResponse, Session, SqlDialect, SqlRange, SshAuthMethod,
-    TablePreviewRequest, TestConnectionResult, WorkspaceState,
+    Paradigm, PlatformOverview, PostgresSql, QueryExecuteResponse, QueryExecutionResult,
+    QueryPageRequest, RoutineSource, RoutineSourceRequest, SaveConnectionInput, SaveFolderInput,
+    SavedQuery, SchemaSyncRequest, SchemaSyncResponse, Session, SqlDialect, SqlRange,
+    SshAuthMethod, TablePreviewRequest, TestConnectionResult, WorkspaceState,
 };
 use db_mongo::MongoAdapter;
 use db_mssql::MssqlAdapter;
@@ -555,6 +555,15 @@ async fn schema_routine_source(
 }
 
 #[tauri::command]
+async fn platform_overview(
+    state: State<'_, AppState>,
+    connection_id: String,
+) -> Result<PlatformOverview, String> {
+    let session = session_for(&state, &connection_id).await?;
+    session.platform_overview().await.map_err(map_err)
+}
+
+#[tauri::command]
 async fn schema_sync(
     state: State<'_, AppState>,
     input: SchemaSyncRequest,
@@ -986,6 +995,7 @@ pub fn run() {
             schema_introspect,
             schema_routine_source,
             schema_sync,
+            platform_overview,
             table_preview,
             query_execute,
             query_page,

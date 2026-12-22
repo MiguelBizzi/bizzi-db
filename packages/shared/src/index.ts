@@ -175,6 +175,30 @@ export interface PolicyDefinition {
   checkExpr?: string;
 }
 
+export interface PlatformOverview {
+  sections: PlatformSection[];
+}
+
+export interface PlatformSection {
+  id: string;
+  /** Set when the section could not be read; `metrics` and `items` are then empty. */
+  error?: string;
+  metrics: PlatformMetric[];
+  items: PlatformItem[];
+}
+
+export interface PlatformMetric {
+  key: string;
+  value: number;
+}
+
+export interface PlatformItem {
+  kind: string;
+  schema?: string;
+  name: string;
+  details: Record<string, string>;
+}
+
 export interface DatabaseSchema {
   id: string;
   name: string;

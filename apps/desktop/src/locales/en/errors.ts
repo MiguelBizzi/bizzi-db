@@ -75,6 +75,7 @@ export const errors = {
     filterNeedsField: 'A filter needs a field name.',
     connected: 'Connected ({version})',
     connectTimeout: 'The server did not answer within 15 seconds.',
+    noProjectOverview: 'This database has no project overview',
     ipv6Hint:
       'This host may only be reachable over IPv6. If your network has no IPv6, use the session pooler string from Connect in your Supabase dashboard.',
   },

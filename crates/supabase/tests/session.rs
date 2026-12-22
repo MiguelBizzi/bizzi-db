@@ -1,6 +1,6 @@
 use db_core::conformance::{assert_session, ConformanceSeed};
 use db_core::{
-    Adapter, ConnectConfig, DatabaseDialect, DatabaseSchema, QueryErrorCategory,
+    Adapter, ConnectConfig, DatabaseDialect, DatabaseSchema, PlatformSection, QueryErrorCategory,
     QueryExecutionResult, Session, SslMode, TableSchema,
 };
 use db_supabase::SupabaseAdapter;
@@ -243,5 +243,133 @@ async fn the_seed_refuses_the_writes_the_platform_refuses() {
             Some(QueryErrorCategory::Permission),
             "{sql}"
         );
+    }
+}
+
+fn section<'a>(sections: &'a [PlatformSection], id: &str) -> &'a PlatformSection {
+    sections
+        .iter()
+        .find(|section| section.id == id)
+        .unwrap_or_else(|| panic!("{id}"))
+}
+
+fn metrics(section: &PlatformSection) -> Vec<(&str, i64)> {
+    assert_eq!(section.error, None, "{}", section.id);
+    section
+        .metrics
+        .iter()
+        .map(|metric| (metric.key.as_str(), metric.value))
+        .collect()
+}
+
+/// `kind schema.name key=value,...` for each item.
+fn items(section: &PlatformSection) -> Vec<String> {
+    section
+        .items
+        .iter()
+        .map(|item| {
+            let schema = item.schema.as_deref().unwrap_or("-");
+            let details: Vec<_> = item
+                .details
+                .iter()
+                .map(|(key, value)| format!("{key}={value}"))
+                .collect();
+            format!("{} {schema}.{} {}", item.kind, item.name, details.join(","))
+        })
+        .collect()
+}
+
+#[tokio::test]
+#[ignore = "requires the Supabase seed (docker compose up -d --wait supabase)"]
+async fn the_overview_reads_the_seeded_project() {
+    let _guard = CATALOG.lock().await;
+    let sections = connect()
+        .await
+        .platform_overview()
+        .await
+        .expect("overview")
+        .sections;
+
+    let auth = section(&sections, "auth");
+    let auth_metrics = metrics(auth);
+    assert_eq!(
+        auth_metrics[..3],
+        [("users", 3), ("confirmed", 2), ("anonymous", 1)]
+    );
+    assert_eq!(auth_metrics[3], ("sessions", 0));
+    assert_eq!(auth_metrics[4].0, "signedInLast7Days");
+    assert!(auth.items.is_empty());
+
+    let storage = section(&sections, "storage");
+    assert_eq!(
+        metrics(storage),
+        [
+            ("buckets", 2),
+            ("publicBuckets", 1),
+            ("objects", 3),
+            ("totalBytes", 600)
+        ]
+    );
+    assert_eq!(
+        items(storage),
+        [
+            "bucket -.mock-private objects=1,public=false",
+            "bucket -.mock-public objects=2,public=true"
+        ]
+    );
+
+    let realtime = section(&sections, "realtime");
+    assert_eq!(metrics(realtime), [("published", 1), ("allTables", 0)]);
+    assert_eq!(items(realtime), ["publishedTable public.todos "]);
+
+    let security = section(&sections, "security");
+    assert_eq!(metrics(security), [("openTables", 1), ("bypassViews", 1)]);
+    assert_eq!(
+        items(security),
+        [
+            "openTable public.open_notes ",
+            "bypassView public.todo_titles "
+        ]
+    );
+
+    let extensions = section(&sections, "extensions");
+    assert_eq!(
+        metrics(extensions),
+        [("installed", extensions.items.len() as i64)]
+    );
+    assert!(
+        items(extensions)
+            .iter()
+            .any(|item| item.starts_with("extension pg_catalog.plpgsql version=")),
+        "{:?}",
+        items(extensions)
+    );
+}
+
+#[tokio::test]
+#[ignore = "requires the Supabase seed (docker compose up -d --wait supabase)"]
+async fn the_overview_as_limited_fails_only_the_closed_sections() {
+    let _guard = CATALOG.lock().await;
+    // One connection, so a section that left its transaction aborted would fail the next.
+    let session = connect_as(&ConnectConfig {
+        user: "limited".into(),
+        password: "limited".into(),
+        pool_size: 1,
+        ..config()
+    })
+    .await;
+    let sections = session
+        .platform_overview()
+        .await
+        .expect("overview")
+        .sections;
+    for id in ["auth", "storage"] {
+        assert_eq!(
+            section(&sections, id).error,
+            Some(format!("permission denied for schema {id}"))
+        );
+    }
+    for id in ["realtime", "security", "extensions"] {
+        assert_eq!(section(&sections, id).error, None, "{id}");
     }
 }

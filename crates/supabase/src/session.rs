@@ -2,12 +2,13 @@ use std::sync::{Mutex, PoisonError};
 
 use async_trait::async_trait;
 use db_core::{
-    AdapterError, DatabaseDialect, DatabaseSchema, QueryExecutionResult, RoutineSource, Session,
-    TableFilter,
+    AdapterError, DatabaseDialect, DatabaseSchema, PlatformOverview, QueryExecutionResult,
+    RoutineSource, Session, TableFilter,
 };
 use serde_json::Value;
 
 use crate::catalog::{self, AccessFacts, ACCESS_FINGERPRINT_SQL, ACCESS_SQL};
+use crate::overview;
 
 pub struct SupabaseSession {
     inner: Box<dyn Session>,
@@ -122,6 +123,10 @@ impl Session for SupabaseSession {
 
     async fn routine_source(&self, schema: &str, oid: &str) -> Result<RoutineSource, AdapterError> {
         self.inner.routine_source(schema, oid).await
+    }
+
+    async fn platform_overview(&self) -> Result<PlatformOverview, AdapterError> {
+        Ok(overview::read(self.inner.as_ref()).await)
     }
 }
 

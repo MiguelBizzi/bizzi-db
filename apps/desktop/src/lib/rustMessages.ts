@@ -64,6 +64,7 @@ export const RUST_MESSAGES: Record<string, RustKey> = {
     'errors.rust.unrepresentable',
   'No database is selected. Run use <database> first.': 'errors.rust.noDatabaseSelected',
   'A filter needs a field name.': 'errors.rust.filterNeedsField',
+  'This database has no project overview': 'errors.rust.noProjectOverview',
   'Connected ({version})': 'errors.rust.connected',
   "Use port 5432. The shared pooler's transaction mode (6543) does not support prepared statements.":
     'lib.connection.transactionPooler',

@@ -1,0 +1,302 @@
+use db_core::{
+    AdapterError, PlatformItem, PlatformMetric, PlatformOverview, PlatformSection, Session,
+};
+use serde::Deserialize;
+
+use crate::session::query_json;
+
+const AUTH_SQL: &str = "\
+SELECT json_build_object(
+  'metrics', json_build_array(
+    json_build_object('key', 'users', 'value', count(*)),
+    json_build_object('key', 'confirmed', 'value',
+      count(*) FILTER (WHERE email_confirmed_at IS NOT NULL)),
+    json_build_object('key', 'anonymous', 'value', count(*) FILTER (WHERE is_anonymous)),
+    json_build_object('key', 'sessions', 'value', (SELECT count(*) FROM auth.sessions)),
+    json_build_object('key', 'signedInLast7Days', 'value',
+      count(*) FILTER (WHERE last_sign_in_at >= now() - interval '7 days'))
+  ),
+  'items', json_build_array()
+)::text AS json
+FROM auth.users";
+
+/// `metadata` is client-supplied, so a size that is not a plain integer counts as 0 instead of
+/// failing the cast, and the total is capped to what an i64 holds.
+const STORAGE_SQL: &str = "\
+SELECT json_build_object(
+  'metrics', json_build_array(
+    json_build_object('key', 'buckets', 'value', (SELECT count(*) FROM storage.buckets)),
+    json_build_object('key', 'publicBuckets', 'value',
+      (SELECT count(*) FROM storage.buckets WHERE public)),
+    json_build_object('key', 'objects', 'value', (SELECT count(*) FROM storage.objects)),
+    json_build_object('key', 'totalBytes', 'value', (
+      SELECT LEAST(COALESCE(sum(
+        CASE WHEN metadata->>'size' ~ '^[0-9]{1,15}$' THEN (metadata->>'size')::bigint ELSE 0 END
+      ), 0), 9223372036854775807)::bigint
+      FROM storage.objects))
+  ),
+  'items', COALESCE((
+    SELECT json_agg(json_build_object(
+      'kind', 'bucket', 'name', b.name,
+      'details', json_strip_nulls(json_build_object(
+        'public', b.public::text,
+        'fileSizeLimit', b.file_size_limit::text,
+        'allowedMimeTypes', array_to_string(b.allowed_mime_types, ', '),
+        'objects', (SELECT count(*) FROM storage.objects o WHERE o.bucket_id = b.id)::text))
+    ) ORDER BY b.name)
+    FROM storage.buckets b
+  ), '[]')
+)::text AS json";
+
+const REALTIME_SQL: &str = "\
+SELECT json_build_object(
+  'metrics', json_build_array(
+    json_build_object('key', 'published', 'value',
+      (SELECT count(*) FROM pg_publication_tables WHERE pubname = 'supabase_realtime')),
+    json_build_object('key', 'allTables', 'value',
+      (SELECT count(*) FROM pg_publication WHERE pubname = 'supabase_realtime' AND puballtables))
+  ),
+  'items', COALESCE((
+    SELECT json_agg(json_build_object(
+      'kind', 'publishedTable', 'schema', schemaname, 'name', tablename,
+      'details', json_build_object()
+    ) ORDER BY schemaname, tablename)
+    FROM pg_publication_tables
+    WHERE pubname = 'supabase_realtime'
+  ), '[]')
+)::text AS json";
+
+const SECURITY_SQL: &str = "\
+WITH found AS (
+  SELECT CASE c.relkind WHEN 'v' THEN 'bypassView' ELSE 'openTable' END AS kind,
+    n.nspname AS schema, c.relname AS name
+  FROM pg_class c
+  JOIN pg_namespace n ON n.oid = c.relnamespace
+  WHERE n.nspname = 'public' AND (
+    (c.relkind IN ('r', 'p') AND NOT c.relrowsecurity)
+    OR (c.relkind = 'v' AND NOT EXISTS (
+      SELECT 1 FROM unnest(c.reloptions) AS option
+      WHERE lower(option) IN
+        ('security_invoker=true', 'security_invoker=on', 'security_invoker=1')))
+  )
+)
+SELECT json_build_object(
+  'metrics', json_build_array(
+    json_build_object('key', 'openTables', 'value',
+      count(*) FILTER (WHERE kind = 'openTable')),
+    json_build_object('key', 'bypassViews', 'value',
+      count(*) FILTER (WHERE kind = 'bypassView'))
+  ),
+  'items', COALESCE(json_agg(json_build_object(
+    'kind', kind, 'schema', schema, 'name', name, 'details', json_build_object()
+  ) ORDER BY schema, name), '[]')
+)::text AS json
+FROM found";
+
+const EXTENSIONS_SQL: &str = "\
+SELECT json_build_object(
+  'metrics', json_build_array(json_build_object('key', 'installed', 'value', count(*))),
+  'items', COALESCE(json_agg(json_build_object(
+    'kind', 'extension', 'schema', n.nspname, 'name', e.extname,
+    'details', json_build_object('version', e.extversion)
+  ) ORDER BY n.nspname, e.extname), '[]')
+)::text AS json
+FROM pg_extension e
+JOIN pg_namespace n ON n.oid = e.extnamespace";
+
+const SECTIONS: [(&str, &str); 5] = [
+    ("auth", AUTH_SQL),
+    ("storage", STORAGE_SQL),
+    ("realtime", REALTIME_SQL),
+    ("security", SECURITY_SQL),
+    ("extensions", EXTENSIONS_SQL),
+];
+
+#[derive(Deserialize)]
+struct SectionData {
+    metrics: Vec<PlatformMetric>,
+    items: Vec<PlatformItem>,
+}
+
+async fn section_data(session: &dyn Session, sql: &str) -> Result<SectionData, AdapterError> {
+    let value = query_json(session, sql).await?;
+    serde_json::from_value(value).map_err(|error| AdapterError::msg(error.to_string()))
+}
+
+/// Sections run one after another, so the page holds a single connection.
+pub(crate) async fn read(session: &dyn Session) -> PlatformOverview {
+    let mut sections = Vec::with_capacity(SECTIONS.len());
+    for (id, sql) in SECTIONS {
+        let (error, metrics, items) = match section_data(session, sql).await {
+            Ok(data) => (None, data.metrics, data.items),
+            Err(error) => (Some(error.to_string()), Vec::new(), Vec::new()),
+        };
+        sections.push(PlatformSection {
+            id: id.into(),
+            error,
+            metrics,
+            items,
+        });
+    }
+    PlatformOverview { sections }
+}
+
+#[cfg(test)]
+mod tests {
+    use db_core::{
+        Adapter, ConnectConfig, DatabaseDialect, PlatformMetric, PlatformSection, SslMode,
+    };
+    use serde_json::{json, Value};
+
+    use super::{read, REALTIME_SQL, SECURITY_SQL, STORAGE_SQL};
+    use crate::session::fake::{Answers, FakeSession};
+    use crate::SupabaseAdapter;
+
+    fn answer(key: &str) -> Result<Value, String> {
+        let data = json!({
+            "metrics": [{ "key": key, "value": 1 }],
+            "items": [{ "kind": "thing", "name": key, "details": {} }]
+        });
+        Ok(json!([{ "json": data.to_string() }]))
+    }
+
+    fn answers(auth: Result<Value, String>) -> Answers {
+        vec![
+            ("auth.users", auth),
+            ("storage.buckets", answer("buckets")),
+            ("supabase_realtime", answer("published")),
+            ("relrowsecurity", answer("openTables")),
+            ("pg_extension", answer("installed")),
+        ]
+    }
+
+    fn ids(sections: &[PlatformSection]) -> Vec<&str> {
+        sections.iter().map(|section| section.id.as_str()).collect()
+    }
+
+    const ORDER: [&str; 5] = ["auth", "storage", "realtime", "security", "extensions"];
+
+    #[tokio::test]
+    async fn a_failed_section_leaves_the_others_filled() {
+        let fake = FakeSession {
+            answers: answers(Err("permission denied for schema auth".into())),
+            ..FakeSession::default()
+        };
+        let sections = read(&fake).await.sections;
+        assert_eq!(ids(&sections), ORDER);
+        assert_eq!(
+            sections[0].error.as_deref(),
+            Some("permission denied for schema auth")
+        );
+        assert!(sections[0].metrics.is_empty() && sections[0].items.is_empty());
+        for (section, key) in
+            sections[1..]
+                .iter()
+                .zip(["buckets", "published", "openTables", "installed"])
+        {
+            assert_eq!(section.error, None, "{}", section.id);
+            assert_eq!(
+                section.metrics,
+                [PlatformMetric {
+                    key: key.into(),
+                    value: 1
+                }]
+            );
+            assert_eq!(section.items[0].name, key);
+        }
+    }
+
+    #[tokio::test]
+    async fn every_section_is_listed_when_none_can_be_read() {
+        let sections = read(&FakeSession::default()).await.sections;
+        assert_eq!(ids(&sections), ORDER);
+        assert!(sections.iter().all(|section| section.error.is_some()));
+    }
+
+    /// The rows `sql` reads after `setup`, which is rolled back.
+    async fn after(setup: &str, sql: &str) -> Value {
+        let var = |name: &str, default: &str| {
+            std::env::var(format!("TEST_SUPABASE_{name}")).unwrap_or_else(|_| default.into())
+        };
+        let session = SupabaseAdapter
+            .connect(&ConnectConfig {
+                dialect: DatabaseDialect::Supabase,
+                host: var("HOST", "127.0.0.1"),
+                port: var("PORT", "5434").parse().expect("TEST_SUPABASE_PORT"),
+                database: var("DB", "postgres"),
+                user: var("USER", "postgres"),
+                password: var("PASSWORD", "postgres"),
+                ssl_mode: SslMode::Disabled,
+                pool_size: 1,
+                params: Default::default(),
+            })
+            .await
+            .expect("connect to the Supabase seed");
+        let script = format!("BEGIN; {setup}; {sql}; ROLLBACK;");
+        let results = session.execute(&script, None).await.expect("execute");
+        if let Some(error) = results.iter().find_map(|result| result.error.as_ref()) {
+            panic!("{error}");
+        }
+        let cell = results
+            .iter()
+            .find_map(|result| result.rows.as_ref()?.first()?.get("json")?.as_str())
+            .expect("a json row");
+        serde_json::from_str(cell).expect("json")
+    }
+
+    #[tokio::test]
+    #[ignore = "requires the Supabase seed (docker compose up -d --wait supabase)"]
+    async fn an_object_without_a_numeric_size_counts_as_zero_bytes() {
+        let data = after(
+            "INSERT INTO storage.objects (bucket_id, name, metadata) VALUES \
+             ('mock-public', 'bizzi/none', NULL), \
+             ('mock-public', 'bizzi/absent', '{}'), \
+             ('mock-public', 'bizzi/text', '{\"size\": \"big\"}'), \
+             ('mock-public', 'bizzi/huge', '{\"size\": 99999999999999999999}')",
+            STORAGE_SQL,
+        )
+        .await;
+        assert_eq!(data["metrics"][2], json!({ "key": "objects", "value": 7 }));
+        assert_eq!(
+            data["metrics"][3],
+            json!({ "key": "totalBytes", "value": 600 })
+        );
+    }
+
+    #[tokio::test]
+    #[ignore = "requires the Supabase seed (docker compose up -d --wait supabase)"]
+    async fn a_missing_publication_publishes_nothing() {
+        let data = after("DROP PUBLICATION supabase_realtime", REALTIME_SQL).await;
+        assert_eq!(
+            data,
+            json!({
+                "metrics": [
+                    { "key": "published", "value": 0 },
+                    { "key": "allTables", "value": 0 }
+                ],
+                "items": []
+            })
+        );
+    }
+
+    #[tokio::test]
+    #[ignore = "requires the Supabase seed (docker compose up -d --wait supabase)"]
+    async fn a_view_that_runs_as_the_caller_is_not_a_bypass() {
+        let data = after(
+            "CREATE VIEW public.bizzi_true WITH (security_invoker = true) AS SELECT 1 AS one; \
+             CREATE VIEW public.bizzi_on WITH (security_invoker = ON) AS SELECT 1 AS one; \
+             CREATE VIEW public.bizzi_1 WITH (security_invoker = 1) AS SELECT 1 AS one; \
+             CREATE VIEW public.bizzi_off WITH (security_invoker = false) AS SELECT 1 AS one",
+            SECURITY_SQL,
+        )
+        .await;
+        let views: Vec<_> = data["items"]
+            .as_array()
+            .expect("items")
+            .iter()
+            .filter(|item| item["kind"] == "bypassView")
+            .map(|item| item["name"].as_str().unwrap())
+            .collect();
+        assert_eq!(views, ["bizzi_off", "todo_titles"]);
+    }
+}
