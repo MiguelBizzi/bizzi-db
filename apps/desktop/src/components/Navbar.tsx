@@ -178,6 +178,10 @@ export const Navbar: React.FC<NavbarProps> = ({
       document.removeEventListener("keydown", onKeyDown);
     };
   }, [switcher.open, closeSwitcher]);
+  const chooseConnection = (id: string) => {
+    closeSwitcher();
+    onSelectDatabase(id);
+  };
   const connectingProfile = connectingId
     ? profiles.find((p) => p.id === connectingId)
     : undefined;
@@ -346,7 +350,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                           key={entry.profile.id}
                           type="button"
                           disabled={connectingId != null}
-                          onClick={() => onSelectDatabase(entry.profile.id)}
+                          onClick={() => chooseConnection(entry.profile.id)}
                           className={`w-full flex items-center gap-2 px-2.5 py-2 rounded-lg text-xs font-medium transition-colors disabled:cursor-default ${
                             entry.profile.id === currentDatabase?.id ||
                             entry.profile.id === connectingId
@@ -371,7 +375,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                           profiles={entry.profiles}
                           currentId={currentDatabase?.id}
                           connectingId={connectingId}
-                          onSelect={onSelectDatabase}
+                          onSelect={chooseConnection}
                         />
                       ),
                     )}
