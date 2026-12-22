@@ -140,6 +140,22 @@ The container was not stopped, because it is shared. Each case ends the test's o
 | Two Supabase connections in turn | passed | `a_database_without_platform_schemas_loads_beside_one_that_has_them`; existing `schemaQueue.test.ts` "two connections with the same table" |
 | Table dropped outside the app while its tab is open | schema and preview passed; the open tab on screen not run | `odd_identifiers_types_and_policies_are_read_back` |
 
+## Update of 2026-12-22: overview, changes and dashboard links
+
+The steps above were run on earlier builds. These cover the overview as it was rebuilt afterwards (Tasks 18 to 21).
+
+| Check | Commit | Result |
+|---|---|---|
+| Cloud tests on the real project | 32bbf5b | 10 of 10 passed; the password does not appear in the logs |
+| Changes the app generates, run on the real project and rolled back | 32bbf5b | 34 run: 28 worked, and the 6 that must fail did so with a clear message. The project's state was identical before and after |
+| Rust tests with all live engines | 4e6d249 | 540 passed |
+| Desktop frontend tests | 4e6d249 | 2261 passed |
+| `cargo fmt`, clippy, `bun run lint` | 4e6d249 | passed |
+
+Not run on the real project: scripts that contain their own `COMMIT`, which cannot be rolled back, and the bucket name with hostile characters. Both ran on the local seed only.
+
+**Tasks 18 to 21 have not been checked on screen in the built app yet.** They were seen only in a browser with a mocked backend.
+
 ## Known open items
 
 - After connecting, a lost server still shows "Error occurred while creating a new object: ..." in the sidebar and queries, as on `main`. Connecting and the Project Overview give the real reason.
