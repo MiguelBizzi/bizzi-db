@@ -1,11 +1,14 @@
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::Arc;
 use std::time::Duration;
 
 use db_core::conformance::{assert_session, ConformanceSeed};
 use db_core::{
-    Adapter, ConnectConfig, DatabaseDialect, DatabaseSchema, PlatformSection, QueryErrorCategory,
-    QueryExecutionResult, Session, SslMode, TableSchema,
+    Adapter, ConnectConfig, DatabaseDialect, DatabaseSchema, PlatformGroup, PlatformSection,
+    QueryErrorCategory, QueryExecutionResult, Session, SslMode, TableSchema,
 };
 use db_supabase::SupabaseAdapter;
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
 /// Live tests share one server, and the fingerprint test changes what the others read.
 static CATALOG: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
@@ -292,7 +295,7 @@ async fn the_overview_reads_the_seeded_project() {
     let _guard = CATALOG.lock().await;
     let sections = connect()
         .await
-        .platform_overview()
+        .platform_overview(PlatformGroup::Essentials)
         .await
         .expect("overview")
         .sections;
@@ -374,7 +377,7 @@ async fn the_overview_as_limited_fails_only_the_closed_sections() {
     })
     .await;
     let sections = session
-        .platform_overview()
+        .platform_overview(PlatformGroup::Essentials)
         .await
         .expect("overview")
         .sections;
@@ -528,7 +531,11 @@ async fn the_overview_recovers_from_a_lost_connection() {
     let pid = catalog_pid(killer.as_ref(), user_pid).await;
     terminate(killer.as_ref(), pid, "state = 'idle'").await;
     tokio::time::sleep(Duration::from_millis(200)).await;
-    let sections = session.platform_overview().await.unwrap().sections;
+    let sections = session
+        .platform_overview(PlatformGroup::Essentials)
+        .await
+        .unwrap()
+        .sections;
     assert!(sections.iter().all(|section| section.error.is_none()));
 
     // A lock holds the combined read, and then the Auth section's own, long enough to cut each off.
@@ -554,7 +561,10 @@ async fn the_overview_recovers_from_a_lost_connection() {
         );
         terminate_where(killer.as_ref(), &alone).await;
     };
-    let (overview, ()) = tokio::join!(session.platform_overview(), cut_both);
+    let (overview, ()) = tokio::join!(
+        session.platform_overview(PlatformGroup::Essentials),
+        cut_both
+    );
     ddl(locker.as_ref(), "ROLLBACK").await;
     let sections = overview.unwrap().sections;
     let auth = section(&sections, "auth").error.as_deref().expect("auth");
@@ -582,7 +592,7 @@ async fn more_requests_than_the_pool_holds_wait_their_turn() {
             run(session, nap),
             session.introspect(),
             session.schema_fingerprint(),
-            session.platform_overview(),
+            session.platform_overview(PlatformGroup::Essentials),
         )
     };
     let (first, second, third, schema, fingerprint, overview) =
@@ -669,7 +679,11 @@ async fn a_database_without_platform_schemas_loads_beside_one_that_has_them() {
         assert!(schema.tables.is_empty());
         bare.schema_fingerprint().await.expect("fingerprint");
 
-        let sections = bare.platform_overview().await.expect("overview").sections;
+        let sections = bare
+            .platform_overview(PlatformGroup::Essentials)
+            .await
+            .expect("overview")
+            .sections;
         for id in ["auth", "storage"] {
             let error = section(&sections, id).error.as_deref().expect(id);
             assert!(error.contains("does not exist"), "{error}");
@@ -687,7 +701,10 @@ async fn a_database_without_platform_schemas_loads_beside_one_that_has_them() {
         let other = seeded.introspect().await.expect("introspect");
         assert_eq!(table(&other, "public.todos").row_security, Some(true));
         assert!(bare.introspect().await.unwrap().tables.is_empty());
-        let other = seeded.platform_overview().await.expect("overview");
+        let other = seeded
+            .platform_overview(PlatformGroup::Essentials)
+            .await
+            .expect("overview");
         assert_eq!(metrics(section(&other.sections, "auth"))[0], ("users", 3));
     })
     .await;
@@ -795,7 +812,7 @@ async fn odd_identifiers_types_and_policies_are_read_back() {
         assert_eq!(rows[1]["note"], "");
 
         let sections = session
-            .platform_overview()
+            .platform_overview(PlatformGroup::Essentials)
             .await
             .expect("overview")
             .sections;
@@ -837,7 +854,7 @@ async fn background_reads(session: &dyn Session) {
     let schema = session.introspect().await.expect("introspect");
     assert_eq!(table(&schema, "public.todos").row_security, Some(true));
     let sections = session
-        .platform_overview()
+        .platform_overview(PlatformGroup::Essentials)
         .await
         .expect("overview")
         .sections;
@@ -912,7 +929,11 @@ async fn a_failed_overview_read_leaves_an_open_transaction_to_the_user() {
             .await
             .expect("execute");
         assert!(results.iter().all(|result| result.error.is_none()));
-        let sections = session.platform_overview().await.unwrap().sections;
+        let sections = session
+            .platform_overview(PlatformGroup::Essentials)
+            .await
+            .unwrap()
+            .sections;
         assert!(section(&sections, "auth").error.is_some());
         assert_eq!(cell(session, "SELECT one FROM bizzi_draft").await, 7);
         ddl(session, "ROLLBACK").await;
@@ -947,7 +968,11 @@ async fn a_role_with_one_connection_connects_and_reads_access_as_unknown() {
             assert_eq!(table.policies, None, "{}", table.id);
         }
         session.schema_fingerprint().await.expect("fingerprint");
-        let sections = session.platform_overview().await.unwrap().sections;
+        let sections = session
+            .platform_overview(PlatformGroup::Essentials)
+            .await
+            .unwrap()
+            .sections;
         assert!(sections.iter().all(|section| section.error.is_some()));
         assert_eq!(cell(session.as_ref(), "SELECT 1 AS one").await, 1);
     })
@@ -977,7 +1002,10 @@ async fn the_catalog_connection_opens_on_first_use_and_closes_with_the_session()
     );
     assert_eq!(cell(watcher, &opened).await, 0);
     session.introspect().await.expect("introspect");
-    session.platform_overview().await.expect("overview");
+    session
+        .platform_overview(PlatformGroup::Essentials)
+        .await
+        .expect("overview");
     let pid = catalog_pid(watcher, user_pid).await;
     assert_ne!(pid, user_pid);
 
@@ -1026,7 +1054,11 @@ async fn a_locked_table_fails_only_its_section() {
         "LOCK TABLE auth.users IN ACCESS EXCLUSIVE MODE",
     )
     .await;
-    let overview = tokio::time::timeout(Duration::from_secs(10), session.platform_overview()).await;
+    let overview = tokio::time::timeout(
+        Duration::from_secs(10),
+        session.platform_overview(PlatformGroup::Essentials),
+    )
+    .await;
     ddl(locker.as_ref(), "ROLLBACK").await;
     let sections = overview.expect("a time limit").unwrap().sections;
     let error = section(&sections, "auth").error.as_deref().expect("auth");
@@ -1089,7 +1121,7 @@ async fn a_view_keeps_its_options_through_replace_and_recreate() {
                 [("fillfactor".to_string(), "70".to_string())]
             );
         }
-        let sections = session.platform_overview().await.unwrap().sections;
+        let sections = session.platform_overview(PlatformGroup::Essentials).await.unwrap().sections;
         assert!(section(&sections, "security")
             .items
             .iter()
@@ -1162,13 +1194,21 @@ async fn the_overview_says_why_a_lost_server_cannot_be_reached() {
         ..config()
     })
     .await;
-    let sections = session.platform_overview().await.unwrap().sections;
+    let sections = session
+        .platform_overview(PlatformGroup::Essentials)
+        .await
+        .unwrap()
+        .sections;
     assert!(sections.iter().all(|section| section.error.is_none()));
 
     serving.abort();
     let _ = serving.await;
     tokio::time::sleep(Duration::from_millis(200)).await;
-    let sections = session.platform_overview().await.unwrap().sections;
+    let sections = session
+        .platform_overview(PlatformGroup::Essentials)
+        .await
+        .unwrap()
+        .sections;
     assert_eq!(sections.len(), 5);
     for section in sections {
         let error = section.error.expect("a section of a lost server");
@@ -1176,5 +1216,89 @@ async fn the_overview_says_why_a_lost_server_cannot_be_reached() {
             error.starts_with("Could not reach the server: Connection refused"),
             "{error}"
         );
+    }
+}
+
+/// Forwards to the seed, holding each chunk for `one_way`, and counts round trips: the times the
+/// client sent something after it had received an answer. Messages sent together count once.
+async fn slow_proxy(
+    cfg: &ConnectConfig,
+    one_way: Duration,
+) -> (u16, Arc<AtomicUsize>, tokio::task::JoinHandle<()>) {
+    async fn pump(
+        mut from: tokio::net::tcp::OwnedReadHalf,
+        mut to: tokio::net::tcp::OwnedWriteHalf,
+        one_way: Duration,
+        seen: impl Fn() + Send + 'static,
+        delivered: impl Fn(),
+    ) {
+        let (send, mut held) = tokio::sync::mpsc::unbounded_channel();
+        tokio::spawn(async move {
+            let mut chunk = vec![0; 64 * 1024];
+            while let Ok(size @ 1..) = from.read(&mut chunk).await {
+                seen();
+                let due = tokio::time::Instant::now() + one_way;
+                if send.send((due, chunk[..size].to_vec())).is_err() {
+                    return;
+                }
+            }
+        });
+        while let Some((due, bytes)) = held.recv().await {
+            tokio::time::sleep_until(due).await;
+            delivered();
+            if to.write_all(&bytes).await.is_err() {
+                return;
+            }
+        }
+    }
+
+    let target = format!("{}:{}", cfg.host, cfg.port);
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let round_trips = Arc::new(AtomicUsize::new(0));
+    let counter = round_trips.clone();
+    let serving = tokio::spawn(async move {
+        while let Ok((client, _)) = listener.accept().await {
+            let server = tokio::net::TcpStream::connect(&target).await.unwrap();
+            client.set_nodelay(true).unwrap();
+            server.set_nodelay(true).unwrap();
+            let (from_client, to_client) = client.into_split();
+            let (from_server, to_server) = server.into_split();
+            let answered = Arc::new(AtomicBool::new(true));
+            let (asked, counter) = (answered.clone(), counter.clone());
+            let count = move || {
+                if asked.swap(false, Ordering::SeqCst) {
+                    counter.fetch_add(1, Ordering::SeqCst);
+                }
+            };
+            tokio::spawn(pump(from_client, to_server, one_way, count, || ()));
+            let mark = move || answered.store(true, Ordering::SeqCst);
+            tokio::spawn(pump(from_server, to_client, one_way, || (), mark));
+        }
+    });
+    (port, round_trips, serving)
+}
+
+#[tokio::test]
+#[ignore = "requires the Supabase seed (docker compose up -d --wait supabase)"]
+async fn a_catalog_read_takes_one_round_trip() {
+    let _guard = CATALOG.lock().await;
+    let (port, round_trips, _serving) = slow_proxy(&config(), Duration::from_millis(20)).await;
+    // A healthy overview is one read; a refused one is that read and one for each section.
+    for (user, expected) in [("postgres", 1), ("limited", 6)] {
+        let session = connect_as(&ConnectConfig {
+            host: "127.0.0.1".into(),
+            port,
+            user: user.into(),
+            password: user.into(),
+            ..config()
+        })
+        .await;
+        let first = session.platform_overview(PlatformGroup::Essentials).await;
+        let before = round_trips.load(Ordering::SeqCst);
+        let again = session.platform_overview(PlatformGroup::Essentials).await;
+        let taken = round_trips.load(Ordering::SeqCst) - before;
+        assert_eq!(taken, expected, "{user}");
+        assert_eq!(first.unwrap(), again.unwrap());
     }
 }

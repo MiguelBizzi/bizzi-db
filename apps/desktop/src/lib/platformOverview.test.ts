@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import type { PlatformItem, PlatformOverview, PlatformSection } from '@db/shared';
+import type { PlatformGroup, PlatformItem, PlatformOverview, PlatformSection } from '@db/shared';
 import { tEn, translatorFor } from '../i18n';
 import type { TableSchema } from '../types';
 import { enableRowSecurityStep, publicationStep } from './accessChanges';
@@ -8,16 +8,19 @@ import {
   sectionError,
   bucketFilter,
   bucketsOf,
+  cachedOverview,
+  createOverviewCache,
   createOverviewLoader,
-  isBusy,
   isRestricted,
   isStale,
   findTable,
   metricValue,
   overviewSection,
+  overviewStatus,
   publishableTables,
   realtimeView,
   securityView,
+  type GroupState,
   type OverviewState,
 } from './platformOverview';
 import type { StagedSchemaChange } from './schemaQueue';
@@ -280,17 +283,29 @@ describe('overview lookups', () => {
 describe('overview state', () => {
   const overview = overviewOf();
   const failure = { cause: 'gone' };
-
-  test('blocks staging while loading', () => {
-    expect(isBusy({ connectionId: 'a', loading: true })).toBe(true);
-    expect(isBusy({ connectionId: 'a', overview, loading: false })).toBe(false);
-    expect(isBusy(undefined)).toBe(true);
+  const state = (essentials: GroupState, details: GroupState): OverviewState => ({
+    connectionId: 'a',
+    groups: { essentials, details },
   });
 
   test('content is stale only when a failed refresh left it on screen', () => {
-    expect(isStale({ connectionId: 'a', overview, failure, loading: false })).toBe(true);
-    expect(isStale({ connectionId: 'a', failure, loading: false })).toBe(false);
-    expect(isStale({ connectionId: 'a', overview, loading: true })).toBe(false);
+    expect(isStale({ overview, failure, loading: false })).toBe(true);
+    expect(isStale({ failure, loading: false })).toBe(false);
+    expect(isStale({ overview, loading: true })).toBe(false);
+  });
+
+  test('is refreshing only when what is on screen is being read again', () => {
+    const waiting = { loading: true };
+    const filled = { overview, loading: false };
+    const refreshing = { overview, loading: true };
+    const failed = { failure, loading: false };
+    expect(overviewStatus(state(waiting, waiting))).toBe('loading');
+    expect(overviewStatus(state(waiting, filled))).toBe('loading');
+    expect(overviewStatus(state(filled, waiting))).toBe('loading');
+    expect(overviewStatus(state(failed, waiting))).toBe('loading');
+    expect(overviewStatus(state(refreshing, filled))).toBe('refreshing');
+    expect(overviewStatus(state(refreshing, waiting))).toBe('refreshing');
+    expect(overviewStatus(state(filled, failed))).toBeUndefined();
   });
 
   test('reads whether a section was counted under row level security', () => {
@@ -301,61 +316,159 @@ describe('overview state', () => {
 });
 
 describe('createOverviewLoader', () => {
-  function harness() {
-    const pending: { id: string; resolve: (value: PlatformOverview) => void; reject: (cause: unknown) => void }[] = [];
+  interface Request {
+    id: string;
+    resolve: (value: PlatformOverview) => void;
+    reject: (cause: unknown) => void;
+  }
+  function harness(cache = createOverviewCache()) {
+    const pending: Record<PlatformGroup, Request[]> = { essentials: [], details: [] };
     const states: OverviewState[] = [];
     const load = createOverviewLoader(
-      (id) => new Promise((resolve, reject) => pending.push({ id, resolve, reject })),
+      (id, group) => new Promise((resolve, reject) => pending[group].push({ id, resolve, reject })),
+      cache,
       (state) => states.push(state),
     );
-    return { pending, load, last: () => states[states.length - 1] };
+    const shown = () => states[states.length - 1];
+    return { cache, pending, load, shown, essentials: () => shown().groups.essentials };
   }
   const first = overviewOf(section('auth'));
   const second = overviewOf(section('storage'));
+  const settled = () => new Promise((resolve) => setTimeout(resolve, 0));
 
   test('keeps the old content while refreshing and when the refresh fails', async () => {
-    const { pending, load, last } = harness();
-    const initial = load('a');
-    expect(last()).toEqual({ connectionId: 'a', loading: true });
-    pending[0].resolve(first);
-    await initial;
-    expect(last()).toEqual({ connectionId: 'a', overview: first, loading: false });
+    const { pending, load, essentials } = harness();
+    void load('a');
+    expect(essentials()).toEqual({ loading: true });
+    pending.essentials[0].resolve(first);
+    await settled();
+    expect(essentials()).toEqual({ overview: first, loading: false });
 
-    const refresh = load('a');
-    expect(last()).toEqual({ connectionId: 'a', overview: first, loading: true });
-    pending[1].reject('gone');
-    await refresh;
-    expect(last()).toEqual({ connectionId: 'a', overview: first, failure: { cause: 'gone' }, loading: false });
+    void load('a');
+    expect(essentials()).toEqual({ overview: first, loading: true });
+    pending.essentials[1].reject('gone');
+    await settled();
+    expect(essentials()).toEqual({ overview: first, failure: { cause: 'gone' }, loading: false });
   });
 
-  test('drops the content of another connection', () => {
-    const { pending, load, last } = harness();
-    void load('a').then(() => undefined);
-    pending[0].resolve(first);
+  test('a rejection with no value still counts as a failure', async () => {
+    const { pending, load, essentials } = harness();
+    void load('a');
+    pending.essentials[0].reject(undefined);
+    await settled();
+    expect(essentials()).toEqual({ failure: { cause: undefined }, loading: false });
+  });
+
+  test('shows each group as it arrives', async () => {
+    const { pending, load, shown } = harness();
+    void load('a');
+    pending.essentials[0].resolve(first);
+    await settled();
+    expect(shown().groups).toEqual({ essentials: { overview: first, loading: false }, details: { loading: true } });
+
+    pending.details[0].reject('slow');
+    await settled();
+    expect(shown().groups).toEqual({
+      essentials: { overview: first, loading: false },
+      details: { failure: { cause: 'slow' }, loading: false },
+    });
+  });
+
+  test('a failure of the essentials leaves the details to arrive', async () => {
+    const { pending, load, shown } = harness();
+    void load('a');
+    pending.essentials[0].reject('gone');
+    pending.details[0].resolve(second);
+    await settled();
+    expect(shown().groups.essentials.failure).toEqual({ cause: 'gone' });
+    expect(shown().groups.details).toEqual({ overview: second, loading: false });
+  });
+
+  test('drops the content of another connection', async () => {
+    const { pending, load, shown, essentials } = harness();
+    void load('a');
+    pending.essentials[0].resolve(first);
+    await settled();
     void load('b');
-    expect(last()).toEqual({ connectionId: 'b', loading: true });
+    expect(shown().connectionId).toBe('b');
+    expect(essentials()).toEqual({ loading: true });
   });
 
   test('a slow response for a previous connection is ignored', async () => {
-    const { pending, load, last } = harness();
-    const slow = load('a');
-    const current = load('b');
-    pending[1].resolve(second);
-    await current;
-    pending[0].resolve(first);
-    await slow;
-    expect(last()).toEqual({ connectionId: 'b', overview: second, loading: false });
+    const { pending, load, shown, essentials } = harness();
+    void load('a');
+    void load('b');
+    pending.essentials[1].resolve(second);
+    await settled();
+    pending.essentials[0].resolve(first);
+    await settled();
+    expect(shown().connectionId).toBe('b');
+    expect(essentials()).toEqual({ overview: second, loading: false });
   });
 
   test('an older response or failure for the same connection is ignored', async () => {
-    const { pending, load, last } = harness();
-    const older = load('a');
-    const newer = load('a');
-    pending[1].resolve(second);
-    await newer;
-    pending[0].reject('late');
-    await older;
-    expect(last()).toEqual({ connectionId: 'a', overview: second, loading: false });
+    for (const late of ['resolve', 'reject'] as const) {
+      const { cache, pending, load, essentials } = harness();
+      void load('a');
+      void load('a');
+      pending.essentials[1].resolve(second);
+      await settled();
+      pending.essentials[0][late](first);
+      await settled();
+      expect(essentials()).toEqual({ overview: second, loading: false });
+      expect(cachedOverview(cache, 'a').groups.essentials.overview).toBe(second);
+    }
+  });
+
+  test('a new page starts from what the last one read, still busy', async () => {
+    const before = harness();
+    void before.load('a');
+    before.pending.essentials[0].resolve(first);
+    await settled();
+
+    expect(cachedOverview(before.cache, 'a').groups).toEqual({
+      essentials: { overview: first, loading: true },
+      details: { loading: true },
+    });
+    const after = harness(before.cache);
+    void after.load('a');
+    expect(after.essentials()).toEqual({ overview: first, loading: true });
+  });
+
+  test('the late answer of a closed page does not replace the newer one', async () => {
+    const closed = harness();
+    void closed.load('a');
+    const open = harness(closed.cache);
+    void open.load('a');
+    open.pending.essentials[0].resolve(second);
+    await settled();
+    closed.pending.essentials[0].resolve(first);
+    await settled();
+    expect(cachedOverview(closed.cache, 'a').groups.essentials.overview).toBe(second);
+  });
+
+  test('a forgotten connection starts empty and the others keep theirs', async () => {
+    const { cache, pending, load } = harness();
+    for (const id of ['a', 'b']) void load(id);
+    for (const request of pending.essentials) request.resolve(first);
+    await settled();
+    cache.forget(['a']);
+    expect(cachedOverview(cache, 'a').groups.essentials).toEqual({ loading: true });
+    expect(cachedOverview(cache, 'b').groups.essentials.overview).toBe(first);
+  });
+
+  test('an answer asked for before the connection was forgotten is not kept', async () => {
+    const { cache, pending, load } = harness();
+    void load('a');
+    cache.forget(['a']);
+    pending.essentials[0].resolve(first);
+    await settled();
+    expect(cachedOverview(cache, 'a').groups.essentials).toEqual({ loading: true });
+
+    void load('a');
+    pending.essentials[1].resolve(second);
+    await settled();
+    expect(cachedOverview(cache, 'a').groups.essentials.overview).toBe(second);
   });
 });
 

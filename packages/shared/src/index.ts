@@ -185,6 +185,9 @@ export interface PolicyDefinition {
   checkExpr?: string;
 }
 
+/** Read apart, so that slow `details` never hold back the `essentials`. */
+export type PlatformGroup = 'essentials' | 'details';
+
 export interface PlatformOverview {
   sections: PlatformSection[];
 }

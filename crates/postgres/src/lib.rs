@@ -10,4 +10,4 @@ mod verified;
 
 pub use connect_error::never_reached;
 pub use ident::quote_ident;
-pub use session::PostgresAdapter;
+pub use session::{PostgresAdapter, PostgresSession};

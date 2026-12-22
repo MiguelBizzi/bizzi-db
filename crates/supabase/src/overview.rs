@@ -1,6 +1,8 @@
 use std::collections::HashMap;
 
-use db_core::{AdapterError, PlatformItem, PlatformMetric, PlatformOverview, PlatformSection};
+use db_core::{
+    AdapterError, PlatformGroup, PlatformItem, PlatformMetric, PlatformOverview, PlatformSection,
+};
 use serde::de::DeserializeOwned;
 use serde::Deserialize;
 
@@ -145,7 +147,10 @@ SELECT json_build_object(
 FROM pg_extension e
 JOIN pg_namespace n ON n.oid = e.extnamespace";
 
-const SECTIONS: [(&str, &str); 5] = [
+/// A section's id and its statement, which returns one row with a `SectionData` as text.
+type Section = (&'static str, &'static str);
+
+const ESSENTIALS: &[Section] = &[
     ("auth", AUTH_SQL),
     ("storage", STORAGE_SQL),
     ("realtime", REALTIME_SQL),
@@ -153,7 +158,14 @@ const SECTIONS: [(&str, &str); 5] = [
     ("extensions", EXTENSIONS_SQL),
 ];
 
-#[derive(Deserialize)]
+fn sections(group: PlatformGroup) -> &'static [Section] {
+    match group {
+        PlatformGroup::Essentials => ESSENTIALS,
+        PlatformGroup::Details => &[],
+    }
+}
+
+#[derive(Clone, Deserialize)]
 struct SectionData {
     metrics: Vec<PlatformMetric>,
     items: Vec<PlatformItem>,
@@ -161,9 +173,11 @@ struct SectionData {
 
 /// Every section in one statement, keyed by id: a read for each costs about five times the round
 /// trips.
-fn combined_sql() -> String {
-    let sections = SECTIONS
+fn combined_sql(sections: &[Section]) -> String {
+    let sections = sections
+        .iter()
         .map(|(id, sql)| format!("'{id}', ({sql})::json"))
+        .collect::<Vec<_>>()
         .join(", ");
     format!("SELECT json_build_object({sections})::text AS json")
 }
@@ -176,10 +190,13 @@ async fn read_as<T: DeserializeOwned>(
     serde_json::from_value(value).map_err(|error| AdapterError::msg(error.to_string()))
 }
 
-/// In the order of `SECTIONS`.
-async fn combined(reader: &CatalogReader) -> Result<Vec<SectionData>, AdapterError> {
-    let mut data: HashMap<String, SectionData> = read_as(reader, &combined_sql()).await?;
-    SECTIONS
+/// In the order of `sections`.
+async fn combined(
+    reader: &CatalogReader,
+    sections: &[Section],
+) -> Result<Vec<SectionData>, AdapterError> {
+    let mut data: HashMap<String, SectionData> = read_as(reader, &combined_sql(sections)).await?;
+    sections
         .iter()
         .map(|(id, _)| {
             data.remove(*id)
@@ -188,14 +205,17 @@ async fn combined(reader: &CatalogReader) -> Result<Vec<SectionData>, AdapterErr
         .collect()
 }
 
-/// Gives each section its own time limit and error, in the order of `SECTIONS`.
-async fn one_by_one(reader: &CatalogReader) -> Vec<Result<SectionData, String>> {
-    let mut results = Vec::with_capacity(SECTIONS.len());
-    for (_, sql) in SECTIONS {
+/// Gives each section its own time limit and error, in the order of `sections`.
+async fn one_by_one(
+    reader: &CatalogReader,
+    sections: &[Section],
+) -> Vec<Result<SectionData, String>> {
+    let mut results = Vec::with_capacity(sections.len());
+    for (_, sql) in sections {
         match read_as(reader, sql).await {
             Err(error) if reader.got_no_answer(&error) => {
                 let error = error.to_string();
-                results.resize_with(SECTIONS.len(), || Err(error.clone()));
+                results.resize_with(sections.len(), || Err(error.clone()));
                 break;
             }
             result => results.push(result.map_err(|error| error.to_string())),
@@ -204,15 +224,21 @@ async fn one_by_one(reader: &CatalogReader) -> Vec<Result<SectionData, String>> 
     results
 }
 
-pub(crate) async fn read(reader: &CatalogReader) -> PlatformOverview {
-    let results = match combined(reader).await {
+pub(crate) async fn read(reader: &CatalogReader, group: PlatformGroup) -> PlatformOverview {
+    let sections = sections(group);
+    if sections.is_empty() {
+        return PlatformOverview {
+            sections: Vec::new(),
+        };
+    }
+    let results = match combined(reader, sections).await {
         Ok(data) => data.into_iter().map(Ok).collect(),
         Err(error) if reader.got_no_answer(&error) => {
-            SECTIONS.map(|_| Err(error.to_string())).into()
+            vec![Err(error.to_string()); sections.len()]
         }
-        Err(_) => one_by_one(reader).await,
+        Err(_) => one_by_one(reader, sections).await,
     };
-    let sections = SECTIONS
+    let sections = sections
         .iter()
         .zip(results)
         .map(|((id, _), result)| {
@@ -237,20 +263,26 @@ mod tests {
     use std::sync::{Arc, Mutex};
 
     use db_core::{
-        Adapter, ConnectConfig, DatabaseDialect, PlatformMetric, PlatformSection, SslMode,
+        Adapter, ConnectConfig, DatabaseDialect, PlatformGroup, PlatformMetric, PlatformOverview,
+        PlatformSection, SslMode,
     };
     use serde_json::{json, Value};
 
     use tokio::net::TcpListener;
 
     use super::{
-        combined, one_by_one, read, AUTH_SQL, EXTENSIONS_SQL, REALTIME_SQL, SECURITY_SQL,
+        combined, one_by_one, AUTH_SQL, ESSENTIALS, EXTENSIONS_SQL, REALTIME_SQL, SECURITY_SQL,
         STORAGE_SQL,
     };
     use crate::endpoint::timed_out;
     use crate::reader::tests::{reader, seed_reader, silent_reader};
+    use crate::reader::CatalogReader;
     use crate::session::fake::{Answers, FakeSession};
     use crate::SupabaseAdapter;
+
+    async fn read(reader: &CatalogReader) -> PlatformOverview {
+        super::read(reader, PlatformGroup::Essentials).await
+    }
 
     fn answer(key: &str) -> Result<Value, String> {
         let data = json!({
@@ -582,8 +614,8 @@ mod tests {
     #[ignore = "requires the Supabase seed (docker compose up -d --wait supabase)"]
     async fn the_combined_statement_answers_as_the_separate_ones_do() {
         let reader = seed_reader("postgres");
-        let together = combined(&reader).await.expect("combined");
-        let apart = one_by_one(&reader).await;
+        let together = combined(&reader, ESSENTIALS).await.expect("combined");
+        let apart = one_by_one(&reader, ESSENTIALS).await;
         assert_eq!(together.len(), apart.len());
         for (together, apart) in together.into_iter().zip(apart) {
             let apart = apart.expect("a section");

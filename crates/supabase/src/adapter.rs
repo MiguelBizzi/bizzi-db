@@ -52,7 +52,8 @@ async fn connect_within(
         probe(inner.as_ref())
             .await
             .map_err(|message| hinted(cfg, message))?;
-        Ok(Box::new(SupabaseSession::new(inner, CatalogReader::new(cfg))) as Box<dyn Session>)
+        let (reader, details) = (CatalogReader::new(cfg), CatalogReader::new(cfg));
+        Ok(Box::new(SupabaseSession::new(inner, reader, details)) as Box<dyn Session>)
     })
     .await
 }

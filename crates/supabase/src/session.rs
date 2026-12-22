@@ -2,8 +2,8 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use async_trait::async_trait;
 use db_core::{
-    AdapterError, DatabaseDialect, DatabaseSchema, PlatformOverview, QueryExecutionResult,
-    RoutineSource, Session, TableFilter,
+    AdapterError, DatabaseDialect, DatabaseSchema, PlatformGroup, PlatformOverview,
+    QueryExecutionResult, RoutineSource, Session, TableFilter,
 };
 use serde_json::Value;
 
@@ -14,6 +14,8 @@ use crate::reader::CatalogReader;
 pub struct SupabaseSession {
     inner: Box<dyn Session>,
     reader: CatalogReader,
+    /// Apart from `reader`, whose reads take turns: a slow query here would hold them all back.
+    details: CatalogReader,
     access: Mutex<AccessState>,
 }
 
@@ -34,10 +36,15 @@ async fn access_facts(reader: &CatalogReader) -> Result<AccessFacts, AdapterErro
 }
 
 impl SupabaseSession {
-    pub(crate) fn new(inner: Box<dyn Session>, reader: CatalogReader) -> Self {
+    pub(crate) fn new(
+        inner: Box<dyn Session>,
+        reader: CatalogReader,
+        details: CatalogReader,
+    ) -> Self {
         Self {
             inner,
             reader,
+            details,
             access: Mutex::default(),
         }
     }
@@ -114,8 +121,15 @@ impl Session for SupabaseSession {
         self.inner.routine_source(schema, oid).await
     }
 
-    async fn platform_overview(&self) -> Result<PlatformOverview, AdapterError> {
-        Ok(overview::read(&self.reader).await)
+    async fn platform_overview(
+        &self,
+        group: PlatformGroup,
+    ) -> Result<PlatformOverview, AdapterError> {
+        let reader = match group {
+            PlatformGroup::Essentials => &self.reader,
+            PlatformGroup::Details => &self.details,
+        };
+        Ok(overview::read(reader, group).await)
     }
 }
 
@@ -127,10 +141,11 @@ pub(crate) mod fake {
     use async_trait::async_trait;
     use db_core::{
         AdapterError, ConnectionStatus, DatabaseDialect, DatabaseSchema, Environment, Paradigm,
-        QueryError, QueryErrorCategory, QueryExecutionResult, RoutineSource, Session, TableFilter,
-        TableSchema,
+        QueryExecutionResult, RoutineSource, Session, TableFilter, TableSchema,
     };
     use serde_json::Value;
+
+    use crate::reader::Source;
 
     /// SQL substring to the rows it returns, or the database error it raises.
     pub(crate) type Answers = Vec<(&'static str, Result<Value, String>)>;
@@ -138,7 +153,7 @@ pub(crate) mod fake {
     #[derive(Default)]
     pub(crate) struct FakeSession {
         pub(crate) answers: Answers,
-        /// Consumed one per `execute`, ahead of `answers`.
+        /// Consumed one per query, ahead of `answers`.
         pub(crate) script: Mutex<VecDeque<Result<Value, String>>>,
         pub(crate) tables: Vec<TableSchema>,
         pub(crate) calls: Arc<Mutex<Vec<String>>>,
@@ -147,6 +162,27 @@ pub(crate) mod fake {
     impl FakeSession {
         fn record(&self, call: String) {
             self.calls.lock().unwrap().push(call);
+        }
+
+        fn answer(&self, sql: &str) -> Result<Result<Value, String>, AdapterError> {
+            let scripted = self.script.lock().unwrap().pop_front();
+            scripted
+                .or_else(|| {
+                    self.answers
+                        .iter()
+                        .find(|(needle, _)| sql.contains(needle))
+                        .map(|(_, answer)| answer.clone())
+                })
+                .ok_or_else(|| AdapterError::msg(format!("no answer for {sql}")))
+        }
+    }
+
+    #[async_trait]
+    impl Source for FakeSession {
+        async fn read(&self, sql: &str) -> Result<Option<String>, AdapterError> {
+            self.record(format!("read {sql}"));
+            let rows = self.answer(sql)?.map_err(AdapterError::msg)?;
+            Ok(rows[0]["json"].as_str().map(str::to_string))
         }
     }
 
@@ -166,13 +202,7 @@ pub(crate) mod fake {
             affected_rows: None,
             columns: None,
             rows,
-            error_info: error
-                .as_deref()
-                .filter(|message| message.starts_with("current transaction is aborted"))
-                .map(|message| QueryError {
-                    code: Some("25P02".into()),
-                    ..QueryError::new(QueryErrorCategory::Other, message)
-                }),
+            error_info: None,
             error,
             page_size: None,
             page_offset: None,
@@ -216,22 +246,7 @@ pub(crate) mod fake {
             page_size: Option<i64>,
         ) -> Result<Vec<QueryExecutionResult>, AdapterError> {
             self.record(format!("execute {sql} {page_size:?}"));
-            let scripted = self.script.lock().unwrap().pop_front();
-            let answer = scripted.or_else(|| {
-                self.answers
-                    .iter()
-                    .find(|(needle, _)| sql.contains(needle))
-                    .map(|(_, answer)| answer.clone())
-            });
-            let answer = answer.ok_or_else(|| AdapterError::msg(format!("no answer for {sql}")))?;
-            let mut results = Vec::new();
-            // The server returns a row for the limits too, ahead of the answer's.
-            if answer.is_ok() && sql.contains("set_config") {
-                let limits = serde_json::json!([{ "set_config": "1s" }]);
-                results.push(result(sql, Ok(limits)));
-            }
-            results.push(result(sql, answer));
-            Ok(results)
+            Ok(vec![result(sql, self.answer(sql)?)])
         }
 
         async fn query_page(
@@ -278,16 +293,25 @@ pub(crate) mod fake {
 mod tests {
     use std::sync::Mutex;
 
-    use db_core::{DatabaseDialect, FilterOperator, Session, TableFilter, TableSchema};
+    use db_core::{
+        DatabaseDialect, FilterOperator, PlatformGroup, Session, TableFilter, TableSchema,
+    };
     use serde_json::json;
+    use tokio::net::TcpListener;
 
     use super::fake::FakeSession;
     use super::SupabaseSession;
     use crate::catalog::tests::table;
-    use crate::reader::tests::reader;
+    use crate::reader::tests::{reader, silent_reader};
+    use crate::reader::CatalogReader;
 
     fn row(json: serde_json::Value) -> serde_json::Value {
         json!([{ "json": json.to_string() }])
+    }
+
+    /// Fails every read.
+    fn unread() -> CatalogReader {
+        reader(FakeSession::default())
     }
 
     /// A session whose pool answers no query, so a read that reaches it fails the test.
@@ -296,7 +320,7 @@ mod tests {
             tables,
             ..FakeSession::default()
         };
-        SupabaseSession::new(Box::new(pool), reader(reads))
+        SupabaseSession::new(Box::new(pool), reader(reads), unread())
     }
 
     #[tokio::test]
@@ -431,7 +455,7 @@ mod tests {
             ..FakeSession::default()
         };
         let calls = fake.calls.clone();
-        let session = SupabaseSession::new(Box::new(fake), reader(FakeSession::default()));
+        let session = SupabaseSession::new(Box::new(fake), unread(), unread());
         let filters = [TableFilter {
             column: "id".into(),
             operator: FilterOperator::Eq,
@@ -460,5 +484,39 @@ mod tests {
                 "routine_source public 42",
             ]
         );
+    }
+    #[tokio::test]
+    async fn details_that_wait_for_an_answer_leave_the_essentials_to_arrive() {
+        let silent = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let section = json!({ "metrics": [], "items": [] });
+        let essentials = json!({
+            "auth": section, "storage": section, "realtime": section,
+            "security": section, "extensions": section
+        });
+        let session = SupabaseSession::new(
+            Box::new(FakeSession::default()),
+            reader(FakeSession {
+                answers: vec![("auth.users", Ok(row(essentials)))],
+                ..FakeSession::default()
+            }),
+            silent_reader(silent.local_addr().unwrap().port()),
+        );
+        let overview = tokio::select! {
+            biased;
+            _ = session.details.read("SELECT 1") => panic!("the details answered first"),
+            overview = session.platform_overview(PlatformGroup::Essentials) => overview.unwrap(),
+        };
+        assert_eq!(overview.sections.len(), 5);
+        assert!(overview
+            .sections
+            .iter()
+            .all(|section| section.error.is_none()));
+    }
+
+    #[tokio::test]
+    async fn details_are_empty_and_read_nothing_yet() {
+        let session = session(Vec::new(), FakeSession::default());
+        let details = session.platform_overview(PlatformGroup::Details).await;
+        assert!(details.unwrap().sections.is_empty());
     }
 }

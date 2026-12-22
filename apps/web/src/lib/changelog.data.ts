@@ -19,7 +19,7 @@ export const UPCOMING: UpcomingEntry | null = {
     },
     {
       "kind": "new",
-      "text": "Project Overview (Cmd+Alt+P, or Ctrl+Alt+P) shows users and sessions, storage buckets, Realtime tables, security warnings and extensions. You can add or remove Realtime tables and turn on row level security from there, and those changes wait in Pending Changes too."
+      "text": "Project Overview (Cmd+Alt+P, or Ctrl+Alt+P) shows users and sessions, storage buckets, Realtime tables, security warnings and extensions. You can add or remove Realtime tables and turn on row level security from there, and those changes wait in Pending Changes too. When you come back to the page it shows what it last read right away and refreshes it."
     },
     {
       "kind": "new",

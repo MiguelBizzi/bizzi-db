@@ -8,7 +8,7 @@ use std::time::{Duration, Instant};
 
 use db_core::conformance::{assert_session, ConformanceSeed};
 use db_core::{
-    Adapter, ConnectConfig, DatabaseDialect, PlatformSection, QueryErrorCategory,
+    Adapter, ConnectConfig, DatabaseDialect, PlatformGroup, PlatformSection, QueryErrorCategory,
     QueryExecutionResult, Session, SslMode,
 };
 use db_supabase::{SupabaseAdapter, MANAGED_SCHEMAS};
@@ -330,7 +330,7 @@ fn metric(sections: &[PlatformSection], id: &str, key: &str) -> i64 {
 async fn overview_matches_the_dashboard() {
     let sections = connect()
         .await
-        .platform_overview()
+        .platform_overview(PlatformGroup::Essentials)
         .await
         .expect("overview")
         .sections;
@@ -364,7 +364,7 @@ async fn the_bundled_root_verifies_the_pooler() {
         .expect("a verified connection");
     guard(session.as_ref()).await;
     let sections = session
-        .platform_overview()
+        .platform_overview(PlatformGroup::Essentials)
         .await
         .expect("overview")
         .sections;

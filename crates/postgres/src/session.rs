@@ -1,5 +1,5 @@
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use async_trait::async_trait;
 use chrono::Utc;
@@ -9,7 +9,7 @@ use db_core::{
     QueryError, QueryErrorCategory, QueryExecutionResult, RoutineSource, Session, TableFilter,
 };
 use deadpool_postgres::{ManagerConfig, Pool, PoolError, RecyclingMethod, Runtime};
-use tokio_postgres::{config::SslMode, NoTls};
+use tokio_postgres::{config::SslMode, NoTls, SimpleQueryMessage};
 use uuid::Uuid;
 
 use crate::connect_error::connect_failure;
@@ -33,15 +33,24 @@ pub struct PostgresSession {
 }
 
 impl PostgresAdapter {
+    /// Opens no connection until the session is first used.
+    pub fn session_with_roots(
+        &self,
+        cfg: &ConnectConfig,
+        extra_roots_pem: &[&[u8]],
+    ) -> Result<PostgresSession, AdapterError> {
+        Ok(PostgresSession {
+            pool: create_pool(cfg, extra_roots_pem)?,
+            connected: AtomicBool::new(false),
+        })
+    }
+
     pub async fn connect_with_roots(
         &self,
         cfg: &ConnectConfig,
         extra_roots_pem: &[&[u8]],
     ) -> Result<Box<dyn Session>, AdapterError> {
-        Ok(Box::new(PostgresSession {
-            pool: create_pool(cfg, extra_roots_pem)?,
-            connected: AtomicBool::new(false),
-        }))
+        Ok(Box::new(self.session_with_roots(cfg, extra_roots_pem)?))
     }
 
     pub async fn test_connection_with_roots(
@@ -210,6 +219,39 @@ fn create_pool(cfg: &ConnectConfig, extra_roots_pem: &[&[u8]]) -> Result<Pool, A
 }
 
 impl PostgresSession {
+    /// Runs one query in a read-only transaction of its own, in a single round trip, and returns
+    /// the first column of its first row. `sql` is built by the app and holds no other statement.
+    pub async fn read_only(
+        &self,
+        sql: &str,
+        statement_timeout: Duration,
+        lock_timeout: Duration,
+    ) -> Result<Option<String>, AdapterError> {
+        let client = self.client().await?;
+        let begin = format!(
+            "BEGIN READ ONLY; SET LOCAL statement_timeout = {}; SET LOCAL lock_timeout = {}",
+            statement_timeout.as_millis(),
+            lock_timeout.as_millis()
+        );
+        // Three messages: a failed query skips the rest of its own, and the COMMIT must still run to
+        // roll back. Before PostgreSQL 13 one timer covered a whole message, so limits set beside the
+        // query would not apply to it. The driver sends on the first poll, which `biased` orders.
+        let (begun, answer, ended) = tokio::join!(
+            biased;
+            client.batch_execute(&begin),
+            client.simple_query(sql),
+            client.batch_execute("COMMIT"),
+        );
+        let failure = |error| AdapterError::msg(query_error_from(&error, sql).message);
+        begun.map_err(failure)?;
+        let answer = answer.map_err(failure)?;
+        ended.map_err(failure)?;
+        Ok(answer.iter().find_map(|message| match message {
+            SimpleQueryMessage::Row(row) => row.get(0).map(str::to_string),
+            _ => None,
+        }))
+    }
+
     async fn client(&self) -> Result<deadpool_postgres::Client, AdapterError> {
         match self.pool.get().await {
             Ok(client) => {

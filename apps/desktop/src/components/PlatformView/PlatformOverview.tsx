@@ -1,7 +1,7 @@
-import { useEffect, useState, type ReactNode } from 'react';
-import { AlertTriangle, Database, HardDrive, LayoutDashboard, Puzzle, Radio, ShieldAlert, Users } from 'lucide-react';
+import { Fragment, useEffect, useState, type ReactNode } from 'react';
+import { AlertTriangle, HardDrive, LayoutDashboard, Puzzle, Radio, ShieldAlert, Users } from 'lucide-react';
 import { platformOverview } from '@db/core';
-import type { PlatformSection } from '@db/shared';
+import type { PlatformGroup, PlatformSection } from '@db/shared';
 import { useI18n } from '../../i18n';
 import {
   enableRowSecurityStep,
@@ -16,13 +16,15 @@ import {
   REALTIME_PUBLICATION,
   bucketFilter,
   bucketsOf,
+  cachedOverview,
   createOverviewLoader,
   findTable,
-  isBusy,
   isRestricted,
   isStale,
   metricValue,
+  overviewCache,
   overviewSection,
+  overviewStatus,
   realtimeView,
   securityView,
   type Bucket,
@@ -33,12 +35,21 @@ import type { StagedSchemaChange } from '../../lib/schemaQueue';
 import type { DatabaseSchema, FilterClause, TableSchema } from '../../types';
 import { ErrorNotice } from '../ui/ErrorNotice';
 import { Select } from '../ui/Select';
+import { SkeletonBar, SkeletonRows } from './Skeleton';
 
 const SERVICE = { auth: 'Auth', storage: 'Storage', realtime: 'Realtime' } as const;
 const ACTION =
   'shrink-0 px-2 py-1 rounded-lg border border-border bg-muted hover:bg-accent text-foreground text-[11px] transition-colors disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-muted';
 const PENDING = 'px-1.5 py-0.5 rounded border text-[10px] bg-amber-500/10 text-amber-400 border-amber-500/30';
 const NOTICE = 'p-3 rounded-lg border border-destructive/30 bg-destructive/10 text-destructive text-xs';
+
+interface Card {
+  id: string;
+  title: string;
+  icon: ReactNode;
+  /** Draws the card's skeleton while there is no section. */
+  body: (section?: PlatformSection) => ReactNode;
+}
 
 interface PlatformOverviewTabProps {
   database: DatabaseSchema;
@@ -60,23 +71,26 @@ export function PlatformOverviewTab({
 }: PlatformOverviewTabProps) {
   const { t, format } = useI18n();
   const [state, setState] = useState<OverviewState>();
-  const [load] = useState(() => createOverviewLoader(platformOverview, setState));
+  const [load] = useState(() => createOverviewLoader(platformOverview, overviewCache, setState));
 
   useEffect(() => {
     void load(database.id);
   }, [load, database.id, revision]);
 
-  const current = state?.connectionId === database.id ? state : undefined;
-  const overview = current?.overview;
+  const current = state?.connectionId === database.id ? state : cachedOverview(overviewCache, database.id);
+  const { essentials } = current.groups;
+  const status = overviewStatus(current);
   const { tables, dialect } = database;
   // Blocked while loading: an applied change would still look unapplied and could be staged again.
-  const disabled = database.status !== 'connected' || isBusy(current);
+  const disabled = database.status !== 'connected' || essentials.loading;
 
   const run = (step: AccessStep) => {
     if (step.kind === 'stage') onStage(step.change);
     else onUnstage(step.key);
   };
-  const count = (section: PlatformSection, key: string) => {
+  /** Without a section the value is still loading. */
+  const count = (section: PlatformSection | undefined, key: string) => {
+    if (!section) return undefined;
     const value = metricValue(section, key);
     return value === undefined ? '—' : format.number(value);
   };
@@ -89,7 +103,7 @@ export function PlatformOverviewTab({
     );
   };
 
-  const auth = (section: PlatformSection) => (
+  const auth = (section?: PlatformSection) => (
     <>
       <Metrics
         items={[
@@ -125,10 +139,15 @@ export function PlatformOverviewTab({
       .filter(Boolean)
       .join(' • ');
 
-  const storage = (section: PlatformSection) => {
-    const buckets = bucketsOf(section);
-    const objects = findTable(tables, 'storage', 'objects');
+  const storageSize = (section?: PlatformSection) => {
+    if (!section) return undefined;
     const size = metricValue(section, 'totalBytes');
+    return size === undefined ? '—' : formatIndexSize(size, format);
+  };
+
+  const storage = (section?: PlatformSection) => {
+    const buckets = section && bucketsOf(section);
+    const objects = findTable(tables, 'storage', 'objects');
     return (
       <>
         <Metrics
@@ -136,10 +155,12 @@ export function PlatformOverviewTab({
             [t('platform.storage.buckets'), count(section, 'buckets')],
             [t('platform.storage.publicBuckets'), count(section, 'publicBuckets')],
             [t('platform.storage.objects'), count(section, 'objects')],
-            [t('platform.storage.size'), size === undefined ? '—' : formatIndexSize(size, format)],
+            [t('platform.storage.size'), storageSize(section)],
           ]}
         />
-        {buckets.length === 0 ? (
+        {!buckets ? (
+          <SkeletonRows count={2} />
+        ) : buckets.length === 0 ? (
           <Empty>{t('platform.storage.empty')}</Empty>
         ) : (
           <Rows>
@@ -194,20 +215,22 @@ export function PlatformOverviewTab({
   };
 
   const realtime = () => {
-    if (!overview) return null;
-    const { missing, allTables, rows, addable } = realtimeView(tables, overview, stagedChanges);
-    if (missing) {
+    const view = essentials.overview && realtimeView(tables, essentials.overview, stagedChanges);
+    if (view?.missing) {
       return <Empty>{t('platform.realtime.noPublication', { publication: REALTIME_PUBLICATION })}</Empty>;
     }
-    if (allTables) return <Empty>{t('platform.realtime.everyTable')}</Empty>;
+    if (view?.allTables) return <Empty>{t('platform.realtime.everyTable')}</Empty>;
+    const addable = view?.addable ?? [];
     return (
       <>
         <Subheading>{t('platform.realtime.published')}</Subheading>
-        {rows.length === 0 ? (
+        {!view ? (
+          <SkeletonRows count={2} detail={false} />
+        ) : view.rows.length === 0 ? (
           <Empty>{t('platform.realtime.empty')}</Empty>
         ) : (
           <Rows>
-            {rows.map((row) => (
+            {view.rows.map((row) => (
               <Row
                 key={`${row.schema}.${row.name}`}
                 name={`${row.schema}.${row.name}`}
@@ -240,7 +263,15 @@ export function PlatformOverviewTab({
     );
   };
 
-  const security = (section: PlatformSection) => {
+  const security = (section?: PlatformSection) => {
+    if (!section) {
+      return (
+        <>
+          <SkeletonBar line="h-4" bar="h-3 w-56" />
+          <SkeletonRows count={2} />
+        </>
+      );
+    }
     const { openTables, bypassViews, unprotected } = securityView(tables, section, stagedChanges, dialect);
     if (openTables.length === 0 && bypassViews.length === 0 && unprotected.length === 0) {
       return <Empty>{t('platform.security.empty')}</Empty>;
@@ -307,40 +338,59 @@ export function PlatformOverviewTab({
     );
   };
 
-  const extensions = (section: PlatformSection) =>
-    section.items.length === 0 ? (
+  const extensions = (section?: PlatformSection) =>
+    section?.items.length === 0 ? (
       <Empty>{t('platform.extensions.empty')}</Empty>
     ) : (
       <>
         <Metrics items={[[t('platform.extensions.installed'), count(section, 'installed')]]} />
-        <Rows>
-          {section.items.map((item) => (
-            <Row
-              key={item.name}
-              name={item.name}
-              detail={item.schema}
-              action={<span className="shrink-0 text-muted-foreground select-text">{item.details.version}</span>}
-            />
-          ))}
-        </Rows>
+        {section ? (
+          <Rows>
+            {section.items.map((item) => (
+              <Row
+                key={item.name}
+                name={item.name}
+                detail={item.schema}
+                action={<span className="shrink-0 text-muted-foreground select-text">{item.details.version}</span>}
+              />
+            ))}
+          </Rows>
+        ) : (
+          <SkeletonRows count={4} />
+        )}
       </>
     );
 
-  const cards = [
-    { id: 'auth', title: SERVICE.auth, icon: <Users className="w-4 h-4 text-primary" />, body: auth },
-    { id: 'storage', title: SERVICE.storage, icon: <HardDrive className="w-4 h-4 text-purple-400" />, body: storage },
-    { id: 'realtime', title: SERVICE.realtime, icon: <Radio className="w-4 h-4 text-emerald-400" />, body: realtime },
+  const groups: { group: PlatformGroup; cards: Card[] }[] = [
     {
-      id: 'security',
-      title: t('platform.security.title'),
-      icon: <ShieldAlert className="w-4 h-4 text-amber-400" />,
-      body: security,
-    },
-    {
-      id: 'extensions',
-      title: t('platform.extensions.title'),
-      icon: <Puzzle className="w-4 h-4 text-sky-400" />,
-      body: extensions,
+      group: 'essentials',
+      cards: [
+        { id: 'auth', title: SERVICE.auth, icon: <Users className="w-4 h-4 text-primary" />, body: auth },
+        {
+          id: 'storage',
+          title: SERVICE.storage,
+          icon: <HardDrive className="w-4 h-4 text-purple-400" />,
+          body: storage,
+        },
+        {
+          id: 'realtime',
+          title: SERVICE.realtime,
+          icon: <Radio className="w-4 h-4 text-emerald-400" />,
+          body: realtime,
+        },
+        {
+          id: 'security',
+          title: t('platform.security.title'),
+          icon: <ShieldAlert className="w-4 h-4 text-amber-400" />,
+          body: security,
+        },
+        {
+          id: 'extensions',
+          title: t('platform.extensions.title'),
+          icon: <Puzzle className="w-4 h-4 text-sky-400" />,
+          body: extensions,
+        },
+      ],
     },
   ];
 
@@ -356,67 +406,68 @@ export function PlatformOverviewTab({
             {t('platform.subtitle', { name: database.name })}
           </p>
         </div>
-        {overview && current?.loading && (
-          <span role="status" className="text-xs font-mono text-muted-foreground">
-            {t('platform.refreshing')}
-          </span>
-        )}
+        <span
+          role="status"
+          className={status === 'refreshing' ? 'text-xs font-mono text-muted-foreground' : 'sr-only'}
+        >
+          {status && t(`platform.${status}`)}
+        </span>
       </div>
 
-      {current?.failure && (
-        <ErrorNotice
-          className={NOTICE}
-          message={invokeErrorMessage(current.failure.cause, t('platform.loadFailed'), t)}
-        />
-      )}
-
-      {isStale(current) && <p className="text-xs font-mono text-amber-400">{t('platform.stale')}</p>}
-
-      {!overview && !current?.failure && (
-        <div role="status" className="flex items-center gap-2 text-sm text-muted-foreground">
-          <Database className="w-4 h-4 text-primary opacity-50" />
-          {t('platform.loading')}
-        </div>
-      )}
-
-      {overview && (
-        <div className="grid grid-cols-1 xl:grid-cols-2 gap-6 items-start font-mono text-xs">
-          {cards.map(({ id, title, icon, body }) => {
-            const section = overviewSection(overview, id);
-            if (!section) return null;
-            return (
-              <section key={id} className="min-w-0 p-4 rounded-2xl bg-card border border-border space-y-3">
-                <h2 className="font-bold text-foreground flex items-center gap-2">
-                  {icon}
-                  {title}
-                </h2>
-                {isRestricted(section) && (
-                  <p className="flex items-start gap-1.5 text-amber-400">
-                    <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
-                    {t('platform.restricted')}
-                  </p>
-                )}
-                {section.error !== undefined ? (
-                  <ErrorNotice className={NOTICE} message={sectionError(section.error, t)} />
-                ) : (
-                  body(section)
-                )}
-              </section>
-            );
-          })}
-        </div>
-      )}
+      <div className="grid grid-cols-1 xl:grid-cols-2 gap-6 items-start font-mono text-xs">
+        {groups.map(({ group, cards }) => {
+          const { overview, failure, loading } = current.groups[group];
+          return (
+            <Fragment key={group}>
+              {failure && (
+                <ErrorNotice
+                  className={`${NOTICE} xl:col-span-2 font-sans`}
+                  message={invokeErrorMessage(failure.cause, t('platform.loadFailed'), t)}
+                />
+              )}
+              {isStale(current.groups[group]) && (
+                <p className="xl:col-span-2 text-amber-400">{t('platform.stale')}</p>
+              )}
+              {cards.map(({ id, title, icon, body }) => {
+                const section = overview && overviewSection(overview, id);
+                if (!section && (overview || !loading)) return null;
+                return (
+                  <section key={id} className="min-w-0 p-4 rounded-2xl bg-card border border-border space-y-3">
+                    <h2 className="font-bold text-foreground flex items-center gap-2">
+                      {icon}
+                      {title}
+                    </h2>
+                    {section && isRestricted(section) && (
+                      <p className="flex items-start gap-1.5 text-amber-400">
+                        <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+                        {t('platform.restricted')}
+                      </p>
+                    )}
+                    {section?.error !== undefined ? (
+                      <ErrorNotice className={NOTICE} message={sectionError(section.error, t)} />
+                    ) : (
+                      body(section)
+                    )}
+                  </section>
+                );
+              })}
+            </Fragment>
+          );
+        })}
+      </div>
     </div>
   );
 }
 
-function Metrics({ items }: { items: [label: string, value: string][] }) {
+function Metrics({ items }: { items: [label: string, value: string | undefined][] }) {
   return (
     <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
       {items.map(([label, value]) => (
         <div key={label} className="p-3 rounded-xl bg-background border border-border space-y-1">
           <div className="text-[10px] text-muted-foreground break-words">{label}</div>
-          <div className="text-lg font-bold text-foreground select-text">{value}</div>
+          <div className="text-lg font-bold text-foreground select-text">
+            {value ?? <SkeletonBar line="h-7" bar="h-4 w-12" />}
+          </div>
         </div>
       ))}
     </div>

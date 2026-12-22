@@ -1,7 +1,8 @@
 use std::time::Duration;
 
-use db_core::{AdapterError, ConnectConfig, Session};
-use db_postgres::PostgresAdapter;
+use async_trait::async_trait;
+use db_core::{AdapterError, ConnectConfig};
+use db_postgres::{PostgresAdapter, PostgresSession};
 use serde_json::Value;
 use tokio::sync::Mutex;
 
@@ -11,6 +12,26 @@ use crate::endpoint;
 /// How the pool words a new connection that fails, once it has opened one before.
 const POOL_COULD_NOT_CONNECT: &str = "Error occurred while creating a new object: ";
 
+const STATEMENT_TIMEOUT: Duration = Duration::from_secs(5);
+
+/// Reading a policy waits for a table that a transaction in the editor has altered, so a held lock
+/// gives up early instead of stalling every schema check until the user commits.
+const LOCK_TIMEOUT: Duration = Duration::from_secs(1);
+
+/// Answers one read; a trait so that tests need no server.
+#[async_trait]
+pub(crate) trait Source: Send + Sync {
+    /// The first column of the first row, `None` without rows.
+    async fn read(&self, sql: &str) -> Result<Option<String>, AdapterError>;
+}
+
+#[async_trait]
+impl Source for PostgresSession {
+    async fn read(&self, sql: &str) -> Result<Option<String>, AdapterError> {
+        self.read_only(sql, STATEMENT_TIMEOUT, LOCK_TIMEOUT).await
+    }
+}
+
 /// Runs the catalog reads on a connection of its own. The session's pool also holds the
 /// connections the SQL editor uses, and a `COMMIT` or `ROLLBACK` there would end a transaction the
 /// user left open.
@@ -19,7 +40,7 @@ pub(crate) struct CatalogReader {
     /// Longer than the server-side limits of one read, so it only ends reads that get no reply.
     timeout: Duration,
     /// `None` until the first read, and again after one that got no reply.
-    session: Mutex<Option<Box<dyn Session>>>,
+    source: Mutex<Option<Box<dyn Source>>>,
 }
 
 impl CatalogReader {
@@ -30,14 +51,13 @@ impl CatalogReader {
                 ..cfg.clone()
             },
             timeout: CONNECT_TIMEOUT,
-            session: Mutex::default(),
+            source: Mutex::default(),
         }
     }
 
-    async fn connect(&self) -> Result<Box<dyn Session>, AdapterError> {
-        PostgresAdapter
-            .connect_with_roots(&self.cfg, EXTRA_ROOTS)
-            .await
+    fn open(&self) -> Result<Box<dyn Source>, AdapterError> {
+        let session = PostgresAdapter.session_with_roots(&self.cfg, EXTRA_ROOTS)?;
+        Ok(Box::new(session))
     }
 
     /// Whether the server was not reached or did not reply, so another read would end the same way.
@@ -46,19 +66,19 @@ impl CatalogReader {
         db_postgres::never_reached(&message) || message == endpoint::timed_out(&self.cfg.host)
     }
 
-    /// `sql` returns one row with one `text` column of JSON, named `json`.
+    /// `sql` returns one row with one `text` column of JSON.
     pub(crate) async fn read(&self, sql: &str) -> Result<Value, AdapterError> {
-        let mut slot = self.session.lock().await;
-        let (mut session, reused) = match slot.take() {
-            Some(session) => (session, true),
-            None => (self.connect().await?, false),
+        let mut slot = self.source.lock().await;
+        let (mut source, reused) = match slot.take() {
+            Some(source) => (source, true),
+            None => (self.open()?, false),
         };
         let read = async {
-            match query_json(session.as_ref(), sql).await {
+            match query_json(source.as_ref(), sql).await {
                 // Only a pool that has never connected says why it cannot.
                 Err(error) if reused && error.to_string().starts_with(POOL_COULD_NOT_CONNECT) => {
-                    session = self.connect().await?;
-                    query_json(session.as_ref(), sql).await
+                    source = self.open()?;
+                    query_json(source.as_ref(), sql).await
                 }
                 result => result,
             }
@@ -66,7 +86,7 @@ impl CatalogReader {
         let result = tokio::time::timeout(self.timeout, read).await;
         match result {
             Ok(result) => {
-                *slot = Some(session);
+                *slot = Some(source);
                 result
             }
             Err(_) => Err(AdapterError::msg(endpoint::timed_out(&self.cfg.host))),
@@ -74,49 +94,17 @@ impl CatalogReader {
     }
 }
 
-async fn query_json(session: &dyn Session, sql: &str) -> Result<Value, AdapterError> {
-    let results = session.execute(&read_only(sql), None).await?;
-    if let Some(failed) = results.iter().find(|result| result.error.is_some()) {
-        // The driver prepares each statement first, so an unknown or forbidden name aborts the
-        // transaction before the run that would report it. Inside a string, `sql` prepares fine and
-        // fails when it runs, still under the time limit.
-        let aborted = failed
-            .error_info
-            .as_ref()
-            .is_some_and(|info| info.code.as_deref() == Some("25P02"));
-        let explained = if aborted {
-            let quoted = sql.replace('\'', "''").replace('\\', "\\\\");
-            let explain = format!("SELECT query_to_xml(E'{quoted}', true, true, '')");
-            session.execute(&read_only(&explain), None).await?
-        } else {
-            Vec::new()
-        };
-        let error = explained.into_iter().find_map(|result| result.error);
-        return Err(AdapterError::msg(
-            error.or_else(|| failed.error.clone()).unwrap_or_default(),
-        ));
-    }
-    // The statement that sets the limits returns a row too.
-    let cell = results
-        .iter()
-        .find_map(|result| result.rows.as_ref()?.first()?.get("json"))
-        .and_then(Value::as_str)
+async fn query_json(source: &dyn Source, sql: &str) -> Result<Value, AdapterError> {
+    let cell = source
+        .read(sql)
+        .await?
         .ok_or_else(|| AdapterError::msg("empty result"))?;
-    serde_json::from_str(cell).map_err(|error| AdapterError::msg(error.to_string()))
-}
-
-/// Reading a policy waits for a table that a transaction in the editor has altered, so a held lock
-/// gives up early instead of stalling every schema check until the user commits.
-fn read_only(sql: &str) -> String {
-    format!(
-        "BEGIN READ ONLY; SELECT set_config('statement_timeout', '5s', true), \
-         set_config('lock_timeout', '1s', true); {sql}; COMMIT;"
-    )
+    serde_json::from_str(&cell).map_err(|error| AdapterError::msg(error.to_string()))
 }
 
 #[cfg(test)]
 pub(crate) mod tests {
-    use std::time::Duration;
+    use std::time::{Duration, Instant};
 
     use db_core::{AdapterError, ConnectConfig, DatabaseDialect, SslMode};
     use serde_json::json;
@@ -124,7 +112,7 @@ pub(crate) mod tests {
     use tokio::net::TcpListener;
     use tokio::sync::Mutex;
 
-    use super::{query_json, CatalogReader};
+    use super::CatalogReader;
     use crate::endpoint::timed_out;
     use crate::session::fake::FakeSession;
 
@@ -145,7 +133,7 @@ pub(crate) mod tests {
     /// Reads from `fake` and never opens a connection.
     pub(crate) fn reader(fake: FakeSession) -> CatalogReader {
         CatalogReader {
-            session: Mutex::new(Some(Box::new(fake))),
+            source: Mutex::new(Some(Box::new(fake))),
             ..CatalogReader::new(&config(0, "postgres"))
         }
     }
@@ -186,27 +174,7 @@ pub(crate) mod tests {
     }
 
     #[tokio::test]
-    async fn a_read_is_read_only_and_has_a_time_limit() {
-        let fake = FakeSession {
-            answers: vec![(
-                "SELECT facts",
-                Ok(json!([{ "json": json!({ "a": 1 }).to_string() }])),
-            )],
-            ..FakeSession::default()
-        };
-        let calls = fake.calls.clone();
-        let value = reader(fake).read("SELECT facts").await.unwrap();
-        assert_eq!(value, json!({ "a": 1 }));
-        assert_eq!(
-            *calls.lock().unwrap(),
-            ["execute BEGIN READ ONLY; \
-                 SELECT set_config('statement_timeout', '5s', true), \
-                 set_config('lock_timeout', '1s', true); SELECT facts; COMMIT; None"]
-        );
-    }
-
-    #[tokio::test]
-    async fn the_row_of_the_limits_is_never_the_answer() {
+    async fn a_read_without_rows_is_an_error() {
         let fake = FakeSession {
             answers: vec![("SELECT facts", Ok(json!([])))],
             ..FakeSession::default()
@@ -216,33 +184,13 @@ pub(crate) mod tests {
     }
 
     #[tokio::test]
-    async fn a_read_fails_on_a_result_error() {
+    async fn a_read_reports_the_error_of_its_query() {
         let fake = FakeSession {
             answers: vec![("SELECT facts", Err("permission denied".into()))],
             ..FakeSession::default()
         };
         let error = reader(fake).read("SELECT facts").await.unwrap_err();
         assert_eq!(error.to_string(), "permission denied");
-    }
-
-    #[tokio::test]
-    async fn a_read_reports_the_error_behind_an_aborted_transaction() {
-        let fake = FakeSession {
-            answers: vec![
-                (
-                    "query_to_xml(E'SELECT ''a\\\\n''', true, true, '')",
-                    Err("permission denied for schema auth".into()),
-                ),
-                ("BEGIN", Err("current transaction is aborted".into())),
-            ],
-            ..FakeSession::default()
-        };
-        let calls = fake.calls.clone();
-        let error = query_json(&fake, "SELECT 'a\\n'").await.unwrap_err();
-        assert_eq!(error.to_string(), "permission denied for schema auth");
-        assert!(calls.lock().unwrap()[1].starts_with(
-            "execute BEGIN READ ONLY; SELECT set_config('statement_timeout', '5s', true),"
-        ));
     }
 
     #[tokio::test]
@@ -257,7 +205,7 @@ pub(crate) mod tests {
         for result in [first, second] {
             assert_eq!(result.unwrap_err().to_string(), timed_out("127.0.0.1"));
         }
-        assert!(reader.session.lock().await.is_none());
+        assert!(reader.source.lock().await.is_none());
     }
 
     fn assert_unreached(error: &AdapterError) {
@@ -320,5 +268,39 @@ pub(crate) mod tests {
             let error = reader.read(sql).await.unwrap_err();
             assert_eq!(error.to_string(), "permission denied for schema auth");
         }
+    }
+    #[tokio::test]
+    #[ignore = "requires the Supabase seed (docker compose up -d --wait supabase)"]
+    async fn a_read_is_stopped_by_its_time_limit_and_the_next_one_works() {
+        let reader = seed_reader("postgres");
+        let started = Instant::now();
+        let error = reader
+            .read("SELECT to_json(pg_sleep(9)::text)::text")
+            .await
+            .unwrap_err();
+        assert_eq!(
+            error.to_string(),
+            "canceling statement due to statement timeout"
+        );
+        assert!(started.elapsed() < Duration::from_secs(8));
+        let value = reader.read("SELECT to_json(1)::text").await.unwrap();
+        assert_eq!(value, json!(1));
+    }
+
+    #[tokio::test]
+    #[ignore = "requires the Supabase seed (docker compose up -d --wait supabase)"]
+    async fn a_read_cannot_write_and_has_both_limits() {
+        let reader = seed_reader("postgres");
+        let error = reader
+            .read("CREATE TABLE public.bizzi_reader (one int)")
+            .await
+            .unwrap_err();
+        assert_eq!(
+            error.to_string(),
+            "cannot execute CREATE TABLE in a read-only transaction"
+        );
+        let limits = "SELECT json_build_array(current_setting('statement_timeout'), \
+                      current_setting('lock_timeout'))::text";
+        assert_eq!(reader.read(limits).await.unwrap(), json!(["5s", "1s"]));
     }
 }

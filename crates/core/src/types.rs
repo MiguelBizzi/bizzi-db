@@ -347,6 +347,14 @@ pub struct ViewOption {
     pub value: String,
 }
 
+/// Read apart, so that slow `Details` never hold back the `Essentials`.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub enum PlatformGroup {
+    Essentials,
+    Details,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct PlatformOverview {
@@ -831,6 +839,16 @@ mod tests {
         assert_eq!(tab.tab_type, TabType::SqlEditor);
         let encoded = serde_json::to_value(&tab).unwrap();
         assert_eq!(encoded["type"], "sql_editor");
+    }
+
+    #[test]
+    fn platform_group_uses_the_names_the_webview_sends() {
+        for (group, name) in [
+            (PlatformGroup::Essentials, "essentials"),
+            (PlatformGroup::Details, "details"),
+        ] {
+            assert_eq!(serde_json::to_value(group).unwrap(), name);
+        }
     }
 
     #[test]

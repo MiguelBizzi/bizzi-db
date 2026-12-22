@@ -1,4 +1,4 @@
-import type { PlatformOverview, PlatformSection } from '@db/shared';
+import type { PlatformGroup, PlatformOverview, PlatformSection } from '@db/shared';
 import type { T } from '../i18n';
 import type { DatabaseDialect, FilterClause, TableSchema } from '../types';
 import { accessDdlFor } from './ddl/registry';
@@ -174,20 +174,68 @@ export function bucketFilter(bucketId: string, filterId: string): FilterClause {
   return { id: filterId, column: 'bucket_id', operator: '=', value: bucketId, enabled: true };
 }
 
-export interface OverviewState {
-  connectionId: string;
+const GROUPS: PlatformGroup[] = ['essentials', 'details'];
+
+export interface GroupState {
   overview?: PlatformOverview;
   /** Wrapped so that a rejection with no value still counts as a failure. */
   failure?: { cause: unknown };
   loading: boolean;
 }
 
-export function isBusy(state: OverviewState | undefined): boolean {
-  return state?.loading ?? true;
+export interface OverviewState {
+  connectionId: string;
+  groups: Record<PlatformGroup, GroupState>;
 }
 
-export function isStale(state: OverviewState | undefined): boolean {
-  return Boolean(state?.failure && state.overview);
+export function isStale(group: GroupState): boolean {
+  return Boolean(group.failure && group.overview);
+}
+
+export function overviewStatus({ groups }: OverviewState): 'loading' | 'refreshing' | undefined {
+  const loading = Object.values(groups).filter((group) => group.loading);
+  if (loading.length === 0) return undefined;
+  return loading.some((group) => group.overview) ? 'refreshing' : 'loading';
+}
+
+/**
+ * The last answer of each connection, so that reopening the page shows it at once. An overview can
+ * hold a project's personal data: it stays in memory and is forgotten with its connection.
+ */
+export function createOverviewCache() {
+  let requests = 0;
+  const answers = new Map<string, { overview: PlatformOverview; request: number }>();
+  /** The last request made before each connection was forgotten; those may still be answered. */
+  const forgotten = new Map<string, number>();
+  const key = (connectionId: string, group: PlatformGroup) => `${group}:${connectionId}`;
+  return {
+    get: (connectionId: string, group: PlatformGroup) => answers.get(key(connectionId, group))?.overview,
+    /** Numbers a request, so that `put` can tell a late answer from a newer one. */
+    begin: () => ++requests,
+    put(connectionId: string, group: PlatformGroup, request: number, overview: PlatformOverview) {
+      const newest = answers.get(key(connectionId, group))?.request ?? forgotten.get(connectionId) ?? 0;
+      if (request > newest) answers.set(key(connectionId, group), { overview, request });
+    },
+    forget(connectionIds: string[]) {
+      for (const id of connectionIds) {
+        forgotten.set(id, requests);
+        for (const group of GROUPS) answers.delete(key(id, group));
+      }
+    },
+  };
+}
+
+export type OverviewCache = ReturnType<typeof createOverviewCache>;
+
+export const overviewCache = createOverviewCache();
+
+/** What the page shows before its own answers arrive. */
+export function cachedOverview(cache: OverviewCache, connectionId: string): OverviewState {
+  const group = (id: PlatformGroup): GroupState => {
+    const overview = cache.get(connectionId, id);
+    return overview ? { overview, loading: true } : { loading: true };
+  };
+  return { connectionId, groups: { essentials: group('essentials'), details: group('details') } };
 }
 
 /**
@@ -195,24 +243,32 @@ export function isStale(state: OverviewState | undefined): boolean {
  * or an older one for the same connection, is dropped. A refresh keeps what is already shown.
  */
 export function createOverviewLoader(
-  fetchOverview: (connectionId: string) => Promise<PlatformOverview>,
+  fetchOverview: (connectionId: string, group: PlatformGroup) => Promise<PlatformOverview>,
+  cache: OverviewCache,
   emit: (state: OverviewState) => void,
 ): (connectionId: string) => Promise<void> {
   let latest = 0;
-  let shown: { connectionId: string; overview: PlatformOverview } | undefined;
   return async (connectionId) => {
-    const request = ++latest;
-    const kept = shown?.connectionId === connectionId ? shown.overview : undefined;
-    const content = kept ? { overview: kept } : {};
-    emit({ connectionId, ...content, loading: true });
-    try {
-      const overview = await fetchOverview(connectionId);
-      if (request !== latest) return;
-      shown = { connectionId, overview };
-      emit({ connectionId, overview, loading: false });
-    } catch (cause) {
-      if (request !== latest) return;
-      emit({ connectionId, ...content, failure: { cause }, loading: false });
-    }
+    const load = ++latest;
+    let state = cachedOverview(cache, connectionId);
+    emit(state);
+    const settle = (group: PlatformGroup, next: GroupState) => {
+      if (load !== latest) return;
+      state = { ...state, groups: { ...state.groups, [group]: next } };
+      emit(state);
+    };
+    await Promise.all(
+      GROUPS.map(async (group) => {
+        const { overview: kept } = state.groups[group];
+        const request = cache.begin();
+        try {
+          const overview = await fetchOverview(connectionId, group);
+          cache.put(connectionId, group, request, overview);
+          settle(group, { overview, loading: false });
+        } catch (cause) {
+          settle(group, { ...(kept && { overview: kept }), failure: { cause }, loading: false });
+        }
+      }),
+    );
   };
 }

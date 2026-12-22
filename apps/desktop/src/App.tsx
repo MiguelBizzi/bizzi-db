@@ -107,6 +107,7 @@ import {
   writeSidebarWidth,
 } from "./lib/sidebarLayout";
 import { firstExecutionError } from "./lib/executionResult";
+import { overviewCache } from "./lib/platformOverview";
 import {
   resolveRoutine,
   routineTabTitle,
@@ -2289,6 +2290,7 @@ export default function App() {
 
   /** Staged changes and loaded rows came from the database the connection used to reach. */
   const forgetPreviousTarget = (id: string) => {
+    overviewCache.forget([id]);
     const discarded =
       countPendingChanges(pendingForConnection(pendingByConnection, id)) +
       schemaQueue.filter((change) => change.connectionId === id).length;
@@ -2338,6 +2340,8 @@ export default function App() {
         // A designer remounted above started from the old database's schema.
         if (moved) forgetObjectForms(id);
         setCurrentDbId(schema.id);
+        if (currentDbId && currentDbId !== id)
+          overviewCache.forget([currentDbId]);
         if (options?.reconnect) setOverviewRevision((n) => n + 1);
         // Park the connection we are leaving, then restore the target's own workspace.
         let stored = workspaceRef.current ?? EMPTY_WORKSPACE;
@@ -2408,6 +2412,7 @@ export default function App() {
         currentConnectionId: currentDbId,
       };
       delete fingerprintByConnection.current[currentDbId];
+      overviewCache.forget([currentDbId]);
       await connectionsDisconnect(currentDbId).catch(() => undefined);
     }
     setCurrentDbId(null);
@@ -2421,6 +2426,7 @@ export default function App() {
       setDatabases((prev) => prev.filter((d) => d.id !== id));
       delete fingerprintByConnection.current[id];
       dropStagedChanges([id]);
+      overviewCache.forget([id]);
       if (workspaceRef.current) {
         const next = dropConnectionTabs(workspaceRef.current, id);
         workspaceRef.current = next;
@@ -2531,6 +2537,7 @@ export default function App() {
         prev.filter((database) => !memberIds.includes(database.id)),
       );
       dropStagedChanges(memberIds);
+      overviewCache.forget(memberIds);
       if (currentDbId && memberIds.includes(currentDbId)) {
         setCurrentDbId(null);
       }

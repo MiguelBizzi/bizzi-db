@@ -15,10 +15,11 @@ use db_core::{
     ssh_tunnel_from_profile, ssh_tunnel_from_save, validate_folder_name, validate_save_input,
     ActivityLogItem, Adapter, AppSettings, ConnectionFolder, ConnectionProfile, ConnectionStatus,
     DatabaseDialect, DatabaseSchema, DocumentAdapter, DocumentSession, ExecuteQueryRequest,
-    Paradigm, PlatformOverview, PostgresSql, QueryExecuteResponse, QueryExecutionResult,
-    QueryPageRequest, RoutineSource, RoutineSourceRequest, SaveConnectionInput, SaveFolderInput,
-    SavedQuery, SchemaSyncRequest, SchemaSyncResponse, Session, SqlDialect, SqlRange,
-    SshAuthMethod, TablePreviewRequest, TestConnectionResult, WorkspaceState,
+    Paradigm, PlatformGroup, PlatformOverview, PostgresSql, QueryExecuteResponse,
+    QueryExecutionResult, QueryPageRequest, RoutineSource, RoutineSourceRequest,
+    SaveConnectionInput, SaveFolderInput, SavedQuery, SchemaSyncRequest, SchemaSyncResponse,
+    Session, SqlDialect, SqlRange, SshAuthMethod, TablePreviewRequest, TestConnectionResult,
+    WorkspaceState,
 };
 use db_mongo::MongoAdapter;
 use db_mssql::MssqlAdapter;
@@ -558,9 +559,10 @@ async fn schema_routine_source(
 async fn platform_overview(
     state: State<'_, AppState>,
     connection_id: String,
+    group: PlatformGroup,
 ) -> Result<PlatformOverview, String> {
     let session = session_for(&state, &connection_id).await?;
-    session.platform_overview().await.map_err(map_err)
+    session.platform_overview(group).await.map_err(map_err)
 }
 
 #[tauri::command]
