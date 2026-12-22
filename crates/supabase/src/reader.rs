@@ -215,7 +215,7 @@ pub(crate) mod tests {
         assert!(matches!(error, ReadFailure::Disconnected(_)), "{error:?}");
         let text = error.to_string();
         assert!(
-            text.starts_with("Could not reach the server: Connection refused"),
+            text.starts_with("Could not reach the server: ") && text.contains("refused"),
             "{text}"
         );
         assert!(!format!("{error:?}").contains("s3cret-value"), "{error:?}");

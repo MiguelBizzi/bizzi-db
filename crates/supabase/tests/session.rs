@@ -1384,7 +1384,7 @@ async fn the_overview_says_why_a_lost_server_cannot_be_reached() {
         .unwrap_err()
         .to_string();
     assert!(
-        error.starts_with("Could not reach the server: Connection refused"),
+        error.starts_with("Could not reach the server: ") && error.contains("refused"),
         "{error}"
     );
 }

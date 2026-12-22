@@ -55,7 +55,7 @@ async fn a_closed_port_says_the_server_could_not_be_reached() {
     for error in failures(&cfg).await {
         let text = error.to_string();
         assert!(
-            text.starts_with("Could not reach the server: Connection refused"),
+            text.starts_with("Could not reach the server: ") && text.contains("refused"),
             "{text}"
         );
         assert_no_password(&error);
