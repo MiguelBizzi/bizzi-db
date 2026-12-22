@@ -91,6 +91,9 @@ export const shell = {
     renameFolder: 'Renomear pasta',
     deleteFolder: 'Excluir pasta',
     dropHere: 'Solte conexões aqui',
+    tabsNotSaved:
+      'Não foi possível carregar suas abas salvas, e elas não foram alteradas. Até que uma nova tentativa funcione, as abas que você abrir não serão salvas.',
+    retry: 'Tentar novamente',
   },
   emptyState: {
     title: 'Nada aberto ainda',

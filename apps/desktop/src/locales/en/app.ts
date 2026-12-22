@@ -26,6 +26,8 @@ export const app = {
   },
   errors: {
     workspaceLoadFailed: 'Failed to load workspace',
+    tabsNotSaved:
+      'Tabs you open now are not saved. Go back to your connections and choose Retry.',
     schemaEmpty: 'Schema refresh returned no schema',
     noConnection: 'No connection is open.',
     reconnect: 'Reconnect to a database to apply changes.',
