@@ -227,7 +227,20 @@ import {
   pruneSqlTabState,
   type SqlTabState,
 } from "./lib/sqlTabState";
-import { pruneTabFormState } from "./lib/tabFormState";
+import {
+  forgetTabFormState,
+  pruneTabFormState,
+  savedObjectTabIds,
+} from "./lib/tabFormState";
+import {
+  cachedPage as cachedTablePage,
+  loadedElsewhere,
+  loadFailureToShow,
+  tablesLoadedFrom,
+  withoutTables,
+  type TableLoadFailure,
+} from "./lib/tableCache";
+import { TableLoadError } from "./components/TableView/TableLoadError";
 import {
   dropConnectionTabs,
   mergeConnectionTabs,
@@ -338,6 +351,10 @@ export default function App() {
   /** Rows matching each table's active filters; absent while the table is unfiltered. */
   const [tableMatches, setTableMatches] = useState<
     Record<string, number | undefined>
+  >({});
+  /** Why the latest load of a table failed, cleared when the next one starts. */
+  const [tableFailures, setTableFailures] = useState<
+    Record<string, TableLoadFailure>
   >({});
   /** Staged row changes and table actions, for every connection; see pendingByTable. */
   const [pendingByConnection, setPendingByConnection] =
@@ -519,6 +536,11 @@ export default function App() {
   const activeTabId = focusedActiveTabId(layout, activePaneId);
   const activeTab = tabs.find((t) => t.id === activeTabId) || tabs[0];
 
+  const forgetTableRows = useCallback((tableIds: string[]) => {
+    setTableRows((prev) => withoutTables(prev, tableIds));
+    setTableMatches((prev) => withoutTables(prev, tableIds));
+  }, []);
+
   const loadTableRows = useCallback(
     async (
       table: TableSchema,
@@ -528,6 +550,17 @@ export default function App() {
     ) => {
       if (!currentDatabase) return;
       const applied = activeFilters(filters);
+      const connectionId = currentDatabase.id;
+      if (loadedElsewhere(tableFetchRef.current[table.id], connectionId))
+        forgetTableRows([table.id]);
+      setTableFailures((prev) => withoutTables(prev, [table.id]));
+      const fail = (message: string) => {
+        toast(message, "error");
+        setTableFailures((prev) => ({
+          ...prev,
+          [table.id]: { connectionId, message },
+        }));
+      };
       tableFetchRef.current[table.id] = {
         limit,
         offset,
@@ -558,7 +591,7 @@ export default function App() {
         });
         if (tableLoadSeq.current[table.id] !== seq) return;
         if (res.error) {
-          toast(res.error, "error");
+          fail(res.error);
           return;
         }
         setTableRows((prev) => ({
@@ -572,7 +605,7 @@ export default function App() {
         }));
       } catch (err) {
         if (tableLoadSeq.current[table.id] !== seq) return;
-        toast(invokeErrorMessage(err, undefined, t), "error");
+        fail(invokeErrorMessage(err, undefined, t));
       } finally {
         const remaining = (tableLoadInflight.current[table.id] ?? 1) - 1;
         tableLoadInflight.current[table.id] = remaining;
@@ -581,7 +614,7 @@ export default function App() {
         }
       }
     },
-    [currentDatabase, t],
+    [currentDatabase, forgetTableRows, t],
   );
 
   const refreshTableRows = useCallback(
@@ -2248,21 +2281,31 @@ export default function App() {
     );
   };
 
+  const forgetObjectForms = (id: string) => {
+    const open = [...tabs, ...(workspaceRef.current?.tabs ?? [])];
+    forgetTabFormState(savedObjectTabIds(open, id));
+    setDataEpoch((epoch) => epoch + 1);
+  };
+
   /** Staged changes and loaded rows came from the database the connection used to reach. */
   const forgetPreviousTarget = (id: string) => {
     const discarded =
       countPendingChanges(pendingForConnection(pendingByConnection, id)) +
       schemaQueue.filter((change) => change.connectionId === id).length;
     dropStagedChanges([id]);
-    for (const [tableId, fetched] of Object.entries(tableFetchRef.current)) {
-      if (fetched.connectionId === id) delete tableFetchRef.current[tableId];
+    const loaded = tablesLoadedFrom(tableFetchRef.current, id);
+    for (const tableId of loaded) {
+      delete tableFetchRef.current[tableId];
+      // A load still in flight answers for the old database.
+      tableLoadSeq.current[tableId] += 1;
     }
+    forgetTableRows(loaded);
     const otherTabIds = [...tabs, ...(workspaceRef.current?.tabs ?? [])]
       .filter((tab) => tab.databaseId !== id)
       .map((tab) => tab.id);
     setSqlTabStates((prev) => pruneSqlTabState(prev, otherTabIds));
     setDocumentQueryStates((prev) => pruneSqlTabState(prev, otherTabIds));
-    setDataEpoch((epoch) => epoch + 1);
+    forgetObjectForms(id);
     if (discarded > 0)
       toast(
         t("app.pending.discardedOnMove", {
@@ -2288,9 +2331,12 @@ export default function App() {
         const target = connectionTarget(await connectionsConnect(id));
         const previousTarget = targetByConnection.current[id];
         targetByConnection.current[id] = target;
-        if (previousTarget !== undefined && previousTarget !== target)
-          forgetPreviousTarget(id);
+        const moved =
+          previousTarget !== undefined && previousTarget !== target;
+        if (moved) forgetPreviousTarget(id);
         const schema = await loadSchema(id);
+        // A designer remounted above started from the old database's schema.
+        if (moved) forgetObjectForms(id);
         setCurrentDbId(schema.id);
         if (options?.reconnect) setOverviewRevision((n) => n + 1);
         // Park the connection we are leaving, then restore the target's own workspace.
@@ -2605,13 +2651,19 @@ export default function App() {
         const pending = getPending(table.id);
         // Rows loaded earlier for this connection are shown as they are; refresh re-fetches.
         const fetched = tableFetchRef.current[table.id];
-        const cachedPage =
-          fetched &&
-          fetched.connectionId === currentDatabase.id &&
-          table.id in tableRows
-            ? fetched
-            : undefined;
-        const isLoading = Boolean(tableLoading[table.id]) || !cachedPage;
+        const cachedPage = cachedTablePage(
+          fetched,
+          currentDatabase.id,
+          table.id in tableRows,
+        );
+        const failure = loadFailureToShow({
+          failure: tableFailures[table.id],
+          connectionId: currentDatabase.id,
+          hasPage: Boolean(cachedPage),
+          loading: Boolean(tableLoading[table.id]),
+        });
+        const isLoading =
+          Boolean(tableLoading[table.id]) || (!cachedPage && !failure);
         return (
           <TableDataGrid
             key={`${tab.id}:${dataEpoch}`}
@@ -2631,6 +2683,14 @@ export default function App() {
             }
             matchCount={tableMatches[table.id]}
             isLoading={isLoading}
+            body={
+              failure ? (
+                <TableLoadError
+                  message={failure}
+                  onRetry={() => void refreshTableRows(table)}
+                />
+              ) : undefined
+            }
             readOnly={table.rowsReadOnly}
             readOnlyReason={rowsReadOnlyReason(table, t)}
             pendingModifications={pending}
@@ -2792,7 +2852,7 @@ export default function App() {
         if (structureOf && documentMeta) {
           return (
             <CollectionStructure
-              key={tab.id}
+              key={`${tab.id}:${dataEpoch}`}
               connectionId={currentDatabase.id}
               collection={structureOf}
               capabilities={documentMeta.documentCapabilities}
@@ -2901,7 +2961,7 @@ export default function App() {
         ).sort();
         return (
           <RoutineDesigner
-            key={tab.id}
+            key={`${tab.id}:${dataEpoch}`}
             tabId={tab.id}
             routine={routine}
             defaultSchema={
@@ -2947,7 +3007,7 @@ export default function App() {
         ).sort();
         return (
           <ViewDesigner
-            key={tab.id}
+            key={`${tab.id}:${dataEpoch}`}
             tabId={tab.id}
             view={view}
             defaultSchema={

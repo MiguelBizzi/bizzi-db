@@ -66,6 +66,10 @@ export const app = {
       other: 'Discarded {changes} staged changes: this connection now points to another database',
     },
   },
+  tableLoad: {
+    failed: 'Could not load this table',
+    retry: 'Retry',
+  },
   staged: {
     deleteView: 'Delete {noun} {name}',
   },

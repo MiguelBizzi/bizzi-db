@@ -69,6 +69,10 @@ export const app = {
       other: '{changes} alterações preparadas descartadas: esta conexão agora aponta para outro banco de dados',
     },
   },
+  tableLoad: {
+    failed: 'Não foi possível carregar esta tabela',
+    retry: 'Tentar novamente',
+  },
   staged: {
     deleteView: 'Excluir {noun} {name}',
   },

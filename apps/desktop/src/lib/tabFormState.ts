@@ -1,4 +1,5 @@
 import { useEffect, useState, type Dispatch, type SetStateAction } from 'react';
+import type { WorkspaceTab } from '../types';
 
 /**
  * Only the active tab's content is mounted, so a form inside a tab loses its
@@ -21,6 +22,9 @@ export function createTabFormStore() {
       }
       fields.set(field, value);
     },
+    forget(tabIds: Iterable<string>): void {
+      for (const tabId of tabIds) byTab.delete(tabId);
+    },
     prune(liveTabIds: Iterable<string>): void {
       const live = new Set(liveTabIds);
       for (const tabId of [...byTab.keys()]) if (!live.has(tabId)) byTab.delete(tabId);
@@ -31,6 +35,14 @@ export function createTabFormStore() {
 const store = createTabFormStore();
 
 export const pruneTabFormState = (liveTabIds: Iterable<string>) => store.prune(liveTabIds);
+export const forgetTabFormState = (tabIds: Iterable<string>) => store.forget(tabIds);
+
+/** Tabs whose saved form started from an existing object; a form for a new one is the user's own text. */
+export function savedObjectTabIds(tabs: readonly WorkspaceTab[], connectionId: string): string[] {
+  return tabs
+    .filter((tab) => (!tab.databaseId || tab.databaseId === connectionId) && (tab.routineId || tab.tableId))
+    .map((tab) => tab.id);
+}
 
 /**
  * `useState` that survives the tab being switched away and back. Without a

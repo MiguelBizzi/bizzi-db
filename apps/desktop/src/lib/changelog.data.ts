@@ -55,7 +55,11 @@ export const UPCOMING: UpcomingEntry | null = {
     },
     {
       "kind": "fixed",
-      "text": "Editing a connection to point at another server or database no longer carries its pending changes over. They are discarded when you connect to the new one, with a message saying how many, and open tables reload from it."
+      "text": "Editing a connection to point at another server or database no longer carries its pending changes over. They are discarded when you connect to the new one, with a message saying how many, and open tables reload from it. Unsaved edits to an existing view, function or procedure are dropped too, so that they cannot overwrite the one on the new server."
+    },
+    {
+      "kind": "fixed",
+      "text": "A table that fails to load now says why, with a Retry button, instead of staying on its loading placeholder."
     },
     {
       "kind": "fixed",
