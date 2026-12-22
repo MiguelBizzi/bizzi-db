@@ -18,7 +18,7 @@ import type { PlatformGroup, PlatformSection } from '@db/shared';
 import { useI18n } from '../../i18n';
 import type { AccessStep } from '../../lib/accessChanges';
 import { invokeErrorMessage } from '../../lib/invokeError';
-import { countedSection, expectsSection, pageFailure } from '../../lib/platformCards';
+import { countedSection, expectsSection, missingSections, pageFailure } from '../../lib/platformCards';
 import {
   cachedOverview,
   createOverviewLoader,
@@ -54,7 +54,8 @@ interface Card {
   group: PlatformGroup;
   title: string;
   icon: ReactNode;
-  wide?: boolean;
+  /** Without one the card spans both. */
+  column?: 'left' | 'right';
   /** Beside the title. */
   summary?: (section: PlatformSection) => ReactNode;
   /** Draws the card's skeleton while there is no section. */
@@ -82,7 +83,7 @@ export function PlatformOverviewTab({
   onUnstage,
   onOpenTable,
 }: PlatformOverviewTabProps) {
-  const { t } = useI18n();
+  const { t, format } = useI18n();
   const [state, setState] = useState<OverviewState>();
   const [load] = useState(() => createOverviewLoader(platformOverview, overviewCache, setState));
 
@@ -113,18 +114,19 @@ export function PlatformOverviewTab({
   };
   const access = { tables, dialect, stagedChanges, disabled, run };
 
-  // Health and risk, then the services, then settings.
+  // The columns fill independently, and stand one above the other in a narrow pane. So the left one
+  // has health and risk first, and the right one ends with the settings.
   const cards: Card[] = [
     {
       id: 'project',
       group: 'essentials',
       title: t('platform.project.title'),
       icon: <Server className="w-4 h-4 text-emerald-400" />,
-      wide: true,
       body: (section) => <ProjectCard section={section} address={address} />,
     },
     {
       id: 'security',
+      column: 'left',
       group: 'essentials',
       title: t('platform.security.title'),
       icon: <ShieldAlert className="w-4 h-4 text-amber-400" />,
@@ -133,6 +135,7 @@ export function PlatformOverviewTab({
     },
     {
       id: 'performance',
+      column: 'left',
       group: 'details',
       title: t('platform.performance.title'),
       icon: <Gauge className="w-4 h-4 text-sky-400" />,
@@ -140,6 +143,7 @@ export function PlatformOverviewTab({
     },
     {
       id: 'auth',
+      column: 'left',
       group: 'essentials',
       title: SERVICE.auth,
       icon: <Users className="w-4 h-4 text-primary" />,
@@ -147,6 +151,7 @@ export function PlatformOverviewTab({
     },
     {
       id: 'storage',
+      column: 'right',
       group: 'essentials',
       title: SERVICE.storage,
       icon: <HardDrive className="w-4 h-4 text-purple-400" />,
@@ -154,6 +159,7 @@ export function PlatformOverviewTab({
     },
     {
       id: 'realtime',
+      column: 'right',
       group: 'essentials',
       title: SERVICE.realtime,
       icon: <Radio className="w-4 h-4 text-emerald-400" />,
@@ -161,6 +167,7 @@ export function PlatformOverviewTab({
     },
     {
       id: 'jobs',
+      column: 'right',
       group: 'details',
       title: t('platform.jobs.title'),
       icon: <CalendarClock className="w-4 h-4 text-amber-400" />,
@@ -168,6 +175,7 @@ export function PlatformOverviewTab({
     },
     {
       id: 'api',
+      column: 'right',
       group: 'details',
       title: SERVICE.api,
       icon: <Webhook className="w-4 h-4 text-primary" />,
@@ -175,6 +183,7 @@ export function PlatformOverviewTab({
     },
     {
       id: 'extensions',
+      column: 'right',
       group: 'essentials',
       title: t('platform.extensions.title'),
       icon: <Puzzle className="w-4 h-4 text-sky-400" />,
@@ -182,12 +191,42 @@ export function PlatformOverviewTab({
     },
     {
       id: 'vault',
+      column: 'right',
       group: 'details',
       title: SERVICE.vault,
       icon: <KeyRound className="w-4 h-4 text-purple-400" />,
       body: (section) => <VaultCard section={section} />,
     },
   ];
+
+  const draw = ({ id, group, column, title, icon, summary, body }: Card) => {
+    const { overview, loading } = groups[group];
+    const section = overview && overviewSection(overview, id);
+    if (!section && (overview || !loading || !expectsSection(id, essentials))) return null;
+    const readable = section && section.error === undefined;
+    return (
+      <section
+        key={id}
+        className={`min-w-0 p-4 rounded-2xl bg-card border border-border space-y-3 ${column ? '' : 'xl:col-span-2'}`}
+      >
+        <div className="flex flex-wrap items-center gap-2">
+          <h2 className="font-bold text-foreground flex items-center gap-2">
+            {icon}
+            {title}
+          </h2>
+          {readable && summary?.(section)}
+        </div>
+        {section && isRestricted(section) && <Warning>{t('platform.restricted')}</Warning>}
+        {section?.error !== undefined ? (
+          <ErrorNotice className={NOTICE} message={sectionError(section.error, t)} />
+        ) : (
+          body(section)
+        )}
+      </section>
+    );
+  };
+  const inColumn = (column: Card['column']) => cards.filter((card) => card.column === column).map(draw);
+  const missing = missingSections(cards, groups).map((id) => cards.find((card) => card.id === id)?.title ?? id);
 
   return (
     <div className="flex-1 flex flex-col h-full bg-background overflow-y-auto p-6 font-sans text-foreground space-y-6 select-none">
@@ -219,6 +258,9 @@ export function PlatformOverviewTab({
             {failure.left !== 'nothing' && (
               <p className="text-amber-700 dark:text-amber-400">{t(failure.left === 'old' ? 'platform.stale' : 'platform.partial')}</p>
             )}
+            {failure.left !== 'nothing' && missing.length > 0 && (
+              <p className="text-foreground">{t('platform.missing', { cards: format.list(missing) })}</p>
+            )}
           </div>
           <button type="button" className={ACTION} onClick={() => void load(database.id)}>
             {t('platform.retry')}
@@ -227,32 +269,9 @@ export function PlatformOverviewTab({
       )}
 
       <div className="grid grid-cols-1 xl:grid-cols-2 gap-6 items-start font-mono text-xs">
-        {cards.map(({ id, group, title, icon, wide, summary, body }) => {
-          const { overview, loading } = groups[group];
-          const section = overview && overviewSection(overview, id);
-          if (!section && (overview || !loading || !expectsSection(id, essentials))) return null;
-          const readable = section && section.error === undefined;
-          return (
-            <section
-              key={id}
-              className={`min-w-0 p-4 rounded-2xl bg-card border border-border space-y-3 ${wide ? 'xl:col-span-2' : ''}`}
-            >
-              <div className="flex flex-wrap items-center gap-2">
-                <h2 className="font-bold text-foreground flex items-center gap-2">
-                  {icon}
-                  {title}
-                </h2>
-                {readable && summary?.(section)}
-              </div>
-              {section && isRestricted(section) && <Warning>{t('platform.restricted')}</Warning>}
-              {section?.error !== undefined ? (
-                <ErrorNotice className={NOTICE} message={sectionError(section.error, t)} />
-              ) : (
-                body(section)
-              )}
-            </section>
-          );
-        })}
+        {inColumn(undefined)}
+        <div className="min-w-0 flex flex-col gap-6">{inColumn('left')}</div>
+        <div className="min-w-0 flex flex-col gap-6">{inColumn('right')}</div>
       </div>
     </div>
   );

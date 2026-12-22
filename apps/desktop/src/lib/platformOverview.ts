@@ -150,10 +150,10 @@ export interface Bucket {
   id: string;
   name: string;
   isPublic?: boolean;
-  /** Bytes; absent when the bucket sets no limit. */
-  sizeLimit?: number;
-  /** Absent when the bucket accepts any type. */
-  mimeTypes?: string;
+  /** Bytes. `null` is no limit; absent, like the next one, when the project does not say. */
+  sizeLimit?: number | null;
+  /** `null` is any type. */
+  mimeTypes?: string | null;
   /** Absent, like the next two, while the files are not counted. */
   objects?: number;
   bytes?: number;
@@ -161,14 +161,16 @@ export interface Bucket {
 }
 
 export function bucketsOf(section: PlatformSection): Bucket[] {
+  const unset = (known: string) => (metricValue(section, known) === 1 ? null : undefined);
+  const [noLimit, anyType] = [unset('sizeLimitsKnown'), unset('fileTypesKnown')];
   return section.items
     .filter((item) => item.kind === 'bucket')
     .map(({ name, details }) => ({
       id: details.id ?? name,
       name,
       isPublic: details.public === undefined ? undefined : details.public === 'true',
-      sizeLimit: details.fileSizeLimit === undefined ? undefined : Number(details.fileSizeLimit),
-      mimeTypes: details.allowedMimeTypes,
+      sizeLimit: details.fileSizeLimit === undefined ? noLimit : Number(details.fileSizeLimit),
+      mimeTypes: details.allowedMimeTypes ?? anyType,
       objects: details.objects === undefined ? undefined : Number(details.objects),
       bytes: details.bytes === undefined ? undefined : Number(details.bytes),
       lastUploadAt: details.lastUploadAt,

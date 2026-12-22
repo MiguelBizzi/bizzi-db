@@ -54,6 +54,7 @@ export function ProjectCard({ section, address }: { section?: PlatformSection; a
             label: t('platform.project.connections'),
             value: view && connections(),
             warning: view?.nearConnectionLimit ? t('platform.project.nearLimit') : undefined,
+            note: view && view.connections === undefined ? t('platform.project.hiddenConnections') : undefined,
           },
           {
             label: view?.statsResetAt
@@ -68,6 +69,7 @@ export function ProjectCard({ section, address }: { section?: PlatformSection; a
                     style: 'percent',
                     maximumFractionDigits: 1,
                   })),
+            warning: view?.cacheHitLow ? t('platform.project.lowCache') : undefined,
           },
         ]}
       />

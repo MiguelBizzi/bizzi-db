@@ -40,6 +40,14 @@ export function PerformanceCard({ section }: { section?: PlatformSection }) {
     <>
       {metrics}
       {view.ownActivityOnly && <Warning>{t('platform.performance.ownActivityOnly')}</Warning>}
+      {view.tablesSkipped > 0 && (
+        <Warning>
+          {t('platform.performance.tablesSkipped', {
+            count: view.tablesSkipped,
+            amount: format.number(view.tablesSkipped),
+          })}
+        </Warning>
+      )}
       {view.longQueries.length > 0 && (
         <>
           <Subheading>{title.long}</Subheading>
@@ -47,7 +55,7 @@ export function PerformanceCard({ section }: { section?: PlatformSection }) {
             {(query) => (
               <Row
                 key={query.pid}
-                name={<Statement text={query.text} />}
+                name={<Statement text={query.text} cut={query.truncated} />}
                 detail={[
                   t('platform.performance.runningFor', { duration: formatDuration(query.seconds * 1000, format) }),
                   query.user,
@@ -78,7 +86,9 @@ export function PerformanceCard({ section }: { section?: PlatformSection }) {
       )}
       <Subheading>{title.statements}</Subheading>
       {!view.statementsTracked ? (
-        <Note>{t('platform.performance.notTracked')}</Note>
+        <Note>
+          {t(view.statementsInstalled ? 'platform.performance.notReadable' : 'platform.performance.notTracked')}
+        </Note>
       ) : (
         <>
           <Note>
@@ -91,7 +101,7 @@ export function PerformanceCard({ section }: { section?: PlatformSection }) {
               {(statement) => (
                 <Row
                   key={`${statement.id}.${statement.totalMs}`}
-                  name={<Statement text={statement.text} />}
+                  name={<Statement text={statement.text} cut={statement.truncated} />}
                   detail={[
                     t('platform.performance.totalTime', { duration: formatDuration(statement.totalMs, format) }),
                     statement.share !== undefined &&
@@ -115,7 +125,9 @@ export function PerformanceCard({ section }: { section?: PlatformSection }) {
       {view.unusedIndexes.length > 0 && (
         <>
           <Subheading count={formatIndexSize(view.unusedIndexBytes, format)}>{title.unused}</Subheading>
-          <Note>{since}</Note>
+          <Note>
+            {since} {t('platform.performance.replicaNote')}
+          </Note>
           <List items={view.unusedIndexes} total={view.unusedIndexCount} label={title.unused}>
             {(index) => (
               <Row

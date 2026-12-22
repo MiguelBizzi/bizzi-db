@@ -15,7 +15,8 @@ ALTER TABLE auth.users
   ADD COLUMN phone_confirmed_at timestamptz,
   ADD COLUMN banned_until timestamptz,
   ADD COLUMN encrypted_password varchar(255),
-  ADD COLUMN confirmation_token varchar(255);
+  ADD COLUMN confirmation_token varchar(255),
+  ADD COLUMN deleted_at timestamptz;
 CREATE TABLE auth.mfa_factors (
   id uuid PRIMARY KEY,
   user_id uuid NOT NULL REFERENCES auth.users (id) ON DELETE CASCADE,

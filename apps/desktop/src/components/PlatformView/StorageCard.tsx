@@ -39,14 +39,12 @@ export function StorageCard({ section, state, error, tables, onOpenTable }: Stor
       bucket.bytes !== undefined && formatIndexSize(bucket.bytes, format),
       bucket.lastUploadAt &&
         t('platform.storage.bucketUpload', { when: format.relative(new Date(bucket.lastUploadAt)) }),
-      bucket.sizeLimit === undefined
-        ? t('platform.storage.noSizeLimit')
-        : t('platform.storage.sizeLimit', { size: formatIndexSize(bucket.sizeLimit, format) }),
-      bucket.mimeTypes === undefined
-        ? t('platform.storage.anyType')
-        : bucket.mimeTypes
-          ? t('platform.storage.types', { types: bucket.mimeTypes })
-          : t('platform.storage.noTypes'),
+      bucket.sizeLimit === null && t('platform.storage.noSizeLimit'),
+      typeof bucket.sizeLimit === 'number' &&
+        t('platform.storage.sizeLimit', { size: formatIndexSize(bucket.sizeLimit, format) }),
+      bucket.mimeTypes === null && t('platform.storage.anyType'),
+      bucket.mimeTypes === '' && t('platform.storage.noTypes'),
+      bucket.mimeTypes && t('platform.storage.types', { types: bucket.mimeTypes }),
     ]
       .filter(Boolean)
       .join(' • ');
@@ -56,7 +54,9 @@ export function StorageCard({ section, state, error, tables, onOpenTable }: Stor
       <Metrics
         items={[
           { label: t('platform.storage.buckets'), value: count('buckets') },
-          { label: t('platform.storage.publicBuckets'), value: count('publicBuckets') },
+          ...(section && metricValue(section, 'publicBuckets') === undefined
+            ? []
+            : [{ label: t('platform.storage.publicBuckets'), value: count('publicBuckets') }]),
           ...(state === 'tooLarge' || state === 'uncounted'
             ? []
             : [

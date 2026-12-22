@@ -8,6 +8,7 @@ import {
   extensionsView,
   formatDuration,
   jobsView,
+  missingSections,
   pageFailure,
   parseTimeout,
   performanceView,
@@ -55,6 +56,25 @@ describe('pageFailure', () => {
   test('a rejection with no value is still a failure', () => {
     const none: GroupState = { failure: { cause: undefined }, loading: false };
     expect(pageFailure({ essentials: none, details: waiting })).toEqual({ cause: undefined, left: 'some' });
+  });
+});
+
+describe('missingSections', () => {
+  const cards = [
+    { id: 'project', group: 'essentials' },
+    { id: 'performance', group: 'details' },
+    { id: 'jobs', group: 'details' },
+    { id: 'vault', group: 'details' },
+  ] as const;
+  const essentials = loaded(section('extensions', {}, [item('extension', 'pg_cron')]));
+
+  test('names what a failed group would have shown, as far as the project has it', () => {
+    expect(missingSections(cards, { essentials, details: failed('gone') })).toEqual(['performance', 'jobs']);
+  });
+
+  test('nothing is missing while the last answer is kept or awaited', () => {
+    expect(missingSections(cards, { essentials, details: failed('gone', { sections: [] }) })).toEqual([]);
+    expect(missingSections(cards, { essentials, details: waiting })).toEqual([]);
   });
 });
 
@@ -142,6 +162,7 @@ describe('projectView', () => {
       maxConnections: 60,
       nearConnectionLimit: true,
       cacheHitRatio: 0.99,
+      cacheHitLow: false,
       statsResetAt: new Date('2026-01-01T00:00:00Z'),
       startedAt: new Date('2026-01-01T00:00:00Z'),
       migration: { version: '20260102093000', title: 'create_todos', at: new Date('2026-01-02T09:30:00Z') },
@@ -157,6 +178,14 @@ describe('projectView', () => {
     expect(view.nearConnectionLimit).toBe(false);
     expect(view.statsResetAt).toBeUndefined();
     expect(view.migration).toEqual({ version: '0001_init', title: undefined, at: undefined });
+  });
+
+  test('a low cache hit ratio is marked once there are enough reads to judge', () => {
+    const low = (blocksHit: number, blocksRead: number) =>
+      projectView(section('project', { blocksHit, blocksRead })).cacheHitLow;
+    expect(low(900_000, 100_000)).toBe(true);
+    expect(low(990_000, 10_000)).toBe(false);
+    expect(low(900, 100)).toBe(false);
   });
 
   test('digits that are no date give no date', () => {
@@ -274,7 +303,7 @@ describe('performanceView', () => {
     const view = performanceView(
       section(
         'performance',
-        { statementsTracked: 1, statementsMs: 1000, statementsResetAt: 1_767_225_600, unindexedForeignKeys: 140, ownActivityOnly: 0 },
+        { statementsTracked: 1, statementsMs: 1000, statementsResetAt: 1_767_225_600, unindexedForeignKeys: 140, ownActivityOnly: 0, statementsInstalled: 1, tablesSkipped: 2 },
         [
           item('largestTable', 'events', { bytes: '4096', indexBytes: '1024', rowsEstimate: '12' }, 'public'),
           item('largestTable', 'fresh', { bytes: '0', indexBytes: '0' }, 'public'),
@@ -296,6 +325,7 @@ describe('performanceView', () => {
           item('statement', '13', { truncated: 'true', calls: '1', rows: '0', totalMs: '1', meanMs: '1' }),
           item('longQuery', '4242', {
             statement: 'SELECT pg_sleep(99)',
+            truncated: 'true',
             user: 'postgres',
             startedAt: '2026-01-01T00:00:00+00:00',
             seconds: '61',
@@ -321,6 +351,7 @@ describe('performanceView', () => {
       {
         pid: 4242,
         text: 'SELECT pg_sleep(99)',
+        truncated: true,
         user: 'postgres',
         application: undefined,
         startedAt: '2026-01-01T00:00:00+00:00',
@@ -330,6 +361,8 @@ describe('performanceView', () => {
     expect(view.foreignKeyCount).toBe(140);
     expect(view.unusedIndexCount).toBe(1);
     expect(view.statementsTracked).toBe(true);
+    expect(view.statementsInstalled).toBe(true);
+    expect(view.tablesSkipped).toBe(2);
     expect(view.ownActivityOnly).toBe(false);
   });
 });

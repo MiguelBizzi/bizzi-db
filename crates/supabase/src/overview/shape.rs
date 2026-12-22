@@ -46,7 +46,8 @@ SELECT json_build_object(
     WHERE c.relkind IN ('r', 'p', 'v') AND (
       (n.nspname, c.relname) IN (
         ('auth', 'users'), ('auth', 'sessions'), ('auth', 'identities'), ('auth', 'mfa_factors'),
-        ('storage', 'objects'), ('supabase_migrations', 'schema_migrations'),
+        ('storage', 'buckets'), ('storage', 'objects'),
+        ('supabase_migrations', 'schema_migrations'),
         ('cron', 'job'), ('cron', 'job_run_details'), ('vault', 'secrets'))
       OR c.relname IN ('pg_stat_statements', 'pg_stat_statements_info'))
   ), '[]')
@@ -99,11 +100,17 @@ impl Shape {
                         "phone_confirmed_at",
                         "banned_until",
                         "raw_app_meta_data",
+                        "deleted_at",
                     ],
                 ),
                 relation("auth", "sessions", &["id"]),
                 relation("auth", "identities", &["user_id", "provider"]),
                 relation("auth", "mfa_factors", &["user_id", "status"]),
+                relation(
+                    "storage",
+                    "buckets",
+                    &["public", "file_size_limit", "allowed_mime_types"],
+                ),
                 relation(
                     "storage",
                     "objects",
@@ -137,7 +144,6 @@ impl Shape {
                         "calls",
                         "rows",
                         "total_exec_time",
-                        "mean_exec_time",
                     ],
                 ),
                 relation("my \"ext\"", "pg_stat_statements_info", &["stats_reset"]),

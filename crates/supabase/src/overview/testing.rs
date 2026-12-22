@@ -61,6 +61,11 @@ pub(super) async fn seed_shape() -> Shape {
     serde_json::from_value(after("SELECT 1", SHAPE_SQL).await).expect("a shape")
 }
 
+/// What `user` can use after `setup`.
+pub(super) async fn shape_after(user: &str, setup: &str) -> Shape {
+    serde_json::from_value(after_as(user, setup, SHAPE_SQL).await).expect("a shape")
+}
+
 /// The name of each item of `kind`, in order.
 pub(super) fn names(data: &Value, kind: &str) -> Vec<String> {
     items(data, kind)

@@ -11,11 +11,29 @@ pub(super) fn sql(shape: &Shape, scan: Scan) -> String {
     let identities = shape.has("auth", "identities", &["user_id", "provider"]);
     let factors = shape.has("auth", "mfa_factors", &["user_id", "status"]);
 
-    let mut tables = vec!["auth.users", "auth.sessions"];
+    let sessions = shape.has("auth", "sessions", &["id"]);
+
+    let mut tables = vec!["auth.users"];
+    tables.extend(sessions.then_some("auth.sessions"));
     tables.extend(identities.then_some("auth.identities"));
     tables.extend(factors.then_some("auth.mfa_factors"));
     let range = scan.sql(&tables);
     let restricted = restricted(&tables);
+
+    // A soft-deleted user keeps the row, with the email replaced.
+    let (live, owner_live, deleted) = if user("deleted_at") {
+        (
+            "deleted_at IS NULL",
+            "user_id NOT IN (SELECT id FROM auth.users WHERE deleted_at IS NOT NULL)",
+            "count(*) FILTER (WHERE deleted_at IS NOT NULL)",
+        )
+    } else {
+        ("true", "true", "NULL::bigint")
+    };
+    let sessions = when(
+        sessions,
+        "(SELECT count(*) FROM auth.sessions HAVING (SELECT allowed FROM scan))",
+    );
 
     let anonymous = if user("is_anonymous") {
         "is_anonymous"
@@ -25,42 +43,43 @@ pub(super) fn sql(shape: &Shape, scan: Scan) -> String {
     let phone = when(user("phone"), "NULLIF(phone, '')");
     let phone_confirmed = when(user("phone_confirmed_at"), "phone_confirmed_at");
     let confirmed = format!("COALESCE(email_confirmed_at, {phone_confirmed}) IS NOT NULL");
-    let banned = when(
-        user("banned_until"),
-        "count(*) FILTER (WHERE banned_until > now())",
-    );
+    let bans_known = user("banned_until");
+    let banned = when(user("banned_until"), "banned_until > now()");
     let banned_until = when(user("banned_until"), "banned_until");
     let banned_until = iso(&format!(
         "CASE WHEN {banned_until}::timestamptz > now() THEN {banned_until}::timestamptz END"
     ));
     let provider = when(user("raw_app_meta_data"), "raw_app_meta_data->>'provider'");
     let (created, signed_in) = (iso("created_at"), iso("last_sign_in_at"));
-    let mfa = when(
-        factors,
-        "(SELECT count(DISTINCT user_id) FROM auth.mfa_factors WHERE status = 'verified'
-          HAVING (SELECT allowed FROM scan))",
+    let mfa = format!(
+        "(SELECT count(DISTINCT user_id) FROM auth.mfa_factors
+          WHERE status = 'verified' AND {owner_live} HAVING (SELECT allowed FROM scan))"
     );
+    let mfa = when(factors, &mfa);
     let providers = if identities {
-        "SELECT json_build_object('kind', 'provider', 'name', provider,
+        format!(
+            "SELECT json_build_object('kind', 'provider', 'name', provider,
            'details', json_build_object('users', users::text)) AS item, 1 AS part,
            row_number() OVER (ORDER BY users DESC, provider) AS place
          FROM (SELECT provider, count(DISTINCT user_id) AS users FROM auth.identities
-               WHERE (SELECT allowed FROM scan) GROUP BY provider) by_provider
+               WHERE (SELECT allowed FROM scan) AND {owner_live} GROUP BY provider) by_provider
          UNION ALL"
+        )
     } else {
-        ""
+        String::new()
     };
     format!(
         "\
 WITH scan AS MATERIALIZED ({range}), counted AS MATERIALIZED (
-  SELECT count(*) AS users,
-    count(*) FILTER (WHERE email_confirmed_at IS NOT NULL) AS confirmed,
-    count(*) FILTER (WHERE NOT {anonymous} AND NOT {confirmed}) AS unconfirmed,
-    count(*) FILTER (WHERE {anonymous}) AS anonymous,
-    {banned} AS banned,
-    count(*) FILTER (WHERE created_at >= now() - interval '7 days') AS new_7,
-    count(*) FILTER (WHERE created_at >= now() - interval '30 days') AS new_30,
-    count(*) FILTER (WHERE last_sign_in_at >= now() - interval '7 days') AS signed_in
+  SELECT count(*) FILTER (WHERE {live}) AS users,
+    count(*) FILTER (WHERE {live} AND email_confirmed_at IS NOT NULL) AS confirmed,
+    count(*) FILTER (WHERE {live} AND NOT {anonymous} AND NOT {confirmed}) AS unconfirmed,
+    count(*) FILTER (WHERE {live} AND {anonymous}) AS anonymous,
+    CASE WHEN {bans_known} THEN count(*) FILTER (WHERE {live} AND {banned}) END AS banned,
+    {deleted} AS deleted,
+    count(*) FILTER (WHERE {live} AND created_at >= now() - interval '7 days') AS new_7,
+    count(*) FILTER (WHERE {live} AND created_at >= now() - interval '30 days') AS new_30,
+    count(*) FILTER (WHERE {live} AND last_sign_in_at >= now() - interval '7 days') AS signed_in
   FROM auth.users
   HAVING (SELECT allowed FROM scan)
 ), newest AS (
@@ -68,7 +87,7 @@ WITH scan AS MATERIALIZED ({range}), counted AS MATERIALIZED (
     {confirmed} AS confirmed, {provider} AS provider, {created} AS created,
     {signed_in} AS signed_in, {banned_until} AS banned_until, created_at
   FROM auth.users
-  WHERE created_at IS NOT NULL AND (SELECT allowed OR EXISTS (
+  WHERE created_at IS NOT NULL AND {live} AND (SELECT allowed OR EXISTS (
     SELECT 1 FROM pg_index i
     JOIN pg_attribute a ON a.attrelid = i.indrelid AND a.attnum = i.indkey[0]
     WHERE i.indrelid = 'auth.users'::regclass AND a.attname = 'created_at'
@@ -87,10 +106,10 @@ SELECT json_build_object(
     json_build_object('key', 'newLast7Days', 'value', (SELECT new_7 FROM counted)),
     json_build_object('key', 'newLast30Days', 'value', (SELECT new_30 FROM counted)),
     json_build_object('key', 'signedInLast7Days', 'value', (SELECT signed_in FROM counted)),
-    json_build_object('key', 'sessions', 'value',
-      (SELECT count(*) FROM auth.sessions HAVING (SELECT allowed FROM scan))),
+    json_build_object('key', 'sessions', 'value', {sessions}),
     json_build_object('key', 'beyondScan', 'value', beyond::int),
     json_build_object('key', 'usersEstimate', 'value', CASE WHEN beyond THEN estimate END),
+    json_build_object('key', 'deleted', 'value', (SELECT deleted FROM counted)),
     json_build_object('key', 'restricted', 'value', {restricted})
   ),
   'items', COALESCE((SELECT json_agg(item ORDER BY part, place) FROM (
@@ -112,7 +131,9 @@ FROM scan"
 mod tests {
     use super::sql;
     use crate::overview::shape::Shape;
-    use crate::overview::testing::{after, after_as, items, metric, names, seed_shape};
+    use crate::overview::testing::{
+        after, after_as, items, metric, names, seed_shape, shape_after,
+    };
     use crate::overview::{Scan, QUICK};
 
     #[tokio::test]
@@ -254,5 +275,60 @@ mod tests {
         assert_eq!(metric(&limited, "restricted"), 1);
         assert_eq!(metric(&limited, "users"), 0);
         assert_eq!(metric(&after("SELECT 1", &sql).await, "restricted"), 0);
+    }
+
+    #[tokio::test]
+    #[ignore = "requires the Supabase seed (docker compose up -d --wait supabase)"]
+    async fn a_role_that_cannot_read_the_sessions_still_sees_the_users() {
+        let setup = "CREATE ROLE bizzi_reader NOLOGIN BYPASSRLS; \
+             GRANT USAGE ON SCHEMA auth TO bizzi_reader; \
+             GRANT SELECT ON auth.users TO bizzi_reader; SET LOCAL ROLE bizzi_reader";
+        let shape = shape_after("supabase_admin", setup).await;
+        let data = after_as("supabase_admin", setup, &sql(&shape, QUICK)).await;
+        assert_eq!(metric(&data, "users"), 3);
+        assert_eq!(names(&data, "user").len(), 3);
+        assert!(value(&data, "sessions").is_null());
+    }
+
+    fn value<'a>(data: &'a serde_json::Value, key: &str) -> &'a serde_json::Value {
+        let metrics = data["metrics"].as_array().unwrap();
+        &metrics.iter().find(|metric| metric["key"] == key).unwrap()["value"]
+    }
+
+    #[tokio::test]
+    #[ignore = "requires the Supabase seed (docker compose up -d --wait supabase)"]
+    async fn a_soft_deleted_user_is_counted_apart_and_not_listed() {
+        let setup = "UPDATE auth.users SET deleted_at = now() \
+             WHERE id = '00000000-0000-4000-8000-000000000001'";
+        let data = after(setup, &sql(&seed_shape().await, QUICK)).await;
+        let counted =
+            ["users", "deleted", "confirmed", "banned", "mfa"].map(|key| metric(&data, key));
+        assert_eq!(counted, [2, 1, 1, 1, 0]);
+        assert_eq!(names(&data, "provider"), ["google"]);
+        assert!(!names(&data, "user").contains(&"mock1@example.com".to_string()));
+        let without = after("SELECT 1", &sql(&Shape::default(), QUICK)).await;
+        assert!(value(&without, "deleted").is_null());
+    }
+
+    #[tokio::test]
+    #[ignore = "requires the Supabase seed (docker compose up -d --wait supabase)"]
+    async fn a_user_with_two_providers_counts_for_each() {
+        let data = after(
+            "INSERT INTO auth.identities (id, user_id, provider, provider_id, identity_data) \
+             VALUES (gen_random_uuid(), '00000000-0000-4000-8000-000000000001', 'google', 'x', '{}')",
+            &sql(&seed_shape().await, QUICK),
+        )
+        .await;
+        let users: Vec<_> = items(&data, "provider")
+            .iter()
+            .map(|item| {
+                (
+                    item["name"].as_str().unwrap(),
+                    item["details"]["users"].as_str().unwrap(),
+                )
+            })
+            .collect();
+        assert_eq!(users, [("google", "2"), ("email", "1")]);
+        assert_eq!(metric(&data, "users"), 3);
     }
 }

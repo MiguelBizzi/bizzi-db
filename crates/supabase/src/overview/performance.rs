@@ -8,6 +8,50 @@ const LISTED: usize = 100;
 /// Enough for the statement to be opened in the editor.
 const STATEMENT_CHARS: usize = 10_000;
 
+/// Measuring a table or reading an index's predicate waits for whoever has it locked, such as a
+/// migration, so tables that are locked, or have an index that is, are left out of every list.
+const SKIPPED: &str = "\
+locked AS MATERIALIZED (
+  SELECT relation AS oid FROM pg_locks
+  WHERE locktype = 'relation' AND mode = 'AccessExclusiveLock'
+    AND pid IS DISTINCT FROM pg_backend_pid()
+    AND database = (SELECT oid FROM pg_database WHERE datname = current_database())
+), busy AS MATERIALIZED (
+  SELECT oid FROM locked
+  UNION SELECT i.indrelid FROM pg_index i WHERE i.indexrelid IN (SELECT oid FROM locked)
+), skipped AS MATERIALIZED (
+  SELECT c.oid FROM pg_class c
+  JOIN pg_namespace n ON n.oid = c.relnamespace
+  WHERE c.relkind IN ('r', 'm', 'p') AND c.relpersistence <> 't'
+    AND n.nspname NOT IN ('pg_catalog', 'information_schema', 'pg_toast')
+    AND (c.oid IN (SELECT oid FROM busy) OR c.reltoastrelid IN (SELECT oid FROM busy))
+)";
+
+/// Whether the index `i` finds the rows of the foreign key `k`: its first columns are the key's, in
+/// any order, and it leaves out at most the rows without a value in one of them.
+const SERVES: &str = "\
+i.indisvalid AND i.indnkeyatts >= cardinality(k.conkey)
+        AND (i.indkey::int2[])[0:cardinality(k.conkey) - 1] @> k.conkey
+        AND EXISTS (
+          SELECT 1 FROM pg_class x JOIN pg_am m ON m.oid = x.relam
+          WHERE x.oid = i.indexrelid
+            AND (m.amname = 'btree' OR (m.amname = 'hash' AND cardinality(k.conkey) = 1)))
+        AND CASE
+          WHEN i.indpred IS NULL THEN true
+          WHEN i.indrelid IN (SELECT oid FROM skipped) THEN false
+          ELSE pg_get_expr(i.indpred, i.indrelid) IN (
+            SELECT format('(%I IS NOT NULL)', a.attname) FROM pg_attribute a
+            WHERE a.attrelid = i.indrelid AND a.attnum = ANY (k.conkey))
+        END";
+
+const OWNED_BY_EXTENSION: &str = "\
+SELECT d.objid FROM pg_depend d
+      WHERE d.classid = 'pg_class'::regclass AND d.deptype = 'e'";
+
+/// The server keeps one byte less than this setting, and up to three less so as not to split a
+/// character.
+const CUT_AT: &str = "pg_size_bytes(current_setting('track_activity_query_size')) - 5";
+
 /// Every table's files are measured, as only their size on disk is exact.
 const LARGEST: &str = "\
   SELECT json_build_object('kind', 'largestTable', 'schema', schema, 'name', name,
@@ -21,12 +65,12 @@ const LARGEST: &str = "\
     JOIN pg_namespace n ON n.oid = c.relnamespace
     WHERE c.relkind IN ('r', 'm') AND c.relpersistence <> 't'
       AND n.nspname NOT IN ('pg_catalog', 'information_schema', 'pg_toast')
+      AND c.oid NOT IN (SELECT oid FROM skipped)
     ORDER BY bytes DESC NULLS LAST LIMIT 5
   ) largest
   WHERE bytes IS NOT NULL";
 
-/// An index serves a key when the key's columns are its first ones, in any order. One that leaves
-/// out only the rows without a value still does. A partition's keys come from its parent.
+/// A partition's keys come from its parent.
 fn unindexed(schemas: &str) -> String {
     format!(
         "\
@@ -42,33 +86,28 @@ fn unindexed(schemas: &str) -> String {
   JOIN pg_class f ON f.oid = k.confrelid
   JOIN pg_namespace fn ON fn.oid = f.relnamespace
   WHERE k.contype = 'f' AND k.conparentid = 0 AND n.nspname NOT IN ({schemas})
+    AND c.oid NOT IN (SELECT oid FROM skipped) AND c.oid NOT IN ({OWNED_BY_EXTENSION})
     AND NOT EXISTS (
-      SELECT 1 FROM pg_index i
-      WHERE i.indrelid = k.conrelid AND i.indisvalid
-        AND (i.indpred IS NULL
-          OR pg_get_expr(i.indpred, i.indrelid) ~ '^\\((\"[^\"]+\"|\\w+) IS NOT NULL\\)$')
-        AND (i.indkey::int2[])[0:cardinality(k.conkey) - 1] @> k.conkey)"
+      SELECT 1 FROM pg_index i WHERE i.indrelid = k.conrelid AND {SERVES})"
     )
 }
 
-/// Leaves out the ones that enforce something, and a partition's, which cannot be dropped alone.
+/// Leaves out the ones that enforce something, a partition's, which cannot be dropped alone, and
+/// invalid ones, which no query can use.
 fn unused(schemas: &str) -> String {
     format!(
         "\
   SELECT s.schemaname AS schema, s.relname AS table_name, s.indexrelname AS name,
     pg_relation_size(s.indexrelid) AS bytes, EXISTS (
       SELECT 1 FROM pg_constraint k
-      WHERE k.contype = 'f' AND k.conrelid = i.indrelid
-        AND (i.indkey::int2[])[0:cardinality(k.conkey) - 1] @> k.conkey
+      WHERE k.contype = 'f' AND k.conrelid = i.indrelid AND {SERVES}
     ) AS foreign_key
   FROM pg_stat_user_indexes s
   JOIN pg_index i ON i.indexrelid = s.indexrelid
   JOIN pg_class c ON c.oid = s.indexrelid
   WHERE s.idx_scan = 0 AND NOT i.indisunique AND NOT i.indisprimary AND NOT i.indisexclusion
-    AND NOT i.indisreplident AND NOT c.relispartition AND s.schemaname NOT IN ({schemas})
-    AND NOT EXISTS (
-      SELECT 1 FROM pg_depend d
-      WHERE d.classid = 'pg_class'::regclass AND d.objid = i.indrelid AND d.deptype = 'e')"
+    AND NOT i.indisreplident AND i.indisvalid AND NOT c.relispartition AND s.schemaname NOT IN ({schemas})
+    AND i.indrelid NOT IN (SELECT oid FROM skipped) AND i.indrelid NOT IN ({OWNED_BY_EXTENSION})"
     )
 }
 
@@ -83,16 +122,20 @@ pub(super) fn sql(shape: &Shape) -> String {
         "calls",
         "rows",
         "total_exec_time",
-        "mean_exec_time",
     ];
     let statements = shape.statements("pg_stat_statements", &needed);
     let (ranked, total) = match statements {
         Some(view) => (
             format!(
-                "SELECT queryid, query, calls, rows, total_exec_time, mean_exec_time,
-    sum(total_exec_time) OVER () AS all_time
-  FROM {}.pg_stat_statements
-  WHERE dbid = (SELECT oid FROM pg_database WHERE datname = current_database())
+                "SELECT queryid, max(query) AS query, sum(calls) AS calls, sum(rows) AS rows,
+    sum(total_exec_time) AS total_exec_time, sum(sum(total_exec_time)) OVER () AS all_time
+  FROM (
+    SELECT queryid, query, calls, rows, total_exec_time,
+      CASE WHEN queryid IS NULL THEN row_number() OVER () END AS hidden
+    FROM {}.pg_stat_statements
+    WHERE dbid = (SELECT oid FROM pg_database WHERE datname = current_database())
+  ) by_role
+  GROUP BY queryid, hidden
   ORDER BY total_exec_time DESC LIMIT 5",
                 quote_ident(&view.schema)
             ),
@@ -100,7 +143,7 @@ pub(super) fn sql(shape: &Shape) -> String {
         ),
         None => (
             "SELECT NULL::bigint AS queryid, NULL::text AS query, NULL::bigint AS calls,
-    NULL::bigint AS rows, NULL::float8 AS total_exec_time, NULL::float8 AS mean_exec_time
+    NULL::bigint AS rows, NULL::float8 AS total_exec_time
   WHERE false"
                 .into(),
             "NULL",
@@ -116,14 +159,11 @@ pub(super) fn sql(shape: &Shape) -> String {
         None => "NULL".into(),
     };
     let reset = epoch("stats_reset");
-    let (text, running) = (
-        safe_text("query", STATEMENT_CHARS),
-        safe_text("query", STATEMENT_CHARS),
-    );
+    let text = safe_text("query", STATEMENT_CHARS);
     let started = iso("query_start");
     format!(
         "\
-WITH unindexed AS MATERIALIZED (
+WITH {SKIPPED}, unindexed AS MATERIALIZED (
 {unindexed}
 ), unused AS MATERIALIZED (
 {unused}
@@ -145,6 +185,9 @@ SELECT json_build_object(
       (SELECT COALESCE(sum(bytes), 0)::bigint FROM unused)),
     json_build_object('key', 'longQueries', 'value', (SELECT count(*) FROM running)),
     json_build_object('key', 'statementsTracked', 'value', {tracked}),
+    json_build_object('key', 'statementsInstalled', 'value',
+      (SELECT count(*) FROM pg_extension WHERE extname = 'pg_stat_statements')),
+    json_build_object('key', 'tablesSkipped', 'value', (SELECT count(*) FROM skipped)),
     json_build_object('key', 'statementsMs', 'value', {total}),
     json_build_object('key', 'statementsResetAt', 'value', {statements_reset}),
     json_build_object('key', 'ownActivityOnly', 'value',
@@ -169,12 +212,15 @@ SELECT json_build_object(
       'details', json_build_object('statement', {text},
         'truncated', (length(query) > {STATEMENT_CHARS})::text, 'calls', calls::text,
         'rows', rows::text, 'totalMs', round(total_exec_time::numeric, 1)::text,
-        'meanMs', round(mean_exec_time::numeric, 2)::text)),
+        'meanMs', round((total_exec_time / NULLIF(calls, 0))::numeric, 2)::text)),
       4, row_number() OVER (ORDER BY total_exec_time DESC)
     FROM ranked
     UNION ALL
     (SELECT json_build_object('kind', 'longQuery', 'name', pid::text,
-      'details', json_build_object('statement', {running}, 'user', usename,
+      'details', json_build_object('statement',
+          CASE WHEN query <> '<insufficient privilege>' THEN left(query, {STATEMENT_CHARS}) END,
+        'truncated', (octet_length(query) > {CUT_AT} OR length(query) > {STATEMENT_CHARS})::text,
+        'user', usename,
         'application', NULLIF(application_name, ''), 'startedAt', {started},
         'seconds', floor(extract(epoch FROM now() - query_start))::text)),
       5, row_number() OVER (ORDER BY query_start) AS place
@@ -188,7 +234,9 @@ SELECT json_build_object(
 mod tests {
     use super::sql;
     use crate::overview::shape::Shape;
-    use crate::overview::testing::{after, after_as, items, metric, names, seed_shape};
+    use crate::overview::testing::{
+        after, after_as, items, metric, names, seed_shape, shape_after,
+    };
     use serde_json::Value;
 
     async fn read(setup: &str) -> Value {
@@ -328,6 +376,7 @@ mod tests {
             long["details"]["statement"].as_str().unwrap().trim(),
             "SELECT pg_sleep(4), 'bizzi long query'"
         );
+        assert_eq!(long["details"]["truncated"], "false");
         assert_eq!(long["details"]["user"], "postgres");
         assert!(long["name"].as_str().unwrap().parse::<u32>().is_ok());
         assert!(long["details"]["startedAt"].is_string());
@@ -379,5 +428,135 @@ mod tests {
         let sql = sql(&seed_shape().await);
         let data = after_as("supabase_admin", "SET LOCAL ROLE limited", &sql).await;
         assert_eq!(metric(&data, "ownActivityOnly"), 1);
+    }
+
+    #[tokio::test]
+    #[ignore = "requires the Supabase seed (docker compose up -d --wait supabase)"]
+    async fn an_index_serves_a_key_only_when_a_lookup_by_the_key_can_use_it() {
+        let table = |name: &str, index: &str| {
+            format!(
+                "CREATE TABLE public.bizzi_{name} (user_id bigint REFERENCES public.users (id), \
+                   other bigint, tags int[]); CREATE INDEX ON public.bizzi_{name} {index};"
+            )
+        };
+        let setup = [
+            table("btree", "(user_id, other)"),
+            table("hash", "USING hash (user_id)"),
+            table("own_value", "(user_id) WHERE user_id IS NOT NULL"),
+            table("brin", "USING brin (user_id)"),
+            table("included", "(other) INCLUDE (user_id)"),
+            table("other_value", "(user_id) WHERE other IS NOT NULL"),
+            "CREATE TABLE public.bizzi_pair_target (a int, b int, PRIMARY KEY (a, b)); \
+             CREATE TABLE public.bizzi_pair (a int, b int, \
+               FOREIGN KEY (a, b) REFERENCES public.bizzi_pair_target (a, b)); \
+             CREATE INDEX ON public.bizzi_pair (a) INCLUDE (b)"
+                .into(),
+        ]
+        .concat();
+        assert_eq!(
+            ours(&read(&setup).await, "unindexedForeignKey"),
+            [
+                "bizzi_brin",
+                "bizzi_included",
+                "bizzi_other_value",
+                "bizzi_pair"
+            ]
+        );
+    }
+
+    #[tokio::test]
+    #[ignore = "requires the Supabase seed (docker compose up -d --wait supabase)"]
+    async fn what_belongs_to_an_extension_or_is_invalid_is_not_reported() {
+        let data = after_as(
+            "supabase_admin",
+            "CREATE TABLE public.bizzi_owned (user_id bigint REFERENCES public.users (id)); \
+             ALTER EXTENSION plpgsql ADD TABLE public.bizzi_owned; \
+             CREATE TABLE public.bizzi_t (note text); \
+             CREATE INDEX bizzi_broken ON public.bizzi_t (note); \
+             UPDATE pg_index SET indisvalid = false WHERE indexrelid = 'public.bizzi_broken'::regclass",
+            &sql(&seed_shape().await),
+        )
+        .await;
+        assert!(ours(&data, "unindexedForeignKey").is_empty());
+        assert!(ours(&data, "unusedIndex").is_empty());
+    }
+
+    /// The table of a statement's text, calls, time and role that stands in for the view.
+    fn statements(rows: &str) -> String {
+        format!(
+            "CREATE SCHEMA \"my \"\"ext\"\"\"; \
+             CREATE TABLE \"my \"\"ext\"\"\".pg_stat_statements AS \
+               SELECT d.oid AS dbid, v.queryid::bigint, v.query, v.calls::bigint, 1::bigint AS rows, \
+                 v.total::float8 AS total_exec_time, (v.total / v.calls)::float8 AS mean_exec_time \
+               FROM (VALUES {rows}) v (queryid, query, calls, total), pg_database d \
+               WHERE d.datname = 'postgres'; \
+             CREATE VIEW \"my \"\"ext\"\"\".pg_stat_statements_info AS SELECT now() AS stats_reset"
+        )
+    }
+
+    #[tokio::test]
+    #[ignore = "requires the Supabase seed (docker compose up -d --wait supabase)"]
+    async fn a_statement_run_by_several_roles_is_listed_once() {
+        let rows = "(1, 'SELECT 1', 10, 100), (1, 'SELECT 1', 30, 300), (2, 'SELECT 2', 1, 350), \
+             (NULL, '<insufficient privilege>', 1, 40), (NULL, '<insufficient privilege>', 1, 30)";
+        let data = after_as("supabase_admin", &statements(rows), &sql(&Shape::full())).await;
+        // The hidden ones have no identity to group them by.
+        assert_eq!(names(&data, "statement"), ["1", "2", "", ""]);
+        let first = &items(&data, "statement")[0]["details"];
+        assert_eq!(first["calls"], "40");
+        assert_eq!(first["totalMs"], "400.0");
+        assert_eq!(first["meanMs"], "10.00");
+        assert_eq!(metric(&data, "statementsMs"), 820);
+    }
+
+    #[tokio::test]
+    #[ignore = "requires the Supabase seed (docker compose up -d --wait supabase)"]
+    async fn a_statement_that_may_hold_a_secret_has_no_text() {
+        for literal in [
+            "pgp_sym_decrypt(a, 'x')",
+            "crypt('x', a)",
+            "dblink('host=x')",
+            "x('pwd=1')",
+            "x('eyJhbGciOiJIUzI1NiJ9.e30.abc')",
+            "x('sk_live_51Habc')",
+        ] {
+            let rows = format!(
+                "(1, 'SELECT {}', 1, 2), (2, 'SELECT ''a'' FROM t', 1, 1)",
+                literal.replace('\'', "''")
+            );
+            let data = after_as("supabase_admin", &statements(&rows), &sql(&Shape::full())).await;
+            let texts = items(&data, "statement");
+            assert!(texts[0]["details"]["statement"].is_null(), "{literal}");
+            assert_eq!(texts[1]["details"]["statement"], "SELECT 'a' FROM t");
+        }
+    }
+
+    #[tokio::test]
+    #[ignore = "requires the Supabase seed (docker compose up -d --wait supabase)"]
+    async fn an_installed_extension_that_cannot_be_read_is_told_apart_from_a_missing_one() {
+        // The seed's server lets it be installed and has not loaded its library.
+        let setup = "CREATE EXTENSION pg_stat_statements";
+        let shape = shape_after("supabase_admin", setup).await;
+        let data = after_as("supabase_admin", setup, &sql(&shape)).await;
+        assert_eq!(metric(&data, "statementsTracked"), 0);
+        assert_eq!(metric(&data, "statementsInstalled"), 1);
+        assert_eq!(metric(&read("SELECT 1").await, "statementsInstalled"), 0);
+    }
+
+    #[tokio::test]
+    #[ignore = "requires the Supabase seed (docker compose up -d --wait supabase)"]
+    async fn a_query_the_server_cut_short_is_marked() {
+        let sql = sql(&seed_shape().await).replace("interval '30 seconds'", "interval '1 second'");
+        let long = format!("SELECT pg_sleep(3), 'bizzi cut {}'", "x".repeat(2000));
+        let looking = async {
+            tokio::time::sleep(std::time::Duration::from_millis(1700)).await;
+            after("SELECT 1", &sql).await
+        };
+        let (_, data) = tokio::join!(after(&long, "SELECT '{}' AS json"), looking);
+        let found = items(&data, "longQuery")
+            .into_iter()
+            .find(|item| item.to_string().contains("bizzi cut"))
+            .expect("the query");
+        assert_eq!(found["details"]["truncated"], "true");
     }
 }

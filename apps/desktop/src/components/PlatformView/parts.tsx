@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { AlertTriangle } from 'lucide-react';
 import type { PlatformSection } from '@db/shared';
 import { useI18n } from '../../i18n';
@@ -36,21 +36,24 @@ export interface Metric {
   value: string | undefined;
   /** Said under a value that needs attention. */
   warning?: string;
+  /** Said under a value that needs explaining. */
+  note?: string;
 }
 
 export function Metrics({ items }: { items: Metric[] }) {
   return (
-    <div className="grid grid-cols-[repeat(auto-fill,minmax(8.5rem,1fr))] gap-2">
-      {items.map(({ label, value, warning }) => (
+    <dl className="grid grid-cols-[repeat(auto-fill,minmax(8.5rem,1fr))] gap-2">
+      {items.map(({ label, value, warning, note }) => (
         <div key={label} className="p-3 rounded-xl bg-background border border-border space-y-1">
-          <div className="text-[10px] text-muted-foreground break-words">{label}</div>
-          <div className={`text-lg font-bold select-text break-words ${warning ? 'text-amber-700 dark:text-amber-400' : 'text-foreground'}`}>
+          <dt className="text-[10px] text-muted-foreground break-words">{label}</dt>
+          <dd className={`text-lg font-bold select-text break-words ${warning ? 'text-amber-700 dark:text-amber-400' : 'text-foreground'}`}>
             {value ?? <SkeletonBar line="h-7" bar="h-4 w-12" />}
-          </div>
-          {warning && <div className="text-[10px] text-amber-700 dark:text-amber-400">{warning}</div>}
+          </dd>
+          {warning && <dd className="text-[10px] text-amber-700 dark:text-amber-400">{warning}</dd>}
+          {note && <dd className="text-[10px] text-muted-foreground break-words">{note}</dd>}
         </div>
       ))}
-    </div>
+    </dl>
   );
 }
 
@@ -167,12 +170,45 @@ export function List<Item>({
   );
 }
 
-/** A statement, or why there is none to show. */
-export function Statement({ text }: { text: string | undefined }) {
+/** A statement, or why there is none to show. `cut` says that the server has only its beginning. */
+export function Statement({ text, cut }: { text: string | undefined; cut: boolean }) {
   const { t } = useI18n();
-  return text === undefined ? (
-    <span className="font-normal italic text-muted-foreground">{t('platform.performance.hiddenStatement')}</span>
-  ) : (
-    <code className="font-normal line-clamp-3 whitespace-pre-wrap">{text}</code>
+  const code = useRef<HTMLElement>(null);
+  const [open, setOpen] = useState(false);
+  const [clipped, setClipped] = useState(false);
+
+  useLayoutEffect(() => {
+    const element = code.current;
+    if (!element || open) return;
+    const measure = () => setClipped(element.scrollHeight > element.clientHeight);
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [open, text]);
+
+  if (text === undefined) {
+    return (
+      <span className="font-normal italic text-muted-foreground">{t('platform.performance.hiddenStatement')}</span>
+    );
+  }
+  return (
+    <span className="block space-y-1 font-normal">
+      <code
+        ref={code}
+        tabIndex={open ? 0 : undefined}
+        className={`whitespace-pre-wrap ${open ? 'block max-h-80 overflow-y-auto' : 'line-clamp-3'}`}
+      >
+        {text}
+      </code>
+      {cut && (
+        <span className="block text-[10px] text-muted-foreground">{t('platform.performance.cutStatement')}</span>
+      )}
+      {(open || clipped) && (
+        <button type="button" className={ACTION} aria-expanded={open} onClick={() => setOpen(!open)}>
+          {t(open ? 'platform.performance.collapseStatement' : 'platform.performance.expandStatement')}
+        </button>
+      )}
+    </span>
   );
 }

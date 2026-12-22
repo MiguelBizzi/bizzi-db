@@ -49,6 +49,19 @@ export function expectsSection(id: string, essentials: GroupState): boolean {
   return Boolean(extensions?.items.some((item) => item.kind === 'extension' && item.name === extension));
 }
 
+/** The sections of a group that failed with nothing left to show. */
+export function missingSections(
+  sections: readonly { id: string; group: PlatformGroup }[],
+  groups: Groups,
+): string[] {
+  return sections
+    .filter(({ id, group }) => {
+      const { failure, overview } = groups[group];
+      return failure && !overview && expectsSection(id, groups.essentials);
+    })
+    .map(({ id }) => id);
+}
+
 /** `undefined` for no date, including PostgreSQL's `infinity`. */
 function dateOf(text: string | undefined): Date | undefined {
   const date = new Date(text ?? NaN);
@@ -80,6 +93,10 @@ function migrationDate(version: string): Date | undefined {
 }
 
 const NEAR_LIMIT = 0.8;
+/** Supabase's own advice is to keep it above this. */
+const GOOD_HIT_RATIO = 0.99;
+/** About 800 MB. The first reads after a start always miss. */
+const ENOUGH_BLOCKS = 100_000;
 
 export function projectView(section: PlatformSection) {
   const [server] = ofKind(section, 'server', (item) => item.name);
@@ -92,13 +109,15 @@ export function projectView(section: PlatformSection) {
   const maxConnections = metricValue(section, 'maxConnections');
   const hit = metricValue(section, 'blocksHit') ?? 0;
   const blocks = hit + (metricValue(section, 'blocksRead') ?? 0);
+  const cacheHitRatio = blocks > 0 ? hit / blocks : undefined;
   return {
     version: server?.split(' ')[0],
     bytes: metricValue(section, 'databaseBytes'),
     connections,
     maxConnections,
     nearConnectionLimit: Boolean(connections && maxConnections && connections >= maxConnections * NEAR_LIMIT),
-    cacheHitRatio: blocks > 0 ? hit / blocks : undefined,
+    cacheHitRatio,
+    cacheHitLow: cacheHitRatio !== undefined && blocks >= ENOUGH_BLOCKS && cacheHitRatio < GOOD_HIT_RATIO,
     statsResetAt: metricDate(section, 'statsResetAt'),
     startedAt: metricDate(section, 'startedAt'),
     migration,
@@ -170,8 +189,9 @@ export function performanceView(section: PlatformSection) {
   }));
   const longQueries = ofKind(section, 'longQuery', ({ name, details }) => ({
     pid: Number(name),
-    /** Absent when the text may hold a secret, or the role cannot read it. */
+    /** Absent when the role cannot read it. The literals are replaced. */
     text: details.statement,
+    truncated: details.truncated === 'true',
     user: details.user,
     application: details.application,
     /** With the pid, tells this query from a later one on the same connection. */
@@ -206,6 +226,9 @@ export function performanceView(section: PlatformSection) {
     longQueries,
     longQueryCount: metricValue(section, 'longQueries') ?? longQueries.length,
     statementsTracked: metricValue(section, 'statementsTracked') === 1,
+    statementsInstalled: metricValue(section, 'statementsInstalled') === 1,
+    /** Tables another session has locked, left out of every list. */
+    tablesSkipped: metricValue(section, 'tablesSkipped') ?? 0,
     statementsResetAt: metricDate(section, 'statementsResetAt'),
     statsResetAt: metricDate(section, 'statsResetAt'),
     ownActivityOnly: metricValue(section, 'ownActivityOnly') === 1,

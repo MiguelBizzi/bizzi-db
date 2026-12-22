@@ -281,6 +281,19 @@ describe('overview lookups', () => {
     ]);
   });
 
+  test('tells a bucket without limits from a project that does not say', () => {
+    const known = [
+      { key: 'sizeLimitsKnown', value: 1 },
+      { key: 'fileTypesKnown', value: 1 },
+    ];
+    const items = [item('bucket', 'files', undefined, { id: 'f1' })];
+    expect(bucketsOf({ id: 'storage', metrics: known, items })).toEqual([
+      { id: 'f1', name: 'files', sizeLimit: null, mimeTypes: null },
+    ]);
+    const unknown = known.map(({ key }) => ({ key, value: 0 }));
+    expect(bucketsOf({ id: 'storage', metrics: unknown, items })).toEqual([{ id: 'f1', name: 'files' }]);
+  });
+
   test('a bucket opens as an equality filter on bucket_id', () => {
     expect(bucketFilter('f1', 'filter-1')).toEqual({
       id: 'filter-1',

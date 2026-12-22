@@ -31,12 +31,16 @@ pub(super) fn restricted(tables: &[&str]) -> String {
     format!("({active})::int")
 }
 
+/// Words beside which a literal is likely a secret, and the shapes of keys that need no word.
+pub(super) const SECRET_PATTERN: &str = "(passw|pwd|secret|token|bearer|api_?key|authorization\
+|crypt|pgp_|hmac|dblink|eyj[a-z0-9_-]{8}|\\m[a-z]{2}_(live|test)_)";
+
 /// `text` cut to `limit` characters, or no value when it has a quoted literal beside a word that
-/// suggests a secret: a running statement and `ALTER ROLE ... PASSWORD` keep their literals.
+/// suggests a secret: `ALTER ROLE ... PASSWORD` and some others keep their literals.
 pub(super) fn safe_text(text: &str, limit: usize) -> String {
     format!(
         "CASE WHEN {text} = '<insufficient privilege>' OR ({text} ~ '(''|\\$\\w*\\$)' \
-         AND {text} ~* '(passw|secret|token|bearer|api_?key|authorization)') \
+         AND {text} ~* '{SECRET_PATTERN}') \
          THEN NULL ELSE left({text}, {limit}) END"
     )
 }

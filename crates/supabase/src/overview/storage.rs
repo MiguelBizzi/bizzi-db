@@ -1,4 +1,5 @@
-use super::sql::{epoch, iso};
+use super::shape::Shape;
+use super::sql::{epoch, iso, when};
 use super::Scan;
 
 /// A project can have a bucket for each of its users.
@@ -7,8 +8,20 @@ const BUCKETS: usize = 200;
 /// The objects are read once, and only while the size of their table is within `scan`.
 /// `metadata` is client-supplied, so a size that is not a plain integer counts as 0 instead of
 /// failing the cast, and the total is capped to what an i64 holds.
-pub(super) fn sql(scan: Scan) -> String {
+pub(super) fn sql(shape: &Shape, scan: Scan) -> String {
     let range = scan.sql(&["storage.objects"]);
+    let bucket = |column: &str| shape.has("storage", "buckets", &[column]);
+    let (sizes_known, types_known) = (bucket("file_size_limit"), bucket("allowed_mime_types"));
+    let public_buckets = when(
+        bucket("public"),
+        "(SELECT count(*) FROM storage.buckets WHERE public)",
+    );
+    let (public, size_limit, mime_types) = (
+        when(bucket("public"), "s.public::text"),
+        when(sizes_known, "s.file_size_limit::text"),
+        when(types_known, "array_to_string(s.allowed_mime_types, ', ')"),
+    );
+    let (sizes_known, types_known) = (i32::from(sizes_known), i32::from(types_known));
     let restricted = super::sql::restricted(&["storage.buckets", "storage.objects"]);
     let (last_upload, bucket_upload) = (epoch("max(last_upload)"), iso("b.last_upload"));
     format!(
@@ -30,8 +43,9 @@ WITH scan AS MATERIALIZED ({range}), per_bucket AS MATERIALIZED (
 SELECT json_build_object(
   'metrics', json_build_array(
     json_build_object('key', 'buckets', 'value', (SELECT count(*) FROM storage.buckets)),
-    json_build_object('key', 'publicBuckets', 'value',
-      (SELECT count(*) FROM storage.buckets WHERE public)),
+    json_build_object('key', 'publicBuckets', 'value', {public_buckets}),
+    json_build_object('key', 'sizeLimitsKnown', 'value', {sizes_known}),
+    json_build_object('key', 'fileTypesKnown', 'value', {types_known}),
     json_build_object('key', 'objects', 'value', (SELECT objects FROM totals)),
     json_build_object('key', 'totalBytes', 'value', (SELECT bytes FROM totals)),
     json_build_object('key', 'lastUploadAt', 'value', (SELECT last_upload FROM totals)),
@@ -46,15 +60,16 @@ SELECT json_build_object(
       'kind', 'bucket', 'name', b.name,
       'details', json_build_object(
         'id', b.id,
-        'public', b.public::text,
-        'fileSizeLimit', b.file_size_limit::text,
-        'allowedMimeTypes', array_to_string(b.allowed_mime_types, ', '),
+        'public', b.public,
+        'fileSizeLimit', b.file_size_limit,
+        'allowedMimeTypes', b.allowed_mime_types,
         'objects', CASE WHEN allowed THEN COALESCE(b.objects, 0)::text END,
         'bytes', CASE WHEN allowed THEN COALESCE(b.bytes, 0)::text END,
         'lastUploadAt', {bucket_upload})
     ) ORDER BY b.bytes DESC NULLS LAST, b.name)
     FROM (
-      SELECT s.id, s.name, s.public, s.file_size_limit, s.allowed_mime_types,
+      SELECT s.id, s.name, {public} AS public, {size_limit} AS file_size_limit,
+        {mime_types} AS allowed_mime_types,
         p.objects, p.bytes, p.last_upload
       FROM storage.buckets s
       LEFT JOIN per_bucket p ON p.bucket_id = s.id
@@ -69,7 +84,8 @@ FROM scan"
 #[cfg(test)]
 mod tests {
     use super::sql;
-    use crate::overview::testing::{after, after_as, items, metric};
+    use crate::overview::shape::Shape;
+    use crate::overview::testing::{after, after_as, items, metric, seed_shape, shape_after};
     use crate::overview::{Scan, QUICK};
     use serde_json::{json, Value};
 
@@ -88,7 +104,7 @@ mod tests {
              ('mock-public', 'bizzi/absent', '{}'), \
              ('mock-public', 'bizzi/text', '{\"size\": \"big\"}'), \
              ('mock-public', 'bizzi/huge', '{\"size\": 99999999999999999999}')",
-            &sql(QUICK),
+            &sql(&seed_shape().await, QUICK),
         )
         .await;
         assert_eq!(metric(&data, "objects"), 7);
@@ -101,7 +117,7 @@ mod tests {
         let data = after(
             "UPDATE storage.buckets SET file_size_limit = 1048576, \
              allowed_mime_types = ARRAY['image/png', 'image/jpeg'] WHERE id = 'mock-public'",
-            &sql(QUICK),
+            &sql(&seed_shape().await, QUICK),
         )
         .await;
         let bucket = data["items"]
@@ -118,9 +134,40 @@ mod tests {
         );
     }
 
+    #[tokio::test]
+    #[ignore = "requires the Supabase seed (docker compose up -d --wait supabase)"]
+    async fn buckets_from_before_their_limits_existed_are_still_listed() {
+        let older = "ALTER TABLE storage.buckets DROP COLUMN public, DROP COLUMN file_size_limit, \
+             DROP COLUMN allowed_mime_types";
+        let shape = shape_after("supabase_admin", older).await;
+        let data = after_as("supabase_admin", older, &sql(&shape, QUICK)).await;
+        assert_eq!(metric(&data, "buckets"), 2);
+        assert_eq!(metric(&data, "objects"), 3);
+        assert_eq!(
+            [
+                metric(&data, "sizeLimitsKnown"),
+                metric(&data, "fileTypesKnown")
+            ],
+            [0, 0]
+        );
+        let now = after("SELECT 1", &sql(&seed_shape().await, QUICK)).await;
+        assert_eq!(
+            [
+                metric(&now, "sizeLimitsKnown"),
+                metric(&now, "fileTypesKnown")
+            ],
+            [1, 1]
+        );
+    }
+
     #[test]
     fn storage_objects_are_read_once() {
-        assert_eq!(sql(QUICK).matches("FROM storage.objects").count(), 1);
+        assert_eq!(
+            sql(&Shape::full(), QUICK)
+                .matches("FROM storage.objects")
+                .count(),
+            1
+        );
     }
 
     #[tokio::test]
@@ -132,7 +179,7 @@ mod tests {
             "UPDATE storage.objects SET created_at = '2026-03-01 10:00+00' WHERE name = 'mock/first.txt'; \
              INSERT INTO storage.buckets (id, name) VALUES ('bizzi-empty', 'bizzi-empty'); \
              CREATE POLICY bizzi_read ON storage.objects FOR SELECT USING (true)",
-            &sql(QUICK),
+            &sql(&seed_shape().await, QUICK),
         )
         .await;
         let details: Vec<_> = items(&data, "bucket")
@@ -174,7 +221,7 @@ mod tests {
     #[tokio::test]
     #[ignore = "requires the Supabase seed (docker compose up -d --wait supabase)"]
     async fn a_large_table_is_estimated_and_not_counted() {
-        let data = after("SELECT 1", &sql(TOO_SMALL)).await;
+        let data = after("SELECT 1", &sql(&seed_shape().await, TOO_SMALL)).await;
         assert_eq!(metric(&data, "beyondScan"), 1);
         assert_eq!(metric(&data, "buckets"), 2);
         let value = |key: &str| {
@@ -194,10 +241,13 @@ mod tests {
         // A size within the range of neither group is too large for both.
         let small = after(
             "SELECT 1",
-            &sql(Scan {
-                above: 1 << 40,
-                up_to: 1 << 41,
-            }),
+            &sql(
+                &seed_shape().await,
+                Scan {
+                    above: 1 << 40,
+                    up_to: 1 << 41,
+                },
+            ),
         )
         .await;
         assert_eq!(metric(&small, "beyondScan"), 0);
@@ -215,13 +265,16 @@ mod tests {
             "CREATE ROLE bizzi_rls NOLOGIN; GRANT USAGE ON SCHEMA storage TO bizzi_rls; \
              GRANT SELECT ON storage.buckets, storage.objects TO bizzi_rls; \
              SET LOCAL ROLE bizzi_rls",
-            &sql(QUICK),
+            &sql(&seed_shape().await, QUICK),
         )
         .await;
         assert_eq!(metric(&limited, "restricted"), 1);
         assert_eq!(metric(&limited, "objects"), 0);
         assert_eq!(
-            metric(&after("SELECT 1", &sql(QUICK)).await, "restricted"),
+            metric(
+                &after("SELECT 1", &sql(&seed_shape().await, QUICK)).await,
+                "restricted"
+            ),
             0
         );
     }

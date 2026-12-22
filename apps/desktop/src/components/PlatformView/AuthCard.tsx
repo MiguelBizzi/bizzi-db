@@ -3,7 +3,7 @@ import { useI18n } from '../../i18n';
 import { authView, type CountedSection } from '../../lib/platformCards';
 import { metricValue } from '../../lib/platformOverview';
 import { CountNotice } from './CountNotice';
-import { Badge, Facts, List, Metrics, Row, Subheading, useCount } from './parts';
+import { Badge, Facts, List, Metrics, Note, Row, Subheading, useCount } from './parts';
 import { SkeletonRows } from './Skeleton';
 
 const METRICS = [
@@ -17,9 +17,10 @@ const METRICS = [
   'banned',
   'mfa',
   'sessions',
+  'deleted',
 ] as const;
-/** Older projects have no column or table for these. */
-const OPTIONAL = new Set<string>(['banned', 'mfa']);
+/** Older projects have no column or table for these, or the role cannot read them. */
+const OPTIONAL = new Set<string>(['banned', 'mfa', 'sessions']);
 
 interface AuthCardProps extends CountedSection {
   section?: PlatformSection;
@@ -31,7 +32,10 @@ export function AuthCard({ section, state, error, openButton }: AuthCardProps) {
   const counted = state === 'counting' ? undefined : section;
   const count = useCount(counted);
   const view = section && authView(section);
-  const shown = METRICS.filter((key) => !counted || !OPTIONAL.has(key) || metricValue(counted, key) !== undefined);
+  const shown = METRICS.filter((key) => {
+    if (key === 'deleted') return counted && metricValue(counted, key);
+    return !counted || !OPTIONAL.has(key) || metricValue(counted, key) !== undefined;
+  });
   const newest = view?.newest ?? [];
   return (
     <>
@@ -42,6 +46,7 @@ export function AuthCard({ section, state, error, openButton }: AuthCardProps) {
       {view && view.providers.length > 0 && (
         <>
           <Subheading>{t('platform.auth.providers')}</Subheading>
+          <Note>{t('platform.auth.providersNote')}</Note>
           <Facts
             items={view.providers.map(({ name, users }) => ({
               label: name,

@@ -14,6 +14,7 @@ mod api;
 mod auth;
 mod extensions;
 mod jobs;
+mod literals;
 mod performance;
 mod project;
 mod realtime;
@@ -84,7 +85,7 @@ fn sections(group: PlatformGroup, shape: &Shape) -> Vec<Section> {
         PlatformGroup::Essentials => vec![
             ("project", project::sql(shape)),
             ("auth", auth::sql(shape, QUICK)),
-            ("storage", storage::sql(QUICK)),
+            ("storage", storage::sql(shape, QUICK)),
             ("realtime", realtime::SQL.into()),
             ("security", security::SQL.into()),
             ("extensions", extensions::SQL.into()),
@@ -101,7 +102,7 @@ fn sections(group: PlatformGroup, shape: &Shape) -> Vec<Section> {
                 sections.push(("auth", auth::sql(shape, LONG)));
             }
             if shape.has("storage", "objects", &["bucket_id"]) {
-                sections.push(("storage", storage::sql(LONG)));
+                sections.push(("storage", storage::sql(shape, LONG)));
             }
             sections
         }
@@ -135,15 +136,25 @@ impl SectionData {
             .metrics
             .into_iter()
             .filter_map(|Metric { key, value }| Some(PlatformMetric { key, value: value? }));
-        let items = self.items.into_iter().map(|item| PlatformItem {
-            kind: item.kind,
-            schema: item.schema,
-            name: item.name,
-            details: item
-                .details
-                .into_iter()
-                .filter_map(|(key, value)| Some((key, value?)))
-                .collect(),
+        let items = self.items.into_iter().map(|item| {
+            let running = item.kind == "longQuery";
+            let shown = |key: &str, value: String| match key {
+                "statement" if running => literals::without_literals(&value),
+                _ => value,
+            };
+            PlatformItem {
+                kind: item.kind,
+                schema: item.schema,
+                name: item.name,
+                details: item
+                    .details
+                    .into_iter()
+                    .filter_map(|(key, value)| {
+                        let value = shown(&key, value?);
+                        Some((key, value))
+                    })
+                    .collect(),
+            }
         });
         (metrics.collect(), items.collect())
     }
@@ -307,6 +318,7 @@ mod tests {
     use tokio::net::TcpListener;
 
     use super::shape::{Shape, SHAPE_SQL};
+    use super::sql::SECRET_PATTERN;
     use super::testing::seed_shape;
     use super::{combined, combined_sql, one_by_one, sections, KnownShape};
     use crate::endpoint::timed_out;
@@ -573,6 +585,30 @@ mod tests {
         assert!(calls[1].contains(from) && calls[2].contains(from));
     }
 
+    #[tokio::test]
+    async fn the_literals_of_a_running_query_do_not_reach_the_overview() {
+        let item = |kind: &str| {
+            json!({ "kind": kind, "name": "1",
+                "details": { "statement": "SELECT * FROM t WHERE email = 'ada@example.com'" } })
+        };
+        let data = json!({ "metrics": [], "items": [item("longQuery"), item("statement")] });
+        let answer = json!({
+            "sections": { "performance": data, "api": { "metrics": [], "items": [] } },
+            "shape": { "relations": [], "statementsLoaded": false }
+        });
+        let fake = scripted([Ok(json!([{ "json": answer.to_string() }]))]);
+        let known = known(Shape::default());
+        let overview = read_group(&reader(fake), &known, PlatformGroup::Details)
+            .await
+            .expect("overview");
+        let items = &overview.sections[0].items;
+        assert_eq!(
+            items[0].details["statement"],
+            "SELECT * FROM t WHERE email = '…'"
+        );
+        assert!(items[1].details["statement"].contains("ada@example.com"));
+    }
+
     fn both_groups(shape: &Shape) -> Vec<(&'static str, String)> {
         let mut all = sections(PlatformGroup::Essentials, shape);
         all.extend(sections(PlatformGroup::Details, shape));
@@ -615,7 +651,7 @@ mod tests {
                     .replace("'vault', 'secrets'", "")
                     .replace("'secrets'", "")
                     .replace("'vaultsecret'", "")
-                    .replace("(passw|secret|token|bearer|api_?key|authorization)", "");
+                    .replace(SECRET_PATTERN, "");
                 assert!(!secret.contains("secret"), "{id} reads a secret");
                 assert!(!secret.contains("passw"), "{id} reads a password");
             }

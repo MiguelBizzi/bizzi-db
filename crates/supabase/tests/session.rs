@@ -322,6 +322,7 @@ async fn the_overview_reads_the_seeded_project() {
             ("signedInLast7Days", 0),
             ("sessions", 0),
             ("beyondScan", 0),
+            ("deleted", 0),
             ("restricted", 0)
         ]
     );
@@ -356,6 +357,8 @@ async fn the_overview_reads_the_seeded_project() {
         [
             ("buckets", 2),
             ("publicBuckets", 1),
+            ("sizeLimitsKnown", 1),
+            ("fileTypesKnown", 1),
             ("objects", 3),
             ("totalBytes", 600),
             ("lastUploadAt", 1_767_225_600),
@@ -1199,6 +1202,40 @@ async fn a_locked_table_fails_only_its_section() {
     let error = section(&sections, "auth").error.as_deref().expect("auth");
     assert!(error.contains("lock timeout"), "{error}");
     assert_eq!(section(&sections, "extensions").error, None);
+}
+
+#[tokio::test]
+#[ignore = "requires the Supabase seed (docker compose up -d --wait supabase)"]
+async fn a_locked_user_table_is_left_out_of_the_performance_section() {
+    let _guard = CATALOG.lock().await;
+    let session = connect().await;
+    for lock in [
+        "LOCK TABLE public.todos IN ACCESS EXCLUSIVE MODE",
+        "REINDEX INDEX public.todos_due_on_idx",
+    ] {
+        let locker = one_connection().await;
+        ddl(locker.as_ref(), "BEGIN").await;
+        ddl(locker.as_ref(), lock).await;
+        let details = session.platform_overview(PlatformGroup::Details).await;
+        ddl(locker.as_ref(), "ROLLBACK").await;
+        let sections = details.expect("overview").sections;
+        let performance = section(&sections, "performance");
+        assert_eq!(performance.error, None, "{lock}");
+        assert!(
+            metrics(performance).contains(&("tablesSkipped", 1)),
+            "{lock}"
+        );
+        assert!(!items(performance).iter().any(|item| item.contains("todos")));
+        assert!(items(performance)
+            .iter()
+            .any(|item| item.starts_with("largestTable public.users")));
+    }
+    let sections = session
+        .platform_overview(PlatformGroup::Details)
+        .await
+        .unwrap()
+        .sections;
+    assert!(metrics(section(&sections, "performance")).contains(&("tablesSkipped", 0)));
 }
 
 #[tokio::test]
