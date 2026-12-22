@@ -17,7 +17,7 @@ export const faq = {
   },
   ssh: {
     q: '¿Puedo conectarme por SSH?',
-    a: 'Sí. Cada conexión puede abrir un túnel SSH con contraseña o con clave privada. Los modos SSL se configuran por perfil.',
+    a: 'Sí. Una conexión puede abrir un túnel SSH con contraseña o con clave privada. El túnel llega a un solo host, así que no funciona con direcciones mongodb+srv ni con conexiones de MongoDB que incluyen varios hosts. Los modos SSL se configuran por perfil.',
   },
   install: {
     q: '¿Cómo se instala?',

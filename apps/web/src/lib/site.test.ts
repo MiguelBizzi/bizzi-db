@@ -157,6 +157,14 @@ describe('content', () => {
     expect(meta.description.length).toBeLessThanOrEqual(160);
   });
 
+  test('does not promise an SSH tunnel to addresses that cannot use one', () => {
+    for (const locale of ['en', 'pt-BR', 'es'] as const) {
+      const answer = faq(translatorFor(locale).t)[3]?.a ?? '';
+      expect(answer).toContain('mongodb+srv');
+      expect(answer).toContain('MongoDB');
+    }
+  });
+
   test('cta says the product is free and completely free', () => {
     const headline = `${CTA.title} ${CTA.emphasis}`.toLowerCase();
     expect(headline).toContain('free');

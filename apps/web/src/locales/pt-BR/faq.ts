@@ -17,7 +17,7 @@ export const faq = {
   },
   ssh: {
     q: 'Posso me conectar por SSH?',
-    a: 'Sim. Cada conexão pode abrir um túnel SSH com senha ou chave privada. Os modos SSL são configurados por perfil.',
+    a: 'Sim. Uma conexão pode abrir um túnel SSH com senha ou chave privada. O túnel alcança um único host, por isso não funciona com endereços mongodb+srv nem com conexões MongoDB que listam vários hosts. Os modos SSL são configurados por perfil.',
   },
   install: {
     q: 'Como instalar o Bizzi DB?',

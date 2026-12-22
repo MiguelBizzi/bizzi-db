@@ -14,7 +14,7 @@ export const faq = {
   },
   ssh: {
     q: 'Can I connect through SSH?',
-    a: 'Yes. Each connection can open an SSH tunnel with a password or a private key. SSL modes are configured per profile.',
+    a: 'Yes. A connection can open an SSH tunnel with a password or a private key. A tunnel reaches a single host, so it does not work with mongodb+srv addresses or MongoDB connections that list several hosts. SSL modes are configured per profile.',
   },
   install: {
     q: 'How do I install it?',
