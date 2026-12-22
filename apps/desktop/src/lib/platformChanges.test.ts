@@ -17,6 +17,7 @@ import {
   jobStep,
   limitForm,
   localizeApplyError,
+  needsConfirmation,
   readBucketForm,
   readLimitForm,
   revokeExecuteStep,
@@ -61,6 +62,10 @@ describe('user changes', () => {
     const warned = steps.map((step) => changeOf(step).warnings.some((text) => text.includes('token')));
     expect(warned).toEqual([false, true, true, true]);
     expect(changeOf(steps[3]).warnings[0]).toContain('cascade');
+  });
+
+  test('confirming an email says that nobody proved it', () => {
+    expect(changeOf(steps[0]).warnings).toEqual([expect.stringContaining('without its owner proving it')]);
   });
 
   test('a ban says for how long', () => {
@@ -127,6 +132,24 @@ describe('bucket changes', () => {
     expect(types.warnings).toEqual([]);
   });
 
+  test('settings the user did not touch are not checked', () => {
+    const odd: Bucket = {
+      id: 'b',
+      name: 'b',
+      isPublic: true,
+      sizeLimit: 0,
+      mimeTypes: '*/*, text/plain; charset=utf-8',
+    };
+    const closed = read({ isPublic: false }, odd);
+    expect(closed.errors).toEqual({});
+    expect(changeOf(updateBucketStep(odd, closed.settings!, ctx)).sql).toContain("SET public = false WHERE id = 'b'");
+    const added = read({ types: `${odd.mimeTypes}, image/png` }, odd);
+    expect(added.settings?.mimeTypes).toEqual(['*/*', 'text/plain; charset=utf-8', 'image/png']);
+    expect(read({ types: `${odd.mimeTypes}, png` }, odd).errors).toEqual({ types: ['png'] });
+    expect(read({ size: '0' }, bucket).errors).toEqual({ size: true });
+    expect(read({ size: '0', unit: 'KB' }, odd).errors).toEqual({});
+  });
+
   test('a setting the project does not have is neither compared nor written', () => {
     const old: Bucket = { id: 'b', name: 'b' };
     expect(updateBucketStep(old, read({}, old).settings!, ctx).kind).toBe('unstage');
@@ -150,6 +173,9 @@ describe('bucket changes', () => {
     expect(read({ name: 'a/b' }).errors.name).toBe('nameInvalid');
     expect(read({ name: 'é' }).errors.name).toBe('nameInvalid');
     expect(read({ name: 'a'.repeat(101) }).errors.name).toBe('nameInvalid');
+    expect(read({ name: 'photos--table-s3' }).errors.name).toBe('nameReserved');
+    expect(read({ name: '--table-s3-photos' }).errors).toEqual({});
+    expect(read({}, { ...bucket, name: 'old--table-s3' }).errors).toEqual({});
     expect(read({ name: 'photos' }, undefined, ['photos']).errors.name).toBe('nameTaken');
     expect(read({ name: 'a', limited: true, size: '0' }).errors.size).toBe(true);
     expect(read({ name: 'a', limited: true, size: '' }).errors.size).toBe(true);
@@ -168,14 +194,35 @@ describe('security changes', () => {
     expect(revoked('foreignTable').objectKind).toBe('table');
     const routine = { ...view, arguments: 'a int', signature: 'public.titles(a int)', isProcedure: true };
     const revokedRun = changeOf(revokeExecuteStep(routine, ctx));
-    expect(revokedRun).toMatchObject({ key: 'execute:public.titles(a int)', objectKind: 'procedure', action: 'alter' });
+    expect(revokedRun).toMatchObject({ key: 'execute:["public","titles","a int"]', objectKind: 'procedure', action: 'alter' });
     expect(revokedRun.warnings.join()).toContain('error');
     expect(revokedRun.key).not.toBe(changeOf(searchPathStep(routine, ctx)).key);
     expect(changeOf(searchPathStep(routine, ctx))).toMatchObject({
-      key: 'searchPath:public.titles(a int)',
+      key: 'searchPath:["public","titles","a int"]',
       objectKind: 'procedure',
       warnings: [expect.stringContaining('stop resolving')],
     });
+  });
+
+  test('names that join to the same text have different keys', () => {
+    const [one, other] = [{ schema: 'a.b', name: 'c' }, { schema: 'a', name: 'b.c' }];
+    const keysOf = (ref: typeof one) => {
+      const routine = { ...ref, arguments: '', signature: 'a.b.c()', isProcedure: false };
+      return [
+        invokerStep(ref, ctx),
+        revokeStep({ ...ref, kind: 'materializedView' }, ctx),
+        searchPathStep(routine, ctx),
+        revokeExecuteStep(routine, ctx),
+      ].map((step) => changeOf(step).key);
+    };
+    expect(new Set([...keysOf(one), ...keysOf(other)]).size).toBe(8);
+  });
+
+  test('taking the PUBLIC grant away can reach service_role', () => {
+    const routine = { schema: 'public', name: 'f', arguments: '', signature: 'public.f()', isProcedure: false };
+    for (const step of [revokeStep({ ...routine, kind: 'materializedView' }, ctx), revokeExecuteStep(routine, ctx)]) {
+      expect(changeOf(step).warnings).toEqual([expect.stringContaining('service_role')]);
+    }
   });
 });
 
@@ -188,12 +235,12 @@ describe('extensionStep', () => {
   test('disabling says that its objects go', () => {
     const change = changeOf(extensionStep({ name: 'vector', schema: 'extensions' }, false, ctx));
     expect(change).toMatchObject({ key: 'extension:vector', action: 'drop', sql: 'DROP EXTENSION "vector";' });
-    expect(change.warnings).toHaveLength(1);
+    expect(change.warnings).toEqual([expect.stringContaining('by name')]);
   });
 });
 
 describe('time limits', () => {
-  const role = { name: 'anon', limitMs: 3000, inherited: false };
+  const role = { name: 'anon', limitMs: 3000, inherited: false, fallbackMs: 8000 };
 
   test('asking for the current limit withdraws the change', () => {
     expect(timeoutStep(role, 3000, ctx)).toEqual({ kind: 'unstage', key: 'timeout:anon' });
@@ -206,6 +253,21 @@ describe('time limits', () => {
     expect(changeOf(timeoutStep(role, 0, ctx)).warnings).toEqual([expect.stringContaining('anon can then run without end')]);
     expect(changeOf(timeoutStep(role, 60_000, ctx))).toMatchObject({ title: 'Limit statements of anon to 1 min', warnings: [] });
     expect(changeOf(timeoutStep(role, null, ctx)).title).toBe('Use the limit of authenticator for anon');
+  });
+
+  test('falling back to a role without a limit is warned about', () => {
+    const warnings = (fallbackMs: number | undefined) => changeOf(timeoutStep({ ...role, fallbackMs }, null, ctx)).warnings;
+    expect(warnings(8000)).toEqual([]);
+    expect(warnings(0)).toEqual([expect.stringContaining('anon can then run without end')]);
+    expect(warnings(undefined)).toEqual([expect.stringContaining('authenticator has no limit')]);
+  });
+
+  test('a title has the limit that will be set, not a rounded one', () => {
+    const title = (ms: number) => changeOf(timeoutStep(role, ms, ctx)).title;
+    expect(title(61_000)).toBe('Limit statements of anon to 61 sec');
+    expect(title(5_401_000)).toBe('Limit statements of anon to 5,401 sec');
+    expect(title(1234)).toBe('Limit statements of anon to 1,234 ms');
+    expect(title(7_200_000)).toBe('Limit statements of anon to 2 hr');
   });
 
   test('the form opens with the current limit and reads back in milliseconds', () => {
@@ -235,6 +297,13 @@ test('an engine without a project overview stages nothing', () => {
   expect(jobStep({ id: '2', active: true }, { ...ctx, dialect: 'PostgreSQL' })).toEqual({ kind: 'unstage', key: 'job:2' });
 });
 
+test('a change with a warning is confirmed first, and taking one back is not', () => {
+  expect(needsConfirmation(extensionStep({ name: 'vector' }, false, ctx))).toBe(true);
+  expect(needsConfirmation(extensionStep({ name: 'vector' }, true, ctx))).toBe(false);
+  expect(needsConfirmation(extensionUpdateStep({ name: 'vector', newVersion: '1' }, ctx))).toBe(false);
+  expect(needsConfirmation({ kind: 'unstage', key: 'k' })).toBe(false);
+});
+
 test('stagedFirst keeps the order within each half', () => {
   expect(stagedFirst([1, 2, 3, 4], (n) => n % 2 === 0)).toEqual([2, 4, 1, 3]);
 });
@@ -252,8 +321,8 @@ describe('localizeApplyError', () => {
     const pt = translatorFor('pt-BR').t;
     expect(localizeApplyError('Nothing was changed: this role sees no user with the id 7{x}.', pt)).toContain('ID 7{x}');
     expect(localizeApplyError('Nothing was changed: this role sees no user with the id 7.', pt)).toStartWith('Nada foi alterado');
-    const prefixed = 'Title: Nothing was changed: the anon or authenticated role could still read public.mv.';
-    expect(localizeApplyError(prefixed, pt)).toMatch(/^Title: Nada foi alterado.*ler public\.mv\./);
+    const prefixed = 'Title: Nothing was changed: the anon or authenticated role could still read or change public.mv.';
+    expect(localizeApplyError(prefixed, pt)).toMatch(/^Title: Nada foi alterado.*ler ou alterar public\.mv\./);
     expect(localizeApplyError('permission denied for schema auth', pt)).toBe('permission denied for schema auth');
   });
 });

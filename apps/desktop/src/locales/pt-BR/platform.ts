@@ -276,26 +276,30 @@ export const platform = {
     updateExtension: 'Atualizar a extensão {name} para {version}',
   },
   warning: {
+    confirmEmail:
+      'O endereço é marcado como verificado sem que o dono dele comprove. Quem se cadastrou com um endereço que não é seu passa a poder usar a conta.',
     token: 'Um token de acesso já emitido continua funcionando até expirar, em geral em até uma hora.',
     deleteUser:
       'Não é possível desfazer. As linhas de outras tabelas configuradas para exclusão em cascata a partir deste usuário também são excluídas.',
     publicBucket: 'Qualquer pessoa com o endereço de um arquivo pode baixá-lo sem entrar na conta.',
     invoker: 'Quem consulta esta view passa a precisar de acesso às tabelas por trás dela e pode ver menos linhas.',
     revoke:
-      'Os apps que a usam como anon ou authenticated vão receber um erro. Uma permissão dada a todas as roles (PUBLIC) também é removida.',
+      'Os apps que a usam como anon ou authenticated vão receber um erro. Uma permissão dada a todas as roles (PUBLIC) também é removida, então as roles que dependiam dela, como service_role, também perdem o acesso.',
     searchPath:
       'Os nomes sem schema no corpo deixam de ser encontrados, exceto os do próprio PostgreSQL. Confira o corpo antes, ou a próxima chamada pode falhar.',
     disableExtension:
-      'Tudo o que a extensão criou é excluído, inclusive as tabelas dela e os dados. Se algo mais depender dela, o banco de dados recusa.',
+      'Tudo o que a extensão criou é excluído, inclusive as tabelas dela e os dados. Se uma tabela, coluna, índice ou view depender dela, o banco de dados recusa. Ele não verifica o código de funções e triggers, nem as tarefas agendadas: se eles chamam a extensão pelo nome, ela é removida e eles começam a falhar.',
     noLimit: 'As instruções enviadas pela API como {role} poderão rodar sem fim e manter conexões ocupadas.',
-    revokeExecute: 'Os apps que a chamam pela API como anon ou authenticated vão receber um erro, assim como as consultas a tabelas cujas políticas a usam. Uma permissão dada a todas as roles (PUBLIC) também é removida.',
+    serverLimit:
+      'authenticator não tem um limite próprio, então {role} fica com o padrão do servidor, que pode ser nenhum. As instruções poderiam rodar sem fim e manter conexões ocupadas.',
+    revokeExecute: 'Os apps que a chamam pela API como anon ou authenticated vão receber um erro, assim como as consultas a tabelas cujas políticas a usam. Uma permissão dada a todas as roles (PUBLIC) também é removida, então as roles que dependiam dela, como service_role, também perdem o acesso.',
   },
   user: {
     actions: 'Ações para {user}',
-    confirmEmail: 'Confirmar e-mail',
+    confirmEmail: 'Confirmar e-mail…',
     ban: 'Banir…',
     unban: 'Remover banimento',
-    signOut: 'Encerrar todas as sessões',
+    signOut: 'Encerrar todas as sessões…',
     delete: 'Excluir…',
     banTitle: 'Banir usuário',
     banIntro: '{user} não pode entrar nem renovar a sessão durante o banimento.',
@@ -326,6 +330,7 @@ export const platform = {
     errors: {
       nameMissing: 'Informe um nome.',
       nameInvalid: 'Até 100 caracteres: letras sem acento, números, espaços e {signs}',
+      nameReserved: 'Nomes que terminam em --table-s3 são reservados pelo Supabase Storage.',
       nameTaken: 'Este projeto já tem um bucket com este nome.',
       size: 'Informe um tamanho de pelo menos 1 byte.',
       types: 'Não é um tipo de arquivo: {types}. Escreva como image/png ou image/*.',
@@ -367,7 +372,7 @@ export const platform = {
     mode: 'Limite',
     own: 'Um limite próprio',
     none: 'Sem limite',
-    inherit: 'O limite de authenticator',
+    inherit: 'O limite de authenticator ({limit})',
     length: 'Instrução mais longa',
     seconds: 'segundos',
     minutes: 'minutos',
@@ -399,7 +404,7 @@ export const platform = {
       'Nada foi alterado: esta role não vê nenhum bucket com o ID {id}. Ele pode não existir mais, ou a segurança em nível de linha o oculta.',
     job: 'Nada foi alterado: esta role não vê nenhuma tarefa com o ID {id} que possa alterar.',
     access:
-      'Nada foi alterado: a role anon ou authenticated ainda conseguiria ler {id}. Outra role pode ter dado o acesso.',
+      'Nada foi alterado: a role anon ou authenticated ainda conseguiria ler ou alterar {id}. Outra role pode ter dado o acesso.',
     execute: 'Nada foi alterado: a role anon ou authenticated ainda conseguiria executar {id}. Outra role pode ter dado o acesso.',
   },
 } as const;

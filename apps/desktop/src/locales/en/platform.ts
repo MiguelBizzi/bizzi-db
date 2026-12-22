@@ -276,25 +276,29 @@ export const platform = {
     updateExtension: 'Update extension {name} to {version}',
   },
   warning: {
+    confirmEmail:
+      'The address is marked as verified without its owner proving it. Anyone who signed up with an address that is not theirs can then use the account.',
     token: 'An access token already issued keeps working until it expires, usually within an hour.',
     deleteUser: 'This cannot be undone. Rows in other tables that are set to cascade from this user are deleted too.',
     publicBucket: 'Anyone who has a file\'s address can download it without signing in.',
     invoker: 'Whoever queries this view then needs access to the tables behind it, and may see fewer rows.',
     revoke:
-      'Apps that use it as anon or authenticated will get an error. A grant to every role (PUBLIC) is removed too.',
+      'Apps that use it as anon or authenticated will get an error. A grant to every role (PUBLIC) is removed too, so roles that relied on it, such as service_role, lose access as well.',
     searchPath:
       'Names without a schema in its body stop resolving, except PostgreSQL\'s own. Check the body first, or its next call can fail.',
     disableExtension:
-      'Everything the extension created is deleted, including its tables and their data. If something else depends on it, the database refuses.',
+      'Everything the extension created is deleted, including its tables and their data. If a table, column, index or view depends on it, the database refuses. It does not check the code of functions and triggers, or scheduled jobs: if they call the extension by name, it is removed and they start to fail.',
     noLimit: 'Statements sent through the API as {role} can then run without end and keep connections busy.',
-    revokeExecute: 'Apps that call it through the API as anon or authenticated will get an error, and so will queries on tables whose policies use it. A grant to every role (PUBLIC) is removed too.',
+    serverLimit:
+      'authenticator has no limit of its own, so {role} gets the server\'s default, which can be none. Its statements could then run without end and keep connections busy.',
+    revokeExecute: 'Apps that call it through the API as anon or authenticated will get an error, and so will queries on tables whose policies use it. A grant to every role (PUBLIC) is removed too, so roles that relied on it, such as service_role, lose access as well.',
   },
   user: {
     actions: 'Actions for {user}',
-    confirmEmail: 'Confirm email',
+    confirmEmail: 'Confirm email…',
     ban: 'Ban…',
     unban: 'Lift ban',
-    signOut: 'Sign out everywhere',
+    signOut: 'Sign out everywhere…',
     delete: 'Delete…',
     banTitle: 'Ban user',
     banIntro: '{user} cannot sign in or renew a session while banned.',
@@ -325,6 +329,7 @@ export const platform = {
     errors: {
       nameMissing: 'Enter a name.',
       nameInvalid: 'Up to 100 characters: unaccented letters, digits, spaces and {signs}',
+      nameReserved: 'Names ending in --table-s3 are reserved by Supabase Storage.',
       nameTaken: 'This project already has a bucket with this name.',
       size: 'Enter a size of at least 1 byte.',
       types: 'Not a file type: {types}. Write it like image/png or image/*.',
@@ -366,7 +371,7 @@ export const platform = {
     mode: 'Limit',
     own: 'A limit of its own',
     none: 'No limit',
-    inherit: 'The limit of authenticator',
+    inherit: 'The limit of authenticator ({limit})',
     length: 'Longest statement',
     seconds: 'seconds',
     minutes: 'minutes',
@@ -397,7 +402,7 @@ export const platform = {
       'Nothing was changed: this role sees no bucket with the ID {id}. The bucket may be gone, or row level security hides it.',
     job: 'Nothing was changed: this role sees no job with the ID {id} that it can change.',
     access:
-      'Nothing was changed: the anon or authenticated role could still read {id}. Another role may have granted the access.',
+      'Nothing was changed: the anon or authenticated role could still read or change {id}. Another role may have granted the access.',
     execute: 'Nothing was changed: the anon or authenticated role could still run {id}. Another role may have granted the access.',
   },
 } as const;

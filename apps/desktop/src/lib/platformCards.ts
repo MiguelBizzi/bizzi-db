@@ -281,14 +281,22 @@ export function apiView(section: PlatformSection) {
       .map((schema) => schema.trim())
       .filter(Boolean),
   );
+  const fallbackMs = limitOf('authenticator');
   return {
     roles: API_ROLES.filter((name) => limits.has(name)).map((name) => {
       const inherited = limits.get(name) === undefined;
-      return { name, limitMs: limitOf(inherited ? 'authenticator' : name), inherited };
+      return { name, limitMs: inherited ? fallbackMs : limitOf(name), inherited, fallbackMs };
     }),
     /** Absent when the database does not say, as the dashboard then holds the setting. */
     schemas,
   };
+}
+
+/** In the largest unit that needs no rounding: a limit is a setting, not a measurement. */
+export function exactDuration(ms: number, format: Formatters): string {
+  const units = [['hour', 3_600_000], ['minute', 60_000], ['second', 1000]] as const;
+  const [unit, size] = units.find(([, size]) => ms % size === 0) ?? (['millisecond', 1] as const);
+  return format.number(ms / size, { style: 'unit', unit });
 }
 
 export function formatDuration(ms: number, format: Formatters): string {

@@ -1,8 +1,9 @@
-import { useEffect, useId, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useId, useRef, type FormEvent, type ReactNode } from 'react';
 import { AlertTriangle, X } from 'lucide-react';
 import { useI18n } from '../../i18n';
 import type { AccessStep } from '../../lib/accessChanges';
 import { useMenuModalGate } from '../../lib/commands/useMenuModalGate';
+import type { StagedSchemaChange } from '../../lib/schemaQueue';
 import { ErrorNotice } from '../ui/ErrorNotice';
 import { Modal, ModalPanel } from '../ui/Modal';
 
@@ -39,6 +40,13 @@ export function ChangeDialog({
   const heading = useId();
   useMenuModalGate('platform', true);
 
+  const form = useRef<HTMLFormElement>(null);
+  useEffect(() => {
+    // A field with autoFocus has the focus already. Without fields the first control is Cancel.
+    if (form.current?.contains(document.activeElement)) return;
+    form.current?.querySelector<HTMLElement>('input:enabled, button:enabled')?.focus();
+  }, []);
+
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.key === 'Escape' && !event.defaultPrevented) onClose();
@@ -73,7 +81,7 @@ export function ChangeDialog({
             <X className="w-4 h-4" />
           </button>
         </header>
-        <form onSubmit={submit} className="p-4 space-y-3 overflow-y-auto text-xs">
+        <form ref={form} onSubmit={submit} className="p-4 space-y-3 overflow-y-auto text-xs">
           {children}
           {warnings.map((warning) => (
             <p
@@ -125,6 +133,32 @@ export function ChangeDialog({
         </form>
       </ModalPanel>
     </Modal>
+  );
+}
+
+export function ConfirmDialog({
+  change,
+  disabled,
+  onSubmit,
+  onClose,
+}: {
+  change: StagedSchemaChange;
+  disabled: boolean;
+  onSubmit: () => void;
+  onClose: () => void;
+}) {
+  const { t } = useI18n();
+  return (
+    <ChangeDialog
+      title={change.title}
+      sql={change.sql}
+      warnings={change.warnings}
+      submitLabel={t('platform.dialog.stage')}
+      danger={change.action === 'drop'}
+      disabled={disabled}
+      onSubmit={onSubmit}
+      onClose={onClose}
+    />
   );
 }
 

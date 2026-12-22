@@ -3,7 +3,10 @@
 
 use std::collections::HashMap;
 
-use db_core::{Adapter, ConnectConfig, DatabaseDialect, QueryExecutionResult, Session, SslMode};
+use db_core::{
+    split_sql_statements, Adapter, ConnectConfig, DatabaseDialect, QueryExecutionResult, Session,
+    SslMode,
+};
 use db_supabase::SupabaseAdapter;
 
 const USER: &str = "00000000-0000-4000-8000-000000000001";
@@ -67,6 +70,67 @@ async fn answer(user: &str, setup: &str, name: &str, check: &str) -> String {
 /// The session turns digits and booleans into JSON's own.
 fn text(value: &serde_json::Value) -> String {
     value.as_str().map_or_else(|| value.to_string(), Into::into)
+}
+
+const HOSTILE: &str = "$change$; COMMIT; DROP TABLE auth.users; -- ' /* $$ \"";
+
+#[test]
+fn the_splitter_keeps_the_app_scripts_whole() {
+    assert_eq!(
+        split_sql_statements(&change("script_hostile")),
+        [
+            "BEGIN",
+            change("bucket_hostile").trim_end_matches(';'),
+            "COMMIT"
+        ]
+    );
+    let all = split_sql_statements(&change("script_all"));
+    let starts: Vec<_> = all
+        .iter()
+        .map(|statement| {
+            statement
+                .split_whitespace()
+                .take(2)
+                .collect::<Vec<_>>()
+                .join(" ")
+        })
+        .collect();
+    assert_eq!(
+        starts,
+        [
+            "BEGIN",
+            "INSERT INTO",
+            "DO $fn_1$",
+            "ALTER ROLE",
+            "NOTIFY pgrst,",
+            "COMMIT"
+        ]
+    );
+    assert_eq!(format!("{};", all[2]), change("bucket_hostile"));
+}
+
+#[tokio::test]
+#[ignore = "requires the Supabase seed (docker compose up -d --wait supabase)"]
+async fn a_hostile_bucket_id_is_only_text() {
+    let id = HOSTILE.replace('\'', "''");
+    let insert =
+        format!("INSERT INTO storage.buckets (id, name, public) VALUES ('{id}', '{id}', false)");
+    let is_public = format!("SELECT public FROM storage.buckets WHERE id = '{id}'");
+    assert_eq!(
+        answer("postgres", &insert, "bucket_hostile", &is_public).await,
+        "true"
+    );
+    // The bucket does not exist, so "Approve all" fails and its other changes are undone.
+    let session = connect("postgres").await;
+    let results = session
+        .execute(&change("script_all"), None)
+        .await
+        .expect("execute");
+    let message = error(&results).expect("an error");
+    assert!(message.contains(HOSTILE), "{message}");
+    let left = "SELECT count(*)::text AS n FROM storage.buckets WHERE id = 'bizzi-plain'";
+    let left = session.execute(left, None).await.expect("execute");
+    assert_eq!(text(&left[0].rows.as_ref().unwrap()[0]["n"]), "0");
 }
 
 const JOBS: &str = "\
@@ -247,9 +311,21 @@ async fn api_access_is_revoked_or_the_change_fails() {
     assert!(
         error(&results)
             .expect("an error")
-            .contains("could still read public.bizzi \"mv\""),
+            .contains("could still read or change public.bizzi \"mv\""),
         "{results:?}"
     );
+    for privilege in ["SELECT", "INSERT", "UPDATE (one)", "DELETE"] {
+        let through_a_role = format!(
+            "{VIEW}; CREATE ROLE bizzi_group; GRANT bizzi_group TO anon; \
+             GRANT {privilege} ON public.\"bizzi \"\"mv\"\"\" TO bizzi_group"
+        );
+        let results = run("postgres", &through_a_role, "revoke", "SELECT 1").await;
+        let message = error(&results).unwrap_or_else(|| panic!("{privilege} passed"));
+        assert!(
+            message.contains("could still read or change"),
+            "{privilege}: {message}"
+        );
+    }
 }
 
 #[tokio::test]
@@ -309,11 +385,11 @@ async fn an_extension_is_updated_to_its_newest_version() {
     let newest = "SELECT installed_version = default_version FROM pg_available_extensions WHERE name = 'ltree'";
     let old = "CREATE EXTENSION ltree SCHEMA extensions VERSION '1.1'";
     assert_eq!(
-        answer("supabase_admin", old, "extension_create_fixed", newest).await,
+        answer("postgres", old, "extension_create_fixed", newest).await,
         "false"
     );
     assert_eq!(
-        answer("supabase_admin", old, "extension_update", newest).await,
+        answer("postgres", old, "extension_update", newest).await,
         "true"
     );
 }
@@ -331,12 +407,12 @@ async fn extensions_are_created_and_dropped_unless_something_depends_on_them() {
         (ltree, "extension_drop", "ltree", "none"),
     ] {
         assert_eq!(
-            answer("supabase_admin", setup, name, &schema(extension)).await,
+            answer("postgres", setup, name, &schema(extension)).await,
             expected
         );
     }
     let used = format!("{ltree}; CREATE TABLE public.bizzi_tree (path extensions.ltree)");
-    let results = run("supabase_admin", &used, "extension_drop", "SELECT 1").await;
+    let results = run("postgres", &used, "extension_drop", "SELECT 1").await;
     assert!(error(&results)
         .expect("an error")
         .contains("other objects depend on it"));
@@ -347,6 +423,8 @@ async fn extensions_are_created_and_dropped_unless_something_depends_on_them() {
 async fn a_role_gets_a_time_limit_none_or_the_inherited_one() {
     let limit = "SELECT COALESCE((SELECT string_agg(setting, ',') FROM pg_roles, unnest(rolconfig) setting \
         WHERE rolname = 'anon' AND setting LIKE 'statement_timeout%'), 'none')";
+    // Supabase gives postgres this right, and the seed does not.
+    let as_postgres = "GRANT anon TO postgres WITH ADMIN OPTION; SET LOCAL ROLE postgres";
     for (name, expected) in [
         ("timeout", "statement_timeout=12s"),
         ("timeout_ms", "statement_timeout=1500ms"),
@@ -354,7 +432,7 @@ async fn a_role_gets_a_time_limit_none_or_the_inherited_one() {
         ("timeout_reset", "none"),
     ] {
         assert_eq!(
-            answer("supabase_admin", "SELECT 1", name, limit).await,
+            answer("supabase_admin", as_postgres, name, limit).await,
             expected
         );
     }

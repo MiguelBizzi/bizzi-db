@@ -425,16 +425,18 @@ describe('apiView', () => {
       ]),
     );
     expect(view.roles).toEqual([
-      { name: 'anon', limitMs: 3000, inherited: false },
-      { name: 'authenticated', limitMs: 0, inherited: false },
-      { name: 'service_role', limitMs: 8000, inherited: true },
+      { name: 'anon', limitMs: 3000, inherited: false, fallbackMs: 8000 },
+      { name: 'authenticated', limitMs: 0, inherited: false, fallbackMs: 8000 },
+      { name: 'service_role', limitMs: 8000, inherited: true, fallbackMs: 8000 },
     ]);
     expect(view.schemas).toEqual(['public', 'graphql_public']);
   });
 
   test('says when no limit and no schemas are set', () => {
     const view = apiView(section('api', {}, [role('anon')]));
-    expect(view).toEqual({ roles: [{ name: 'anon', limitMs: undefined, inherited: true }], schemas: undefined });
+    expect(view).toEqual({ roles: [{ name: 'anon', limitMs: undefined, inherited: true, fallbackMs: undefined }],
+      schemas: undefined,
+    });
   });
 });
 

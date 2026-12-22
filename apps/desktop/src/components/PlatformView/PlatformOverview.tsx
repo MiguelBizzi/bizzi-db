@@ -26,7 +26,7 @@ import {
   sectionIsCurrent,
   storageForNewBucket,
 } from '../../lib/platformCards';
-import { createdBuckets, type RoleLimit } from '../../lib/platformChanges';
+import { createdBuckets, needsConfirmation, type RoleLimit } from '../../lib/platformChanges';
 import {
   bucketsOf,
   cachedOverview,
@@ -53,6 +53,7 @@ import { OverlayPresence } from '../ui/OverlayPresence';
 import { ApiCard } from './ApiCard';
 import { AuthCard, type User } from './AuthCard';
 import { BucketDialog } from './BucketDialog';
+import { ConfirmDialog } from './ChangeDialog';
 import type { Changes } from './changes';
 import { DashboardMenu, DashboardOnlyCard } from './Dashboard';
 import { ExtensionsCard } from './ExtensionsCard';
@@ -86,14 +87,15 @@ interface Card {
   body: (section?: PlatformSection) => ReactNode;
 }
 
+type Area = 'essentials' | 'details' | 'auth' | 'storage';
+
 type Dialog =
   | { kind: 'ban' | 'delete'; user: User }
   | { kind: 'bucket'; bucket?: Bucket }
   | { kind: 'limit'; role: RoleLimit }
   | { kind: 'stop'; query: RunningQuery }
+  | { kind: 'confirm'; change: StagedSchemaChange; area: Area }
   | { kind: 'dropIndex'; table: TableSchema; index: IndexDefinition };
-
-const INVOKER_VIEWS_VERSION = 150000;
 
 interface PlatformOverviewTabProps {
   database: DatabaseSchema;
@@ -160,7 +162,7 @@ export function PlatformOverviewTab({
     onNewBucketRequestHandled();
   }, [storageReady, onNewBucketRequestHandled, t]);
 
-  const run = (step: AccessStep) => {
+  const apply = (step: AccessStep) => {
     if (step.kind === 'stage') onStage(step.change);
     else onUnstage(step.key);
   };
@@ -172,20 +174,26 @@ export function PlatformOverviewTab({
       </button>
     );
   };
-  const changesWhile = (current: boolean): Changes => ({
+  const changesWhile = (current: boolean, area: Area): Changes => ({
     context: { dialect, t, format },
     staged: stagedChanges,
     disabled: !connected || !current,
-    run,
+    run: (step) => {
+      if (needsConfirmation(step)) setDialog({ kind: 'confirm', change: step.change, area });
+      else apply(step);
+    },
   });
-  const changes = {
-    essentials: changesWhile(isCurrent(essentials)),
-    details: changesWhile(isCurrent(groups.details)),
-    auth: changesWhile(sectionIsCurrent('auth', groups)),
-    storage: changesWhile(sectionIsCurrent('storage', groups)),
+  const changes: Record<Area, Changes> = {
+    essentials: changesWhile(isCurrent(essentials), 'essentials'),
+    details: changesWhile(isCurrent(groups.details), 'details'),
+    auth: changesWhile(sectionIsCurrent('auth', groups), 'auth'),
+    storage: changesWhile(sectionIsCurrent('storage', groups), 'storage'),
   };
+  /** For a dialog, which has shown the warnings itself. */
+  const confirmed = (area: Area): Changes => ({ ...changes[area], run: apply });
   const { section: storage } = countedSection('storage', groups);
-  const access = { tables, dialect, stagedChanges, disabled: changes.essentials.disabled, run };
+  const { disabled, run } = changes.essentials;
+  const access = { tables, dialect, stagedChanges, disabled, run };
 
   // The columns fill independently, and stand one above the other in a narrow pane. So the left one
   // has health and risk first, and the right one ends with the settings.
@@ -208,7 +216,7 @@ export function PlatformOverviewTab({
         <SecurityCard
           section={section}
           tables={tables}
-          invokerViews={(database.serverVersionNum ?? 0) >= INVOKER_VIEWS_VERSION}
+          serverVersionNum={database.serverVersionNum ?? 0}
           changes={changes.essentials}
           onNewPolicy={onNewPolicy}
         />
@@ -406,9 +414,9 @@ export function PlatformOverviewTab({
       </div>
 
       <OverlayPresence isOpen={dialog !== undefined && dialog.kind !== 'dropIndex'}>
-        {dialog?.kind === 'ban' && <BanUserDialog user={dialog.user} changes={changes.auth} onClose={closeDialog} />}
+        {dialog?.kind === 'ban' && <BanUserDialog user={dialog.user} changes={confirmed('auth')} onClose={closeDialog} />}
         {dialog?.kind === 'delete' && (
-          <DeleteUserDialog user={dialog.user} changes={changes.auth} onClose={closeDialog} />
+          <DeleteUserDialog user={dialog.user} changes={confirmed('auth')} onClose={closeDialog} />
         )}
         {dialog?.kind === 'bucket' && (
           <BucketDialog
@@ -421,12 +429,12 @@ export function PlatformOverviewTab({
               sizeLimit: Boolean(storage && metricValue(storage, 'sizeLimitsKnown')),
               mimeTypes: Boolean(storage && metricValue(storage, 'fileTypesKnown')),
             }}
-            changes={changes.storage}
+            changes={confirmed('storage')}
             onClose={closeDialog}
           />
         )}
         {dialog?.kind === 'limit' && (
-          <LimitDialog role={dialog.role} changes={changes.details} onClose={closeDialog} />
+          <LimitDialog role={dialog.role} changes={confirmed('details')} onClose={closeDialog} />
         )}
         {dialog?.kind === 'stop' && (
           <StopQueryDialog
@@ -435,6 +443,17 @@ export function PlatformOverviewTab({
             disabled={changes.details.disabled}
             onExecute={onExecute}
             onStopped={() => void load(database.id)}
+            onClose={closeDialog}
+          />
+        )}
+        {dialog?.kind === 'confirm' && (
+          <ConfirmDialog
+            change={dialog.change}
+            disabled={changes[dialog.area].disabled}
+            onSubmit={() => {
+              onStage(dialog.change);
+              closeDialog();
+            }}
             onClose={closeDialog}
           />
         )}

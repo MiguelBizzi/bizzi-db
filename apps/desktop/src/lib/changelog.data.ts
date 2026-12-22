@@ -23,7 +23,7 @@ export const UPCOMING: UpcomingEntry | null = {
     },
     {
       "kind": "new",
-      "text": "Change your project from the overview. Confirm a user's email, ban a user for a while or until you lift it, sign a user out everywhere, or delete a user. Create a storage bucket (Cmd+Alt+B, or Ctrl+Alt+B) and change who can read it, its size limit and its file types. Turn extensions on and off, pause and resume scheduled jobs, set how long API statements may run, and fix most security findings. Each change waits in Pending Changes with its SQL and says what it will break, and one that finds nothing to change fails instead of looking applied."
+      "text": "Change your project from the overview. Confirm a user's email, ban a user for a while or until you lift it, sign a user out everywhere, or delete a user. Create a storage bucket (Cmd+Alt+B, or Ctrl+Alt+B) and change who can read it, its size limit and its file types. Turn extensions on and off, pause and resume scheduled jobs, set how long API statements may run, and fix most security findings. A change that can break something says so before you add it. Each one waits in Pending Changes with its SQL, and one that finds nothing to change fails instead of looking applied."
     },
     {
       "kind": "new",

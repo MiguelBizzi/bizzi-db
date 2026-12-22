@@ -5,7 +5,7 @@ import type { AccessStep } from './accessChanges';
 import { platformDdlFor } from './ddl/registry';
 import { UNTOUCHED } from './ddl/supabase/platformDdl';
 import type { BanLength, BucketSettings, PlatformDdl, RoutineRef } from './ddl/types';
-import { formatDuration } from './platformCards';
+import { exactDuration } from './platformCards';
 import type { Bucket, UnprotectedRow } from './platformOverview';
 import type { TableRef } from './schemaChange';
 import type { StagedSchemaChange } from './schemaQueue';
@@ -26,6 +26,11 @@ function stage(key: string, { dialect }: ChangeContext, sql: (ddl: PlatformDdl) 
     kind: 'stage',
     change: { key, schema: '', warnings: [], transactional: true, sql: sql(ddl), ...draft },
   };
+}
+
+/** What a change will break is said before it is staged. */
+export function needsConfirmation(step: AccessStep): step is Extract<AccessStep, { kind: 'stage' }> {
+  return step.kind === 'stage' && step.change.warnings.length > 0;
 }
 
 /** A staged change must not hide behind "Show all". */
@@ -56,6 +61,7 @@ export function confirmEmailStep(user: UserRef, ctx: ChangeContext): AccessStep 
     ...userChange(user),
     action: 'alter',
     title: ctx.t('platform.change.confirmEmail', { user: userLabel(user) }),
+    warnings: [ctx.t('platform.warning.confirmEmail')],
   });
 }
 
@@ -151,10 +157,12 @@ const listOf = (types: string) =>
 /** The characters the Storage API accepts in a bucket's name, besides letters, digits and spaces. */
 export const BUCKET_NAME_SIGNS = "_ ! - . * ' ( ) & $ @ = ; : + , ?";
 const BUCKET_NAME = /^[\w!\-.*'() &$@=;:+,?]{1,100}$/;
+/** The Storage API keeps names that end like this for its Iceberg tables. */
+const RESERVED_BUCKET_SUFFIX = '--table-s3';
 const FILE_TYPE = /^[\w.+-]+\/(\*|[\w.+-]+)$/;
 
 export interface BucketErrors {
-  name?: 'nameMissing' | 'nameInvalid' | 'nameTaken';
+  name?: 'nameMissing' | 'nameInvalid' | 'nameReserved' | 'nameTaken';
   size?: boolean;
   /** The ones that are none. */
   types?: string[];
@@ -162,7 +170,8 @@ export interface BucketErrors {
 
 /**
  * `bucket` is the one being edited, whose name is fixed; without it `taken` are the names in use.
- * `known` are the settings this project's buckets have.
+ * `known` are the settings this project's buckets have. What the bucket already holds is not checked:
+ * other tools accept more than this form does.
  */
 export function readBucketForm(
   form: BucketForm,
@@ -175,12 +184,14 @@ export function readBucketForm(
   if (!bucket) {
     if (!name) errors.name = 'nameMissing';
     else if (!BUCKET_NAME.test(name)) errors.name = 'nameInvalid';
+    else if (name.endsWith(RESERVED_BUCKET_SUFFIX)) errors.name = 'nameReserved';
     else if (taken.includes(name)) errors.name = 'nameTaken';
   }
   const size = form.limited ? Math.round(Number(form.size) * SIZE_UNITS[form.unit]) : null;
-  if (known.sizeLimit && size !== null && !(size >= 1 && Number.isSafeInteger(size))) errors.size = true;
+  if (known.sizeLimit && size !== null && size !== bucket?.sizeLimit && !(size >= 1 && Number.isSafeInteger(size))) errors.size = true;
   const types = listOf(form.types);
-  const wrong = types.filter((type) => !FILE_TYPE.test(type));
+  const present = listOf(bucket?.mimeTypes ?? '');
+  const wrong = types.filter((type) => !FILE_TYPE.test(type) && !present.includes(type));
   if (known.mimeTypes && wrong.length > 0) errors.types = wrong;
   if (Object.keys(errors).length > 0) return { name, errors };
   return {
@@ -237,9 +248,11 @@ export function updateBucketStep(bucket: Bucket, settings: BucketSettings, ctx: 
 }
 
 const fullName = ({ schema, name }: TableRef) => `${schema}.${name}`;
+/** Names can hold dots, so joining them with one is ambiguous. */
+const objectKey = (kind: string, ...names: string[]) => `${kind}:${JSON.stringify(names)}`;
 
 export function invokerKey(view: TableRef): string {
-  return `invoker:${fullName(view)}`;
+  return objectKey('invoker', view.schema, view.name);
 }
 
 export function invokerStep(view: TableRef, ctx: ChangeContext): AccessStep {
@@ -254,7 +267,7 @@ export function invokerStep(view: TableRef, ctx: ChangeContext): AccessStep {
 }
 
 export function revokeKey(relation: TableRef): string {
-  return `revoke:${fullName(relation)}`;
+  return objectKey('revoke', relation.schema, relation.name);
 }
 
 export function revokeStep(relation: UnprotectedRow, ctx: ChangeContext): AccessStep {
@@ -268,12 +281,12 @@ export function revokeStep(relation: UnprotectedRow, ctx: ChangeContext): Access
   });
 }
 
-export function searchPathKey(signature: string): string {
-  return `searchPath:${signature}`;
+export function searchPathKey(routine: RoutineRef): string {
+  return objectKey('searchPath', routine.schema, routine.name, routine.arguments);
 }
 
 export function searchPathStep(routine: RoutineRef & { signature: string }, ctx: ChangeContext): AccessStep {
-  return stage(searchPathKey(routine.signature), ctx, (ddl) => ddl.emptySearchPath(routine), {
+  return stage(searchPathKey(routine), ctx, (ddl) => ddl.emptySearchPath(routine), {
     objectKind: routine.isProcedure ? 'procedure' : 'function',
     action: 'alter',
     schema: routine.schema,
@@ -283,12 +296,12 @@ export function searchPathStep(routine: RoutineRef & { signature: string }, ctx:
   });
 }
 
-export function executeKey(signature: string): string {
-  return `execute:${signature}`;
+export function executeKey(routine: RoutineRef): string {
+  return objectKey('execute', routine.schema, routine.name, routine.arguments);
 }
 
 export function revokeExecuteStep(routine: RoutineRef & { signature: string }, ctx: ChangeContext): AccessStep {
-  return stage(executeKey(routine.signature), ctx, (ddl) => ddl.revokeExecute(routine), {
+  return stage(executeKey(routine), ctx, (ddl) => ddl.revokeExecute(routine), {
     objectKind: routine.isProcedure ? 'procedure' : 'function',
     action: 'alter',
     schema: routine.schema,
@@ -347,6 +360,8 @@ export interface RoleLimit {
   limitMs: number | undefined;
   /** The role has none of its own, so it gets `authenticator`'s. */
   inherited: boolean;
+  /** `authenticator`'s limit, which the role gets without one of its own. */
+  fallbackMs: number | undefined;
 }
 
 export function timeoutKey(role: string): string {
@@ -359,6 +374,7 @@ export function timeoutStep(role: RoleLimit, limitMs: number | null, ctx: Change
   const key = timeoutKey(role.name);
   if (limitMs === (role.inherited ? null : role.limitMs)) return { kind: 'unstage', key };
   const names = { role: role.name };
+  const runsFor = limitMs ?? role.fallbackMs;
   return stage(key, ctx, (ddl) => ddl.setStatementTimeout(role.name, limitMs), {
     objectKind: 'role',
     action: 'alter',
@@ -368,8 +384,13 @@ export function timeoutStep(role: RoleLimit, limitMs: number | null, ctx: Change
         ? t('platform.change.resetLimit', names)
         : limitMs === 0
           ? t('platform.change.removeLimit', names)
-          : t('platform.change.setLimit', { ...names, duration: formatDuration(limitMs, format) }),
-    warnings: limitMs === 0 ? [t('platform.warning.noLimit', names)] : [],
+          : t('platform.change.setLimit', { ...names, duration: exactDuration(limitMs, format) }),
+    warnings:
+      runsFor === undefined
+        ? [t('platform.warning.serverLimit', names)]
+        : runsFor === 0
+          ? [t('platform.warning.noLimit', names)]
+          : [],
   });
 }
 

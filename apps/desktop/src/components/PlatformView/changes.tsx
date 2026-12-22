@@ -9,6 +9,7 @@ export interface Changes {
   context: ChangeContext;
   staged: StagedSchemaChange[];
   disabled: boolean;
+  /** From a card, a change with a warning is confirmed first. */
   run: (step: AccessStep) => void;
 }
 

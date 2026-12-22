@@ -1,6 +1,6 @@
 import type { PlatformSection } from '@db/shared';
 import { useI18n } from '../../i18n';
-import { apiView, formatDuration } from '../../lib/platformCards';
+import { apiView, exactDuration } from '../../lib/platformCards';
 import { timeoutKey, type RoleLimit } from '../../lib/platformChanges';
 import { ChangeButton, PendingBadge, StagedDetail, stagedWith, type Changes } from './changes';
 import { PageLink } from './Dashboard';
@@ -30,7 +30,7 @@ export function ApiCard({ section, changes, onChangeLimit }: ApiCardProps) {
       ? t('platform.api.notSet')
       : ms === 0
         ? t('platform.api.noLimit')
-        : formatDuration(ms, format);
+        : exactDuration(ms, format);
   return (
     <>
       <Subheading>{heading}</Subheading>

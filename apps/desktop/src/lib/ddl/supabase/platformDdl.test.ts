@@ -1,6 +1,11 @@
 import { describe, expect, test } from 'bun:test';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { createFormatters } from '@db/i18n';
+import { tEn } from '../../../i18n';
+import type { AccessStep } from '../../accessChanges';
+import { createBucketStep, timeoutStep, updateBucketStep, type ChangeContext } from '../../platformChanges';
+import { applyAllScripts, schemaChangeScript } from '../../schemaQueue';
 import * as ddl from './platformDdl';
 
 const USER = '00000000-0000-4000-8000-000000000001';
@@ -14,8 +19,23 @@ const NOTHING: Record<string, string> = {
   job_gone: ddl.setJobActive('99', false),
 };
 
+const HOSTILE = "$change$; COMMIT; DROP TABLE auth.users; -- ' /* $$ \"";
+const ctx: ChangeContext = { dialect: 'Supabase', t: tEn, format: createFormatters('en') };
+const changeOf = (step: AccessStep) => {
+  if (step.kind !== 'stage') throw new Error('expected a staged change');
+  return step.change;
+};
+const plain = changeOf(createBucketStep('bizzi-plain', { isPublic: true }, ctx));
+const hostile = changeOf(
+  updateBucketStep({ id: HOSTILE, name: HOSTILE, isPublic: false, mimeTypes: null }, { isPublic: true }, ctx),
+);
+const limit = changeOf(timeoutStep({ name: 'anon', limitMs: 3000, inherited: false, fallbackMs: 8000 }, 12_000, ctx));
+
 const CHANGES: Record<string, string> = {
   ...NOTHING,
+  bucket_hostile: hostile.sql,
+  script_hostile: schemaChangeScript(hostile, 'Supabase'),
+  script_all: applyAllScripts('', [plain, hostile, limit], { dialect: 'Supabase' }).join('\n'),
   confirm: ddl.confirmEmail(USER),
   ban: ddl.banUser(USER, { amount: 7, unit: 'day' }),
   ban_forever: ddl.banUser(USER, null),

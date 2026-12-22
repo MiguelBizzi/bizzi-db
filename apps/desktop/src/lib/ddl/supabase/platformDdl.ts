@@ -12,7 +12,7 @@ export const UNTOUCHED = {
   sessions: 'Nothing was changed: this role sees no session of the user {id}.',
   bucket: 'Nothing was changed: this role sees no bucket with the id {id}.',
   job: 'Nothing was changed: this role sees no job with the id {id} that it can change.',
-  access: 'Nothing was changed: the anon or authenticated role could still read {id}.',
+  access: 'Nothing was changed: the anon or authenticated role could still read or change {id}.',
   execute: 'Nothing was changed: the anon or authenticated role could still run {id}.',
 } as const;
 
@@ -99,7 +99,7 @@ export function setSecurityInvoker(view: TableRef): string {
 }
 
 /**
- * The right can come from a grant to everyone. REVOKE only warns when it takes nothing away, as with
+ * The right can come from a grant to everyone, or through another role. REVOKE only warns when it takes nothing away, as with
  * a grant made by another role, so the result is checked.
  */
 export function revokeApiAccess(table: TableRef): string {
@@ -107,7 +107,10 @@ export function revokeApiAccess(table: TableRef): string {
   return orFail(
     `REVOKE ALL ON ${name} FROM PUBLIC, anon, authenticated;`,
     ['anon', 'authenticated']
-      .map((role) => `has_any_column_privilege('${role}', ${quoteLiteral(name)}, 'SELECT')`)
+      .flatMap((role) => [
+        `has_any_column_privilege('${role}', ${quoteLiteral(name)}, 'SELECT, INSERT, UPDATE')`,
+        `has_table_privilege('${role}', ${quoteLiteral(name)}, 'DELETE')`,
+      ])
       .join('\n    OR '),
     'access',
     `${table.schema}.${table.name}`,

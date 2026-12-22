@@ -1,16 +1,24 @@
 import { useId, useState } from 'react';
 import { useI18n } from '../../i18n';
+import { exactDuration } from '../../lib/platformCards';
 import { limitForm, readLimitForm, timeoutStep, type LimitForm, type RoleLimit } from '../../lib/platformChanges';
 import { Select } from '../ui/Select';
 import { ChangeDialog, FIELD, FIELD_LABEL, previewOf } from './ChangeDialog';
 import type { Changes } from './changes';
 
 export function LimitDialog({ role, changes, onClose }: { role: RoleLimit; changes: Changes; onClose: () => void }) {
-  const { t } = useI18n();
+  const { t, format } = useI18n();
   const id = useId();
   const [form, setForm] = useState(() => limitForm(role));
   const set = (part: Partial<LimitForm>) => setForm((current) => ({ ...current, ...part }));
   const limitMs = readLimitForm(form);
+  const { fallbackMs } = role;
+  const fallback =
+    fallbackMs === undefined
+      ? t('platform.api.notSet')
+      : fallbackMs === 0
+        ? t('platform.api.noLimit')
+        : exactDuration(fallbackMs, format);
   const step = limitMs === undefined ? undefined : timeoutStep(role, limitMs, changes.context);
   return (
     <ChangeDialog
@@ -33,7 +41,7 @@ export function LimitDialog({ role, changes, onClose }: { role: RoleLimit; chang
           value={form.mode}
           options={(['own', 'none', 'inherit'] as const).map((mode) => ({
             value: mode,
-            label: t(`platform.limit.${mode}`),
+            label: mode === 'inherit' ? t('platform.limit.inherit', { limit: fallback }) : t(`platform.limit.${mode}`),
           }))}
           onChange={(mode) => set({ mode })}
         />

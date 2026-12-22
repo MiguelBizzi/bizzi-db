@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import type { PlatformSection } from '@db/shared';
 import { useI18n } from '../../i18n';
 import { enableRowSecurityStep, rowSecurityLabel } from '../../lib/accessChanges';
+import type { RoutineRef } from '../../lib/ddl/types';
 import { securityFindings, type Severity } from '../../lib/platformCards';
 import {
   executeKey,
@@ -19,6 +20,8 @@ import type { TableSchema } from '../../types';
 import { ChangeButton, PendingBadge, StagedDetail, stagedWith, type Changes } from './changes';
 import { ACTION, Badge, Empty, List, Note, PENDING, Row, Subheading, Warning, type Tone } from './parts';
 import { SkeletonBar, SkeletonRows } from './Skeleton';
+
+const INVOKER_VIEWS_VERSION = 150000;
 
 const SEVERITIES: Severity[] = ['error', 'warning', 'info'];
 const SEVERITY_TONE: Record<Severity, Tone> = { error: 'danger', warning: 'warning', info: 'neutral' };
@@ -61,13 +64,12 @@ function Finding<Item>({ severity, title, note, items, children }: FindingProps<
 interface SecurityCardProps {
   section?: PlatformSection;
   tables: TableSchema[];
-  /** Whether the server lets a view apply its caller's policies. */
-  invokerViews: boolean;
+  serverVersionNum: number;
   changes: Changes;
   onNewPolicy: (table: TableSchema) => void;
 }
 
-export function SecurityCard({ section, tables, invokerViews, changes, onNewPolicy }: SecurityCardProps) {
+export function SecurityCard({ section, tables, serverVersionNum, changes, onNewPolicy }: SecurityCardProps) {
   const { t, format } = useI18n();
   if (!section) {
     return (
@@ -81,8 +83,8 @@ export function SecurityCard({ section, tables, invokerViews, changes, onNewPoli
   const { dialect } = context;
   const stagedView = (view: { schema: string; name: string }) => stagedWith(changes, invokerKey(view));
   const stagedRevoke = (relation: { schema: string; name: string }) => stagedWith(changes, revokeKey(relation));
-  const stagedPath = ({ signature }: { signature: string }) => stagedWith(changes, searchPathKey(signature));
-  const stagedExecute = ({ signature }: { signature: string }) => stagedWith(changes, executeKey(signature));
+  const stagedPath = (routine: RoutineRef) => stagedWith(changes, searchPathKey(routine));
+  const stagedExecute = (routine: RoutineRef) => stagedWith(changes, executeKey(routine));
   const { openTables, bypassViews, unprotected } = securityView(tables, section, stagedChanges, dialect);
   const { counts, functions, noPolicy } = securityFindings(section);
   if (counts.error + counts.warning + counts.info === 0) return <Empty>{t('platform.security.empty')}</Empty>;
@@ -134,7 +136,7 @@ export function SecurityCard({ section, tables, invokerViews, changes, onNewPoli
               badge={staged && <PendingBadge />}
               detail={staged && <StagedDetail changes={[staged]} />}
               action={
-                invokerViews && (
+                serverVersionNum >= INVOKER_VIEWS_VERSION && (
                   <ChangeButton
                     changes={changes}
                     staged={staged}
@@ -250,7 +252,7 @@ export function SecurityCard({ section, tables, invokerViews, changes, onNewPoli
                 <button
                   type="button"
                   className={ACTION}
-                  disabled={!table}
+                  disabled={disabled || !table}
                   aria-label={t('platform.fix.policyLabel', { name: `${schema}.${name}` })}
                   onClick={() => table && onNewPolicy(table)}
                 >
