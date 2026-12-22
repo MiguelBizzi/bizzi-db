@@ -165,8 +165,13 @@ Not run on the real project: scripts that contain their own `COMMIT`, which cann
 | Arrow keys in a menu opened with the mouse | d496dde | work |
 | A message while Pending Changes is open | d496dde | stays above the drawer's buttons |
 | A staged change, after switching to a connection with a table of the same name | d496dde | stays with its own connection |
+| Opening the project, from the first connection to the start of the overview | 9a816c9 | 4.1 s, before 11.4 s (one run each) |
+| Loading skeleton on the overview | 9a816c9 | shown until the figures arrive |
+| Connection list after choosing a connection | 9a816c9 | closes |
+| A staged table delete, after pointing the connection at another local database and reconnecting | 9a816c9 | discarded with a message; the table is still there |
+| Cloud tests on the real project | 9a816c9 | 10 of 10 passed |
 
-Not checked on screen yet: the loading skeleton, moving a connection to another database, and everything changed after d496dde.
+Not checked on screen: the messages for an apply that ends while its connection is reconnecting, and the row refresh after it. The message logic has unit tests; the refresh does not.
 
 ## Known open items
 
