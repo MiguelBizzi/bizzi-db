@@ -49,7 +49,7 @@ export function DownloadButtons({
             <span
               className={`font-mono font-normal ${
                 isPreferred
-                  ? 'text-primary-foreground/70'
+                  ? 'text-primary-foreground/80'
                   : 'text-muted-foreground'
               }`}
             >
