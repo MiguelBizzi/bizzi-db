@@ -49,6 +49,9 @@ classify() {
     # The landing page tests check that the generated changelog data is current with CHANGELOG.md.
     apps/web/* | CHANGELOG.md) mark web "$path" ;;
 
+    # The macOS build job tests the DMG signing.
+    assets/brand/dmg/*) mark desktop "$path" ;;
+
     # Nothing here is built, tested or shipped.
     *.md | docs/* | LICENSE | assets/* | .cursor/* | .claude/* | .superpowers/* | .gitignore | .gitattributes) ;;
     .github/ISSUE_TEMPLATE/* | .github/rulesets/* | .github/pull_request_template.md) ;;
