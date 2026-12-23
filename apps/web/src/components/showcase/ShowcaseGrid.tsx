@@ -87,40 +87,42 @@ export function ShowcaseGrid() {
   const { t } = useI18n();
   return (
     <div className="flex-1 flex flex-col min-h-0 bg-background">
-      <div className="bg-card border-b border-border p-2.5 shrink-0">
+      <div className="@container bg-card border-b border-border p-2.5 shrink-0 overflow-hidden whitespace-nowrap">
         <div className="flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2 min-w-0">
-            <div className="relative h-7 shrink-0">
+          <div className="flex flex-1 items-center gap-2 min-w-0">
+            <div className="relative h-7 min-w-0 flex-[0_1_15rem] @max-md:hidden">
               <Search className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-muted-foreground pointer-events-none" />
-              <div className="h-7 pl-8 pr-3 flex items-center bg-background border border-border rounded-lg text-xs font-mono text-muted-foreground leading-none whitespace-nowrap w-48 sm:w-60 overflow-hidden">
-                {t('showcase.grid.search')}
+              <div className="h-7 pl-8 pr-3 flex items-center bg-background border border-border rounded-lg text-xs font-mono text-muted-foreground leading-none">
+                <span className="truncate">{t('showcase.grid.search')}</span>
               </div>
             </div>
             <span className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-background text-muted-foreground border border-border text-xs font-medium">
               <Filter className="w-3.5 h-3.5" />
-              {t('showcase.grid.filters')}
+              <span className="@max-2xl:hidden">{t('showcase.grid.filters')}</span>
             </span>
             <span className="hidden sm:flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-background text-muted-foreground border border-border text-xs font-medium">
               <Columns className="w-3.5 h-3.5" />
-              {t('showcase.grid.hideColumns')}
+              <span className="@max-3xl:hidden">
+                {t('showcase.grid.hideColumns')}
+              </span>
             </span>
             <span className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-emerald-600/20 text-emerald-300 border border-emerald-500/30 text-xs font-medium">
               <Plus className="w-3.5 h-3.5" />
-              {t('showcase.grid.addRow')}
+              <span className="@max-lg:hidden">{t('showcase.grid.addRow')}</span>
             </span>
           </div>
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex items-center gap-2 shrink-0 @max-2xs:hidden">
             <span className="p-1.5 rounded-lg bg-background border border-border text-foreground">
               <RefreshCw className="w-3.5 h-3.5" />
             </span>
             <ToolButton>
               <Copy className="w-3.5 h-3.5" />
-              {t('common.actions.copy')}
+              <span className="@max-4xl:hidden">{t('common.actions.copy')}</span>
               <ChevronDown className="w-3 h-3 text-muted-foreground" />
             </ToolButton>
             <ToolButton>
               <Download className="w-3.5 h-3.5" />
-              {t('showcase.export')}
+              <span className="@max-4xl:hidden">{t('showcase.export')}</span>
               <ChevronDown className="w-3 h-3 text-muted-foreground" />
             </ToolButton>
           </div>
