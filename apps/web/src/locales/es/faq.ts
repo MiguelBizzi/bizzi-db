@@ -33,7 +33,7 @@ export const faq = {
   },
   production: {
     q: '¿Es seguro usarlo en una base de datos de producción?',
-    a: 'Las ediciones en la cuadrícula y los cambios en tablas existentes quedan en Cambios pendientes, donde los revisas antes de aplicarlos. Las instrucciones que ejecutas en el editor SQL corren tal como las escribiste, como en cualquier cliente. Para mayor seguridad, usa una conexión con un usuario de solo lectura.',
+    a: 'Las ediciones de celdas, las eliminaciones y los cambios en columnas quedan en Cambios pendientes, donde los revisas antes de aplicarlos. Las filas nuevas y los objetos nuevos, como un índice, se crean en cuanto los confirmas. Las instrucciones que ejecutas en el editor SQL corren tal como las escribiste, como en cualquier cliente. Para mayor seguridad, usa una conexión con un usuario de solo lectura.',
   },
   supabase: {
     q: '¿Puedo conectarme a Supabase desde una app de escritorio?',

@@ -8,7 +8,7 @@ export const features = {
     'SQL, tabelas, schema e conexões, para PostgreSQL, MySQL, SQL Server e Supabase, rodando na sua máquina. O MongoDB tem as próprias telas de documentos.',
   tableGrid: {
     title: 'Grade de tabela com alterações pendentes',
-    body: 'Navegue pelas linhas com busca, filtros e paginação. Edite células direto na grade, insira ou exclua linhas e revise o SQL no painel de alterações pendentes antes que qualquer coisa chegue ao seu banco.',
+    body: 'Navegue pelas linhas com busca, filtros e paginação. Edite células direto na grade ou exclua linhas e revise o SQL no painel de alterações pendentes antes que ele chegue ao seu banco. Linhas novas são inseridas assim que você confirma.',
   },
   sqlEditor: {
     body: 'CodeMirror com destaque para PostgreSQL, MySQL e T-SQL, autocompletar que conhece o schema, lint na margem e sql-formatter. Os resultados saem em CSV, JSON, Markdown ou SQL.',

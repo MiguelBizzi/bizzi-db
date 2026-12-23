@@ -5,7 +5,7 @@ export const features = {
     'SQL, tables, schema, and connections — for PostgreSQL, MySQL, SQL Server, and Supabase, running on your machine. MongoDB has its own document views.',
   tableGrid: {
     title: 'Table grid with pending commits',
-    body: 'Browse rows with search, filters, and paging. Edit cells inline, insert or delete rows, then review the SQL in the pending-changes drawer before anything hits your database.',
+    body: 'Browse rows with search, filters, and paging. Edit cells inline or delete rows, then review the SQL in the pending-changes drawer before it hits your database. New rows go in as soon as you confirm them.',
   },
   sqlEditor: {
     body: 'CodeMirror with PostgreSQL, MySQL, and T-SQL highlighting, schema-aware autocomplete, lint in the gutter, and sql-formatter. Results export as CSV, JSON, Markdown, or SQL.',

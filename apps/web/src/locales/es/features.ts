@@ -8,7 +8,7 @@ export const features = {
     'SQL, tablas, esquema y conexiones, para PostgreSQL, MySQL, SQL Server y Supabase, funcionando en tu máquina. MongoDB tiene sus propias vistas de documentos.',
   tableGrid: {
     title: 'Cuadrícula de tabla con cambios pendientes',
-    body: 'Explora las filas con búsqueda, filtros y paginación. Edita las celdas directamente en la cuadrícula, inserta o elimina filas y revisa el SQL en el panel de cambios pendientes antes de que algo llegue a tu base de datos.',
+    body: 'Explora las filas con búsqueda, filtros y paginación. Edita las celdas directamente en la cuadrícula o elimina filas y revisa el SQL en el panel de cambios pendientes antes de que llegue a tu base de datos. Las filas nuevas se insertan en cuanto las confirmas.',
   },
   sqlEditor: {
     body: 'CodeMirror con resaltado para PostgreSQL, MySQL y T-SQL, autocompletado que conoce el esquema, lint en el margen y sql-formatter. Los resultados se exportan como CSV, JSON, Markdown o SQL.',

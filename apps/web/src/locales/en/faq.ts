@@ -30,7 +30,7 @@ export const faq = {
   },
   production: {
     q: 'Is it safe to use on a production database?',
-    a: 'Edits in the grid and changes to existing tables wait in Pending Changes, where you review them before you apply. Statements you run yourself in the SQL editor execute as written, as in any client. For extra safety, connect with a read-only database user.',
+    a: 'Cell edits, row deletions, column changes, and drops wait in Pending Changes, where you review them before you apply. New rows and new objects, such as an index, are created as soon as you confirm them. Statements you run yourself in the SQL editor execute as written, as in any client. For extra safety, connect with a read-only database user.',
   },
   supabase: {
     q: 'Can I connect to Supabase from a desktop app?',

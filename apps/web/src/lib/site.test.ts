@@ -198,6 +198,19 @@ describe('content', () => {
     }
   });
 
+  // The app inserts new rows and creates new indexes on confirmation, without staging them.
+  test.each([
+    ['en', /new rows.*confirm/i, /index/i],
+    ['pt-BR', /linhas novas.*confirma/i, /índice/i],
+    ['es', /filas nuevas.*confirma/i, /índice/i],
+  ] as const)('does not promise in %s that new rows and indexes wait for review', (locale, newRows, index) => {
+    const translate = translatorFor(locale).t;
+    const production = faq(translate)[7]!.a;
+    expect(production).toMatch(newRows);
+    expect(production).toMatch(index);
+    expect(features(translate)[0]!.body).toMatch(newRows);
+  });
+
   test('cta says the product is free and completely free', () => {
     const headline = `${CTA.title} ${CTA.emphasis}`.toLowerCase();
     expect(headline).toContain('free');

@@ -33,7 +33,7 @@ export const faq = {
   },
   production: {
     q: 'É seguro usar em um banco de produção?',
-    a: 'As edições na grade e as mudanças em tabelas existentes ficam em Alterações pendentes, onde você revisa tudo antes de aplicar. As instruções que você mesmo executa no editor SQL rodam como foram escritas, como em qualquer cliente. Para mais segurança, use uma conexão com um usuário somente leitura.',
+    a: 'Edições de células, exclusões e mudanças em colunas ficam em Alterações pendentes, onde você as revisa antes de aplicar. Linhas novas e objetos novos, como um índice, são criados assim que você confirma. As instruções que você mesmo executa no editor SQL rodam como foram escritas, como em qualquer cliente. Para mais segurança, use uma conexão com um usuário somente leitura.',
   },
   supabase: {
     q: 'Posso me conectar ao Supabase por um app desktop?',
