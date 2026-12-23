@@ -41,6 +41,8 @@ expect "workflow edit runs everything" "$ALL" .github/workflows/test.yml
 expect "CI script edit runs everything" "$ALL" .github/scripts/changed-areas.sh
 expect "git hook edit runs the lint job that tests it" "$DESKTOP" .githooks/prepare-commit-msg
 
+expect "DMG scripts run the macOS build job" "$DESKTOP" assets/brand/dmg/sign-dmg.sh
+
 expect "root README" "$NONE" README.md
 expect "docs folder" "$NONE" docs/linux-verification.md
 expect "brand assets" "$NONE" assets/brand/logo.svg

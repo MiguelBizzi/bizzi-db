@@ -378,6 +378,10 @@ jobs:
       - name: Clippy for the desktop crate
         if: runner.os == 'macOS'
         run: cargo clippy -p db-desktop --all-targets --locked -- -D warnings
+      # A release only warns when its DMG could not be signed.
+      - name: Test the DMG signing
+        if: runner.os == 'macOS'
+        run: bash assets/brand/dmg/sign-dmg.test.sh
 
   # Every commit needs a Signed-off-by line (see CONTRIBUTING.md).
   dco:

@@ -14,7 +14,13 @@ dmg="${1:?usage: sign-dmg.sh <file.dmg>}"
 work="$(mktemp -d)"
 keychain="$work/dmg-signing.keychain-db"
 password="$(uuidgen)"
+search_list=()
+while IFS= read -r line; do
+  line="${line#*\"}"
+  search_list+=("${line%\"}")
+done < <(security list-keychains -d user)
 cleanup() {
+  security list-keychains -d user -s ${search_list[@]+"${search_list[@]}"} >/dev/null 2>&1 || true
   security delete-keychain "$keychain" >/dev/null 2>&1 || true
   rm -rf "$work"
 }
@@ -26,6 +32,9 @@ security unlock-keychain -p "$password" "$keychain"
 printf '%s' "$APPLE_CERTIFICATE" | base64 --decode > "$work/certificate.p12"
 security import "$work/certificate.p12" -k "$keychain" -P "$APPLE_CERTIFICATE_PASSWORD" -T /usr/bin/codesign -T /usr/bin/security >/dev/null
 security set-key-partition-list -S apple-tool:,apple: -s -k "$password" "$keychain" >/dev/null
+
+# On macOS 15 and 26, codesign finds an identity only in a keychain on the search list, even one named with --keychain.
+security list-keychains -d user -s "$keychain" ${search_list[@]+"${search_list[@]}"}
 
 codesign --force --sign "$APPLE_SIGNING_IDENTITY" --timestamp --keychain "$keychain" "$dmg"
 codesign --verify --strict "$dmg"
