@@ -160,7 +160,7 @@ bun run test:all  # db:up, then the same tests plus #[ignore] live tests
 - `bun run test` is enough for UI and unit changes. Run `bun run test:all` when you touch a session, preview, introspection, or a docker seed.
 - CI path filters live in `.github/scripts/changed-areas.sh`. Docs-only changes skip the build.
 
-Every commit needs a `Signed-off-by` line (Developer Certificate of Origin). `bun install` points Git at `.githooks/prepare-commit-msg`, which adds it. User-visible changes get a line under `## [Unreleased]` in `CHANGELOG.md`, written for people who use the app.
+Every commit needs a `Signed-off-by` line (Developer Certificate of Origin). `bun install` points Git at `.githooks/prepare-commit-msg`, which adds it. User-visible changes get a line under `## [Unreleased]` in `CHANGELOG.md`, written for people who use the app. Keep it short and high level: one line per feature, limits in `.claude/rules/changelog.md`.
 
 ## Comments
 

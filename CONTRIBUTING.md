@@ -44,7 +44,7 @@ Pull request titles in [Conventional Commits](https://www.conventionalcommits.or
 
 ## Changelog
 
-For a change users will notice, add a line under `## [Unreleased]` in [`CHANGELOG.md`](CHANGELOG.md), in the `New`, `Better` or `Fixed` section. Write for people who use the app, not for people who read commits.
+For a change users will notice, add a line under `## [Unreleased]` in [`CHANGELOG.md`](CHANGELOG.md), in the `New`, `Better` or `Fixed` section. Write for people who use the app, not for people who read commits. Keep it to one short line; the limits are in [the changelog rules](.claude/rules/changelog.md).
 
 ## Open a pull request
 

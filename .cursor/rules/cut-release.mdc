@@ -10,7 +10,7 @@ Asking to cut a release is permission to commit the version bump, open the relea
 1. Confirm `main` is clean and the intended work is already merged. Run `bun run test` if the bump commit includes more than version strings.
 2. Read `workspace.package.version` in `Cargo.toml` and the latest `v*` tag (`git tag -l 'v*' --sort=-v:refname`). Use the version the user named, otherwise bump **patch**.
 3. Branch `release/vX.Y.Z` from `main`. Set that **same** version in `Cargo.toml`, `apps/desktop/src-tauri/tauri.conf.json`, `package.json`, and `apps/desktop/package.json`. Do not bump `rust-version` or crate names.
-4. In `CHANGELOG.md`, turn `## [Unreleased] - Title` into `## [X.Y.Z] - YYYY-MM-DD - Title` (or add the section at the top), written for users. Run `bun run changelog:generate`. The release workflow reads this section as the release notes and fails the tag without it.
+4. In `CHANGELOG.md`, turn `## [Unreleased] - Title` into `## [X.Y.Z] - YYYY-MM-DD - Title` (or add the section at the top), written for users and trimmed to `.claude/rules/changelog.md`. Run `bun run changelog:generate`. The release workflow reads this section as the release notes and fails the tag without it.
 5. Commit only those files, with sign-off: `git commit -s -m "chore: release vX.Y.Z"`. Push the branch and open a pull request against `main`.
 6. When the checks pass, merge the PR (ask first unless the user already said to merge). Then `git switch main && git pull`.
 7. Annotated tag `vX.Y.Z` on the merged commit, then `git push origin vX.Y.Z`. The tag starts `.github/workflows/release.yml`. Pushing `main` without a tag does not ship.
