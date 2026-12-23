@@ -54,6 +54,23 @@ describe('changelog', () => {
   });
 });
 
+describe('changelog stays high level', () => {
+  const MAX_TITLE = 40;
+  const MAX_SUMMARY = 120;
+  const MAX_BULLETS = 6;
+  const MAX_BULLET = 100;
+
+  for (const entry of [...(UPCOMING ? [{ ...UPCOMING, version: 'Unreleased' }] : []), ...CHANGELOG]) {
+    test(`${entry.version} is short enough to scan`, () => {
+      expect(entry.title.length).toBeLessThanOrEqual(MAX_TITLE);
+      expect(entry.summary.length).toBeLessThanOrEqual(MAX_SUMMARY);
+      expect(entry.changes.length).toBeLessThanOrEqual(MAX_BULLETS);
+      const tooLong = entry.changes.map((c) => c.text).filter((text) => text.length > MAX_BULLET);
+      expect(tooLong).toEqual([]);
+    });
+  }
+});
+
 describe('compareVersions', () => {
   test('compares numerically, not as text', () => {
     expect(compareVersions('0.1.10', '0.1.9')).toBeGreaterThan(0);

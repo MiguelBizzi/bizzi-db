@@ -89,7 +89,7 @@ Run `bun run test` before you consider a change done. Run `bun run test:all` whe
 
 **Comments.** Explain a constraint the code does not show: an engine rule, a Tauri or WebKit quirk, a sentinel, a race, an intentional empty `catch`. Do not label regions, restate the next line, or leave a comment that has drifted from the code.
 
-**Commits.** Sign off with the Developer Certificate of Origin. The hook in `.githooks/prepare-commit-msg` adds `Signed-off-by` after `bun install`. User-visible changes get an `## [Unreleased]` line in `CHANGELOG.md`, written for users of the app. Do not edit `apps/web/src/lib/changelog.data.ts` by hand; run `bun run changelog:generate`.
+**Commits.** Sign off with the Developer Certificate of Origin. The hook in `.githooks/prepare-commit-msg` adds `Signed-off-by` after `bun install`. User-visible changes get an `## [Unreleased]` line in `CHANGELOG.md`, written for users of the app. Keep it short and high level (`.claude/rules/changelog.md`). Do not edit `apps/web/src/lib/changelog.data.ts` by hand; run `bun run changelog:generate`.
 
 ## Quirks
 
