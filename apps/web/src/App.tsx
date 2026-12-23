@@ -5,6 +5,7 @@ import { Showcase } from './components/sections/Showcase';
 import { Databases } from './components/sections/Databases';
 import { Pillars } from './components/sections/Pillars';
 import { Features } from './components/sections/Features';
+import { Compare } from './components/sections/Compare';
 import { Architecture } from './components/sections/Architecture';
 import { Changelog } from './components/sections/Changelog';
 import { Testimonials } from './components/sections/Testimonials';
@@ -24,6 +25,7 @@ export default function App() {
         <Databases />
         <Pillars />
         <Features />
+        <Compare />
         <Architecture />
         <Changelog />
         {/* Testimonials are commented in Testimonials.tsx — do not delete. */}

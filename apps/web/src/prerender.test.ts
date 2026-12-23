@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test';
 import { translatorFor } from './i18n';
-import { faq } from './lib/content';
+import { COMPARISON_CHECKED, faq } from './lib/content';
 import { injectApp, renderApp } from './prerender';
 
 const LOCALES = ['en', 'pt-BR', 'es'] as const;
@@ -80,4 +80,14 @@ test('says it is open source and links the license', () => {
 
 test('does not claim update checks are only manual', () => {
   expect(faq(translatorFor('en').t)[2]!.a).toContain('on launch and every six hours');
+});
+
+test.each(LOCALES)('compares clients in a real table in %s', (locale) => {
+  const html = renderApp(locale);
+  const start = html.indexOf('<section id="compare"');
+  const section = html.slice(start, html.indexOf('</section>', start));
+  expect(section.match(/<table/g)).toHaveLength(1);
+  expect(section.match(/<th scope="row"/g)).toHaveLength(5);
+  expect(section).toContain(`<time dateTime="${COMPARISON_CHECKED}"`);
+  expect(section).not.toContain('nofollow');
 });

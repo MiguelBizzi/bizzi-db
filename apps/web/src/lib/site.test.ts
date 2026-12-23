@@ -10,7 +10,17 @@ import {
   downloadPlatforms,
 } from './site';
 import rootPackage from '../../../../package.json';
-import { architecture, cta, databases, faq, features, pillars, sharedCapabilities } from './content';
+import {
+  architecture,
+  comparedClients,
+  cta,
+  databases,
+  faq,
+  features,
+  fit,
+  pillars,
+  sharedCapabilities,
+} from './content';
 import { meta as ptBRMeta } from '../locales/pt-BR/meta';
 import { meta as esMeta } from '../locales/es/meta';
 import { meta as enMeta } from '../locales/en/meta';
@@ -51,6 +61,9 @@ function publishedCopy(): string {
     ...features(t).flatMap((item) => [item.title, item.body]),
     ...architecture(t).flatMap((item) => [item.title, item.body]),
     ...faq(t).flatMap((item) => [item.q, item.a]),
+    ...comparedClients(t).flatMap((client) => Object.values(client)),
+    ...fit(t).good,
+    ...fit(t).notYet,
     CTA.title,
     CTA.emphasis,
     CTA.body,
@@ -131,6 +144,24 @@ describe('content', () => {
     for (const engine of ENGINES) {
       expect(answer).toContain(engine);
     }
+  });
+
+  test('compares with named clients and links each one', () => {
+    const clients = comparedClients(t);
+    expect(clients.map((client) => client.name)).toEqual([
+      'Bizzi DB',
+      'DBeaver Community',
+      'TablePlus',
+      'Beekeeper Studio Community',
+      'pgAdmin 4',
+    ]);
+    for (const client of clients) expect(client.url).toStartWith('https://');
+    for (const engine of ENGINES) expect(clients[0]!.engines).toContain(engine);
+  });
+
+  test('says when to choose something else', () => {
+    expect(fit(t).good.length).toBeGreaterThanOrEqual(3);
+    expect(fit(t).notYet.length).toBeGreaterThanOrEqual(3);
   });
 
   test('has a card for every supported database', () => {
