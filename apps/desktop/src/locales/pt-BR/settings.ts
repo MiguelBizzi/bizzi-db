@@ -2,6 +2,33 @@ import type { Translation } from '@db/i18n';
 import type { settings as en } from '../en/settings';
 
 export const settings = {
+  back: 'Voltar',
+  groups: {
+    personalize: 'Personalização',
+    application: 'Aplicativo',
+  },
+  sections: {
+    themes: {
+      title: 'Temas',
+      description: 'Cores, modo claro e escuro, fontes e tamanho do texto.',
+    },
+    language: {
+      title: 'Idioma',
+      description: 'O idioma dos menus, botões e mensagens.',
+    },
+    accessibility: {
+      title: 'Acessibilidade',
+      description: 'Quanto a interface se movimenta.',
+    },
+    security: {
+      title: 'Segurança',
+      description: 'Onde as senhas e os segredos de SSH ficam salvos neste computador.',
+    },
+    updates: {
+      title: 'Atualizações',
+      description: 'A versão instalada e as novas versões.',
+    },
+  },
   state: {
     on: 'Ativado',
     off: 'Desativado',
@@ -33,7 +60,6 @@ export const settings = {
       'As animações vêm ativadas por padrão. Escolha Seguir o sistema para acompanhar a configuração de redução de movimento do seu sistema operacional, ou Reduzido para desativar a maior parte das animações.',
   },
   updates: {
-    title: 'Atualizações',
     version: 'Versão {version}',
     check: 'Verificar atualizações',
     retry: 'Tentar novamente',

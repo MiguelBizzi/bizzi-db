@@ -5,6 +5,7 @@ import { createPortal } from 'react-dom';
 import { Check, ChevronDown, Search } from 'lucide-react';
 import { useI18n } from '../../i18n';
 import { rootScale } from '../../lib/appearance/rootScale';
+import { useWorkspaceCovered } from '../../lib/settings/workspaceCovered';
 
 /** `max-h-56` on the option list, plus the search box and padding, at the default interface size. */
 const MENU_MAX_HEIGHT = 280;
@@ -107,6 +108,7 @@ export function Select<T extends string>({
     };
     const onKey = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
+        event.preventDefault();
         event.stopPropagation();
         setOpen(false);
       }
@@ -122,6 +124,11 @@ export function Select<T extends string>({
       document.removeEventListener('scroll', updateBox, true);
     };
   }, [open]);
+
+  const covered = useWorkspaceCovered();
+  useEffect(() => {
+    if (covered && open) setOpen(false);
+  }, [covered, open]);
 
   // A cell near the bottom edge opens upward, since a table row can sit anywhere in the window.
   const openUp =

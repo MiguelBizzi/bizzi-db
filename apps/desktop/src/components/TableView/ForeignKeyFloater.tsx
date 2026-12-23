@@ -12,6 +12,7 @@ import {
 import { writeClipboard } from "../../lib/dataExport";
 import { toast } from "../../lib/toast";
 import { useI18n } from "../../i18n";
+import { useWorkspaceCovered } from "../../lib/settings/workspaceCovered";
 
 const FLOATER_WIDTH = 320;
 const COPIED_FEEDBACK_MS = 1500;
@@ -91,6 +92,11 @@ export const ForeignKeyFloater: React.FC<ForeignKeyFloaterProps> = ({
       window.removeEventListener("resize", onClose);
     };
   }, [onClose]);
+
+  const covered = useWorkspaceCovered();
+  useEffect(() => {
+    if (covered) onClose();
+  }, [covered, onClose]);
 
   useEffect(() => () => window.clearTimeout(copiedTimer.current), []);
 

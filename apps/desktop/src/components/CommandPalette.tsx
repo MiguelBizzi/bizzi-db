@@ -20,6 +20,7 @@ import {
   HardDrive,
   PanelLeft,
   LayoutDashboard,
+  Settings,
 } from 'lucide-react';
 import { DatabaseSchema, RoutineDefinition, TableSchema, SavedQuery } from '../types';
 import { knownRowCount } from '../lib/format';
@@ -49,6 +50,7 @@ interface CommandPaletteProps {
   onNewView?: () => void;
   onNewBucket?: () => void;
   onToggleSidebar?: () => void;
+  onOpenSettings: () => void;
   onSelectDatabase: (dbId: string) => void;
 }
 
@@ -76,6 +78,7 @@ const CommandPaletteBody: React.FC<CommandPaletteProps> = ({
   onNewView,
   onNewBucket,
   onToggleSidebar,
+  onOpenSettings,
 }) => {
   const { t, systemFormat } = useI18n();
   const [query, setQuery] = useState('');
@@ -245,6 +248,17 @@ const CommandPaletteBody: React.FC<CommandPaletteProps> = ({
             onClose();
           },
         },
+        {
+          id: 'action-settings',
+          label: t('palette.actions.settings'),
+          icon: Settings,
+          iconClass: 'text-muted-foreground',
+          shortcut: shortcutLabel('app.settings'),
+          run: () => {
+            onOpenSettings();
+            onClose();
+          },
+        },
       ].filter((action) => matches(action.label)),
     [
       t,
@@ -261,6 +275,7 @@ const CommandPaletteBody: React.FC<CommandPaletteProps> = ({
       onNewView,
       onNewBucket,
       onToggleSidebar,
+      onOpenSettings,
     ]
   );
 

@@ -6,6 +6,7 @@ import { createPortal, flushSync } from 'react-dom';
 import { ChevronRight } from 'lucide-react';
 import { heldChoice, menuEntry, menuKey, staysInMenu } from '../../lib/menuKeys';
 import { rootScale } from '../../lib/appearance/rootScale';
+import { useWorkspaceCovered } from '../../lib/settings/workspaceCovered';
 
 export interface ContextMenuItem {
   id: string;
@@ -128,6 +129,7 @@ export function ContextMenu({ x, y, items, onClose }: ContextMenuProps) {
     };
     const onKey = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
+        event.preventDefault();
         event.stopPropagation();
         onClose();
       }
@@ -147,6 +149,11 @@ export function ContextMenu({ x, y, items, onClose }: ContextMenuProps) {
       document.removeEventListener('scroll', onScroll, true);
     };
   }, [onClose]);
+
+  const covered = useWorkspaceCovered();
+  useEffect(() => {
+    if (covered) onClose();
+  }, [covered, onClose]);
 
   const onKeyDown = (event: ReactKeyboardEvent) => {
     if (event.metaKey || event.ctrlKey || event.altKey) return;

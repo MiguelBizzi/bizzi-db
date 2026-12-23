@@ -171,6 +171,26 @@ describe('createMenuSync', () => {
     expect(calls).toBe(1);
   });
 
+  test('scopes of a covered workspace are off, and commands allowed over a modal still run', () => {
+    const ran: string[] = [];
+    const scope = registerScope('grid', { 'edit.chooseReferencedRow': () => void ran.push('reference') });
+    scope.setContext({ foreignKeyTarget: true });
+    const app = registerScope('app', { 'view.palette': () => void ran.push('palette') });
+    scopes.push(scope, app);
+    let covered = false;
+    const sync = createMenuSync({
+      getT: () => tEn,
+      getContext: () =>
+        mergeMenuContext({ ...EMPTY_CONTEXT, modalOpen: covered, workspaceCovered: covered }, getLocalContext(), false),
+      onError: () => undefined,
+    });
+    sync.run('edit.chooseReferencedRow');
+    covered = true;
+    sync.run('edit.chooseReferencedRow');
+    sync.run('view.palette');
+    expect(ran).toEqual(['reference', 'palette']);
+  });
+
   test('run reports sync and async handler errors through onError', async () => {
     const errors: unknown[] = [];
     scopes.push(

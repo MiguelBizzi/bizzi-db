@@ -7,6 +7,7 @@ import type { ColumnDefinition, DatabaseDialect, TableSchema } from '../../types
 import { tableDdlFor } from '../../lib/ddl/registry';
 import { canConfirmDelete } from '../../lib/schemaChange';
 import { useI18n } from '../../i18n';
+import { useWorkspaceCovered } from '../../lib/settings/workspaceCovered';
 
 interface DeleteColumnModalProps {
   isOpen: boolean;
@@ -39,14 +40,15 @@ const DeleteColumnModalBody: React.FC<DeleteColumnModalProps> = ({
     setSubmitting(false);
   }, [isOpen, column?.name]);
 
+  const covered = useWorkspaceCovered();
   useEffect(() => {
-    if (!isOpen) return;
+    if (!isOpen || covered) return;
     const onKey = (event: KeyboardEvent) => {
       if (event.key === 'Escape') onClose();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [isOpen, onClose]);
+  }, [isOpen, covered, onClose]);
 
   if (!isOpen || !column) return null;
 

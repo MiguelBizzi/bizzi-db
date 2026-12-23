@@ -169,7 +169,9 @@ export const Navbar: React.FC<NavbarProps> = ({
       if (!switcherRef.current?.contains(event.target as Node)) closeSwitcher();
     };
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") closeSwitcher();
+      if (event.key !== "Escape") return;
+      event.preventDefault();
+      closeSwitcher();
     };
     document.addEventListener("mousedown", onMouseDown);
     document.addEventListener("keydown", onKeyDown);

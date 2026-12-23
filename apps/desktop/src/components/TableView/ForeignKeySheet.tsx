@@ -14,6 +14,7 @@ import {
   moveHighlight,
   sheetColumns,
 } from '../../lib/foreignKeySheet';
+import { useWorkspaceCovered } from '../../lib/settings/workspaceCovered';
 
 export type FkLookupFn = (
   sql: string,
@@ -99,8 +100,10 @@ function ForeignKeySheetBody({
     return () => previous?.focus?.();
   }, []);
 
+  const covered = useWorkspaceCovered();
   // Capture phase: the Insert Row drawer closes itself on a window-level Escape.
   useEffect(() => {
+    if (covered) return;
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== 'Escape') return;
       event.stopPropagation();
@@ -109,7 +112,7 @@ function ForeignKeySheetBody({
     };
     window.addEventListener('keydown', onKey, true);
     return () => window.removeEventListener('keydown', onKey, true);
-  }, [onClose]);
+  }, [covered, onClose]);
 
   const runLookup = async (requestId: number, offset: number, append: boolean) => {
     setLoading(true);

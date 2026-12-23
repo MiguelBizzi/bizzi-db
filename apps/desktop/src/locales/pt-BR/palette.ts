@@ -23,6 +23,7 @@ export const palette = {
     metrics: 'Métricas do banco de dados',
     pending: 'Revisar alterações pendentes',
     activity: 'Abrir o log de atividade em tempo real',
+    settings: 'Abrir Configurações',
   },
   rows: { zero: 'Nenhuma linha', one: '{amount} linha', other: '{amount} linhas' },
   empty: 'Nenhuma tabela, função, consulta ou comando encontrado.',

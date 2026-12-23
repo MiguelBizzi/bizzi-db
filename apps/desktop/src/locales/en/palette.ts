@@ -20,6 +20,7 @@ export const palette = {
     metrics: 'Database Metrics',
     pending: 'Review Pending Changes',
     activity: 'Open Real-Time Activity Audit Stream',
+    settings: 'Open Settings',
   },
   rows: { one: '{amount} rows', other: '{amount} rows' },
   empty: 'No matching tables, functions, queries, or commands.',

@@ -1,5 +1,32 @@
 // Store names carry no article here; other languages need gender, so theirs read as complete phrases.
 export const settings = {
+  back: 'Back',
+  groups: {
+    personalize: 'Personalize',
+    application: 'Application',
+  },
+  sections: {
+    themes: {
+      title: 'Themes',
+      description: 'Colors, light and dark mode, fonts and text size.',
+    },
+    language: {
+      title: 'Language',
+      description: 'The language of menus, buttons and messages.',
+    },
+    accessibility: {
+      title: 'Accessibility',
+      description: 'How much the interface moves.',
+    },
+    security: {
+      title: 'Security',
+      description: 'Where passwords and SSH secrets are kept on this computer.',
+    },
+    updates: {
+      title: 'Updates',
+      description: 'The version you have and new releases.',
+    },
+  },
   state: {
     on: 'On',
     off: 'Off',
@@ -23,7 +50,6 @@ export const settings = {
       "Animations are on by default. Choose Match system to follow your operating system's reduce-motion setting, or Reduced to turn most animation off.",
   },
   updates: {
-    title: 'Updates',
     version: 'Version {version}',
     check: 'Check for updates',
     retry: 'Retry',

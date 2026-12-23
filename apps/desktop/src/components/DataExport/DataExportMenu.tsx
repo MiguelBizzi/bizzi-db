@@ -28,6 +28,7 @@ import type { DatabaseDialect } from '../../types';
 import { invokeErrorMessage } from '../../lib/invokeError';
 import { dismissToast, toast } from '../../lib/toast';
 import { useI18n, type T } from '../../i18n';
+import { useWorkspaceCovered } from '../../lib/settings/workspaceCovered';
 
 export const FORMAT_ICONS: Record<
   DataExportFormat,
@@ -212,7 +213,9 @@ function RowExportMenu({
     };
   }, [open]);
 
+  const covered = useWorkspaceCovered();
   useEffect(() => {
+    if (covered) return;
     const onKey = (event: KeyboardEvent) => {
       if (!(event.metaKey || event.ctrlKey) || event.key.toLowerCase() !== 'c') return;
       if (event.shiftKey || event.altKey) return;
@@ -225,7 +228,7 @@ function RowExportMenu({
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [idle]);
+  }, [idle, covered]);
 
   return (
     <div ref={rootRef} className="flex items-center gap-2">

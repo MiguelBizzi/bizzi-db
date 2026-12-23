@@ -33,6 +33,7 @@ import {
   type IndexDraft,
   type IndexKeyDraft,
 } from "../../lib/ddl/types";
+import { useWorkspaceCovered } from "../../lib/settings/workspaceCovered";
 
 const inputClass =
   "w-full px-3 py-2 bg-background border border-border rounded-xl text-xs font-mono text-foreground placeholder-muted-foreground focus:outline-none focus:border-primary disabled:opacity-50 disabled:cursor-not-allowed";
@@ -136,14 +137,15 @@ const IndexDrawerBody: React.FC<IndexDrawerProps> = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isOpen, table.id, index?.name]);
 
+  const covered = useWorkspaceCovered();
   useEffect(() => {
-    if (!isOpen) return;
+    if (!isOpen || covered) return;
     const onKey = (event: KeyboardEvent) => {
       if (event.key === "Escape") onClose();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [isOpen, onClose]);
+  }, [isOpen, covered, onClose]);
 
   // A new index follows PostgreSQL's naming until the user names it.
   const effective = useMemo<IndexDraft>(() => {

@@ -31,6 +31,7 @@ import type { Paradigm } from "@db/shared";
 import { workspaceCopy } from "../../lib/vocabulary";
 import { shortColumnType } from "../../lib/columnTypeDisplay";
 import { useI18n, type T } from "../../i18n";
+import { useWorkspaceCovered } from "../../lib/settings/workspaceCovered";
 
 interface InsertRowDrawerProps {
   isOpen: boolean;
@@ -101,14 +102,15 @@ const InsertRowDrawerBody: React.FC<InsertRowDrawerProps> = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isOpen, table.id]);
 
+  const covered = useWorkspaceCovered();
   useEffect(() => {
-    if (!isOpen) return;
+    if (!isOpen || covered) return;
     const onKey = (event: KeyboardEvent) => {
       if (event.key === "Escape") onClose();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [isOpen, onClose]);
+  }, [isOpen, covered, onClose]);
 
   useEffect(() => {
     if (!armed) return;

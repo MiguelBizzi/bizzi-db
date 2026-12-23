@@ -34,12 +34,14 @@ export interface MenuSync {
  * The context the menu gates on: local scope context over the app context, plus typing focus.
  * `modalOpen` is OR-ed: a component overlay (local) and an app-level modal each count, and a
  * scope publishing `modalOpen: false` must not clear the app's `true`.
+ * While Settings covers the workspace its scopes do not count.
  */
 export function mergeMenuContext(
   app: CommandContext,
   local: Partial<CommandContext>,
   textInputFocused: boolean,
 ): CommandContext {
+  if (app.workspaceCovered) return { ...app, textInputFocused };
   return { ...app, ...local, modalOpen: app.modalOpen || Boolean(local.modalOpen), textInputFocused };
 }
 

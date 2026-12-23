@@ -10,6 +10,7 @@ import { useI18n } from "../../i18n";
 import { objectDdlFor } from "../../lib/ddl/registry";
 import { planScript } from "../../lib/ddl/types";
 import { indexChangeKey, stagedFromPlan, type StagedSchemaChange } from "../../lib/schemaQueue";
+import { useWorkspaceCovered } from "../../lib/settings/workspaceCovered";
 
 interface DropIndexModalProps {
   isOpen: boolean;
@@ -40,14 +41,15 @@ const DropIndexModalBody: React.FC<DropIndexModalProps> = ({
     setConcurrently(false);
   }, [isOpen, index?.name]);
 
+  const covered = useWorkspaceCovered();
   useEffect(() => {
-    if (!isOpen) return;
+    if (!isOpen || covered) return;
     const onKey = (event: KeyboardEvent) => {
       if (event.key === "Escape") onClose();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [isOpen, onClose]);
+  }, [isOpen, covered, onClose]);
 
   const ddl = objectDdlFor(dialect);
   if (!isOpen || !index || !ddl) return null;

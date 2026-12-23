@@ -7,6 +7,7 @@ import type { StagedSchemaChange } from '../../lib/schemaQueue';
 import { Modal, ModalPanel } from '../ui/Modal';
 import { useI18n } from '../../i18n';
 import { OverlayPresence } from '../ui/OverlayPresence';
+import { useWorkspaceCovered } from '../../lib/settings/workspaceCovered';
 
 interface DropDocumentIndexModalProps {
   /** `null` while closed. */
@@ -27,13 +28,15 @@ function Body({
   const { t, rich } = useI18n();
   const [typed, setTyped] = useState('');
 
+  const covered = useWorkspaceCovered();
   useEffect(() => {
+    if (covered) return;
     const onKey = (event: KeyboardEvent) => {
       if (event.key === 'Escape') onClose();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [onClose]);
+  }, [covered, onClose]);
 
   const change = stagedIndexDrop(collection, index.name, t);
   const matched = canConfirmDelete(typed, index.name);

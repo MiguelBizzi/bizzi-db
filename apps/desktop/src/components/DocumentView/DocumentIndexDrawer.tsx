@@ -10,6 +10,7 @@ import { Drawer, DrawerPanel } from '../ui/Drawer';
 import { ErrorNotice } from '../ui/ErrorNotice';
 import { OverlayPresence } from '../ui/OverlayPresence';
 import { Select } from '../ui/Select';
+import { useWorkspaceCovered } from '../../lib/settings/workspaceCovered';
 
 const inputClass =
   'w-full px-3 py-2 bg-background border border-border rounded-xl text-xs font-mono text-foreground placeholder-muted-foreground focus:outline-none focus:border-primary disabled:opacity-50 disabled:cursor-not-allowed';
@@ -97,13 +98,15 @@ function Body({ ns, capabilities, keyKinds, disabled, onCreate, onClose }: Docum
   const panelRef = useRef<HTMLElement>(null);
   const locked = busy || Boolean(disabled);
 
+  const covered = useWorkspaceCovered();
   useEffect(() => {
+    if (covered) return;
     const onKey = (event: KeyboardEvent) => {
       if (event.key === 'Escape' && !busy) onClose();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [onClose, busy]);
+  }, [covered, onClose, busy]);
 
   // 2dsphere is the index type's own name, so it has no entry and keeps the engine's label.
   const kinds = useMemo(

@@ -6,6 +6,7 @@ import { useMenuModalGate } from '../../lib/commands/useMenuModalGate';
 import type { StagedSchemaChange } from '../../lib/schemaQueue';
 import { ErrorNotice } from '../ui/ErrorNotice';
 import { Modal, ModalPanel } from '../ui/Modal';
+import { useWorkspaceCovered } from '../../lib/settings/workspaceCovered';
 
 export const FIELD =
   'w-full px-3 py-2 bg-background border border-border rounded-xl text-xs font-mono text-foreground placeholder-muted-foreground focus:outline-none focus:border-primary disabled:opacity-50';
@@ -47,13 +48,15 @@ export function ChangeDialog({
     form.current?.querySelector<HTMLElement>('input:enabled, button:enabled')?.focus();
   }, []);
 
+  const covered = useWorkspaceCovered();
   useEffect(() => {
+    if (covered) return;
     const onKey = (event: KeyboardEvent) => {
       if (event.key === 'Escape' && !event.defaultPrevented) onClose();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [onClose]);
+  }, [covered, onClose]);
 
   const submit = (event: FormEvent) => {
     event.preventDefault();

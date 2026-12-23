@@ -14,6 +14,7 @@ import {
 } from "../../lib/schemaChange";
 import { ColumnDraftFields } from "./ColumnDraftFields";
 import { useI18n } from "../../i18n";
+import { useWorkspaceCovered } from "../../lib/settings/workspaceCovered";
 
 interface EditColumnModalProps {
   isOpen: boolean;
@@ -56,14 +57,15 @@ const EditColumnModalBody: React.FC<EditColumnModalProps> = ({
     setSubmitting(false);
   }, [isOpen, column]);
 
+  const covered = useWorkspaceCovered();
   useEffect(() => {
-    if (!isOpen) return;
+    if (!isOpen || covered) return;
     const onKey = (event: KeyboardEvent) => {
       if (event.key === "Escape") onClose();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [isOpen, onClose]);
+  }, [isOpen, covered, onClose]);
 
   const sql = useMemo(
     () =>

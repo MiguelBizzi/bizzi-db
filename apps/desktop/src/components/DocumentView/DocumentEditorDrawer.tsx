@@ -16,6 +16,7 @@ import { useI18n } from '../../i18n';
 import { Drawer, DrawerPanel } from '../ui/Drawer';
 import { ErrorNotice } from '../ui/ErrorNotice';
 import { OverlayPresence } from '../ui/OverlayPresence';
+import { useWorkspaceCovered } from '../../lib/settings/workspaceCovered';
 
 export interface DocumentEditorRequest {
   text: string;
@@ -51,13 +52,15 @@ function Body({ request, namespace, onSave, onClose }: DocumentEditorDrawerProps
     setError(null);
   }, [request.text]);
 
+  const covered = useWorkspaceCovered();
   useEffect(() => {
+    if (covered) return;
     const onKey = (event: KeyboardEvent) => {
       if (event.key === 'Escape' && !busy) onClose();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [onClose, busy]);
+  }, [covered, onClose, busy]);
 
   const save = async () => {
     if (busy) return;

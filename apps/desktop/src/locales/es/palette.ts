@@ -23,6 +23,7 @@ export const palette = {
     metrics: 'Métricas de la base de datos',
     pending: 'Revisar cambios pendientes',
     activity: 'Abrir el registro de actividad en tiempo real',
+    settings: 'Abrir Configuración',
   },
   rows: { one: '{amount} fila', other: '{amount} filas' },
   empty: 'No se encontraron tablas, funciones, consultas ni comandos.',
