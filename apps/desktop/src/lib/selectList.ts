@@ -50,6 +50,15 @@ export function scrollTopToReveal(row: number, { scrollTop, viewportHeight, rowH
   return Math.min(top, Math.max(scrollTop, top + rowHeight - viewportHeight));
 }
 
+/**
+ * Position of the highlighted option, or -1. The highlight is kept as a value, since options can
+ * arrive while the list is open. During a search, no value means the first match.
+ */
+export function highlightedIndex(options: readonly { value: string }[], value: string | null, query: string): number {
+  const index = options.findIndex((option) => option.value === value);
+  return index === -1 && query.trim() && options.length > 0 ? 0 : index;
+}
+
 /** Where an arrow key moves the highlight, from -1 when nothing is highlighted. */
 export function highlightTarget(key: string, index: number, count: number): number | null {
   if (count === 0) return null;

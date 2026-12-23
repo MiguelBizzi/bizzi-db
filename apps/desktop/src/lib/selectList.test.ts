@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { groupedRows, highlightTarget, matchingOptions, rowsInView, scrollTopToReveal } from './selectList';
+import { groupedRows, highlightedIndex, highlightTarget, matchingOptions, rowsInView, scrollTopToReveal } from './selectList';
 
 const option = (value: string, group?: string) => ({ value, group });
 
@@ -91,5 +91,26 @@ describe('matchingOptions', () => {
     ];
     expect(values('system', options)).toEqual([]);
     expect(values('m', options)).toEqual(['system:Menlo']);
+  });
+});
+
+describe('highlightedIndex', () => {
+  const bundled = [option(''), option('inter')];
+  const menlo = option('system:Menlo');
+
+  test('stays on the same option when the list grows while open', () => {
+    expect(highlightedIndex([...bundled, menlo], 'system:Menlo', '')).toBe(2);
+    expect(highlightedIndex([...bundled, option('system:Arial'), option('system:Courier'), menlo], 'system:Menlo', '')).toBe(4);
+  });
+
+  test('is the first match of a search until the user moves it', () => {
+    expect(highlightedIndex([option('a'), option('b')], null, 'x')).toBe(0);
+    expect(highlightedIndex([option('a'), option('b')], 'b', 'x')).toBe(1);
+    expect(highlightedIndex([], null, 'x')).toBe(-1);
+  });
+
+  test('is nothing when the option is gone and nothing was typed', () => {
+    expect(highlightedIndex(bundled, 'system:Gone', ' ')).toBe(-1);
+    expect(highlightedIndex(bundled, null, '')).toBe(-1);
   });
 });

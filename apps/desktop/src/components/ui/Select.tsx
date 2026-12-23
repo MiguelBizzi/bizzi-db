@@ -14,8 +14,10 @@ import { createPortal, flushSync } from 'react-dom';
 import { Check, ChevronDown, Search } from 'lucide-react';
 import { useI18n } from '../../i18n';
 import { rootScale } from '../../lib/appearance/rootScale';
+import { menuFocusTarget } from '../../lib/focusReturn';
 import {
   groupedRows,
+  highlightedIndex,
   highlightTarget,
   matchingOptions,
   rowsInView,
@@ -25,10 +27,9 @@ import {
 import { useWorkspaceCovered } from '../../lib/settings/workspaceCovered';
 
 // Pixels at the default interface size, matching the classes on the menu below.
+const MENU_MAX_HEIGHT = 280;
 const LIST_MAX_HEIGHT = 224;
 const LIST_PADDING = 8;
-const SEARCH_HEIGHT = 44;
-const MENU_GAP = 12;
 const ROW_HEIGHT = { sm: 28, md: 32 };
 
 export interface SelectOption<T extends string = string> {
@@ -58,6 +59,11 @@ interface SelectProps<T extends string> {
   disabled?: boolean;
   /** `cell` fills a table cell like its inline text editor, and the menu grows to fit its options. */
   variant?: 'field' | 'cell';
+  /**
+   * For hundreds of options: opens at the selected one, upward when there is no room below, and
+   * mounts only the rows in view.
+   */
+  longList?: boolean;
   defaultOpen?: boolean;
   onOpenChange?: (open: boolean) => void;
 }
@@ -75,6 +81,7 @@ export function Select<T extends string>({
   placeholder,
   disabled = false,
   variant = 'field',
+  longList = false,
   defaultOpen = false,
   onOpenChange,
 }: SelectProps<T>) {
@@ -97,7 +104,7 @@ export function Select<T extends string>({
   const menuRef = useRef<HTMLDivElement>(null);
   const listRef = useRef<HTMLUListElement>(null);
   const [scrollTop, setScrollTop] = useState(0);
-  const [highlighted, setHighlighted] = useState(-1);
+  const [highlightedValue, setHighlightedValue] = useState<T | null>(null);
   // The menu mounts a render after `open` flips (it waits for `menuBox`), so focusing from the
   // open effect would find no input yet.
   const focusOnMount = useCallback((node: HTMLInputElement | null) => node?.focus(), []);
@@ -111,8 +118,8 @@ export function Select<T extends string>({
     [options, query, searchable]
   );
   const rows = useMemo(() => groupedRows(filtered), [filtered]);
-  // A cell's menu is as wide as its widest option, so all of them have to be there.
-  const windowed = !inCell && rows.length > WINDOWED_FROM;
+  const highlighted = highlightedIndex(filtered, highlightedValue, query);
+  const windowed = longList && rows.length > WINDOWED_FROM;
   const scale = open ? rootScale() : 1;
   const rowHeight = ROW_HEIGHT[size] * scale;
   const { start, end } = windowed
@@ -130,13 +137,16 @@ export function Select<T extends string>({
     scrollList(scrollTopToReveal(row, { scrollTop: listRef.current.scrollTop, viewportHeight, rowHeight }));
   };
 
+  const returnFocus = () => {
+    if (!menuRef.current?.contains(document.activeElement)) return;
+    menuFocusTarget(buttonRef.current, inCell)?.focus({ preventScroll: true });
+  };
+  // The focus moves first, so that a parent that moves it too has the last word.
   const close = () => {
-    // First, so that a parent that moves the focus itself has the last word.
-    buttonRef.current?.focus({ preventScroll: true });
+    returnFocus();
     setOpen(false);
   };
   const choose = (option: SelectOption<T>) => {
-    if (menuRef.current?.contains(document.activeElement)) buttonRef.current?.focus({ preventScroll: true });
     onChange(option.value);
     setOpen(false);
   };
@@ -152,13 +162,16 @@ export function Select<T extends string>({
       event.preventDefault();
       const option = filtered[highlighted];
       if (option?.value === value) close();
-      else if (option) choose(option);
+      else if (option) {
+        returnFocus();
+        choose(option);
+      }
       return;
     }
     const target = highlightTarget(event.key, highlighted, filtered.length);
     if (target === null) return;
     event.preventDefault();
-    setHighlighted(target);
+    setHighlightedValue(filtered[target]!.value);
     reveal(target);
   };
 
@@ -167,7 +180,7 @@ export function Select<T extends string>({
       setQuery('');
       setMenuBox(null);
       setScrollTop(0);
-      setHighlighted(-1);
+      setHighlightedValue(null);
       return;
     }
     const updateBox = () => {
@@ -215,24 +228,22 @@ export function Select<T extends string>({
 
   const menuReady = open && menuBox !== null;
   useLayoutEffect(() => {
-    if (!menuReady) return;
-    const index = options.findIndex((option) => option.value === value);
-    setHighlighted(index);
-    reveal(index);
-    // Only as the menu appears; afterwards the user decides what is on screen.
+    if (menuReady) setHighlightedValue(value);
+    // Only as the menu appears; the keyboard moves it from there.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [menuReady]);
+  useLayoutEffect(() => {
+    if (menuReady && longList) reveal(highlighted === -1 ? options.findIndex((option) => option.value === value) : highlighted);
+    // As the menu appears, and again when options that arrive late push the row away.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [menuReady, options]);
 
-  // From all options, not the matching ones, or the menu could change sides during a search.
-  const menuHeight =
-    (Math.min(LIST_MAX_HEIGHT, groupedRows(options).length * ROW_HEIGHT[size] + LIST_PADDING) +
-      (searchable ? SEARCH_HEIGHT : 0) +
-      MENU_GAP) *
-    scale;
+  // A cell can sit anywhere in the window, and so can a long list in a page that scrolls.
   const openUp =
     placement === 'top' ||
-    (menuBox !== null &&
-      window.innerHeight - menuBox.bottom < menuHeight &&
+    ((inCell || longList) &&
+      menuBox !== null &&
+      window.innerHeight - menuBox.bottom < MENU_MAX_HEIGHT * rootScale() &&
       menuBox.top > window.innerHeight - menuBox.bottom);
 
   return (
@@ -305,12 +316,12 @@ export function Select<T extends string>({
                 aria-autocomplete="list"
                 aria-expanded
                 aria-controls={listId}
-                aria-activedescendant={highlighted in filtered ? optionId(highlighted) : undefined}
+                aria-activedescendant={highlighted >= 0 ? optionId(highlighted) : undefined}
                 value={query}
                 placeholder={t('ui.select.searchPlaceholder')}
                 onChange={(event) => {
                   setQuery(event.target.value);
-                  setHighlighted(event.target.value.trim() ? 0 : -1);
+                  setHighlightedValue(null);
                   scrollList(0);
                 }}
                 onKeyDown={onSearchKeyDown}
@@ -364,12 +375,15 @@ export function Select<T extends string>({
                     aria-setsize={windowed ? filtered.length : undefined}
                     aria-posinset={windowed ? row.index + 1 : undefined}
                     title={option.fontFamily && option.label}
-                    onClick={() => choose(option)}
+                    onClick={() => {
+                      if (longList || inCell) returnFocus();
+                      choose(option);
+                    }}
                     className={`w-full px-3 min-w-0 flex items-center gap-2 text-left text-xs transition-colors ${
                       compact ? 'py-1.5' : 'py-2'
                     } ${
                       active
-                        ? `${isHighlighted ? 'bg-primary/25' : 'bg-primary/15'} text-primary`
+                        ? `${longList && isHighlighted ? 'bg-primary/25' : 'bg-primary/15'} text-primary`
                         : `${isHighlighted ? 'bg-accent' : 'hover:bg-accent'} text-foreground`
                     }`}
                   >

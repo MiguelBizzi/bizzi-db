@@ -1,4 +1,5 @@
 import { isTextInputTarget } from '../commands/context';
+import { focusReturner } from '../focusReturn';
 
 /** Whether this keydown leaves Settings. Menus prevent the default of an Escape they used. */
 export function isSettingsDismissKey(
@@ -6,15 +7,6 @@ export function isSettingsDismissKey(
 ): boolean {
   if (event.key !== 'Escape' || event.defaultPrevented) return false;
   return !isTextInputTarget(event.target as Element | null);
-}
-
-/**
- * Returns what puts the focus back on `active`. A cell editor is gone by then, as losing the focus
- * closes it, so the nearest focusable parent stands in for it.
- */
-export function focusReturner(active: HTMLElement | null): () => void {
-  const holder = active?.parentElement?.closest<HTMLElement>('[tabindex]') ?? null;
-  return () => [active, holder].find((element) => element?.isConnected)?.focus({ preventScroll: true });
 }
 
 /**

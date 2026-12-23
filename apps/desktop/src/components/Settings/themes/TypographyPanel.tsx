@@ -73,8 +73,9 @@ function FontSelect({ id, role, value, themeFont, installed, onChange }: FontSel
     <Select
       id={id}
       size="sm"
-      className="w-72"
+      className="w-76"
       searchable
+      longList
       value={value ?? THEME_FONT}
       options={options}
       onChange={(next) => onChange(next === THEME_FONT ? null : next)}
