@@ -11,7 +11,7 @@ export function ProductShowcase() {
   const [activeTab, setActiveTab] = useState<ShowcaseTab>('grid');
 
   return (
-    <div className="relative w-full max-w-6xl mx-auto">
+    <div className="relative w-full max-w-7xl mx-auto">
       <div className="absolute -inset-1 bg-gradient-to-r from-primary/25 to-primary/5 rounded-3xl blur-2xl opacity-70 pointer-events-none" />
       <div className="relative rounded-2xl border border-border bg-card/95 shadow-2xl overflow-hidden flex flex-col h-[520px] sm:h-[560px]">
         <ShowcaseNavbar />
