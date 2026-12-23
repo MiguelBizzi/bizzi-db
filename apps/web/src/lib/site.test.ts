@@ -146,13 +146,15 @@ describe('content', () => {
     }
   });
 
-  test.each([enMeta, ptBRMeta, esMeta])('names every engine within search result lengths: $title', (meta) => {
-    for (const engine of ['MySQL', 'SQL Server', 'MongoDB', 'Supabase']) {
+  test.each([enMeta, ptBRMeta, esMeta])('says what it is within search result lengths: $title', (meta) => {
+    for (const engine of ['Postgres', 'MySQL', 'SQL Server']) {
       expect(meta.title).toContain(engine);
+    }
+    expect(meta.title).toMatch(/client/i);
+    for (const engine of ENGINES) {
       expect(meta.description).toContain(engine);
     }
-    expect(meta.title).toContain('Postgres');
-    expect(meta.description).toContain('PostgreSQL');
+    expect(meta.description).toMatch(/open[ -]source/);
     expect(meta.title.length).toBeLessThanOrEqual(60);
     expect(meta.description.length).toBeLessThanOrEqual(160);
   });
@@ -188,7 +190,6 @@ describe('index.html SEO', () => {
     for (const engine of ENGINES) {
       expect(html).toContain(engine);
     }
-    expect(html).toContain('Tauri');
     expect(html).toContain('og:title');
     expect(html).toContain('twitter:card');
     expect(html).not.toContain('1.4.2');

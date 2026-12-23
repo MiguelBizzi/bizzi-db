@@ -3,30 +3,30 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Bizzi DB — Postgres, MySQL, SQL Server, MongoDB &amp; Supabase</title>
+    <title>Bizzi DB: Free Postgres, MySQL, SQL Server &amp; MongoDB Client</title>
     <meta
       name="description"
-      content="A local-first desktop client for PostgreSQL, MySQL, SQL Server, MongoDB, and Supabase. Connections and queries run in Rust. Built with Tauri 2, not Electron."
+      content="Free, open-source database client for PostgreSQL, MySQL, SQL Server, MongoDB and Supabase on macOS, Windows and Linux. Rust core, not Electron."
     />
     <meta name="theme-color" content="#d87943" />
     <meta name="application-name" content="Bizzi DB" />
     <meta property="og:type" content="website" />
     <meta
       property="og:title"
-      content="Bizzi DB — Postgres, MySQL, SQL Server, MongoDB &amp; Supabase"
+      content="Bizzi DB: Free Postgres, MySQL, SQL Server &amp; MongoDB Client"
     />
     <meta
       property="og:description"
-      content="A local-first desktop client for PostgreSQL, MySQL, SQL Server, MongoDB, and Supabase. Connections and queries run in Rust. Built with Tauri 2, not Electron."
+      content="Free, open-source database client for PostgreSQL, MySQL, SQL Server, MongoDB and Supabase on macOS, Windows and Linux. Rust core, not Electron."
     />
     <meta name="twitter:card" content="summary" />
     <meta
       name="twitter:title"
-      content="Bizzi DB — Postgres, MySQL, SQL Server, MongoDB &amp; Supabase"
+      content="Bizzi DB: Free Postgres, MySQL, SQL Server &amp; MongoDB Client"
     />
     <meta
       name="twitter:description"
-      content="A local-first desktop client for PostgreSQL, MySQL, SQL Server, MongoDB, and Supabase. Connections and queries run in Rust. Built with Tauri 2, not Electron."
+      content="Free, open-source database client for PostgreSQL, MySQL, SQL Server, MongoDB and Supabase on macOS, Windows and Linux. Rust core, not Electron."
     />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <link rel="icon" type="image/png" href="/favicon.png" />
@@ -40,18 +40,37 @@
     <script type="application/ld+json">
       {
         "@context": "https://schema.org",
-        "@type": "SoftwareApplication",
-        "name": "Bizzi DB",
-        "applicationCategory": "DeveloperApplication",
-        "operatingSystem": "macOS, Windows, Linux",
-        "softwareVersion": "%APP_VERSION%",
-        "description": "A local-first desktop client for PostgreSQL, MySQL, SQL Server, MongoDB, and Supabase. Connections and queries run in Rust. Built with Tauri 2, not Electron.",
-        "downloadUrl": "https://github.com/MiguelBizzi/bizzi-db/releases/latest",
-        "offers": {
-          "@type": "Offer",
-          "price": "0",
-          "priceCurrency": "USD"
-        }
+        "@graph": [
+          {
+            "@type": "WebSite",
+            "name": "Bizzi DB",
+            "alternateName": "BizziDB",
+            "url": "%SITE_ORIGIN%/"
+          },
+          {
+            "@type": "SoftwareApplication",
+            "name": "Bizzi DB",
+            "url": "%SITE_ORIGIN%/",
+            "applicationCategory": "DeveloperApplication",
+            "operatingSystem": "macOS, Windows, Linux",
+            "softwareVersion": "%APP_VERSION%",
+            "description": "Free, open-source database client for PostgreSQL, MySQL, SQL Server, MongoDB and Supabase on macOS, Windows and Linux. Rust core, not Electron.",
+            "downloadUrl": "https://github.com/MiguelBizzi/bizzi-db/releases/latest",
+            "license": "https://opensource.org/license/mit",
+            "isAccessibleForFree": true,
+            "sameAs": ["https://github.com/MiguelBizzi/bizzi-db"],
+            "author": {
+              "@type": "Person",
+              "name": "MiguelBizzi",
+              "url": "https://github.com/MiguelBizzi"
+            },
+            "offers": {
+              "@type": "Offer",
+              "price": "0",
+              "priceCurrency": "USD"
+            }
+          }
+        ]
       }
     </script>
   </head>

@@ -7,6 +7,18 @@ import { meta as esMeta } from '../src/locales/es/meta';
 const source = await Bun.file(new URL('../index.html', import.meta.url)).text();
 const ORIGIN = 'https://example.test';
 
+type JsonLdNode = Record<string, unknown>;
+
+function jsonLd(html: string): { '@graph': JsonLdNode[] } {
+  const scripts = [...html.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)];
+  expect(scripts).toHaveLength(1);
+  return JSON.parse(scripts[0]![1]!);
+}
+
+function appNode(html: string): JsonLdNode {
+  return jsonLd(html)['@graph'].find((node) => node['@type'] === 'SoftwareApplication')!;
+}
+
 function hreflangs(html: string): string[] {
   return [...html.matchAll(/hreflang="([^"]+)" href="([^"]+)"/g)].map((m) => `${m[1]} ${m[2]}`);
 }
@@ -19,9 +31,9 @@ describe('localizedHtml', () => {
     expect(html).toContain(`property="og:title"\n      content="${ptBRMeta.title}"`);
     expect(html).toContain(`name="twitter:title"\n      content="${ptBRMeta.title}"`);
     expect(html).toContain(`content="${ptBRMeta.description}"`);
-    expect(html).not.toContain('A local-first desktop client');
-    const ld = html.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/)![1]!;
-    expect(JSON.parse(ld.replace('%APP_VERSION%', '1.0.0')).description).toBe(ptBRMeta.description);
+    expect(html).not.toContain(enMeta.description);
+    expect(html).toContain('<meta property="og:locale" content="pt_BR" />');
+    expect(appNode(html).description).toBe(ptBRMeta.description);
   });
 
   test('links all alternates plus x-default on every page', () => {
@@ -36,10 +48,42 @@ describe('localizedHtml', () => {
     expect(hreflangs(localizedHtml(source, 'en', enMeta, ORIGIN))).toEqual(expected);
   });
 
-  test('English output differs from the source only by the alternate links', () => {
+  test('English output differs from the source only by the origin and the per-page tags', () => {
     const html = localizedHtml(source, 'en', enMeta, ORIGIN);
-    const withoutLinks = html.replace(/ {4}<link rel="alternate"[^\n]*\n/g, '');
-    expect(withoutLinks).toBe(source);
+    const withoutTags = html.replace(
+      / {4}<(?:link rel="(?:alternate|canonical)"|meta property="og:(?:url|locale)")[^\n]*\n/g,
+      '',
+    );
+    expect(withoutTags).toBe(source.replaceAll('%SITE_ORIGIN%', ORIGIN));
+  });
+
+  test.each([
+    ['en', enMeta, '/', 'en_US'],
+    ['pt-BR', ptBRMeta, '/pt-BR/', 'pt_BR'],
+    ['es', esMeta, '/es/', 'es_419'],
+  ] as const)('gives %s its own canonical, og:url and og:locale', (locale, meta, path, ogLocale) => {
+    const html = localizedHtml(source, locale, meta, ORIGIN);
+    expect(html.match(/rel="canonical"/g)).toHaveLength(1);
+    expect(html).toContain(`<link rel="canonical" href="${ORIGIN}${path}" />`);
+    expect(html).toContain(`<meta property="og:url" content="${ORIGIN}${path}" />`);
+    expect(html).toContain(`<meta property="og:locale" content="${ogLocale}" />`);
+  });
+
+  test('describes the site and the app in one JSON-LD graph', () => {
+    const graph = jsonLd(localizedHtml(source, 'es', esMeta, ORIGIN))['@graph'];
+    expect(graph.find((node) => node['@type'] === 'WebSite')).toMatchObject({
+      name: 'Bizzi DB',
+      alternateName: 'BizziDB',
+      url: `${ORIGIN}/`,
+    });
+    expect(graph.find((node) => node['@type'] === 'SoftwareApplication')).toMatchObject({
+      url: `${ORIGIN}/`,
+      description: esMeta.description,
+      license: 'https://opensource.org/license/mit',
+      sameAs: ['https://github.com/MiguelBizzi/bizzi-db'],
+      isAccessibleForFree: true,
+    });
+    expect(JSON.stringify(graph)).not.toMatch(/aggregateRating|"review"|FAQPage/);
   });
 });
 
@@ -49,8 +93,14 @@ describe('localizedHtml with unusual text', () => {
     const html = localizedHtml(source, 'es', meta, ORIGIN);
     expect(html).toContain("<title>Costs $&amp; more $' than $$ $`</title>");
     expect(html).toContain('content="Save $&amp; and $\' on $$ and $`"');
-    const ld = html.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/)![1]!;
-    expect(JSON.parse(ld.replace('%APP_VERSION%', '1.0.0')).description).toBe(meta.description);
+    expect(appNode(html).description).toBe(meta.description);
+  });
+
+  test('keeps a description containing </script> inside the JSON-LD', () => {
+    const meta = { title: 'T', description: 'Ends </script><script>alert(1)</script> here' };
+    const html = localizedHtml(source, 'es', meta, ORIGIN);
+    expect(appNode(html).description).toBe(meta.description);
+    expect(html).not.toContain('<script>alert');
   });
 
   test('inserts an origin containing $ patterns verbatim', () => {

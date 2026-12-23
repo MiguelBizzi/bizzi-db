@@ -12,12 +12,28 @@ const PAGE_META: Record<Locale, PageMeta> = { en: enMeta, 'pt-BR': ptBRMeta, es:
 // imports only its types; the Records below stay exhaustive over Locale.
 const DEFAULT_LOCALE: Locale = 'en';
 
-const PATHS: Record<Locale, string> = { en: '/', 'pt-BR': '/pt-BR/', es: '/es/' };
+export const PATHS: Record<Locale, string> = { en: '/', 'pt-BR': '/pt-BR/', es: '/es/' };
+
+const OG_LOCALES: Record<Locale, string> = { en: 'en_US', 'pt-BR': 'pt_BR', es: 'es_419' };
 
 const LOCALES = Object.keys(PATHS) as Locale[];
 
 function escapeAttribute(value: string): string {
   return value.replaceAll('&', '&amp;').replaceAll('"', '&quot;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
+}
+
+// `<` is escaped so that text containing `</script>` cannot end the JSON-LD script.
+function jsonString(value: string): string {
+  return JSON.stringify(value).replaceAll('<', '\\u003c');
+}
+
+function pageTags(locale: Locale, origin: string): string {
+  const url = `${origin}${PATHS[locale]}`;
+  return [
+    `    <link rel="canonical" href="${url}" />\n`,
+    `    <meta property="og:url" content="${url}" />\n`,
+    `    <meta property="og:locale" content="${OG_LOCALES[locale]}" />\n`,
+  ].join('');
 }
 
 function alternateLinks(origin: string): string {
@@ -46,8 +62,8 @@ export function localizedHtml(html: string, locale: Locale, meta: PageMeta, orig
     out = replaceRequired(out, '<html lang="en"', `<html lang="${locale}"`, 'the <html lang="en"> tag');
     out = replaceRequired(
       out,
-      `"description": ${JSON.stringify(enMeta.description)}`,
-      `"description": ${JSON.stringify(meta.description)}`,
+      `"description": ${jsonString(enMeta.description)}`,
+      `"description": ${jsonString(meta.description)}`,
       'the JSON-LD description',
     );
     out = replaceRequired(out, escapeAttribute(enMeta.title), escapeAttribute(meta.title), 'the page title');
@@ -58,7 +74,8 @@ export function localizedHtml(html: string, locale: Locale, meta: PageMeta, orig
       'the meta description',
     );
   }
-  return replaceRequired(out, '  </head>', `${alternateLinks(origin)}  </head>`, 'the </head> insertion point');
+  out = replaceRequired(out, '%SITE_ORIGIN%', origin, 'the %SITE_ORIGIN% placeholder');
+  return replaceRequired(out, '  </head>', `${pageTags(locale, origin)}${alternateLinks(origin)}  </head>`, 'the </head> insertion point');
 }
 
 // Vite emits one index.html; the other locales are rewritten copies of it served at /<locale>/.
