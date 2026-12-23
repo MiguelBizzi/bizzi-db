@@ -71,12 +71,15 @@ function fetchLatest(): Promise<LatestRelease> {
 
 /** The newest published GitHub release, falling back to the version this site was built with. */
 export function useLatestRelease(): LatestRelease {
-  const [release, setRelease] = useState<LatestRelease>(
-    () => readCache() ?? FALLBACK,
-  );
+  // Reading the cache here instead of in the effect would not match the prerendered HTML.
+  const [release, setRelease] = useState<LatestRelease>(FALLBACK);
 
   useEffect(() => {
-    if (release.live) return;
+    const cached = readCache();
+    if (cached) {
+      setRelease(cached);
+      return;
+    }
     let cancelled = false;
     fetchLatest().then((next) => {
       if (!cancelled) setRelease(next);
@@ -84,7 +87,7 @@ export function useLatestRelease(): LatestRelease {
     return () => {
       cancelled = true;
     };
-  }, [release.live]);
+  }, []);
 
   return release;
 }

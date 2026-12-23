@@ -1,12 +1,11 @@
-import { useMemo } from 'react';
 import { Apple, Download, Monitor, Terminal } from 'lucide-react';
 import { useI18n } from '../i18n';
 import {
-  detectPreferredPlatform,
   downloadPlatforms,
   type DownloadPlatformId,
 } from '../lib/site';
 import { useLatestRelease } from '../lib/useLatestRelease';
+import { usePreferredPlatform } from '../lib/usePreferredPlatform';
 
 const ICONS: Record<DownloadPlatformId, typeof Apple> = {
   macos: Apple,
@@ -21,13 +20,7 @@ export function DownloadButtons({
 }) {
   const { version } = useLatestRelease();
   const { t } = useI18n();
-  const preferred = useMemo(
-    () =>
-      detectPreferredPlatform(
-        typeof navigator === 'undefined' ? '' : navigator.userAgent,
-      ),
-    [],
-  );
+  const preferred = usePreferredPlatform();
 
   const padding =
     size === 'sm' ? 'px-3 py-1.5 text-xs' : 'px-4 py-2.5 text-sm';

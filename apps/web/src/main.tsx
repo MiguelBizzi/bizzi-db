@@ -1,6 +1,6 @@
 import { loadStoredLocale } from '@db/i18n';
 import { StrictMode } from 'react';
-import { createRoot } from 'react-dom/client';
+import { createRoot, hydrateRoot } from 'react-dom/client';
 import App from './App';
 import { I18nProvider } from './i18n';
 import { localeFromPath, rootRedirect } from './lib/localeRoute';
@@ -17,11 +17,15 @@ if (redirect) {
 } else {
   const locale = localeFromPath(location.pathname) ?? 'en';
   document.documentElement.lang = locale;
-  createRoot(document.getElementById('root')!).render(
+  const root = document.getElementById('root')!;
+  const app = (
     <StrictMode>
       <I18nProvider locale={locale}>
         <App />
       </I18nProvider>
-    </StrictMode>,
+    </StrictMode>
   );
+  // `vite dev` serves an empty root; only built pages are prerendered.
+  if (root.hasChildNodes()) hydrateRoot(root, app);
+  else createRoot(root).render(app);
 }

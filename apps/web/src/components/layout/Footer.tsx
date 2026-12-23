@@ -43,7 +43,8 @@ export function Footer() {
         </div>
 
         <div className="font-mono text-[11px] text-center sm:text-right">
-          © {new Date().getFullYear()} {PRODUCT_NAME}
+          {/* The page may be opened in a later year than the one it was prerendered in. */}
+          © <span suppressHydrationWarning>{new Date().getFullYear()}</span> {PRODUCT_NAME}
         </div>
 
         <div className="sm:col-span-3">

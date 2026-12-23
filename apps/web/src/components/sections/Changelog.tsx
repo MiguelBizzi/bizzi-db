@@ -165,6 +165,8 @@ function Card({
           )}
           <time
             dateTime={entry.date}
+            // The browser's date wording can differ from the one the page was prerendered with.
+            suppressHydrationWarning
             className="font-mono text-xs text-muted-foreground sm:ml-auto"
           >
             {formatDate(entry.date)}
@@ -311,7 +313,7 @@ export function Changelog() {
               </div>
             </div>
 
-            <p className="text-xs font-mono text-muted-foreground">
+            <p className="text-xs font-mono text-muted-foreground" suppressHydrationWarning>
               {t('changelog.since', { date: formatDate(FIRST_RELEASE_DATE) })} ·{' '}
               <a
                 href={ALL_RELEASES_URL}
