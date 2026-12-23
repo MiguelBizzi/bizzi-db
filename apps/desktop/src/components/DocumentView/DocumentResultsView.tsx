@@ -6,7 +6,7 @@ import { flattenTree, treeKey, type TreeRow } from '../../lib/document/docTree';
 import { resultDocuments, resultExportFile, resultSummary } from '../../lib/document/documentResults';
 import { invokeErrorMessage } from '../../lib/invokeError';
 import { toast } from '../../lib/toast';
-import { useAppearance } from '../../lib/appearance/appearance';
+import { useAppearanceValue } from '../../lib/appearance/appearance';
 import { documentRowHeight } from '../../lib/gridMetrics';
 import { useI18n, type T } from '../../i18n';
 import { QueryErrorCard } from '../SqlEditor/QueryErrorCard';
@@ -33,7 +33,7 @@ function ReadOnlyTree({ result }: { result: DocumentCommandResult }) {
   const [toggled, setToggled] = useState<ReadonlySet<string>>(NO_TOGGLES);
   const documents = useMemo(() => resultDocuments(result), [result]);
   const rows = useMemo(() => flattenTree(documents, toggled, t), [documents, toggled, t]);
-  const rowHeight = documentRowHeight(useAppearance().preferences.codeSize);
+  const rowHeight = documentRowHeight(useAppearanceValue((preferences) => preferences.codeSize));
   const range = useGridWindow({
     portRef,
     rowCount: rows.length,

@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
 import { motion, useIsPresent } from 'motion/react';
 import {
   Accessibility,
@@ -11,7 +11,8 @@ import {
 } from 'lucide-react';
 import { useI18n } from '../../i18n';
 import { fade } from '../../lib/motion';
-import { isSettingsDismissKey } from '../../lib/settings/dismiss';
+import { escapeSteps, isSettingsDismissKey } from '../../lib/settings/dismiss';
+import { EscapeStepsContext } from '../../lib/settings/escapeStep';
 import { adjacentSection, groupedSections, sectionStep, type SettingsSectionId } from '../../lib/settings/sections';
 import { OverlayPresence } from '../ui/OverlayPresence';
 
@@ -37,6 +38,7 @@ interface SettingsPageBodyProps {
 function SettingsPageBody({ section, overlayOpen, onSelectSection, onClose, renderSection }: SettingsPageBodyProps) {
   const { t } = useI18n();
   const isPresent = useIsPresent();
+  const [steps] = useState(escapeSteps);
   const itemRefs = useRef<Partial<Record<SettingsSectionId, HTMLButtonElement | null>>>({});
 
   useLayoutEffect(() => {
@@ -52,11 +54,11 @@ function SettingsPageBody({ section, overlayOpen, onSelectSection, onClose, rend
       event.preventDefault();
       // Closing uncovers the workspace at once, and its drawers also listen here for Escape.
       event.stopImmediatePropagation();
-      onClose();
+      if (!steps.run()) onClose();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [isPresent, overlayOpen, onClose]);
+  }, [isPresent, overlayOpen, onClose, steps]);
 
   const onNavKeyDown = (event: ReactKeyboardEvent) => {
     const step = sectionStep(event.key);
@@ -133,7 +135,7 @@ function SettingsPageBody({ section, overlayOpen, onSelectSection, onClose, rend
           <p className="mt-2 mb-8 text-xs leading-relaxed text-muted-foreground">
             {t(`settings.sections.${section}.description`)}
           </p>
-          {renderSection(section)}
+          <EscapeStepsContext value={steps}>{renderSection(section)}</EscapeStepsContext>
         </div>
       </div>
     </motion.section>

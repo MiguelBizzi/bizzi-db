@@ -175,7 +175,7 @@ export function deriveTokens(palette: ThemePalette, mode: Mode): Record<Token, s
 
 export type StatusFamily = 'emerald' | 'amber' | 'rose' | 'red' | 'sky' | 'blue' | 'purple' | 'indigo';
 
-const STATUS_FAMILIES: Record<Status, readonly StatusFamily[]> = {
+export const STATUS_FAMILIES: Record<Status, readonly StatusFamily[]> = {
   success: ['emerald'],
   warning: ['amber'],
   danger: ['rose', 'red'],

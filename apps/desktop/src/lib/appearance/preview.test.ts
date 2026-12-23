@@ -4,8 +4,8 @@ import { cssVariables } from '../indexCss.testing';
 import { parseColor } from './color';
 import { fontStack } from './fonts';
 import { PRESETS } from './presets';
-import { previewVars } from './preview';
-import { TOKENS, type Mode, type Theme } from './theme';
+import { previewVars, statusColor } from './preview';
+import { STATUS, TOKENS, type Mode, type Theme } from './theme';
 
 const MODES: Mode[] = ['light', 'dark'];
 const preset = (id: string) => PRESETS.find((theme) => theme.id === id)!;
@@ -63,6 +63,21 @@ describe('previewVars', () => {
     const vars = previewVars(preset('cobalt'), 'dark');
     expect(vars['--ui-scale']).toBeUndefined();
     expect(vars['--text-data']).toBeUndefined();
+  });
+});
+
+describe('statusColor', () => {
+  test('without an override, is the shade the app draws, in a form parseColor reads', () => {
+    const { light, dark } = preset('grove');
+    expect(statusColor(light, 'light', 'success')).toBe(cssVariables(':root:not(.dark)')['color-emerald-400']!);
+    expect(tailwind('--color-emerald-400')).toBe('oklch(76.5% 0.177 163.223)');
+    expect(parseColor(statusColor(dark, 'dark', 'success'))).toEqual({ l: 0.765, c: 0.177, h: 163.223 });
+    for (const mode of MODES) for (const status of STATUS) expect(parseColor(statusColor(preset('grove')[mode], mode, status))).not.toBeNull();
+  });
+
+  test('with one, is the color that was chosen', () => {
+    const palette = { ...preset('grove').dark, overrides: { warning: '#ffaa00' } };
+    expect(statusColor(palette, 'dark', 'warning')).toBe('#ffaa00');
   });
 });
 

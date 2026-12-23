@@ -1,6 +1,16 @@
 import colors from 'tailwindcss/colors';
 import { fontStack } from './fonts';
-import { deriveTokens, statusRamp, statusVars, type Mode, type StatusFamily, type Theme } from './theme';
+import {
+  deriveTokens,
+  STATUS_FAMILIES,
+  statusRamp,
+  statusVars,
+  type Mode,
+  type Status,
+  type StatusFamily,
+  type Theme,
+  type ThemePalette,
+} from './theme';
 
 // The hues of the light ramp in index.css. A preview cannot inherit that ramp: it is only there
 // while the page itself is light.
@@ -29,6 +39,15 @@ function defaultStatusVars(mode: Mode): Record<string, string> {
     }
   }
   return vars;
+}
+
+/** The chosen color, or the default shade the app uses for text and icons. */
+export function statusColor(palette: ThemePalette, mode: Mode, status: Status): string {
+  const chosen = palette.overrides?.[status];
+  if (chosen !== undefined) return chosen;
+  const shade = defaultStatusVars(mode)[`--color-${STATUS_FAMILIES[status][0]}-400`]!;
+  // Tailwind writes the lightness as a percentage, which themes do not use.
+  return shade.replace(/([\d.]+)%/, (_, percent) => String(Number(percent) / 100));
 }
 
 /**

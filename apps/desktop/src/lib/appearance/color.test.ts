@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { contrast, formatOklch, mix, parseColor, readable, toHex, type Oklch } from './color';
+import { contrast, formatOklch, mix, parseColor, parseHexInput, readable, toHex, type Oklch } from './color';
 
 const white: Oklch = { l: 1, c: 0, h: 0 };
 const black: Oklch = { l: 0, c: 0, h: 0 };
@@ -19,6 +19,17 @@ describe('parseColor', () => {
   test('rejects everything else', () => {
     for (const value of ['', 'red; } body {', 'red', '#ff', '#ffff', 'oklch(0.5 0.1)', 'oklch(0.5 0.1 200 / 50%)', '#fff; x'])
       expect(parseColor(value)).toBeNull();
+  });
+});
+
+describe('parseHexInput', () => {
+  test('reads what people type or paste, as six lowercase digits', () => {
+    for (const text of ['#aabbcc', 'AABBCC', ' #abc ', 'abc']) expect(parseHexInput(text)).toBe('#aabbcc');
+  });
+
+  test('rejects the rest', () => {
+    for (const text of ['', '#', '#ab', '#abcd', '#abcde', '#abcdef0', '#ggg', 'red', 'oklch(0.5 0.1 200)'])
+      expect(parseHexInput(text)).toBeNull();
   });
 });
 

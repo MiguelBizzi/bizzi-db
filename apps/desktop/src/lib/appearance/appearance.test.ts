@@ -15,6 +15,9 @@ function setup({ stored = {}, systemDark = true, broken = false }: Setup = {}) {
   const storage = fakeStorage(stored);
   const native: (string | null)[] = [];
   const frames: (() => void)[] = [];
+  const writes: string[] = [];
+  const page = new EventTarget();
+  let timer: { run: () => void; ms: number } | null = null;
   const failing = {
     getItem: () => {
       throw new Error('denied');
@@ -25,16 +28,38 @@ function setup({ stored = {}, systemDark = true, broken = false }: Setup = {}) {
   };
   const appearance = createAppearance({
     root,
-    storage: broken ? failing : storage,
+    storage: broken
+      ? failing
+      : {
+          getItem: storage.getItem,
+          setItem: (key, value) => {
+            writes.push(key);
+            storage.setItem(key, value);
+          },
+        },
     systemDark: media,
     setNativeTheme: (theme) => native.push(theme),
     nextFrame: (callback) => frames.push(callback),
+    page,
+    delay: (run, ms) => {
+      const own = { run, ms };
+      timer = own;
+      return () => {
+        if (timer === own) timer = null;
+      };
+    },
   });
   appearance.start();
   const runFrame = () => frames.splice(0).forEach((callback) => callback());
   const set = (mode: ModePreference, themeId = 'bizzi') =>
     appearance.update((current) => ({ ...current, mode, themeId }));
-  return { appearance, root, media, storage, native, set, runFrame };
+  const runTimer = () => {
+    const due = timer;
+    timer = null;
+    due?.run();
+  };
+  const waiting = () => timer?.ms ?? null;
+  return { appearance, root, media, storage, native, set, runFrame, writes, page, runTimer, waiting };
 }
 
 describe('createAppearance', () => {
@@ -155,5 +180,104 @@ describe('createAppearance', () => {
     expect(root.attributes.has('data-theme-switching')).toBe(true);
     runFrame();
     expect(root.attributes.has('data-theme-switching')).toBe(false);
+  });
+
+  test('tells the native window only when its theme changes', () => {
+    const { native, set, appearance } = setup();
+    set('dark', 'grove');
+    set('dark', 'clay');
+    appearance.setPreviewMode('light');
+    set('dark', 'grove');
+    appearance.setPreviewMode(null);
+    expect(native).toEqual(['dark', 'light', 'dark']);
+  });
+
+  test('setting the preview it already has does nothing', () => {
+    const { appearance } = setup();
+    let notified = 0;
+    appearance.subscribe(() => notified++);
+    appearance.setPreviewMode(null);
+    appearance.setPreviewMode('light');
+    appearance.setPreviewMode('light');
+    expect(notified).toBe(1);
+  });
+
+  test('a change that returns the same preferences does nothing', () => {
+    const { appearance, writes } = setup();
+    let notified = 0;
+    appearance.subscribe(() => notified++);
+    writes.length = 0;
+    appearance.update((current) => current);
+    expect([notified, writes]).toEqual([0, []]);
+  });
+});
+
+describe('saving while editing', () => {
+  const editing = () => {
+    const context = setup();
+    const drag = (themeId: string) =>
+      context.appearance.update((current) => ({ ...current, themeId }), { saveLater: true });
+    const storedTheme = () => JSON.parse(context.storage.data[APPEARANCE_KEY] ?? '{}').themeId;
+    const bootBackground = () => JSON.parse(context.storage.data[APPEARANCE_BOOT_KEY]!).dark['--background'];
+    context.set('dark', 'clay');
+    context.writes.length = 0;
+    return { ...context, drag, storedTheme, bootBackground };
+  };
+  const background = (themeId: string) =>
+    resolveAppearance({ ...DEFAULT_APPEARANCE, themeId }, 'dark').vars['--background'];
+
+  test('applies at once and writes once, 150 ms after the last change', () => {
+    const { drag, root, writes, runTimer, waiting, storedTheme, bootBackground } = editing();
+    drag('grove');
+    drag('harbor');
+    expect(root.vars['--background']).toBe(background('harbor'));
+    expect(writes).toEqual([]);
+    expect(waiting()).toBe(150);
+    runTimer();
+    expect(writes).toEqual([APPEARANCE_KEY, APPEARANCE_BOOT_KEY]);
+    expect(storedTheme()).toBe('harbor');
+    expect(bootBackground()).toBe(background('harbor'));
+  });
+
+  test('flush writes what is waiting, once', () => {
+    const { drag, appearance, writes, runTimer, storedTheme } = editing();
+    drag('grove');
+    appearance.flush();
+    expect(storedTheme()).toBe('grove');
+    writes.length = 0;
+    appearance.flush();
+    runTimer();
+    expect(writes).toEqual([]);
+  });
+
+  test('leaving the page writes what is waiting', () => {
+    const { drag, page, storedTheme, writes } = editing();
+    page.dispatchEvent(new Event('pagehide'));
+    expect(writes).toEqual([]);
+    drag('grove');
+    page.dispatchEvent(new Event('pagehide'));
+    expect(storedTheme()).toBe('grove');
+  });
+
+  test('an immediate change replaces a waiting one, which cannot come back', () => {
+    const { drag, set, runTimer, waiting, writes, storedTheme, bootBackground } = editing();
+    drag('grove');
+    set('dark', 'harbor');
+    expect(waiting()).toBeNull();
+    expect(writes).toEqual([APPEARANCE_KEY, APPEARANCE_BOOT_KEY]);
+    runTimer();
+    expect(storedTheme()).toBe('harbor');
+    expect(bootBackground()).toBe(background('harbor'));
+  });
+
+  test('a preview or a system change does not write the boot record ahead of the preferences', () => {
+    const { drag, appearance, media, set, writes } = editing();
+    set('system', 'clay');
+    writes.length = 0;
+    drag('grove');
+    appearance.setPreviewMode('light');
+    appearance.setPreviewMode(null);
+    media.change(false);
+    expect(writes).toEqual([]);
   });
 });

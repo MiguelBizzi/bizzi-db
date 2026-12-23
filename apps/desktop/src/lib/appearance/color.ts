@@ -71,6 +71,13 @@ export function parseColor(value: string): Oklch | null {
   return color.l <= 1 && color.c <= MAX_CHROMA ? color : null;
 }
 
+/** Reads a hex color as typed or pasted, with or without the `#`. */
+export function parseHexInput(text: string): string | null {
+  const digits = text.trim().replace(/^#/, '');
+  const color = parseColor(`#${digits}`);
+  return color && toHex(color);
+}
+
 export function formatOklch({ l, c, h }: Oklch): string {
   return `oklch(${round(l)} ${round(c)} ${round(h)})`;
 }

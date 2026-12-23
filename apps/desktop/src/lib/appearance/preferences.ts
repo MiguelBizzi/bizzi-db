@@ -42,7 +42,7 @@ export const DEFAULT_APPEARANCE: AppearancePreferences = {
   codeSize: CODE_SIZE.default,
 };
 
-const COLOR_NAMES: readonly (Token | Status)[] = [...TOKENS, ...STATUS];
+export const COLOR_NAMES: readonly (Token | Status)[] = [...TOKENS, ...STATUS];
 
 type Stored = Record<string, unknown>;
 

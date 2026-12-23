@@ -98,7 +98,7 @@ import {
   fitColumnWidths,
 } from "../../lib/gridWindow";
 import { gridMetrics } from "../../lib/gridMetrics";
-import { useAppearance } from "../../lib/appearance/appearance";
+import { useAppearanceValue } from "../../lib/appearance/appearance";
 import { codeFontStack } from "../../lib/appearance/preferences";
 import {
   editingCellWidth,
@@ -536,12 +536,12 @@ export const TableDataGrid: React.FC<TableDataGridProps> = ({
 
   // Only rows and columns near the viewport are mounted, so column widths
   // are computed from the data instead of measured from a full table.
-  const { preferences } = useAppearance();
-  const { codeSize } = preferences;
+  const codeSize = useAppearanceValue((preferences) => preferences.codeSize);
+  const codeFont = useAppearanceValue(codeFontStack);
   const metrics = useMemo(() => gridMetrics(codeSize), [codeSize]);
   const { rowHeight, headerHeight, typeCharWidth } = metrics;
   const rowStyle = useMemo<React.CSSProperties>(() => ({ height: rowHeight }), [rowHeight]);
-  const charWidth = useMonoCharWidth(`${codeSize}px ${codeFontStack(preferences)}`);
+  const charWidth = useMonoCharWidth(`${codeSize}px ${codeFont}`);
   const baseColumnWidths = useMemo(
     () =>
       estimateColumnWidths(visibleColumns, rows, {

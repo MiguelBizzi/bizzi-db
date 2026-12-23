@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { isSettingsDismissKey, workspaceFocusReturner } from './dismiss';
+import { escapeSteps, isSettingsDismissKey, workspaceFocusReturner } from './dismiss';
 
 const target = (text: boolean) => ({ closest: () => (text ? {} : null) }) as unknown as EventTarget;
 
@@ -16,6 +16,38 @@ describe('isSettingsDismissKey', () => {
   test('an Escape that closed a menu or belongs to a text field does not', () => {
     expect(isSettingsDismissKey({ key: 'Escape', defaultPrevented: true, target: target(false) })).toBe(false);
     expect(isSettingsDismissKey({ key: 'Escape', defaultPrevented: false, target: target(true) })).toBe(false);
+  });
+});
+
+test('an Escape in a color field may close its picker, so it does not leave Settings', () => {
+  const field = { closest: (selector: string) => (selector === 'input[type=color]' ? {} : null) };
+  const event = { key: 'Escape', defaultPrevented: false, target: field as unknown as EventTarget };
+  expect(isSettingsDismissKey(event)).toBe(false);
+});
+
+describe('escapeSteps', () => {
+  test('the newest step takes Escape, and hands it back when it goes', () => {
+    const steps = escapeSteps();
+    const log: string[] = [];
+    expect(steps.run()).toBe(false);
+    const leaveEditor = steps.push(() => log.push('editor'));
+    const leaveDialog = steps.push(() => log.push('dialog'));
+    expect(steps.run()).toBe(true);
+    leaveDialog();
+    steps.run();
+    leaveEditor();
+    expect(steps.run()).toBe(false);
+    expect(log).toEqual(['dialog', 'editor']);
+  });
+
+  test('a step under another can go first', () => {
+    const steps = escapeSteps();
+    const log: string[] = [];
+    const leaveEditor = steps.push(() => log.push('editor'));
+    steps.push(() => log.push('dialog'));
+    leaveEditor();
+    steps.run();
+    expect(log).toEqual(['dialog']);
   });
 });
 

@@ -26,7 +26,17 @@ interface AppearanceEnvironment {
   // null hands the window back to the system theme.
   setNativeTheme: (theme: Mode | null) => void;
   nextFrame?: (callback: () => void) => void;
+  page?: { addEventListener(type: 'pagehide', listener: () => void): void };
+  // Returns what cancels it.
+  delay?: (callback: () => void, ms: number) => () => void;
 }
+
+interface UpdateOptions {
+  /** For a run of changes, such as dragging in a color picker: only the storage write waits. */
+  saveLater?: boolean;
+}
+
+const SAVE_DELAY_MS = 150;
 
 const SWITCHING = 'data-theme-switching';
 
@@ -36,6 +46,11 @@ export function createAppearance({
   systemDark,
   setNativeTheme,
   nextFrame = (callback) => requestAnimationFrame(callback),
+  page,
+  delay = (callback, ms) => {
+    const timer = setTimeout(callback, ms);
+    return () => clearTimeout(timer);
+  },
 }: AppearanceEnvironment) {
   const read = (key: string): string | null => {
     try {
@@ -66,9 +81,35 @@ export function createAppearance({
   let preview: Mode | null = null;
   let written = bootVarNames();
   let applied = 0;
+  let nativeTheme: Mode | null | undefined;
+  let cancelSave: (() => void) | null = null;
   const listeners = new Set<() => void>();
 
   const getMode = (): Mode => preview ?? resolveMode(preferences.mode, systemDark.matches);
+
+  function writeBoot(): void {
+    write(APPEARANCE_BOOT_KEY, {
+      mode: preferences.mode,
+      light: resolveAppearance(preferences, 'light').vars,
+      dark: resolveAppearance(preferences, 'dark').vars,
+    });
+  }
+
+  function save(): void {
+    cancelSave?.();
+    cancelSave = null;
+    write(APPEARANCE_KEY, preferences);
+    writeBoot();
+  }
+
+  function saveLater(): void {
+    cancelSave?.();
+    cancelSave = delay(save, SAVE_DELAY_MS);
+  }
+
+  function flush(): void {
+    if (cancelSave) save();
+  }
 
   function apply(): void {
     const mode = getMode();
@@ -86,12 +127,9 @@ export function createAppearance({
       })
     );
 
-    setNativeTheme(preview ?? (preferences.mode === 'system' ? null : preferences.mode));
-    write(APPEARANCE_BOOT_KEY, {
-      mode: preferences.mode,
-      light: resolveAppearance(preferences, 'light').vars,
-      dark: resolveAppearance(preferences, 'dark').vars,
-    });
+    const native = preview ?? (preferences.mode === 'system' ? null : preferences.mode);
+    if (native !== nativeTheme) setNativeTheme(native);
+    nativeTheme = native;
     listeners.forEach((listener) => listener());
   }
 
@@ -104,12 +142,17 @@ export function createAppearance({
         listeners.delete(listener);
       };
     },
-    update(change: (current: AppearancePreferences) => AppearancePreferences): void {
-      preferences = change(preferences);
-      write(APPEARANCE_KEY, preferences);
+    update(change: (current: AppearancePreferences) => AppearancePreferences, options: UpdateOptions = {}): void {
+      const next = change(preferences);
+      if (next === preferences) return;
+      preferences = next;
       apply();
+      if (options.saveLater) saveLater();
+      else save();
     },
+    flush,
     setPreviewMode(mode: Mode | null): void {
+      if (mode === preview) return;
       preview = mode;
       apply();
     },
@@ -117,7 +160,9 @@ export function createAppearance({
       systemDark.addEventListener('change', () => {
         if (preview === null && preferences.mode === 'system') apply();
       });
+      page?.addEventListener('pagehide', flush);
       apply();
+      writeBoot();
     },
   };
 }
@@ -151,6 +196,7 @@ function appearance() {
     storage: browserStorage(),
     systemDark: window.matchMedia('(prefers-color-scheme: dark)'),
     setNativeTheme: setWindowTheme,
+    page: window,
   }));
 }
 
@@ -158,8 +204,16 @@ export function getAppearance(): AppearancePreferences {
   return appearance().get();
 }
 
-export function updateAppearance(change: (current: AppearancePreferences) => AppearancePreferences): void {
-  appearance().update(change);
+export function updateAppearance(
+  change: (current: AppearancePreferences) => AppearancePreferences,
+  options?: UpdateOptions
+): void {
+  appearance().update(change, options);
+}
+
+/** Writes a change made with `saveLater` that is still waiting. */
+export function flushAppearance(): void {
+  appearance().flush();
 }
 
 export function setPreviewMode(mode: Mode | null): void {
@@ -176,6 +230,14 @@ function subscribe(listener: () => void): () => void {
 
 function getMode(): Mode {
   return appearance().getMode();
+}
+
+/**
+ * One value from the preferences. The component renders only when that value changes, not on every
+ * step of a color being dragged, so `select` must return a primitive.
+ */
+export function useAppearanceValue<T extends string | number | null>(select: (preferences: AppearancePreferences) => T): T {
+  return useSyncExternalStore(subscribe, () => select(getAppearance()));
 }
 
 export function useAppearance(): {
