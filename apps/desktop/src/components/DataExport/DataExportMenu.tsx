@@ -197,8 +197,9 @@ function RowExportMenu({
     };
   });
 
+  const covered = useWorkspaceCovered();
   useEffect(() => {
-    if (!open) return;
+    if (!open || covered) return;
     const onPointer = (event: MouseEvent) => {
       if (!rootRef.current?.contains(event.target as Node)) setOpen(null);
     };
@@ -211,9 +212,8 @@ function RowExportMenu({
       document.removeEventListener('mousedown', onPointer);
       document.removeEventListener('keydown', onKey);
     };
-  }, [open]);
+  }, [open, covered]);
 
-  const covered = useWorkspaceCovered();
   useEffect(() => {
     if (covered) return;
     const onKey = (event: KeyboardEvent) => {
@@ -328,8 +328,9 @@ function DocumentExportMenu({ documentTarget, exportTriggerRef }: DocumentExport
     };
   });
 
+  const covered = useWorkspaceCovered();
   useEffect(() => {
-    if (!open) return;
+    if (!open || covered) return;
     const onPointer = (event: MouseEvent) => {
       if (!rootRef.current?.contains(event.target as Node)) setOpen(false);
     };
@@ -342,7 +343,7 @@ function DocumentExportMenu({ documentTarget, exportTriggerRef }: DocumentExport
       document.removeEventListener('mousedown', onPointer);
       document.removeEventListener('keydown', onKey);
     };
-  }, [open]);
+  }, [open, covered]);
 
   return (
     <div ref={rootRef} className="relative">

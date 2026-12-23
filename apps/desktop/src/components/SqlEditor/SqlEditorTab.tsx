@@ -42,6 +42,7 @@ import {
   readResultsFraction,
   writeResultsFraction,
 } from '../../lib/sqlEditorLayout';
+import { useWorkspaceCovered } from '../../lib/settings/workspaceCovered';
 
 interface SqlEditorTabProps {
   /** True when this tab is the active tab of the focused pane; menu runs then go to this editor. */
@@ -342,8 +343,9 @@ export const SqlEditorTab: React.FC<SqlEditorTabProps> = ({
     scopeRef.current?.setContext({ modalOpen: isSaveModalOpen });
   }, [isSaveModalOpen]);
 
+  const covered = useWorkspaceCovered();
   useEffect(() => {
-    if (!runMenuOpen) return;
+    if (!runMenuOpen || covered) return;
     const onPointer = (event: MouseEvent) => {
       if (!runMenuRef.current?.contains(event.target as Node)) setRunMenuOpen(false);
     };
@@ -356,7 +358,7 @@ export const SqlEditorTab: React.FC<SqlEditorTabProps> = ({
       document.removeEventListener('mousedown', onPointer);
       document.removeEventListener('keydown', onKey);
     };
-  }, [runMenuOpen]);
+  }, [runMenuOpen, covered]);
 
   const handleFormatQuery = () => {
     try {

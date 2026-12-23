@@ -34,7 +34,7 @@ import { UpdatesSection } from "./components/Settings/UpdatesSection";
 import { ShortcutsModal } from "./components/Modals/ShortcutsModal";
 import { WhatsNewDrawer } from "./components/Modals/WhatsNewDrawer";
 import type { ChangelogEntry } from "./lib/changelog";
-import { focusReturner } from "./lib/settings/dismiss";
+import { workspaceFocusReturner } from "./lib/settings/dismiss";
 import { SETTINGS_SECTIONS, type SettingsSectionId } from "./lib/settings/sections";
 import { WorkspaceCoveredContext } from "./lib/settings/workspaceCovered";
 import {
@@ -423,11 +423,13 @@ export default function App() {
     useState<SettingsSectionId>(SETTINGS_SECTIONS[0].id);
   const isSettingsOpen = settingsSection !== null;
   const closeSettings = useCallback(() => setSettingsSection(null), []);
+  /**
+   * Kept while the workspace is in use: when Settings opens from the palette or the navbar, the
+   * focus has already left the workspace.
+   */
   const returnFocusRef = useRef<(() => void) | null>(null);
   useLayoutEffect(() => {
-    if (isSettingsOpen) return;
-    returnFocusRef.current?.();
-    returnFocusRef.current = null;
+    if (!isSettingsOpen) returnFocusRef.current?.();
   }, [isSettingsOpen]);
   const [isKeychainAvailable, setIsKeychainAvailable] = useState<
     boolean | null
@@ -1833,7 +1835,14 @@ export default function App() {
     }
   };
 
+  const openActivityLog = () => {
+    closeSettings();
+    setIsPendingChangesOpen(false);
+    setIsActivityLogOpen(true);
+  };
+
   const openPendingChanges = () => {
+    closeSettings();
     setIsActivityLogOpen(false);
     setPendingError(null);
     setPendingConfirm(null);
@@ -3442,11 +3451,9 @@ export default function App() {
     setIsActivityLogOpen(false);
     setIsPendingChangesOpen(false);
     if (isSettingsOpen) return;
-    const active = document.activeElement as HTMLElement | null;
-    returnFocusRef.current = focusReturner(active);
     // An element that turns inert can lose the focus without a blur event, and a cell editor
     // stages its value on blur.
-    active?.blur();
+    (document.activeElement as HTMLElement | null)?.blur();
     setSettingsSection(lastSettingsSection);
   };
 
@@ -3550,7 +3557,7 @@ export default function App() {
       "view.platform": openPlatformOverview,
       "view.dashboard": openDashboard,
       "view.metrics": openMetrics,
-      "view.activity": () => setIsActivityLogOpen(true),
+      "view.activity": openActivityLog,
       "view.nextTab": () =>
         selectFocusedPaneTab((ids, active) => adjacentTabId(ids, active, 1)),
       "view.prevTab": () =>
@@ -3594,10 +3601,7 @@ export default function App() {
             void handleOpenConnection(id);
           }}
           onOpenCommandPalette={() => setIsCommandPaletteOpen(true)}
-          onOpenActivityLog={() => {
-            setIsPendingChangesOpen(false);
-            setIsActivityLogOpen(true);
-          }}
+          onOpenActivityLog={openActivityLog}
           onOpenPendingChanges={relationalConnection ? openPendingChanges : undefined}
           onOpenNewConnection={() => openNewConnection()}
           onOpenMetrics={relationalConnection ? openMetrics : undefined}
@@ -3614,6 +3618,11 @@ export default function App() {
             {/* Isolated while covered: its drawers have a higher z-index than Settings. */}
             <div
               inert={isSettingsOpen}
+              onFocusCapture={(event) => {
+                returnFocusRef.current =
+                  workspaceFocusReturner(event.currentTarget, event.target) ??
+                  returnFocusRef.current;
+              }}
               className={`flex-1 min-h-0 flex flex-col ${isSettingsOpen ? "isolate" : ""}`}
             >
               {showPicker ? (
@@ -3843,10 +3852,7 @@ export default function App() {
           }
           onOpenDashboard={dashboardRef ? openDashboard : undefined}
           onOpenMetrics={relationalConnection ? openMetrics : undefined}
-          onOpenActivityLog={() => {
-            setIsPendingChangesOpen(false);
-            setIsActivityLogOpen(true);
-          }}
+          onOpenActivityLog={openActivityLog}
           onOpenPendingChanges={relationalConnection ? openPendingChanges : undefined}
           onOpenNewQuery={() => handleOpenNewQueryTab()}
           onSelectRoutine={(routine) => handleOpenRoutine(routine)}

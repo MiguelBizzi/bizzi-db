@@ -4,6 +4,7 @@ import { Popover } from '../ui/Popover';
 import { Columns, Search } from 'lucide-react';
 import { Checkbox } from '../ui/Checkbox';
 import { useI18n } from '../../i18n';
+import { useWorkspaceCovered } from '../../lib/settings/workspaceCovered';
 
 interface ColumnVisibilityMenuProps {
   columns: { name: string }[];
@@ -34,11 +35,13 @@ export function ColumnVisibilityMenu({
     if (disabled) setOpen(false);
   }, [disabled]);
 
+  const covered = useWorkspaceCovered();
   useEffect(() => {
     if (!open) {
       setQuery('');
       return;
     }
+    if (covered) return;
     searchRef.current?.focus();
     const onPointer = (event: MouseEvent) => {
       if (!rootRef.current?.contains(event.target as Node)) setOpen(false);
@@ -52,7 +55,7 @@ export function ColumnVisibilityMenu({
       document.removeEventListener('mousedown', onPointer);
       document.removeEventListener('keydown', onKey);
     };
-  }, [open]);
+  }, [open, covered]);
 
   const toggle = (name: string, visible: boolean) => {
     if (visible) {
