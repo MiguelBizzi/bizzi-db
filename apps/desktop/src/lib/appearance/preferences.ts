@@ -140,6 +140,18 @@ export function findTheme(prefs: AppearancePreferences): Theme {
   return PRESETS.find(matches) ?? prefs.customThemes.find(matches) ?? PRESETS[0]!;
 }
 
+/** Moves both sizes, each within its own range. */
+export function changeTextSize(p: AppearancePreferences, step: 1 | -1): AppearancePreferences {
+  const uiSize = parseSize(p.uiSize + step, UI_SIZE);
+  const codeSize = parseSize(p.codeSize + step, CODE_SIZE);
+  return uiSize === p.uiSize && codeSize === p.codeSize ? p : { ...p, uiSize, codeSize };
+}
+
+export function resetTextSize(p: AppearancePreferences): AppearancePreferences {
+  if (p.uiSize === UI_SIZE.default && p.codeSize === CODE_SIZE.default) return p;
+  return { ...p, uiSize: UI_SIZE.default, codeSize: CODE_SIZE.default };
+}
+
 export function resolveMode(pref: ModePreference, systemDark: boolean): Mode {
   if (pref !== 'system') return pref;
   return systemDark ? 'dark' : 'light';

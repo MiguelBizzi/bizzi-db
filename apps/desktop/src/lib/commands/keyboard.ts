@@ -42,11 +42,26 @@ function baseKey(e: KeyEventLike): string | null {
   return e.key === '' ? null : e.key;
 }
 
+/**
+ * The text size keys by the character they type, since layouts put + and - on other keys, behind
+ * Shift or on the keypad. A digit key pressed without Shift still selects a tab.
+ */
+function textSizeAccelerator(e: KeyEventLike, platform: Platform): string | null {
+  const [primary, other] = platform === 'macos' ? [e.metaKey, e.ctrlKey] : [e.ctrlKey, e.metaKey];
+  if (!primary || other || e.altKey) return null;
+  if (e.code.startsWith('Digit') && !e.shiftKey) return null;
+  // Command hides the Shift on macOS, so Shift and = can arrive as =.
+  if (e.key === '+' || e.key === '=') return 'CmdOrCtrl+=';
+  return e.key === '-' ? 'CmdOrCtrl+-' : null;
+}
+
 /** `null` = the event cannot be a shortcut. */
 export function acceleratorFromEvent(e: KeyEventLike, platform: Platform): string | null {
   if (BARE_MODIFIERS.has(e.key)) return null;
   const mac = platform === 'macos';
   if (!mac && e.metaKey) return null;
+  const textSize = textSizeAccelerator(e, platform);
+  if (textSize) return textSize;
   const key = baseKey(e);
   // `+` is the accelerator separator, so it cannot be a key (e.g. NumpadAdd).
   if (key === null || key === '+') return null;
@@ -117,6 +132,19 @@ export function decideKeydown(
   const cmd = commandForAccelerator(acc, platform);
   if (cmd && run(cmd.id)) return 'ran';
   return SUPPRESSED_BROWSER_KEYS.has(acc) ? 'suppressed' : 'pass';
+}
+
+const TEXT_SIZE_COMMANDS: ReadonlySet<string> = new Set(['view.textLarger', 'view.textSmaller', 'view.textReset']);
+
+/**
+ * For macOS, where the native menu runs shortcuts but matches only the one key an item shows.
+ * The page sees a key before the menu does, and `preventDefault()` keeps it from the menu.
+ */
+export function decideTextSizeKeydown(e: KeyEventLike, run: (commandId: string) => boolean): 'ran' | 'pass' {
+  if (e.defaultPrevented || e.isComposing) return 'pass';
+  const acc = acceleratorFromEvent(e, 'macos');
+  const id = acc === null ? undefined : commandForAccelerator(acc, 'macos')?.id;
+  return id !== undefined && TEXT_SIZE_COMMANDS.has(id) && run(id) ? 'ran' : 'pass';
 }
 
 /** Mouse back (3) and forward (4) buttons trigger webview history navigation. */

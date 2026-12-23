@@ -28,6 +28,7 @@ import { PendingChangesDrawer } from "./components/PendingChanges/PendingChanges
 import { ConnectionModal } from "./components/Modals/ConnectionModal";
 import { SettingsPage } from "./components/Settings/SettingsPage";
 import { ThemesSection } from "./components/Settings/ThemesSection";
+import { useThemeEditing } from "./components/Settings/themes/useThemeEditing";
 import { LanguageSection } from "./components/Settings/LanguageSection";
 import { AccessibilitySection } from "./components/Settings/AccessibilitySection";
 import { SecuritySection } from "./components/Settings/SecuritySection";
@@ -35,6 +36,18 @@ import { UpdatesSection } from "./components/Settings/UpdatesSection";
 import { ShortcutsModal } from "./components/Modals/ShortcutsModal";
 import { WhatsNewDrawer } from "./components/Modals/WhatsNewDrawer";
 import type { ChangelogEntry } from "./lib/changelog";
+import {
+  getAppearance,
+  toggleMode,
+  updateAppearance,
+} from "./lib/appearance/appearance";
+import { keepViewInPlace } from "./lib/appearance/keepInPlace";
+import {
+  changeTextSize,
+  findTheme,
+  resetTextSize,
+  type AppearancePreferences,
+} from "./lib/appearance/preferences";
 import { workspaceFocusReturner } from "./lib/settings/dismiss";
 import { SETTINGS_SECTIONS, type SettingsSectionId } from "./lib/settings/sections";
 import { WorkspaceCoveredContext } from "./lib/settings/workspaceCovered";
@@ -423,7 +436,13 @@ export default function App() {
   const [lastSettingsSection, setLastSettingsSection] =
     useState<SettingsSectionId>(SETTINGS_SECTIONS[0].id);
   const isSettingsOpen = settingsSection !== null;
-  const closeSettings = useCallback(() => setSettingsSection(null), []);
+  const themeEditing = useThemeEditing();
+  const closeThemeEditor = themeEditing.close;
+  const closeSettings = useCallback(() => {
+    setSettingsSection(null);
+    closeThemeEditor();
+  }, [closeThemeEditor]);
+  const settingsScrollerRef = useRef<HTMLDivElement>(null);
   /**
    * Kept while the workspace is in use: when Settings opens from the palette or the navbar, the
    * focus has already left the workspace.
@@ -3440,28 +3459,58 @@ export default function App() {
   };
 
   const selectSettingsSection = (id: SettingsSectionId) => {
+    if (id !== settingsSection) themeEditing.close();
     setSettingsSection(id);
     setLastSettingsSection(id);
   };
 
-  const openSettings = () => {
+  const openSettingsAt = (section: SettingsSectionId) => {
     // These paint above Settings and hold nothing to lose. A form stays open over it.
     setIsCommandPaletteOpen(false);
     setIsShortcutsOpen(false);
     closeWhatsNew();
     setIsActivityLogOpen(false);
     setIsPendingChangesOpen(false);
-    if (isSettingsOpen) return;
     // An element that turns inert can lose the focus without a blur event, and a cell editor
     // stages its value on blur.
+    if (!isSettingsOpen) (document.activeElement as HTMLElement | null)?.blur();
+    selectSettingsSection(section);
+  };
+
+  const openSettings = () =>
+    openSettingsAt(settingsSection ?? lastSettingsSection);
+
+  const newTheme = () => {
+    // A color being typed in an open editor is set on blur, and the copy should have it.
     (document.activeElement as HTMLElement | null)?.blur();
-    setSettingsSection(lastSettingsSection);
+    openSettingsAt("themes");
+    themeEditing.duplicate(findTheme(getAppearance()).id);
+  };
+
+  const setTextSize = (
+    change: (current: AppearancePreferences) => AppearancePreferences,
+  ) =>
+    keepViewInPlace(settingsScrollerRef.current, () =>
+      updateAppearance(change),
+    );
+
+  const appearanceCommands = {
+    "app.themes": () => openSettingsAt("themes"),
+    "file.newTheme": newTheme,
+    "view.toggleTheme": toggleMode,
+    "view.textLarger": () =>
+      setTextSize((current) => changeTextSize(current, 1)),
+    "view.textSmaller": () =>
+      setTextSize((current) => changeTextSize(current, -1)),
+    "view.textReset": () => setTextSize(resetTextSize),
   };
 
   const renderSettingsSection = (id: SettingsSectionId) => {
     switch (id) {
       case "themes":
-        return <ThemesSection />;
+        return (
+          <ThemesSection editing={themeEditing} overlayOpen={isOverlayOpen} />
+        );
       case "language":
         return <LanguageSection />;
       case "accessibility":
@@ -3497,6 +3546,7 @@ export default function App() {
     context: commandContext,
     handlers: {
       "app.settings": openSettings,
+      ...appearanceCommands,
       "app.checkUpdates": checkForAppUpdateManually,
       "file.newQuery": () => handleOpenNewQueryTab(),
       "file.newConnection": () => openNewConnection(),
@@ -3821,6 +3871,7 @@ export default function App() {
             onSelectSection={selectSettingsSection}
             onClose={closeSettings}
             renderSection={renderSettingsSection}
+            scrollerRef={settingsScrollerRef}
           />
         </div>
 
@@ -3871,6 +3922,7 @@ export default function App() {
               : undefined
           }
           onOpenSettings={openSettings}
+          appearanceCommands={appearanceCommands}
           onSelectDatabase={(dbId) => setCurrentDbId(dbId)}
         />
 

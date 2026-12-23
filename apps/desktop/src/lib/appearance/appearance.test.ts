@@ -212,6 +212,37 @@ describe('createAppearance', () => {
   });
 });
 
+describe('toggleMode', () => {
+  test('sets the opposite of the mode that shows, and stores it', () => {
+    const { appearance, storage } = setup();
+    appearance.toggleMode();
+    expect(appearance.getMode()).toBe('light');
+    expect(JSON.parse(storage.data[APPEARANCE_KEY]!).mode).toBe('light');
+    appearance.toggleMode();
+    expect(appearance.get().mode).toBe('dark');
+  });
+
+  test('leaves Match system for the opposite of what the system shows', () => {
+    const { appearance, media } = setup({ systemDark: false });
+    appearance.update((p) => ({ ...p, mode: 'system' }));
+    appearance.toggleMode();
+    expect(appearance.get().mode).toBe('dark');
+    media.change(true);
+    media.change(false);
+    expect(appearance.getMode()).toBe('dark');
+  });
+
+  test('flips a preview too, and ends it', () => {
+    const { appearance, root } = setup();
+    appearance.setPreviewMode('light');
+    appearance.toggleMode();
+    expect(root.classes.has('dark')).toBe(true);
+    expect(appearance.get().mode).toBe('dark');
+    appearance.setPreviewMode(null);
+    expect(appearance.getMode()).toBe('dark');
+  });
+});
+
 describe('saving while editing', () => {
   const editing = () => {
     const context = setup();

@@ -162,7 +162,7 @@ function ResultsToolbar({
   const sqlTarget = inferQualifiedTable(result?.query);
   return (
     // Sits above the grid's sticky headers (z-20) so its menus are never covered.
-    <div className="relative z-30 px-4 py-2 bg-card border-b border-border flex items-center justify-between shrink-0">
+    <div className="relative z-30 px-4 py-2 bg-card border-b border-border flex flex-wrap items-center justify-between gap-x-3 gap-y-2 shrink-0">
       <ResultSubTabs
         disabled={disabled}
         rows={rows}
@@ -392,7 +392,7 @@ function SingleResultView({
                 {!editable && analysis.readOnlyReason && (
                   <span
                     title={analysis.readOnlyReason}
-                    className="flex items-center gap-1 px-2 py-0.5 rounded-md bg-muted text-muted-foreground border border-border text-[0.625rem] font-sans font-medium cursor-help"
+                    className="flex items-center gap-1 px-2 py-0.5 rounded-md bg-muted text-muted-foreground border border-border text-[0.625rem] font-sans font-medium whitespace-nowrap cursor-help"
                   >
                     <Lock className="w-3 h-3" />
                     {t('editor.results.readOnly')}

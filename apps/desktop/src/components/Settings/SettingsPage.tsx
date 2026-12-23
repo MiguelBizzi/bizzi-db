@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type Ref } from 'react';
 import { motion, useIsPresent } from 'motion/react';
 import {
   Accessibility,
@@ -33,16 +33,26 @@ interface SettingsPageBodyProps {
   onSelectSection: (id: SettingsSectionId) => void;
   onClose: () => void;
   renderSection: (id: SettingsSectionId) => ReactNode;
+  scrollerRef: Ref<HTMLDivElement>;
 }
 
-function SettingsPageBody({ section, overlayOpen, onSelectSection, onClose, renderSection }: SettingsPageBodyProps) {
+function SettingsPageBody({
+  section,
+  overlayOpen,
+  onSelectSection,
+  onClose,
+  renderSection,
+  scrollerRef,
+}: SettingsPageBodyProps) {
   const { t } = useI18n();
   const isPresent = useIsPresent();
   const [steps] = useState(escapeSteps);
+  const page = useRef<HTMLElement>(null);
   const itemRefs = useRef<Partial<Record<SettingsSectionId, HTMLButtonElement | null>>>({});
 
   useLayoutEffect(() => {
-    if (!overlayOpen) itemRefs.current[section]?.focus({ preventScroll: true });
+    // The theme editor takes the focus itself when Settings opens on it.
+    if (!overlayOpen && !page.current?.contains(document.activeElement)) itemRefs.current[section]?.focus({ preventScroll: true });
     // Only when the page opens; later section changes come from an item that has the focus.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -71,6 +81,7 @@ function SettingsPageBody({ section, overlayOpen, onSelectSection, onClose, rend
 
   return (
     <motion.section
+      ref={page}
       variants={fade}
       initial="initial"
       animate="animate"
@@ -129,7 +140,7 @@ function SettingsPageBody({ section, overlayOpen, onSelectSection, onClose, rend
         </nav>
       </div>
 
-      <div key={section} className="min-w-0 flex-1 overflow-y-auto">
+      <div key={section} ref={scrollerRef} className="min-w-0 flex-1 overflow-y-auto">
         <div className="mx-auto max-w-3xl px-8 py-10">
           <h1 className="text-xl font-semibold tracking-tight">{t(`settings.sections.${section}.title`)}</h1>
           <p className="mt-2 mb-8 text-xs leading-relaxed text-muted-foreground">

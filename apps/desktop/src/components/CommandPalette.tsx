@@ -20,6 +20,12 @@ import {
   HardDrive,
   PanelLeft,
   LayoutDashboard,
+  AArrowDown,
+  AArrowUp,
+  ALargeSmall,
+  Palette,
+  Plus,
+  SunMoon,
   Settings,
 } from 'lucide-react';
 import { DatabaseSchema, RoutineDefinition, TableSchema, SavedQuery } from '../types';
@@ -28,6 +34,17 @@ import { shortcutLabel } from '../lib/commands/shortcutLabel';
 import { useI18n } from '../i18n';
 
 const MOD_K = shortcutLabel('view.palette');
+
+const APPEARANCE_ACTIONS = [
+  { command: 'app.themes', action: 'themes', icon: Palette },
+  { command: 'file.newTheme', action: 'newTheme', icon: Plus },
+  { command: 'view.toggleTheme', action: 'toggleTheme', icon: SunMoon },
+  { command: 'view.textLarger', action: 'textLarger', icon: AArrowUp },
+  { command: 'view.textSmaller', action: 'textSmaller', icon: AArrowDown },
+  { command: 'view.textReset', action: 'textReset', icon: ALargeSmall },
+] as const;
+
+type AppearanceCommandId = (typeof APPEARANCE_ACTIONS)[number]['command'];
 
 interface CommandPaletteProps {
   isOpen: boolean;
@@ -51,6 +68,7 @@ interface CommandPaletteProps {
   onNewBucket?: () => void;
   onToggleSidebar?: () => void;
   onOpenSettings: () => void;
+  appearanceCommands: Record<AppearanceCommandId, () => void>;
   onSelectDatabase: (dbId: string) => void;
 }
 
@@ -79,6 +97,7 @@ const CommandPaletteBody: React.FC<CommandPaletteProps> = ({
   onNewBucket,
   onToggleSidebar,
   onOpenSettings,
+  appearanceCommands,
 }) => {
   const { t, systemFormat } = useI18n();
   const [query, setQuery] = useState('');
@@ -259,6 +278,17 @@ const CommandPaletteBody: React.FC<CommandPaletteProps> = ({
             onClose();
           },
         },
+        ...APPEARANCE_ACTIONS.map(({ command, action, icon }) => ({
+          id: `action-${command}`,
+          label: t(`palette.actions.${action}`),
+          icon,
+          iconClass: 'text-muted-foreground',
+          shortcut: shortcutLabel(command),
+          run: () => {
+            appearanceCommands[command]();
+            onClose();
+          },
+        })),
       ].filter((action) => matches(action.label)),
     [
       t,
@@ -276,6 +306,7 @@ const CommandPaletteBody: React.FC<CommandPaletteProps> = ({
       onNewBucket,
       onToggleSidebar,
       onOpenSettings,
+      appearanceCommands,
     ]
   );
 

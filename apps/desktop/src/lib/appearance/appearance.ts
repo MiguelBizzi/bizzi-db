@@ -156,6 +156,14 @@ export function createAppearance({
       preview = mode;
       apply();
     },
+    /** Switches to the opposite of what shows, which ends a preview and leaves Match system. */
+    toggleMode(): void {
+      const mode = getMode() === 'dark' ? 'light' : 'dark';
+      preview = null;
+      preferences = { ...preferences, mode };
+      apply();
+      save();
+    },
     start(): void {
       systemDark.addEventListener('change', () => {
         if (preview === null && preferences.mode === 'system') apply();
@@ -218,6 +226,10 @@ export function flushAppearance(): void {
 
 export function setPreviewMode(mode: Mode | null): void {
   appearance().setPreviewMode(mode);
+}
+
+export function toggleMode(): void {
+  appearance().toggleMode();
 }
 
 export function startAppearance(): void {

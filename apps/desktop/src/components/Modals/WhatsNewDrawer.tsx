@@ -299,7 +299,7 @@ const WhatsNewDrawerBody: React.FC<WhatsNewDrawerProps> = ({
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
-        className="fixed inset-x-0 bottom-0 z-50 mx-auto w-full max-w-5xl h-[min(88vh,860px)] flex flex-col overflow-hidden rounded-t-[28px] border border-b-0 border-border bg-popover text-popover-foreground shadow-[0_-24px_80px_-20px_rgba(0,0,0,0.5)] font-sans select-none"
+        className="fixed inset-x-0 bottom-0 z-50 mx-auto w-full max-w-5xl h-[min(88vh,860px)] flex flex-col overflow-hidden rounded-t-[28px] border border-b-0 border-border bg-popover text-popover-foreground shadow-sheet font-sans select-none"
       >
         <header className="relative shrink-0 overflow-hidden border-b border-border">
           <div aria-hidden="true" className="absolute inset-0" style={HERO_BACKDROP} />

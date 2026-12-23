@@ -1,10 +1,12 @@
 import { describe, expect, test } from 'bun:test';
 import {
+  changeTextSize,
   CODE_SIZE,
   codeFontStack,
   DEFAULT_APPEARANCE,
   findTheme,
   parseAppearance,
+  resetTextSize,
   resolveAppearance,
   resolveMode,
   UI_SIZE,
@@ -220,6 +222,31 @@ describe('resolveAppearance code size', () => {
     expect(size({ codeSize: 12 })).toBeUndefined();
     expect(size({ codeSize: 12, uiSize: 16, themeId: 'grove' })).toBeUndefined();
   });
+});
+
+describe('changeTextSize', () => {
+  const sizes = (uiSize: number, codeSize: number) => ({ ...DEFAULT_APPEARANCE, uiSize, codeSize });
+
+  test('moves both sizes by one', () => {
+    expect(changeTextSize(sizes(12, 14), 1)).toEqual(sizes(13, 15));
+    expect(changeTextSize(sizes(12, 14), -1)).toEqual(sizes(11, 13));
+  });
+
+  test('each size stops at its own limit', () => {
+    expect(changeTextSize(sizes(16, 16), 1)).toEqual(sizes(16, 17));
+    expect(changeTextSize(sizes(11, 11), -1)).toEqual(sizes(11, 10));
+  });
+
+  test('returns the same preferences when neither size can move', () => {
+    const largest = sizes(16, 20);
+    expect(changeTextSize(largest, 1)).toBe(largest);
+  });
+});
+
+test('resetTextSize returns both sizes to 12 and keeps the rest', () => {
+  const chosen = { ...DEFAULT_APPEARANCE, themeId: 'grove', uiSize: 16, codeSize: 10 };
+  expect(resetTextSize(chosen)).toEqual({ ...chosen, uiSize: 12, codeSize: 12 });
+  expect(resetTextSize(DEFAULT_APPEARANCE)).toBe(DEFAULT_APPEARANCE);
 });
 
 describe('codeFontStack', () => {

@@ -23,6 +23,9 @@ apps/desktop/src/components/      UI. TableView, SqlEditor, SchemaView, RoutineV
 apps/desktop/src/lib/             testable logic extracted from components
 apps/desktop/src/lib/commands/    menu registry, menu model, keyboard, command bus
 apps/desktop/src/lib/ddl/         SQL the app builds, split by engine (postgres/, mysql/, sqlserver/)
+apps/desktop/src/lib/appearance/  themes, light and dark mode, fonts, text sizes
+apps/desktop/src/lib/settings/    settings sections and page behavior
+apps/desktop/src/components/Settings/  settings page, theme list, theme editor
 apps/desktop/src/lib/document/    MongoDB: typed document tree, edit text, shell-syntax helpers
 apps/desktop/src/components/DocumentView/  MongoDB document list, editor, indexes, query tab
 apps/desktop/src/components/PlatformView/  Project Overview tab (platforms such as Supabase)
@@ -65,6 +68,8 @@ docs/localization.md              translation style guide and glossary
 There is no Redux, Zustand, or context store. Open-session UI state is `useState` in `App.tsx`: profiles, folders, introspected schemas, tabs, pane layout, pending row edits, staged schema changes, SQL-tab results, activity log.
 
 Persisted workspace (tabs, active tab per connection) goes through `workspaceLoad` / `workspaceSave` into SQLite. Sidebar width and collapsed state use `localStorage` (`lib/sidebarLayout.ts`). Motion preference does too, and so does the language: `bizzi.locale` holds `en`, `pt-BR` or `es` (`lib/localePreference.ts`), the same key the landing page uses. With nothing stored the app follows the system language (`pt*` is `pt-BR`, `es*` is `es`, anything else is English).
+
+Appearance lives outside `App.tsx`, in `lib/appearance/appearance.ts`, and components read it with `useSyncExternalStore`. It is saved in `localStorage` as `bizzi.appearance`; `bizzi.appearance.boot` is the resolved copy that `public/theme-boot.js` applies before the first paint. Rules for colors, sizes and fonts are in `.claude/rules/theming.md`.
 
 Pending row edits (`pendingByTable`) and staged schema changes (`schemaQueue`) stay in memory until the user applies them from the Pending Changes drawer. Creating a new object runs immediately. Altering or dropping an existing object is staged and reviewed with the row changes. On a SQL connection Apply builds one script and sends it through `query_execute`; on a document connection it sends each collection's row changes through `documents_apply` and each staged index drop or validator change through `collection_index_drop` or `collection_set_validator`.
 

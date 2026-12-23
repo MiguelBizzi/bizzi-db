@@ -43,6 +43,7 @@ Bizzi DB is a PostgreSQL, MySQL, SQL Server, MongoDB, and Supabase client writte
 | **Supabase** | The sidebar shows your own schemas by default and labels the platform's. The Project Overview shows health, security, and performance, and lets you manage row level security, users, buckets, Realtime, scheduled jobs, API time limits, and extensions. Edge Functions, API keys, and file uploads stay in the Supabase dashboard, one click away. |
 | **Metrics and activity** | See open connections, total size, and which tables take the space, plus a log of what you have run. |
 | **Command palette** | Run actions from the keyboard. |
+| **Themes** | Pick a theme in light or dark mode, or follow your system. Make your own from six colors, and choose the fonts and text size. |
 | **Languages** | English, Portuguese, and Spanish, in the app and on the website. Pick one in Settings; until you do, it follows your system language. |
 | **Native on every platform** | Each platform gets its own menus, window controls, and shortcuts. Ctrl replaces Cmd on Windows and Linux. Export and diagram saves use your system's save dialog. |
 | **Keychain storage** | Turn on the system keychain in Settings to keep passwords in macOS Keychain, Windows Credential Manager, or the Linux Secret Service keyring. Otherwise they stay in a local secrets file that only your user account can read. |
@@ -104,7 +105,7 @@ Bizzi DB is free and open source. If it saves you time, you can support its deve
 
 ## Acknowledgements
 
-Bizzi DB is built on [Tauri](https://tauri.app), [React](https://react.dev), and [Rust](https://www.rust-lang.org). The wordmark uses [Geist Mono](https://vercel.com/font) (SIL OFL).
+Bizzi DB is built on [Tauri](https://tauri.app), [React](https://react.dev), and [Rust](https://www.rust-lang.org). The wordmark uses [Geist Mono](https://vercel.com/font). The app also bundles Geist, JetBrains Mono, Inter, IBM Plex Sans, Fira Code, and Source Code Pro. All are under the SIL Open Font License.
 
 ## License
 

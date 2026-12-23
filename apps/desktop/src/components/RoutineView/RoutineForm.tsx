@@ -109,7 +109,7 @@ export function RoutineForm({
         ))}
       </datalist>
 
-      <div className="grid grid-cols-1 md:grid-cols-[10rem_12rem_1fr] gap-3">
+      <div className="grid grid-cols-1 md:grid-cols-[minmax(0,10rem)_minmax(0,12rem)_minmax(10rem,1fr)] gap-3">
         <div>
           <label className={labelClass} htmlFor="routine-kind">
             {t("routine.form.kind")}
@@ -378,7 +378,7 @@ export function RoutineForm({
         </div>
       )}
 
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+      <div className="grid grid-cols-[repeat(auto-fit,minmax(9rem,1fr))] gap-3">
         <div>
           <label className={labelClass} htmlFor="routine-language">
             {t("routine.form.language")}

@@ -4,7 +4,7 @@ import { getLocalContext, registerScope, type CommandScope } from './commandBus'
 import { EMPTY_CONTEXT, type CommandContext } from './context';
 import type { MenuApi, MenuHost } from './menuHost';
 import { menuState } from './registry';
-import { createMenuInstaller, createMenuSync, installKeyboard, installMenuKeyboard, mergeMenuContext } from './useAppMenu';
+import { createMenuInstaller, createMenuSync, installKeyboard, installMenuKeyboard, installTextSizeKeys, mergeMenuContext } from './useAppMenu';
 
 type State = Parameters<MenuHost['applyState']>[0];
 
@@ -405,6 +405,25 @@ describe('installMenuKeyboard', () => {
     const k = setup();
     k.keys.dispose();
     expect(k.listeners.size).toBe(0);
+  });
+});
+
+describe('installTextSizeKeys', () => {
+  test('runs text size keys, leaves the rest to the menu, and stops when removed', () => {
+    const t = fakeTarget();
+    const ran: string[] = [];
+    const dispose = installTextSizeKeys({
+      target: t.target,
+      run: (id) => {
+        ran.push(id);
+        return true;
+      },
+    });
+    expect(t.fire('keydown', { key: '+', code: 'NumpadAdd', metaKey: true })).toBe(true);
+    expect(t.fire('keydown', { key: 'k', code: 'KeyK', metaKey: true })).toBe(false);
+    dispose();
+    t.fire('keydown', { key: '+', code: 'NumpadAdd', metaKey: true });
+    expect(ran).toEqual(['view.textLarger']);
   });
 });
 

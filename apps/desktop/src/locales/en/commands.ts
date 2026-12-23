@@ -1,6 +1,7 @@
 export const commands = {
   app: {
     settings: 'Settings…',
+    themes: 'Themes…',
     checkUpdates: 'Check for Updates…',
     quit: 'Quit',
   },
@@ -13,6 +14,7 @@ export const commands = {
     newIndex: 'New Index…',
     newPolicy: 'New Policy',
     newBucket: 'New Storage Bucket…',
+    newTheme: 'New Theme',
     saveQuery: 'Save Query…',
     export: 'Export Results…',
     closeTab: 'Close Tab',
@@ -73,6 +75,10 @@ export const commands = {
     splitRight: 'Split Pane Right',
     splitDown: 'Split Pane Down',
     toggleFieldExpansion: 'Expand or Collapse Field',
+    toggleTheme: 'Toggle Light/Dark',
+    textLarger: 'Increase Text Size',
+    textSmaller: 'Decrease Text Size',
+    textReset: 'Reset Text Size',
     toggleFullscreen: 'Full Screen',
   },
   help: {

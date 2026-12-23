@@ -201,7 +201,7 @@ export const Navbar: React.FC<NavbarProps> = ({
   };
 
   const toolbar = (
-    <div className="flex items-center gap-2">
+    <div className="flex items-center gap-2 shrink-0">
       {!isPicker && (
         <>
           {onOpenPendingChanges && (
@@ -290,7 +290,7 @@ export const Navbar: React.FC<NavbarProps> = ({
       className={`relative h-13 bg-card border-b border-border text-card-foreground flex items-center justify-between ${navbarPadding(PLATFORM)} select-none z-30 shrink-0`}
     >
       <WindowControls />
-      <div className="flex items-center gap-3 min-w-0">
+      <div className="flex items-center gap-3 shrink-0">
         <button
           type="button"
           onClick={isPicker ? undefined : onBackToConnections}
@@ -416,7 +416,7 @@ export const Navbar: React.FC<NavbarProps> = ({
           type="button"
           onClick={onOpenCommandPalette}
           title={t("shell.navbar.openPalette", { shortcut: PALETTE_SHORTCUT })}
-          className="pressable hidden md:flex items-center justify-between w-80 min-w-0 px-3 py-1.5 rounded-lg bg-background hover:bg-muted border border-border text-muted-foreground hover:text-foreground transition-all text-xs cursor-pointer group shadow-inner"
+          className="pressable hidden md:flex items-center justify-between w-80 min-w-0 mx-2 px-3 py-1.5 rounded-lg bg-background hover:bg-muted border border-border text-muted-foreground hover:text-foreground transition-all text-xs cursor-pointer group shadow-inner"
         >
           <div className="flex items-center gap-2 min-w-0">
             <Search className="w-3.5 h-3.5 shrink-0 text-muted-foreground group-hover:text-primary transition-colors" />

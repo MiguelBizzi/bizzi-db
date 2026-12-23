@@ -610,7 +610,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
             >
               <LayoutDashboard className="w-4 h-4 shrink-0" />
               <span className="min-w-0 truncate">{t('shell.sidebar.overview')}</span>
-              <kbd className="ml-auto shrink-0 text-[0.625rem] font-mono opacity-70">{PLATFORM_SHORTCUT}</kbd>
+              <kbd className="ml-auto shrink-0 text-[0.625rem] font-mono dark:opacity-70">{PLATFORM_SHORTCUT}</kbd>
             </button>
           )}
         </div>

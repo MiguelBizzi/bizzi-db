@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { AnimatePresence } from 'motion/react';
-import { Popover } from '../ui/Popover';
+import { AnchoredMenu } from '../ui/AnchoredMenu';
 import { Columns, Search } from 'lucide-react';
 import { Checkbox } from '../ui/Checkbox';
 import { useI18n } from '../../i18n';
@@ -90,7 +90,7 @@ export function ColumnVisibilityMenu({
       </button>
       <AnimatePresence>
       {open && (
-        <Popover origin="top" className="absolute left-0 mt-1 min-w-52 bg-popover border border-border rounded-xl shadow-2xl p-1.5 z-40 text-xs text-popover-foreground">
+        <AnchoredMenu align="left" className="mt-1 min-w-52 bg-popover border border-border rounded-xl shadow-2xl p-1.5 z-40 text-xs text-popover-foreground">
           <div className="relative px-0.5 pb-1">
             <Search className="w-3.5 h-3.5 absolute left-2.5 top-2.5 text-muted-foreground pointer-events-none" />
             <input
@@ -154,7 +154,7 @@ export function ColumnVisibilityMenu({
               {t('table.columnMenu.showAll')}
             </button>
           </div>
-        </Popover>
+        </AnchoredMenu>
       )}
       </AnimatePresence>
     </div>

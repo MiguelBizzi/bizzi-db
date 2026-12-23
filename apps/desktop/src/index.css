@@ -61,6 +61,7 @@
   --shadow-xl:
     0px 1px 4px 0px hsl(0 0% 0% / 0.05), 0px 8px 10px -1px hsl(0 0% 0% / 0.05);
   --shadow-2xl: 0px 1px 4px 0px hsl(0 0% 0% / 0.13);
+  --shadow-sheet: 0 -24px 80px -20px hsl(0 0% 0% / 0.15);
   --tracking-normal: 0rem;
   --spacing: 0.25rem;
   --motion-fast: 120ms;
@@ -137,6 +138,7 @@
   --shadow-xl:
     0px 1px 4px 0px hsl(0 0% 0% / 0.05), 0px 8px 10px -1px hsl(0 0% 0% / 0.05);
   --shadow-2xl: 0px 1px 4px 0px hsl(0 0% 0% / 0.13);
+  --shadow-sheet: 0 -24px 80px -20px hsl(0 0% 0% / 0.5);
   --syntax-keyword: oklch(0.76 0.13 52);
   --syntax-string: oklch(0.78 0.12 150);
   --syntax-constant: oklch(0.82 0.11 85);
@@ -255,6 +257,7 @@
   --shadow-lg: var(--shadow-lg);
   --shadow-xl: var(--shadow-xl);
   --shadow-2xl: var(--shadow-2xl);
+  --shadow-sheet: var(--shadow-sheet);
 
   --tracking-tighter: calc(var(--tracking-normal) - 0.05em);
   --tracking-tight: calc(var(--tracking-normal) - 0.025em);

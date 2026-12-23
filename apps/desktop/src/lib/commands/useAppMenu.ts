@@ -6,7 +6,7 @@ import { toast } from '../toast';
 import { getLocalContext, registerScope, runCommand, subscribeBus, type CommandHandler } from './commandBus';
 import { createAltTapTracker } from './altTap';
 import { isTextInputTarget, type CommandContext } from './context';
-import { decideKeydown, isNavigationMouseButton } from './keyboard';
+import { decideKeydown, decideTextSizeKeydown, isNavigationMouseButton } from './keyboard';
 import { installMenu, type MenuApi, type MenuHost } from './menuHost';
 import { buildMenuModel } from './menuModel';
 import type { Platform } from './accelerator';
@@ -193,6 +193,18 @@ export function installMenuKeyboard(opts: {
   };
 }
 
+/** macOS only; elsewhere `installKeyboard` runs every shortcut. Returns the uninstall function. */
+export function installTextSizeKeys(opts: {
+  target: Pick<Window, 'addEventListener' | 'removeEventListener'>;
+  run(commandId: string): boolean;
+}): () => void {
+  const onKeyDown = (e: KeyboardEvent) => {
+    if (decideTextSizeKeydown(e, opts.run) === 'ran') e.preventDefault();
+  };
+  opts.target.addEventListener('keydown', onKeyDown);
+  return () => opts.target.removeEventListener('keydown', onKeyDown);
+}
+
 /**
  * Installs the native menu (again when the language changes), registers `handlers` as the 'app' command scope, and keeps
  * item enablement in sync with `context`, local scope context and text-input focus.
@@ -248,6 +260,10 @@ export function useAppMenu(args: { context: CommandContext; handlers: Record<str
   useEffect(() => {
     menu.sync();
   }, [args.context, menu, locale]);
+
+  useEffect(() => {
+    if (currentPlatform() === 'macos') return installTextSizeKeys({ target: window, run: menu.run });
+  }, [menu]);
 
   useEffect(() => {
     let active = true;

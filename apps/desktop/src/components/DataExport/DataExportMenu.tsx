@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type RefObject } from 'react';
 import { AnimatePresence } from 'motion/react';
-import { Popover } from '../ui/Popover';
+import { AnchoredMenu } from '../ui/AnchoredMenu';
 import {
   Check,
   ChevronDown,
@@ -360,7 +360,7 @@ function DocumentExportMenu({ documentTarget, exportTriggerRef }: DocumentExport
       </button>
       <AnimatePresence>
         {open && (
-          <Popover origin="top" className="absolute right-0 mt-1 min-w-40 bg-popover border border-border rounded-xl shadow-2xl p-1.5 z-40 text-xs text-popover-foreground">
+          <AnchoredMenu align="right" className="mt-1 min-w-40 bg-popover border border-border rounded-xl shadow-2xl p-1.5 z-40 text-xs text-popover-foreground">
             <div role="radiogroup" aria-label={t('export.extJson.label')} className="flex items-center p-0.5 mb-1 rounded-lg bg-background border border-border">
               {extJsonModes(t).map((item) => (
                 <button
@@ -392,7 +392,7 @@ function DocumentExportMenu({ documentTarget, exportTriggerRef }: DocumentExport
                 </button>
               );
             })}
-          </Popover>
+          </AnchoredMenu>
         )}
       </AnimatePresence>
     </div>
@@ -433,7 +433,7 @@ function FormatDropdown({
       </button>
       <AnimatePresence>
       {open && (
-        <Popover origin="top" className="absolute right-0 mt-1 min-w-34 bg-popover border border-border rounded-xl shadow-2xl p-1.5 z-40 text-xs text-popover-foreground">
+        <AnchoredMenu align="right" className="mt-1 min-w-34 bg-popover border border-border rounded-xl shadow-2xl p-1.5 z-40 text-xs text-popover-foreground">
           {DATA_EXPORT_FORMATS.map((format) => {
             const { icon: FormatIcon, className } = FORMAT_ICONS[format.id];
             return (
@@ -448,7 +448,7 @@ function FormatDropdown({
               </button>
             );
           })}
-        </Popover>
+        </AnchoredMenu>
       )}
       </AnimatePresence>
     </div>

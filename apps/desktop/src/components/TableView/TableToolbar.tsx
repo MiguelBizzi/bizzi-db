@@ -255,7 +255,7 @@ export const TableToolbar: React.FC<TableToolbarProps> = ({
           )}
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           {trailing}
           <button
             type="button"

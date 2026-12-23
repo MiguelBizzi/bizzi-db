@@ -188,11 +188,12 @@ function Disclosure({ label, description, children }: { label: string; descripti
 interface ThemeEditorProps {
   /** The custom theme in use, so that every change shows at once. */
   theme: Theme;
+  takesFocus: boolean;
   onBack: () => void;
   onDelete: () => void;
 }
 
-export function ThemeEditor({ theme, onBack, onDelete }: ThemeEditorProps) {
+export function ThemeEditor({ theme, takesFocus, onBack, onDelete }: ThemeEditorProps) {
   const { t } = useI18n();
   const { mode } = useAppearance();
   const isPresent = useIsPresent();
@@ -209,8 +210,10 @@ export function ThemeEditor({ theme, onBack, onDelete }: ThemeEditorProps) {
     });
 
   useLayoutEffect(() => {
-    back.current?.focus({ preventScroll: true });
+    if (takesFocus) back.current?.focus({ preventScroll: true });
     back.current?.closest('.overflow-y-auto')?.scrollTo(0, 0);
+    // Only when it opens.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   useEffect(() => {

@@ -779,7 +779,7 @@ export const InteractiveErd: React.FC<InteractiveErdProps> = ({
                             >
                               {col.name}
                               {nullable ? (
-                                <span className="text-muted-foreground/70">?</span>
+                                <span className="text-muted-foreground dark:text-muted-foreground/70">?</span>
                               ) : null}
                             </span>
                             <span
