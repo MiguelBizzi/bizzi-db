@@ -7,7 +7,7 @@ export const hero = {
   titleLead: 'Un cliente de bases de datos moderno y minimalista,',
   titleAccent: 'pensado para la velocidad.',
   subtitle:
-    'Un espacio de trabajo tranquilo y sin distracciones para PostgreSQL, MySQL, SQL Server, MongoDB y Supabase. Rust se encarga de la sesión. Tauri mantiene ligera la ventana: abre rápido y consulta rápido.',
+    'Un espacio de trabajo gratuito y open source para PostgreSQL, MySQL, SQL Server, MongoDB y Supabase. Rust se encarga de la sesión. Tauri mantiene ligera la ventana: abre rápido y consulta rápido.',
   installers:
     'Instaladores desde GitHub Releases · DMG universal para macOS · instalador x64 para Windows · .deb y AppImage para Linux',
 } satisfies Translation<typeof en>;

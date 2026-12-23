@@ -1,5 +1,6 @@
 import type { Translator } from '@db/i18n';
 import type { WebMessages } from '../i18n';
+import { REPO_URL } from './site';
 
 type T = Translator<WebMessages>['t'];
 
@@ -19,6 +20,15 @@ export type Database = {
   name: string;
   body: string;
   highlights: string[];
+};
+
+export type ComparedClient = {
+  name: string;
+  url: string;
+  price: string;
+  license: string;
+  runtime: string;
+  engines: string;
 };
 
 export type FaqItem = { q: string; a: string };
@@ -135,6 +145,66 @@ export function architecture(t: T): Feature[] {
   ];
 }
 
+/** The day every cell below was last checked against the projects' own websites. */
+export const COMPARISON_CHECKED = '2026-12-23';
+
+export function comparedClients(t: T): ComparedClient[] {
+  return [
+    {
+      name: 'Bizzi DB',
+      url: REPO_URL,
+      price: t('compare.price.free'),
+      license: 'MIT',
+      runtime: t('compare.runtime.bizzi'),
+      engines: 'PostgreSQL, MySQL, SQL Server, MongoDB, Supabase',
+    },
+    {
+      name: 'DBeaver Community',
+      url: 'https://dbeaver.io/',
+      price: t('compare.price.dbeaver'),
+      license: 'Apache 2.0',
+      runtime: 'Java',
+      engines: t('compare.engines.dbeaver'),
+    },
+    {
+      name: 'TablePlus',
+      url: 'https://tableplus.com/',
+      price: t('compare.price.tableplus'),
+      license: t('compare.paidLicense'),
+      runtime: t('compare.runtime.tableplus'),
+      engines: 'PostgreSQL, MySQL, SQL Server, MongoDB',
+    },
+    {
+      name: 'Beekeeper Studio Community',
+      url: 'https://www.beekeeperstudio.io/',
+      price: t('compare.price.beekeeper'),
+      license: 'GPLv3',
+      runtime: 'Electron',
+      engines: t('compare.engines.beekeeper'),
+    },
+    {
+      name: 'pgAdmin 4',
+      url: 'https://www.pgadmin.org/',
+      price: t('compare.price.free'),
+      license: 'PostgreSQL License',
+      runtime: t('compare.runtime.pgadmin'),
+      engines: 'PostgreSQL',
+    },
+  ];
+}
+
+export function fit(t: T): { good: string[]; notYet: string[] } {
+  return {
+    good: [t('compare.good.oneApp'), t('compare.good.review'), t('compare.good.small')],
+    notYet: [
+      t('compare.notYet.engine'),
+      t('compare.notYet.entra'),
+      t('compare.notYet.team'),
+      t('compare.notYet.arm'),
+    ],
+  };
+}
+
 export function cta(t: T) {
   return { title: t('cta.title'), emphasis: t('cta.emphasis'), body: t('cta.body') };
 }
@@ -147,5 +217,9 @@ export function faq(t: T): FaqItem[] {
     { q: t('faq.ssh.q'), a: t('faq.ssh.a') },
     { q: t('faq.install.q'), a: t('faq.install.a') },
     { q: t('faq.why.q'), a: t('faq.why.a') },
+    { q: t('faq.openSource.q'), a: t('faq.openSource.a') },
+    { q: t('faq.production.q'), a: t('faq.production.a') },
+    { q: t('faq.supabase.q'), a: t('faq.supabase.a') },
+    { q: t('faq.atlas.q'), a: t('faq.atlas.a') },
   ];
 }

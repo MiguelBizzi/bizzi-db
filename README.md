@@ -11,6 +11,7 @@
 
 <p align="center">
   <a href="https://github.com/MiguelBizzi/bizzi-db/releases/latest"><strong>Download</strong></a> ·
+  <a href="https://bizzidb.vercel.app/">Website</a> ·
   <a href="#start-querying">Getting started</a> ·
   <a href="#features">Features</a> ·
   <a href="SECURITY.md">Security</a> ·

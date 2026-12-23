@@ -1,11 +1,9 @@
-import { useState } from 'react';
 import { ChevronDown } from 'lucide-react';
 import { useI18n } from '../../i18n';
 import { faq } from '../../lib/content';
 
 export function Faq() {
   const { t } = useI18n();
-  const [openFaqIndex, setOpenFaqIndex] = useState<number | null>(0);
 
   return (
     <section id="faq" className="py-20 border-t border-border bg-card/20">
@@ -21,37 +19,20 @@ export function Faq() {
 
         <div className="space-y-3">
           {faq(t).map((item, idx) => (
-            <div
+            <details
               key={item.q}
-              className="rounded-xl border border-border bg-card overflow-hidden"
+              name="faq"
+              open={idx === 0}
+              className="group rounded-xl border border-border bg-card overflow-hidden"
             >
-              <button
-                type="button"
-                onClick={() =>
-                  setOpenFaqIndex(openFaqIndex === idx ? null : idx)
-                }
-                className={`w-full p-4 text-left flex items-center justify-between gap-4 font-semibold text-sm transition-colors ${
-                  openFaqIndex === idx
-                    ? 'text-primary'
-                    : 'text-foreground hover:text-primary'
-                }`}
-                aria-expanded={openFaqIndex === idx}
-              >
-                <span>{item.q}</span>
-                <ChevronDown
-                  className={`w-4 h-4 transition-transform duration-200 shrink-0 ${
-                    openFaqIndex === idx
-                      ? 'rotate-180 text-primary'
-                      : 'text-muted-foreground'
-                  }`}
-                />
-              </button>
-              {openFaqIndex === idx && (
-                <div className="px-4 pb-4 text-xs text-muted-foreground leading-relaxed border-t border-border/40 pt-3">
-                  {item.a}
-                </div>
-              )}
-            </div>
+              <summary className="list-none cursor-pointer p-4 flex items-center justify-between gap-4 font-semibold text-sm text-foreground hover:text-primary group-open:text-primary transition-colors [&::-webkit-details-marker]:hidden">
+                <h3>{item.q}</h3>
+                <ChevronDown className="w-4 h-4 transition-transform duration-200 shrink-0 text-muted-foreground group-open:rotate-180 group-open:text-primary" />
+              </summary>
+              <div className="px-4 pb-4 text-xs text-muted-foreground leading-relaxed border-t border-border/40 pt-3">
+                {item.a}
+              </div>
+            </details>
           ))}
         </div>
       </div>

@@ -33,7 +33,7 @@ export function Pillars() {
               <p className="mt-4 text-sm text-muted-foreground leading-relaxed">
                 {pillar.body}
               </p>
-              <p className="mt-6 text-[11px] font-mono text-muted-foreground/80">
+              <p className="mt-6 text-[11px] font-mono text-muted-foreground">
                 {pillar.footnote}
               </p>
             </li>

@@ -1,5 +1,6 @@
 import { architecture } from './architecture';
 import { changelog } from './changelog';
+import { compare } from './compare';
 import { cta } from './cta';
 import { databases } from './databases';
 import { faq } from './faq';
@@ -20,6 +21,7 @@ export const enWeb = {
   architecture,
   showcase,
   changelog,
+  compare,
   faq,
   cta,
 } as const;

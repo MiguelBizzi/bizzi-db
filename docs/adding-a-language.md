@@ -26,8 +26,7 @@ App-authored Rust strings (validation, "Connection not found", keychain availabi
 
 - `apps/web/src/lib/localeRoute.ts`: add the locale's path to `LocalePath` and `pathForLocale`. `/` stays English; each other locale is `/<code>/`.
 - `apps/web/vite/localizedPages.ts`: add the path to `PATHS` and import the locale's `meta` catalog. The build emits one HTML file per locale with a localized `<title>`, description, Open Graph and JSON-LD text, `lang`, and `hreflang` alternates.
-- Set `SITE_ORIGIN` (for example `https://example.com`) when building so the `hreflang` URLs are absolute. Without it they are root-relative.
-- `apps/web/public/sitemap.xml` is a static file. Add a `<url>` for `/<code>/`, and add the matching `<xhtml:link rel="alternate" hreflang="<code>" href="/<code>/" />` to every `<url>` block so each one lists the full set.
+- In the same file, add the Open Graph code to `OG_LOCALES`. The page, its canonical URL and the sitemap entries follow from `PATHS`; `apps/web/src/lib/origin.ts` holds the origin.
 
 ## 5. macOS menu
 

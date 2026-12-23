@@ -3,6 +3,7 @@ import { LanguageSwitcher } from '../LanguageSwitcher';
 import { Wordmark } from '../Wordmark';
 import { useI18n } from '../../i18n';
 import {
+  LICENSE_URL,
   PRODUCT_NAME,
   RELEASES_URL,
   REPO_URL,
@@ -19,7 +20,7 @@ export function Footer() {
           <span className="font-semibold text-foreground"><Wordmark /></span>
         </div>
 
-        <div className="flex items-center justify-center gap-6">
+        <div className="flex flex-wrap items-center justify-center gap-x-6 gap-y-2">
           <a
             href={RELEASES_URL}
             className="hover:text-foreground transition-colors"
@@ -33,6 +34,12 @@ export function Footer() {
             {t('nav.github')}
           </a>
           <a
+            href={LICENSE_URL}
+            className="hover:text-foreground transition-colors"
+          >
+            {t('nav.license')}
+          </a>
+          <a
             href={SUPPORT_URL}
             target="_blank"
             rel="noopener noreferrer"
@@ -43,12 +50,15 @@ export function Footer() {
         </div>
 
         <div className="font-mono text-[11px] text-center sm:text-right">
-          © {new Date().getFullYear()} {PRODUCT_NAME}
+          {/* The page may be opened in a later year than the one it was prerendered in. */}
+          © <span suppressHydrationWarning>{new Date().getFullYear()}</span> {PRODUCT_NAME}
         </div>
 
         <div className="sm:col-span-3">
           <LanguageSwitcher variant="full" />
         </div>
+
+        <p className="sm:col-span-3 text-center text-[11px]">{t('nav.privacy')}</p>
       </div>
     </footer>
   );

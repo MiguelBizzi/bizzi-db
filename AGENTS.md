@@ -78,7 +78,7 @@ Desktop and landing page copy lives in catalogs: `apps/desktop/src/locales/<loca
 - `apps/desktop/src/lib/hardcodedCopy.test.ts` holds the `MIGRATED` list of paths that must contain no literal UI copy, and also scans every `.tsx` file; `apps/web/src/lib/hardcodedCopy.test.ts` does the same for the landing page. Move the string into a catalog instead of exempting it.
 - Messages Rust writes stay English there; `RUST_MESSAGES` in `lib/rustMessages.ts` maps each exact string to a catalog key. Server and driver messages pass through.
 - Data (cells, SQL, exports, copied text) never takes the UI locale.
-- The landing page serves `/`, `/pt-BR/` and `/es/` as real HTML files (`apps/web/vite/localizedPages.ts`); `SITE_ORIGIN` at build time makes the `hreflang` URLs absolute.
+- The landing page serves `/`, `/pt-BR/` and `/es/` as real HTML files (`apps/web/vite/localizedPages.ts`). `SITE_ORIGIN` in `apps/web/src/lib/origin.ts` is the production origin of every canonical, `hreflang` and sitemap URL. `apps/web/scripts/prerender.ts` then renders the page into each file, writes `robots.txt` and `sitemap.xml`, and fails the build on the problems `scripts/pageIssues.ts` lists.
 - Style guide and glossary: `docs/localization.md`. New language: `docs/adding-a-language.md`.
 
 ## API and dialect boundary

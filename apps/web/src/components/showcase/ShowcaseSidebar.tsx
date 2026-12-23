@@ -68,7 +68,7 @@ export function ShowcaseSidebar({
                 <div className="font-mono text-xs font-medium truncate text-foreground">
                   {table.name}
                 </div>
-                <div className="text-[10px] text-muted-foreground font-mono">
+                <div className={`text-[10px] font-mono ${table.active ? 'text-foreground/80' : 'text-muted-foreground'}`}>
                   {t('showcase.sidebar.rows', { count: table.rows })} • {table.size}
                 </div>
               </div>

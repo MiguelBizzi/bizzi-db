@@ -2,7 +2,7 @@ import type { Translation } from '@db/i18n';
 import type { meta as en } from '../en/meta';
 
 export const meta = {
-  title: 'Bizzi DB — Postgres, MySQL, SQL Server, MongoDB y Supabase',
+  title: 'Bizzi DB: cliente gratis de Postgres, MySQL y SQL Server',
   description:
-    'Cliente de escritorio local-first para PostgreSQL, MySQL, SQL Server, MongoDB y Supabase. Conexiones y consultas en Rust. Hecho con Tauri 2, sin Electron.',
+    'Cliente de bases de datos gratis y open source para PostgreSQL, MySQL, SQL Server, MongoDB y Supabase en macOS, Windows y Linux. Núcleo en Rust.',
 } satisfies Translation<typeof en>;
