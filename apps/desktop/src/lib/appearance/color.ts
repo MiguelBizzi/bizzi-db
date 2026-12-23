@@ -108,6 +108,13 @@ export function mix(a: Oklch, b: Oklch, t: number): Oklch {
   return fromOklab({ l: lerp(from.l, to.l), a: lerp(from.a, to.a), b: lerp(from.b, to.b) });
 }
 
+/** What shows where `top`, at `alpha` opacity, covers `bottom`. */
+export function composite(top: Oklch, alpha: number, bottom: Oklch): Oklch {
+  const under = toLinearRgb(bottom).map(encode);
+  const [r, g, b] = toLinearRgb(top).map((v, i) => linearize(encode(v) * alpha + under[i]! * (1 - alpha)));
+  return fromLinearRgb([r!, g!, b!]);
+}
+
 function luminance(color: Oklch): number {
   const [r, g, b] = toLinearRgb(color);
   return 0.2126 * r + 0.7152 * g + 0.0722 * b;

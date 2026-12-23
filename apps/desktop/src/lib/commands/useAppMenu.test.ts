@@ -4,7 +4,7 @@ import { getLocalContext, registerScope, type CommandScope } from './commandBus'
 import { EMPTY_CONTEXT, type CommandContext } from './context';
 import type { MenuApi, MenuHost } from './menuHost';
 import { menuState } from './registry';
-import { createMenuInstaller, createMenuSync, installKeyboard, installMenuKeyboard, installTextSizeKeys, mergeMenuContext } from './useAppMenu';
+import { createMenuInstaller, createMenuSync, installEarlyKeys, installKeyboard, installMenuKeyboard, mergeMenuContext } from './useAppMenu';
 
 type State = Parameters<MenuHost['applyState']>[0];
 
@@ -408,22 +408,34 @@ describe('installMenuKeyboard', () => {
   });
 });
 
-describe('installTextSizeKeys', () => {
-  test('runs text size keys, leaves the rest to the menu, and stops when removed', () => {
+describe('installEarlyKeys', () => {
+  const larger = { key: '+', code: 'NumpadAdd', metaKey: true };
+
+  test('runs text size keys before a focused input can stop them, and stops when removed', () => {
     const t = fakeTarget();
     const ran: string[] = [];
-    const dispose = installTextSizeKeys({
+    const dispose = installEarlyKeys({
+      platform: 'macos',
       target: t.target,
       run: (id) => {
         ran.push(id);
         return true;
       },
     });
-    expect(t.fire('keydown', { key: '+', code: 'NumpadAdd', metaKey: true })).toBe(true);
+    expect(t.captures.get('keydown')).toBe(true);
+    expect(t.fire('keydown', larger)).toBe(true);
     expect(t.fire('keydown', { key: 'k', code: 'KeyK', metaKey: true })).toBe(false);
     dispose();
-    t.fire('keydown', { key: '+', code: 'NumpadAdd', metaKey: true });
+    t.fire('keydown', larger);
     expect(ran).toEqual(['view.textLarger']);
+  });
+
+  test('keeps a held theme shortcut from the menu', () => {
+    const t = fakeTarget();
+    installEarlyKeys({ platform: 'macos', target: t.target, run: () => true });
+    const toggle = { key: 'd', code: 'KeyD', metaKey: true, shiftKey: true };
+    expect(t.fire('keydown', toggle)).toBe(false);
+    expect(t.fire('keydown', { ...toggle, repeat: true })).toBe(true);
   });
 });
 

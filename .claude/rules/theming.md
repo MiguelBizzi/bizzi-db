@@ -1,3 +1,8 @@
+---
+description: Use theme tokens for colors, fonts and text sizes; how to add a preset, a token or a settings screen
+alwaysApply: true
+---
+
 # Theming
 
 Seven presets and any number of custom themes, each with a light and a dark palette, recolor the whole app at run time. A component that names its own color or size is broken in most of them.
@@ -23,7 +28,7 @@ Add it to `PRESETS` in `lib/appearance/presets.ts`: six key colors for each mode
 2. Give it a value in `:root` and `.dark` in `index.css`, and map it under `@theme inline` if it needs a class.
 3. `presets.test.ts` checks that `index.css` and the Bizzi preset match.
 
-A value that changes with the mode but not with the theme, such as `--shadow-sheet`, lives only in `index.css`.
+A value that changes with the mode but not with the theme, such as `--shadow-sheet`, lives only in `index.css`. `--search-match` does too, except that `searchMatchVars` replaces it in dark themes where syntax colors would not be readable on it.
 
 ## Adding a settings screen
 

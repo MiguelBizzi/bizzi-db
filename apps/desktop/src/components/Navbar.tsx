@@ -30,6 +30,8 @@ import { LinuxCaptionButtons } from "./LinuxCaptionButtons";
 import { navbarEndGroupClass, navbarPadding } from "../lib/windowChrome";
 import { currentPlatform, shortcutLabel } from "../lib/commands/shortcutLabel";
 import { useI18n } from "../i18n";
+import { useAppearanceValue } from "../lib/appearance/appearance";
+import { UI_SIZE } from "../lib/appearance/preferences";
 
 const PALETTE_SHORTCUT = shortcutLabel("view.palette");
 const PLATFORM = currentPlatform();
@@ -151,6 +153,8 @@ export const Navbar: React.FC<NavbarProps> = ({
   switcherRequest = 0,
 }) => {
   const { t } = useI18n();
+  // The title bar keeps its layout at the default size; larger text needs the search to give way.
+  const enlarged = useAppearanceValue(({ uiSize }) => uiSize) > UI_SIZE.default;
   const isPicker = variant === "picker";
   const switcher = useHoverMenu();
   const switcherRef = useRef<HTMLDivElement>(null);
@@ -201,7 +205,7 @@ export const Navbar: React.FC<NavbarProps> = ({
   };
 
   const toolbar = (
-    <div className="flex items-center gap-2 shrink-0">
+    <div className="flex items-center gap-2">
       {!isPicker && (
         <>
           {onOpenPendingChanges && (
@@ -290,7 +294,7 @@ export const Navbar: React.FC<NavbarProps> = ({
       className={`relative h-13 bg-card border-b border-border text-card-foreground flex items-center justify-between ${navbarPadding(PLATFORM)} select-none z-30 shrink-0`}
     >
       <WindowControls />
-      <div className="flex items-center gap-3 shrink-0">
+      <div className={`flex items-center gap-3 ${enlarged ? "shrink-0" : "min-w-0"}`}>
         <button
           type="button"
           onClick={isPicker ? undefined : onBackToConnections}
@@ -416,11 +420,11 @@ export const Navbar: React.FC<NavbarProps> = ({
           type="button"
           onClick={onOpenCommandPalette}
           title={t("shell.navbar.openPalette", { shortcut: PALETTE_SHORTCUT })}
-          className="pressable hidden md:flex items-center justify-between w-80 min-w-0 mx-2 px-3 py-1.5 rounded-lg bg-background hover:bg-muted border border-border text-muted-foreground hover:text-foreground transition-all text-xs cursor-pointer group shadow-inner"
+          className={`pressable hidden md:flex items-center justify-between w-80 ${enlarged ? "min-w-0 mx-2" : ""} px-3 py-1.5 rounded-lg bg-background hover:bg-muted border border-border text-muted-foreground hover:text-foreground transition-all text-xs cursor-pointer group shadow-inner`}
         >
           <div className="flex items-center gap-2 min-w-0">
-            <Search className="w-3.5 h-3.5 shrink-0 text-muted-foreground group-hover:text-primary transition-colors" />
-            <span className="truncate">{t("shell.navbar.searchPlaceholder")}</span>
+            <Search className={`w-3.5 h-3.5 ${enlarged ? "shrink-0" : ""} text-muted-foreground group-hover:text-primary transition-colors`} />
+            <span className={enlarged ? "truncate" : ""}>{t("shell.navbar.searchPlaceholder")}</span>
           </div>
           <kbd className="px-1.5 py-0.5 text-[0.625rem] font-mono bg-muted border border-border rounded text-muted-foreground">
             {PALETTE_SHORTCUT}

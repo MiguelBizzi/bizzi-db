@@ -5,6 +5,7 @@ import {
   deriveTokens,
   KEY_COLORS,
   STATUS,
+  searchMatchVars,
   statusVars,
   TOKENS,
   type KeyColors,
@@ -196,5 +197,11 @@ export function resolveAppearance(prefs: AppearancePreferences, mode: Mode): Res
   const own = { ...fontVars(theme, prefs), ...sizeVars(prefs) };
   if (theme.id === DEFAULT_THEME_ID) return { mode, vars: own };
   const tokens = Object.entries(deriveTokens(theme[mode], mode)).map(([token, value]) => [`--${token}`, value]);
-  return { mode, vars: { ...Object.fromEntries(tokens), ...statusVars(theme[mode], mode), ...own } };
+  const vars = {
+    ...Object.fromEntries(tokens),
+    ...statusVars(theme[mode], mode),
+    ...searchMatchVars(theme[mode], mode),
+    ...own,
+  };
+  return { mode, vars };
 }

@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { contrast, formatOklch, mix, parseColor, hexWhileTyping, isHexStart, parseHexInput, readable, toHex, type Oklch } from './color';
+import { composite, contrast, formatOklch, mix, parseColor, hexWhileTyping, isHexStart, parseHexInput, readable, toHex, type Oklch } from './color';
 
 const white: Oklch = { l: 1, c: 0, h: 0 };
 const black: Oklch = { l: 0, c: 0, h: 0 };
@@ -109,4 +109,9 @@ describe('readable', () => {
 test('rejects lightness and chroma no screen color has', () => {
   for (const value of ['oklch(99 9 0)', 'oklch(1.01 0 0)', 'oklch(0.5 0.51 0)']) expect(parseColor(value)).toBeNull();
   expect(parseColor('oklch(1 0.5 0)')).toEqual({ l: 1, c: 0.5, h: 0 });
+});
+
+test('composite blends in sRGB, as the browser paints a translucent color', () => {
+  expect(toHex(composite(white, 0.6, black))).toBe('#999999');
+  expect(toHex(composite(white, 0, black))).toBe('#000000');
 });

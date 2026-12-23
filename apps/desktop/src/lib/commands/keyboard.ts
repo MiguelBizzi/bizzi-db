@@ -8,6 +8,7 @@ export interface KeyEventLike {
   metaKey: boolean;
   altKey: boolean;
   shiftKey: boolean;
+  repeat?: boolean;
   isComposing?: boolean;
   defaultPrevented?: boolean;
 }
@@ -136,15 +137,25 @@ export function decideKeydown(
 
 const TEXT_SIZE_COMMANDS: ReadonlySet<string> = new Set(['view.textLarger', 'view.textSmaller', 'view.textReset']);
 
+/** Holding these would flicker the whole window. */
+const RUNS_ONCE_PER_PRESS: ReadonlySet<string> = new Set(['view.toggleTheme']);
+
 /**
- * For macOS, where the native menu runs shortcuts but matches only the one key an item shows.
- * The page sees a key before the menu does, and `preventDefault()` keeps it from the menu.
+ * What must be settled before a focused input sees the key, as some stop every key they get.
+ * On macOS the native menu runs shortcuts, but an item matches only the one key it shows. The page
+ * sees a key before the menu does, and `preventDefault()` keeps it from the menu.
  */
-export function decideTextSizeKeydown(e: KeyEventLike, run: (commandId: string) => boolean): 'ran' | 'pass' {
+export function decideEarlyKeydown(
+  e: KeyEventLike,
+  platform: Platform,
+  run: (commandId: string) => boolean,
+): 'ran' | 'suppressed' | 'pass' {
   if (e.defaultPrevented || e.isComposing) return 'pass';
-  const acc = acceleratorFromEvent(e, 'macos');
-  const id = acc === null ? undefined : commandForAccelerator(acc, 'macos')?.id;
-  return id !== undefined && TEXT_SIZE_COMMANDS.has(id) && run(id) ? 'ran' : 'pass';
+  const acc = acceleratorFromEvent(e, platform);
+  const id = acc === null ? undefined : commandForAccelerator(acc, platform)?.id;
+  if (id === undefined) return 'pass';
+  if (e.repeat && RUNS_ONCE_PER_PRESS.has(id)) return 'suppressed';
+  return TEXT_SIZE_COMMANDS.has(id) && run(id) ? 'ran' : 'pass';
 }
 
 /** Mouse back (3) and forward (4) buttons trigger webview history navigation. */

@@ -378,7 +378,7 @@ export function RoutineForm({
         </div>
       )}
 
-      <div className="grid grid-cols-[repeat(auto-fit,minmax(9rem,1fr))] gap-3">
+      <div className="grid grid-cols-[repeat(auto-fill,minmax(max(9rem,calc(25%-0.75rem)),1fr))] gap-3">
         <div>
           <label className={labelClass} htmlFor="routine-language">
             {t("routine.form.language")}

@@ -1,8 +1,9 @@
 import { describe, expect, test } from 'bun:test';
 import { cssVariables } from '../indexCss.testing';
 import { contrast, parseColor, type Oklch } from './color';
+import { DEFAULT_APPEARANCE, resolveAppearance } from './preferences';
 import { DEFAULT_THEME_ID, PRESETS } from './presets';
-import { deriveTokens, statusVars, TOKENS, type Mode, type Theme, type Token } from './theme';
+import { deriveTokens, searchMatchContrast, searchMatchVars, statusVars, TOKENS, type Mode, type Theme, type Token } from './theme';
 
 const MODES: Mode[] = ['light', 'dark'];
 
@@ -104,5 +105,40 @@ describe.each(cases)('%s %s', (_name, mode, palette) => {
       }
       expectRatio(`${hue} 950 on 400`, shade(950), shade(400), 4.5);
     }
+  });
+});
+
+describe('selected search match', () => {
+  test('Bizzi dark keeps the tint and the syntax colors', () => {
+    const css = cssVariables('.dark');
+    expect(css['search-match']).toBe('color-mix(in oklch, var(--primary) 45%, transparent)');
+    expect(css['search-match-text']).toBe('currentcolor');
+    expect(resolveAppearance(DEFAULT_APPEARANCE, 'dark').vars).toEqual({});
+  });
+
+  test('light mode is a filled control', () => {
+    const css = cssVariables(':root');
+    expect(css['search-match']).toBe('var(--primary)');
+    expect(css['search-match-text']).toBe('var(--primary-foreground)');
+    for (const theme of PRESETS) expect(searchMatchVars(theme.light, 'light')).toEqual({});
+  });
+
+  test.each(PRESETS.filter(({ id }) => id !== DEFAULT_THEME_ID).map((theme) => [theme.name, theme] as const))(
+    '%s dark keeps the tint only where every syntax color stays readable on it',
+    (_name, theme) => {
+      const filled = { '--search-match': 'var(--primary)', '--search-match-text': 'var(--primary-foreground)' };
+      expect(searchMatchVars(theme.dark, 'dark')).toEqual(searchMatchContrast(theme.dark, 'dark') >= 4.5 ? {} : filled);
+    }
+  );
+
+  test('a theme whose accent stays dark keeps the tint', () => {
+    const { key } = preset('contrast').dark;
+    const palette = { key: { ...key, accent: 'oklch(0.2 0 0)' } };
+    expect(searchMatchVars(palette, 'dark')).toEqual({});
+  });
+
+  test('resolveAppearance writes it for a theme that needs it', () => {
+    const { vars } = resolveAppearance({ ...DEFAULT_APPEARANCE, themeId: 'contrast' }, 'dark');
+    expect(vars['--search-match']).toBe('var(--primary)');
   });
 });

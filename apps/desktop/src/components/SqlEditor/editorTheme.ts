@@ -50,12 +50,10 @@ export const sqlEditorTheme = EditorView.theme(
       borderRadius: '2px',
     },
     '.cm-searchMatch.cm-searchMatch-selected': {
-      backgroundColor: 'var(--primary)',
+      backgroundColor: 'var(--search-match)',
       outlineColor: 'var(--primary)',
-    },
-    // Syntax colors are picked for the editor background, not for the primary color.
-    '.cm-searchMatch.cm-searchMatch-selected, .cm-searchMatch.cm-searchMatch-selected *': {
-      color: 'var(--primary-foreground)',
+      // Not `color`: here `currentcolor` keeps the syntax color of each token inside the match.
+      WebkitTextFillColor: 'var(--search-match-text)',
     },
 
     // The panel floats over the editor instead of pushing the text down.

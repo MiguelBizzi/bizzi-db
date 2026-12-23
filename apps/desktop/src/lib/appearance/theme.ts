@@ -1,4 +1,4 @@
-import { contrast, formatOklch, mix, parseColor, readable, type Oklch } from './color';
+import { composite, contrast, formatOklch, mix, parseColor, readable, type Oklch } from './color';
 
 export type Mode = 'light' | 'dark';
 
@@ -227,4 +227,26 @@ export function statusVars(palette: ThemePalette, mode: Mode): Record<string, st
     for (const family of STATUS_FAMILIES[status]) Object.assign(vars, statusRamp(family, base, mode));
   }
   return vars;
+}
+
+// The tint is `--search-match` in the dark block of index.css. A match becomes the selection,
+// whose own tint in editorTheme.ts shows through it.
+const SEARCH_MATCH_TINT = 0.45;
+const SELECTION_TINT = 0.28;
+
+/** The lowest contrast any syntax color has on the tint behind the selected search match. */
+export function searchMatchContrast(palette: ThemePalette, mode: Mode): number {
+  const tokens = deriveTokens(palette, mode);
+  const color = (token: Token) => parseColor(tokens[token])!;
+  const selection = composite(color('primary'), SELECTION_TINT, color('background'));
+  const match = composite(color('primary'), SEARCH_MATCH_TINT, selection);
+  return Math.min(
+    ...TOKENS.filter((token) => token.startsWith('syntax-')).map((token) => contrast(color(token), match))
+  );
+}
+
+/** Light mode always fills the match, in index.css. */
+export function searchMatchVars(palette: ThemePalette, mode: Mode): Record<string, string> {
+  if (mode === 'light' || searchMatchContrast(palette, mode) >= 4.5) return {};
+  return { '--search-match': 'var(--primary)', '--search-match-text': 'var(--primary-foreground)' };
 }

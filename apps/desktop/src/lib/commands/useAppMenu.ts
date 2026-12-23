@@ -6,7 +6,7 @@ import { toast } from '../toast';
 import { getLocalContext, registerScope, runCommand, subscribeBus, type CommandHandler } from './commandBus';
 import { createAltTapTracker } from './altTap';
 import { isTextInputTarget, type CommandContext } from './context';
-import { decideKeydown, decideTextSizeKeydown, isNavigationMouseButton } from './keyboard';
+import { decideEarlyKeydown, decideKeydown, isNavigationMouseButton } from './keyboard';
 import { installMenu, type MenuApi, type MenuHost } from './menuHost';
 import { buildMenuModel } from './menuModel';
 import type { Platform } from './accelerator';
@@ -193,16 +193,18 @@ export function installMenuKeyboard(opts: {
   };
 }
 
-/** macOS only; elsewhere `installKeyboard` runs every shortcut. Returns the uninstall function. */
-export function installTextSizeKeys(opts: {
+/** Runs ahead of the menu and of `installKeyboard`, which skip a key handled here. Returns the uninstall function. */
+export function installEarlyKeys(opts: {
+  platform: Platform;
   target: Pick<Window, 'addEventListener' | 'removeEventListener'>;
   run(commandId: string): boolean;
 }): () => void {
   const onKeyDown = (e: KeyboardEvent) => {
-    if (decideTextSizeKeydown(e, opts.run) === 'ran') e.preventDefault();
+    if (decideEarlyKeydown(e, opts.platform, opts.run) !== 'pass') e.preventDefault();
   };
-  opts.target.addEventListener('keydown', onKeyDown);
-  return () => opts.target.removeEventListener('keydown', onKeyDown);
+  const capture = { capture: true };
+  opts.target.addEventListener('keydown', onKeyDown, capture);
+  return () => opts.target.removeEventListener('keydown', onKeyDown, capture);
 }
 
 /**
@@ -261,9 +263,7 @@ export function useAppMenu(args: { context: CommandContext; handlers: Record<str
     menu.sync();
   }, [args.context, menu, locale]);
 
-  useEffect(() => {
-    if (currentPlatform() === 'macos') return installTextSizeKeys({ target: window, run: menu.run });
-  }, [menu]);
+  useEffect(() => installEarlyKeys({ platform: currentPlatform(), target: window, run: menu.run }), [menu]);
 
   useEffect(() => {
     let active = true;

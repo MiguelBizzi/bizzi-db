@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
   acceleratorFromEvent,
-  decideTextSizeKeydown,
+  decideEarlyKeydown,
   decideKeydown,
   isNavigationMouseButton,
   SUPPRESSED_BROWSER_KEYS, type KeyEventLike,
@@ -127,32 +127,51 @@ describe('text size keys', () => {
   });
 });
 
-describe('decideTextSizeKeydown', () => {
-  it.each(TEXT_SIZE_KEYS)('Command with %s runs its command on macOS', (_, event, command) => {
-    const run = vi.fn(() => true);
-    expect(decideTextSizeKeydown(ev({ ...event, metaKey: true }), run)).toBe('ran');
-    expect(run.mock.calls).toEqual([[command]]);
-  });
+describe('decideEarlyKeydown', () => {
+  const PRIMARY = { macos: { metaKey: true }, windows: { ctrlKey: true }, linux: { ctrlKey: true } };
 
-  it('leaves every other shortcut to the native menu', () => {
+  for (const platform of ['macos', 'windows', 'linux'] as const) {
+    it.each(TEXT_SIZE_KEYS)(`${platform}: runs the command of %s`, (_, event, command) => {
+      const run = vi.fn(() => true);
+      expect(decideEarlyKeydown(ev({ ...event, ...PRIMARY[platform] }), platform, run)).toBe('ran');
+      expect(run.mock.calls).toEqual([[command]]);
+    });
+
+    it(`${platform}: holding a text size key keeps going`, () => {
+      const run = vi.fn(() => true);
+      const event = ev({ key: '=', code: 'Equal', repeat: true, ...PRIMARY[platform] });
+      expect(decideEarlyKeydown(event, platform, run)).toBe('ran');
+    });
+
+    it(`${platform}: holding the theme shortcut switches once`, () => {
+      const run = vi.fn(() => true);
+      const event = { key: 'D', code: 'KeyD', shiftKey: true, ...PRIMARY[platform] };
+      expect(decideEarlyKeydown(ev(event), platform, run)).toBe('pass');
+      expect(decideEarlyKeydown(ev({ ...event, repeat: true }), platform, run)).toBe('suppressed');
+      expect(run).not.toHaveBeenCalled();
+    });
+  }
+
+  it('leaves every other shortcut alone', () => {
     const run = vi.fn(() => true);
     for (const event of [
       { key: 'k', code: 'KeyK', metaKey: true },
+      { key: 'k', code: 'KeyK', metaKey: true, repeat: true },
       { key: ',', code: 'Comma', metaKey: true },
       { key: '1', code: 'Digit1', metaKey: true },
       { key: '=', code: 'Equal', ctrlKey: true },
       { key: '=', code: 'Equal' },
     ]) {
-      expect(decideTextSizeKeydown(ev(event), run)).toBe('pass');
+      expect(decideEarlyKeydown(ev(event), 'macos', run)).toBe('pass');
     }
     expect(run).not.toHaveBeenCalled();
   });
 
-  it('respects editor handling and text composition', () => {
+  it('respects a handled key and text composition', () => {
     const run = vi.fn(() => true);
     const larger = { key: '=', code: 'Equal', metaKey: true };
-    expect(decideTextSizeKeydown(ev({ ...larger, defaultPrevented: true }), run)).toBe('pass');
-    expect(decideTextSizeKeydown(ev({ ...larger, isComposing: true }), run)).toBe('pass');
+    expect(decideEarlyKeydown(ev({ ...larger, defaultPrevented: true }), 'macos', run)).toBe('pass');
+    expect(decideEarlyKeydown(ev({ ...larger, isComposing: true }), 'macos', run)).toBe('pass');
     expect(run).not.toHaveBeenCalled();
   });
 });
