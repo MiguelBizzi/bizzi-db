@@ -56,7 +56,7 @@ export function DocumentResultRow({ row, height, onToggle }: DocumentResultRowPr
         {row.key}
       </span>
       {!isDocument && <span className="shrink-0 text-muted-foreground">:</span>}
-      <TypeBadge label={label} />
+      <TypeBadge label={label} size="data" />
       <span
         className={`min-w-0 truncate ${container ? 'text-muted-foreground' : ''}`}
         style={container ? undefined : { color: toneVar(label) }}

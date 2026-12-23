@@ -692,7 +692,7 @@ function InsertVisual({
     <div className="space-y-0.5">
       {entries.map(([column, value]) => (
         <div key={column} className="flex items-baseline gap-2 font-mono text-data-sm">
-          <span className="text-muted-foreground w-[calc(96em/11)] truncate shrink-0">{column}</span>
+          <span className="text-muted-foreground w-[calc(var(--text-data)*8)] truncate shrink-0">{column}</span>
           <span className="text-emerald-300 break-all">{formatValue(value)}</span>
         </div>
       ))}
@@ -711,7 +711,7 @@ function UpdateVisual({
     <div className="space-y-0.5">
       {cells.map((cell) => (
         <div key={cell.columnName} className="flex items-baseline gap-2 font-mono text-data-sm">
-          <span className="text-muted-foreground w-[calc(96em/11)] truncate shrink-0">{cell.columnName}</span>
+          <span className="text-muted-foreground w-[calc(var(--text-data)*8)] truncate shrink-0">{cell.columnName}</span>
           <span className="text-muted-foreground/80 line-through break-all">
             {formatValue(cell.oldValue)}
           </span>
@@ -740,7 +740,7 @@ function DeleteVisual({
     <div className="space-y-0.5">
       {rows.map(([column, value]) => (
         <div key={column} className="flex items-baseline gap-2 font-mono text-data-sm">
-          <span className="text-muted-foreground w-[calc(96em/11)] truncate shrink-0">{column}</span>
+          <span className="text-muted-foreground w-[calc(var(--text-data)*8)] truncate shrink-0">{column}</span>
           <span className="text-rose-300/90 line-through break-all">
             {formatValue(value)}
           </span>

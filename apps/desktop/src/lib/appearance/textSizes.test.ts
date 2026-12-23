@@ -25,6 +25,25 @@ describe('data text size', () => {
     expect(indexCss).toContain('--text-data--line-height: calc(1 / 0.75);');
   });
 
+  test('smaller steps are exact fractions of it', () => {
+    expect(indexCss).toContain('--text-data-sm: calc(var(--text-data) * 11 / 12);');
+    expect(indexCss).toContain('--text-data-xs: calc(var(--text-data) * 10 / 12);');
+  });
+
+  // 0.8333em is 9.9996px at the default size, and the build rounds calc(10em/12) the same way.
+  test('no component sets a text size, or a fraction of one, in em', () => {
+    const offenders = componentSources().flatMap(({ file, source }) =>
+      (source.match(/\btext-\[[^\]\s]*\dem\b[^\]\s]*\]|\bcalc\([^)\s]*\dem\b[^)\s]*\)/g) ?? []).map((size) => `${file} ${size}`)
+    );
+    expect(offenders).toEqual([]);
+  });
+
+  test('a type badge follows the code size among data and the interface size in the fields panel', () => {
+    expect(componentSource('DocumentView/TypeBadge.tsx')).toMatch(/data: 'text-data-xs'[^}]*interface: 'text-\[0\.625rem\]'/);
+    expect(componentSource('DocumentView/DocumentResultRow.tsx')).toContain('<TypeBadge label={label} size="data" />');
+    expect(componentSource('DocumentView/FieldsPanel.tsx')).toContain('label={label} size="interface" />');
+  });
+
   test.each([
     ['the SQL filter', 'TableView/FilterExpressionInput.tsx', /<input[^>]*?className=\{`([^`]*)/g, 'text-data', 1],
     ['pending values', 'PendingChanges/PendingChangesDrawer.tsx', /<div key=\{(?:column|cell\.columnName)\} className="([^"]*)/g, 'text-data-sm', 3],

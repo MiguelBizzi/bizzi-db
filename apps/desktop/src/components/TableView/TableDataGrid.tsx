@@ -1168,7 +1168,7 @@ export const TableDataGrid: React.FC<TableDataGridProps> = ({
                         <span className="truncate">{col.name}</span>
                         {col.type !== "unknown" && (
                           <span
-                            className="text-[0.8333em] text-muted-foreground font-normal font-sans"
+                            className="text-data-xs text-muted-foreground font-normal font-sans"
                             title={col.type}
                           >
                             ({shortColumnType(col.type)})

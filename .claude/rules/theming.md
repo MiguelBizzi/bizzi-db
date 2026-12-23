@@ -13,7 +13,7 @@ Seven presets and any number of custom themes, each with a light and a dark pale
 - Status uses the `amber`, `emerald`, `rose`, `sky` and `purple` classes. Write the shade that reads on a dark background (`text-amber-400`, `bg-amber-500/10`); `index.css` swaps those shades in light mode, so no `dark:` twin is needed.
 - Text sizes are Tailwind steps or rem (`text-xs`, `text-[0.625rem]`), never pixels. `textSizes.test.ts` fails on `text-[11px]`.
 - Fonts have three roles. `font-label` is for interface labels and metadata, `font-mono` is for code, SQL and names or values that come from a database, and plain text inherits `font-sans`. Never name a family.
-- `text-data` is for grid cells and other data that follows the code size. Lengths in a grid row are relative to that size or in pixels, not rem, because the row height comes from it.
+- `text-data` is for grid cells and other data that follows the code size. `text-data-sm` and `text-data-xs` are 11 and 10 at the default 12; never write a size in em, which rounds. Lengths in a grid row are relative to that size or in pixels, not rem, because the row height comes from it.
 - Text on `bg-primary` is `text-primary-foreground`. Syntax colors are only readable on the editor background.
 - Large interface sizes need room: toolbars wrap (`flex-wrap`), and a menu under a trigger uses `components/ui/AnchoredMenu` so its pane does not clip it. Check at interface size 16 and code size 20 in a 960×640 window.
 - Never branch on a theme id. If one theme looks wrong, fix the token or the class for all of them.

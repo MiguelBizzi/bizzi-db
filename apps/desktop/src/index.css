@@ -247,6 +247,7 @@
   --text-data: var(--text-data);
   --text-data--line-height: calc(1 / 0.75);
   --text-data-sm: calc(var(--text-data) * 11 / 12);
+  --text-data-xs: calc(var(--text-data) * 10 / 12);
 
   --radius-sm: calc(var(--radius) - 4px);
   --radius-md: calc(var(--radius) - 2px);

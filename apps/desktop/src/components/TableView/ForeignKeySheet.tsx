@@ -359,7 +359,7 @@ function ForeignKeySheetBody({
                 {columns.map((column) => (
                   <th
                     key={column}
-                    className="px-3 py-2 text-left text-[0.8333em] font-semibold uppercase tracking-wider text-muted-foreground whitespace-nowrap"
+                    className="px-3 py-2 text-left text-data-xs font-semibold uppercase tracking-wider text-muted-foreground whitespace-nowrap"
                   >
                     <span className="inline-flex items-center gap-1">
                       {column === targetColumn && <Key className="w-3 h-3 text-amber-400" />}

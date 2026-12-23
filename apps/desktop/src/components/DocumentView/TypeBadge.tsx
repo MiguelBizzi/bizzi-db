@@ -18,11 +18,13 @@ const TONES: Record<string, string> = {
   Array: '--muted-foreground',
 };
 
+const SIZES = { data: 'text-data-xs', interface: 'text-[0.625rem]' };
+
 export function toneVar(label: string): string {
   return `var(${TONES[label] ?? '--syntax-operator'})`;
 }
 
-export function TypeBadge({ label }: { label: string }) {
+export function TypeBadge({ label, size }: { label: string; size: keyof typeof SIZES }) {
   const tone = toneVar(label);
   const style: CSSProperties = {
     color: tone,
@@ -31,7 +33,7 @@ export function TypeBadge({ label }: { label: string }) {
   };
   return (
     <span
-      className="shrink-0 px-[0.6em] rounded-[4px] border text-[0.8333em] leading-[1.6] font-medium font-sans tabular-nums"
+      className={`shrink-0 px-[0.6em] rounded-[4px] border ${SIZES[size]} leading-[1.6] font-medium font-sans tabular-nums`}
       style={style}
     >
       {label}
