@@ -6,10 +6,12 @@ import { flattenTree, treeKey, type TreeRow } from '../../lib/document/docTree';
 import { resultDocuments, resultExportFile, resultSummary } from '../../lib/document/documentResults';
 import { invokeErrorMessage } from '../../lib/invokeError';
 import { toast } from '../../lib/toast';
+import { useAppearance } from '../../lib/appearance/appearance';
+import { documentRowHeight } from '../../lib/gridMetrics';
 import { useI18n, type T } from '../../i18n';
 import { QueryErrorCard } from '../SqlEditor/QueryErrorCard';
 import { useGridWindow } from '../TableView/useGridWindow';
-import { DOCUMENT_ROW_HEIGHT, DocumentResultRow } from './DocumentResultRow';
+import { DocumentResultRow } from './DocumentResultRow';
 
 const NO_COLUMNS = [0];
 const NO_TOGGLES: ReadonlySet<string> = new Set();
@@ -31,12 +33,13 @@ function ReadOnlyTree({ result }: { result: DocumentCommandResult }) {
   const [toggled, setToggled] = useState<ReadonlySet<string>>(NO_TOGGLES);
   const documents = useMemo(() => resultDocuments(result), [result]);
   const rows = useMemo(() => flattenTree(documents, toggled, t), [documents, toggled, t]);
+  const rowHeight = documentRowHeight(useAppearance().preferences.codeSize);
   const range = useGridWindow({
     portRef,
     rowCount: rows.length,
     offsets: NO_COLUMNS,
     leadingWidth: 0,
-    rowHeight: DOCUMENT_ROW_HEIGHT,
+    rowHeight,
     headerHeight: 0,
   });
 
@@ -57,12 +60,12 @@ function ReadOnlyTree({ result }: { result: DocumentCommandResult }) {
       role="tree"
       aria-label={t('document.results.ariaLabel', { command: result.command })}
       className="overflow-auto"
-      style={{ maxHeight: PANEL_MAX_ROWS * DOCUMENT_ROW_HEIGHT }}
+      style={{ maxHeight: PANEL_MAX_ROWS * rowHeight }}
     >
-      <div style={{ height: rows.length * DOCUMENT_ROW_HEIGHT }}>
-        <div style={{ height: start * DOCUMENT_ROW_HEIGHT }} />
+      <div style={{ height: rows.length * rowHeight }}>
+        <div style={{ height: start * rowHeight }} />
         {rows.slice(start, end).map((row) => (
-          <DocumentResultRow key={treeKey(row.docIndex, row.path)} row={row} onToggle={toggle} />
+          <DocumentResultRow key={treeKey(row.docIndex, row.path)} row={row} height={rowHeight} onToggle={toggle} />
         ))}
       </div>
     </div>

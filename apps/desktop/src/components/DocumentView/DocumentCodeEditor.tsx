@@ -10,6 +10,7 @@ import { BASIC_SETUP_WITHOUT_KEYMAPS, EDITOR_KEYMAP, editorShortcuts } from '../
 import type { ShellCompletion } from '../../lib/document/shellComplete';
 import type { RunMode, RunSelection } from '../../lib/runTarget';
 import { sqlEditorTheme } from '../SqlEditor/editorTheme';
+import { useWithCodeText } from '../SqlEditor/useWithCodeText';
 import { shellMarks } from './shellMarks';
 import { shellCompletionSource } from './shellCompletion';
 
@@ -86,7 +87,7 @@ export function DocumentCodeEditor({
     [],
   );
 
-  const extensions = useMemo(
+  const baseExtensions = useMemo(
     () => [
       javascript(),
       syntaxHighlighting(documentHighlightStyle),
@@ -110,6 +111,7 @@ export function DocumentCodeEditor({
     ],
     [],
   );
+  const extensions = useWithCodeText(baseExtensions);
 
   return (
     <CodeMirror
@@ -136,7 +138,7 @@ export function DocumentCodeEditor({
         hasSelectionRef.current = has;
         onSelectionChangeRef.current(has);
       }}
-      className="h-full w-full text-xs bg-background"
+      className="h-full w-full text-data bg-background"
     />
   );
 }

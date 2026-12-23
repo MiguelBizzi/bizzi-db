@@ -323,7 +323,7 @@ const InsertRowDrawerBody: React.FC<InsertRowDrawerProps> = ({
               {statement.error !== undefined ? (
                 <p className="field-message text-[0.6875rem] font-label text-rose-300">{statement.error}</p>
               ) : (
-                <pre className="text-[0.6875rem] font-mono text-foreground/90 whitespace-pre-wrap break-all leading-relaxed">
+                <pre className="text-data-sm font-mono text-foreground/90 whitespace-pre-wrap break-all leading-relaxed">
                   {statement.text}
                 </pre>
               )}

@@ -106,7 +106,7 @@ function Body({
 
           <div className="rounded-xl bg-background border border-rose-500/20 p-2.5 space-y-1">
             <div className="text-[0.625rem] font-bold uppercase tracking-wider text-rose-300">{t('document.commandPreview')}</div>
-            <pre className="text-[0.6875rem] font-mono text-foreground/90 whitespace-pre-wrap break-all">{change.sql}</pre>
+            <pre className="text-data-sm font-mono text-foreground/90 whitespace-pre-wrap break-all">{change.sql}</pre>
           </div>
 
           <div className="flex items-center justify-end gap-2 pt-1">

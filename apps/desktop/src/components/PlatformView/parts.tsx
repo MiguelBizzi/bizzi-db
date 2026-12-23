@@ -197,7 +197,7 @@ export function Statement({ text, cut }: { text: string | undefined; cut: boolea
       <code
         ref={code}
         {...(open && overflows && { tabIndex: 0, role: 'region', 'aria-label': t('platform.performance.statementText') })}
-        className={`whitespace-pre-wrap ${open ? 'block max-h-80 overflow-y-auto' : 'line-clamp-3'}`}
+        className={`text-data whitespace-pre-wrap ${open ? 'block max-h-80 overflow-y-auto' : 'line-clamp-3'}`}
       >
         {text}
       </code>

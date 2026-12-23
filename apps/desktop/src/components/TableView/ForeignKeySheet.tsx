@@ -349,14 +349,14 @@ function ForeignKeySheetBody({
           }}
           className="flex-1 min-h-0 overflow-auto"
         >
-          <table className="w-full text-xs border-collapse">
+          <table className="w-full text-data border-collapse">
             <thead className="sticky top-0 z-10 bg-popover">
               <tr className="border-b border-border">
                 <th className="w-7" />
                 {columns.map((column) => (
                   <th
                     key={column}
-                    className="px-3 py-2 text-left text-[0.625rem] font-semibold uppercase tracking-wider text-muted-foreground whitespace-nowrap"
+                    className="px-3 py-2 text-left text-[0.8333em] font-semibold uppercase tracking-wider text-muted-foreground whitespace-nowrap"
                   >
                     <span className="inline-flex items-center gap-1">
                       {column === targetColumn && <Key className="w-3 h-3 text-amber-400" />}

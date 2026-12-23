@@ -11,6 +11,7 @@ import { BASIC_SETUP_WITHOUT_KEYMAPS, EDITOR_KEYMAP } from '../../lib/editorKeym
 import { formatAccelerator } from '../../lib/commands/accelerator';
 import { currentPlatform } from '../../lib/commands/shortcutLabel';
 import { sqlEditorTheme } from '../SqlEditor/editorTheme';
+import { useWithCodeText } from '../SqlEditor/useWithCodeText';
 import { useI18n } from '../../i18n';
 import { Drawer, DrawerPanel } from '../ui/Drawer';
 import { ErrorNotice } from '../ui/ErrorNotice';
@@ -71,7 +72,7 @@ function Body({ request, namespace, onSave, onClose }: DocumentEditorDrawerProps
   const saveRef = useRef(save);
   saveRef.current = save;
 
-  const extensions = useMemo(
+  const baseExtensions = useMemo(
     () => [
       javascript(),
       syntaxHighlighting(sqlHighlightStyle),
@@ -94,6 +95,7 @@ function Body({ request, namespace, onSave, onClose }: DocumentEditorDrawerProps
     ],
     [t],
   );
+  const extensions = useWithCodeText(baseExtensions);
 
   return (
     <Drawer onScrimClick={busy ? undefined : onClose}>
@@ -145,7 +147,7 @@ function Body({ request, namespace, onSave, onClose }: DocumentEditorDrawerProps
             extensions={extensions}
             onCreateEditor={request.text === EMPTY_INSERT_TEMPLATE ? placeCaretInside : undefined}
             onChange={setText}
-            className="h-full text-xs"
+            className="h-full text-data"
           />
         </div>
 

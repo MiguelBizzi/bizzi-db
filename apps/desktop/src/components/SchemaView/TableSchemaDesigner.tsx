@@ -534,7 +534,7 @@ export const TableSchemaDesigner: React.FC<TableSchemaDesignerProps> = ({
         )}
 
         {activeTab === "ddl" && (
-          <div className="font-mono text-xs">
+          <div className="font-mono text-data">
             <pre className="p-4 bg-card border border-border rounded-xl text-foreground overflow-x-auto leading-relaxed">
               {tableDdlFor(dialect)?.buildTableDdlPreview(table)}
             </pre>

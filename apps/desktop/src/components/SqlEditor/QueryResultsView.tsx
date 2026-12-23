@@ -439,7 +439,7 @@ function SingleResultView({
               {t('editor.results.succeeded', { ms: String(result.executionTimeMs) })}
             </div>
           ) : (
-            <table className="text-left text-xs font-mono">
+            <table className="text-left text-data font-mono">
               <thead>
                 <tr>
                   {columns.map((col) => (

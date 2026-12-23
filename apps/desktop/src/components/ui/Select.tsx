@@ -145,9 +145,9 @@ export function Select<T extends string>({
           if (disabled) return;
           setOpen((current) => !current);
         }}
-        className={`w-full flex items-center gap-2 bg-background text-foreground focus:outline-none disabled:opacity-50 disabled:cursor-not-allowed ${
+        className={`w-full flex items-center ${inCell ? 'gap-[8px]' : 'gap-2'} bg-background text-foreground focus:outline-none disabled:opacity-50 disabled:cursor-not-allowed ${
           inCell
-            ? 'h-full px-3 text-xs border-2 border-primary rounded-none'
+            ? 'h-full px-[12px] text-data border-2 border-primary rounded-none'
             : `border border-border hover:border-primary/50 focus:border-primary transition-colors ${
                 compact ? 'h-7 px-2 rounded-lg text-xs' : 'h-9 px-3 rounded-xl text-xs'
               }`
@@ -163,7 +163,7 @@ export function Select<T extends string>({
         </span>
         <ChevronDown
           className={`text-muted-foreground shrink-0 transition-transform ${
-            compact ? 'w-3 h-3' : 'w-3.5 h-3.5'
+            inCell ? 'w-[14px] h-[14px]' : compact ? 'w-3 h-3' : 'w-3.5 h-3.5'
           } ${open ? 'rotate-180' : ''}`}
         />
       </button>

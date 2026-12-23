@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import {
   CODE_SIZE,
+  codeFontStack,
   DEFAULT_APPEARANCE,
   findTheme,
   parseAppearance,
@@ -8,6 +9,7 @@ import {
   resolveMode,
   UI_SIZE,
 } from './preferences';
+import { cssVariables } from '../indexCss.testing';
 import { fontStack } from './fonts';
 import { PRESETS } from './presets';
 import type { Theme } from './theme';
@@ -202,6 +204,35 @@ describe('resolveAppearance interface size', () => {
   test('writes no scale at the default size', () => {
     expect(scale({ uiSize: 12 })).toBeUndefined();
     expect(scale({ uiSize: 12, themeId: 'grove' })).toBeUndefined();
+  });
+});
+
+describe('resolveAppearance code size', () => {
+  const size = (patch: Partial<typeof DEFAULT_APPEARANCE>) =>
+    resolveAppearance({ ...DEFAULT_APPEARANCE, ...patch }, 'dark').vars['--text-data'];
+
+  test('sets the data text size in pixels, whatever the interface size', () => {
+    expect(size({ codeSize: 20 })).toBe('20px');
+    expect(size({ codeSize: 10, uiSize: 16, themeId: 'grove' })).toBe('10px');
+  });
+
+  test('writes nothing at the default size', () => {
+    expect(size({ codeSize: 12 })).toBeUndefined();
+    expect(size({ codeSize: 12, uiSize: 16, themeId: 'grove' })).toBeUndefined();
+  });
+});
+
+describe('codeFontStack', () => {
+  test('is the stack index.css declares by default', () => {
+    expect(codeFontStack(DEFAULT_APPEARANCE)).toBe(cssVariables(':root')['font-mono']!);
+  });
+
+  test("is the chosen font, else the theme's", () => {
+    const theme = custom('mine');
+    theme.fonts = { ...theme.fonts, mono: 'source-code-pro' };
+    const prefs = { ...DEFAULT_APPEARANCE, customThemes: [theme], themeId: 'mine' };
+    expect(codeFontStack(prefs)).toBe(fontStack('source-code-pro', 'code'));
+    expect(codeFontStack({ ...prefs, codeFont: 'fira-code' })).toBe(fontStack('fira-code', 'code'));
   });
 });
 

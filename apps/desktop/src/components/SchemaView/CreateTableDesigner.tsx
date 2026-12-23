@@ -357,7 +357,7 @@ const SqlTableDesigner: React.FC<SqlTableDesignerProps> = ({
           <div className="text-[0.625rem] font-bold uppercase tracking-wider text-primary">
             {t("viewDesigner.sqlPreview")}
           </div>
-          <pre className={`text-[0.6875rem] ${sql ? "font-mono" : "font-label"} text-foreground/90 whitespace-pre-wrap break-all leading-relaxed select-text`}>
+          <pre className={`text-data-sm ${sql ? "font-mono" : "font-label"} text-foreground/90 whitespace-pre-wrap break-all leading-relaxed select-text`}>
             {sql || t("schema.createTable.preview")}
           </pre>
         </div>
@@ -541,7 +541,7 @@ const CollectionDesigner: React.FC<{
           <div className="text-[0.625rem] font-bold uppercase tracking-wider text-primary">
             {t("schema.createCollection.validationPreview")}
           </div>
-          <pre className={`text-[0.6875rem] ${validator ? "font-mono" : "font-label"} text-foreground/90 whitespace-pre-wrap break-all leading-relaxed select-text`}>
+          <pre className={`text-data-sm ${validator ? "font-mono" : "font-label"} text-foreground/90 whitespace-pre-wrap break-all leading-relaxed select-text`}>
             {validator
               ? `{ "$jsonSchema": ${validator.schema} }\nvalidationLevel: ${validator.level}\nvalidationAction: ${validator.action}`
               : t("schema.createCollection.noFields")}

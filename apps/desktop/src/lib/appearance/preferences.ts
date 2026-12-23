@@ -167,8 +167,16 @@ function fontVars(theme: Theme, { uiFont, codeFont }: AppearancePreferences): Re
   return vars;
 }
 
-function sizeVars({ uiSize }: AppearancePreferences): Record<string, string> {
-  return uiSize === UI_SIZE.default ? {} : { '--ui-scale': String(uiSize / UI_SIZE.default) };
+/** The code font as a value, for text measured or laid out in JavaScript. */
+export function codeFontStack(prefs: AppearancePreferences): string {
+  return fontStack(prefs.codeFont ?? findTheme(prefs).fonts.mono, 'code');
+}
+
+function sizeVars({ uiSize, codeSize }: AppearancePreferences): Record<string, string> {
+  const vars: Record<string, string> = {};
+  if (uiSize !== UI_SIZE.default) vars['--ui-scale'] = String(uiSize / UI_SIZE.default);
+  if (codeSize !== CODE_SIZE.default) vars['--text-data'] = `${codeSize}px`;
+  return vars;
 }
 
 export function resolveAppearance(prefs: AppearancePreferences, mode: Mode): ResolvedAppearance {

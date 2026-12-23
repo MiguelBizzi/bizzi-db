@@ -394,7 +394,7 @@ function ValidationRules({
             setJsonText(event.target.value);
             setJsonError(null);
           }}
-          className={`w-full px-3 py-2 bg-background border rounded-xl text-xs font-mono text-foreground focus:outline-none focus:border-primary resize-y select-text ${
+          className={`w-full px-3 py-2 bg-background border rounded-xl text-data font-mono text-foreground focus:outline-none focus:border-primary resize-y select-text ${
             editing ? 'border-border' : 'border-dashed border-border text-muted-foreground'
           }`}
         />
@@ -505,7 +505,7 @@ function CommandPreview({ text }: { text: string }) {
   return (
     <div className="rounded-xl bg-background border border-primary/20 p-2.5 space-y-1">
       <div className="text-[0.625rem] font-bold uppercase tracking-wider text-primary">{t('document.commandPreview')}</div>
-      <pre className="text-[0.6875rem] font-mono text-foreground/90 whitespace-pre-wrap break-all leading-relaxed select-text">
+      <pre className="text-data-sm font-mono text-foreground/90 whitespace-pre-wrap break-all leading-relaxed select-text">
         {text}
       </pre>
     </div>

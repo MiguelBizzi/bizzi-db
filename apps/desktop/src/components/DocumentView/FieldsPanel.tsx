@@ -147,7 +147,7 @@ function FieldItem({ path, types, presentIn, sampled, onPick }: FieldItemProps) 
             />
           ))}
         </div>
-        <div className="flex flex-wrap gap-1" style={{ paddingLeft: depth * 10 }}>
+        <div className="flex flex-wrap gap-1 text-xs" style={{ paddingLeft: depth * 10 }}>
           {labelled.map(([label], i) => (
             <TypeBadge key={i} label={label} />
           ))}

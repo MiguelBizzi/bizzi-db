@@ -60,7 +60,7 @@ const ActivityLogDrawerBody: React.FC<ActivityLogDrawerProps> = ({
               </span>
             </div>
 
-            <div className="p-2 rounded bg-card text-foreground text-[0.6875rem] overflow-x-auto whitespace-pre-wrap leading-relaxed border border-border">
+            <div className="p-2 rounded bg-card text-foreground text-data-sm overflow-x-auto whitespace-pre-wrap leading-relaxed border border-border">
               {log.query}
             </div>
 

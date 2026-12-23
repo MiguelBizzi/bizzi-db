@@ -139,7 +139,7 @@ export function SaveQueryModal({ sql, title, previewLabel, commentPrefix, onSave
 
           <div>
             <label className="block text-muted-foreground font-medium mb-1 font-label">{previewLabel}</label>
-            <div className="p-3 bg-background border border-border rounded-lg font-mono text-[0.6875rem] text-primary max-h-28 overflow-y-auto whitespace-pre-wrap">
+            <div className="p-3 bg-background border border-border rounded-lg font-mono text-data-sm text-primary max-h-28 overflow-y-auto whitespace-pre-wrap">
               {sql}
             </div>
           </div>

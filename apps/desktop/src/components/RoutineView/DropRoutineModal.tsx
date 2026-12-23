@@ -134,7 +134,7 @@ const DropRoutineModalBody: React.FC<DropRoutineModalProps> = ({
             <div className="text-[0.625rem] font-bold uppercase tracking-wider text-rose-300">
               {t("routine.sqlPreview")}
             </div>
-            <pre className="text-[0.6875rem] font-mono text-foreground/90 whitespace-pre-wrap break-all">
+            <pre className="text-data-sm font-mono text-foreground/90 whitespace-pre-wrap break-all">
               {sql}
             </pre>
           </div>

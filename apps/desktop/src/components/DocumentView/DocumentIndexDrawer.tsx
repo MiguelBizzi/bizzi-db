@@ -333,7 +333,7 @@ function Body({ ns, capabilities, keyKinds, disabled, onCreate, onClose }: Docum
                   ))}
                 </ul>
               ) : (
-                <pre className="text-[0.6875rem] font-mono text-foreground/90 whitespace-pre-wrap break-all leading-relaxed max-h-40 overflow-y-auto">
+                <pre className="text-data-sm font-mono text-foreground/90 whitespace-pre-wrap break-all leading-relaxed max-h-40 overflow-y-auto">
                   {createIndexPreview(ns, effective)}
                 </pre>
               )}

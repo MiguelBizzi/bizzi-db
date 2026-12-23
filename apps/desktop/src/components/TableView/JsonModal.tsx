@@ -105,7 +105,7 @@ const JsonModalBody: React.FC<JsonModalProps> = ({
             spellCheck={false}
             autoCorrect="off"
             autoCapitalize="off"
-            className="w-full p-3 bg-background border border-border rounded-xl font-mono text-xs text-foreground focus:outline-none focus:border-primary resize-none leading-relaxed"
+            className="w-full p-3 bg-background border border-border rounded-xl font-mono text-data text-foreground focus:outline-none focus:border-primary resize-none leading-relaxed"
           />
         </div>
 

@@ -62,7 +62,7 @@ export function QueryErrorCard({ result, onJump, fallbackHeading }: QueryErrorCa
               <div className="text-[0.6875rem] text-muted-foreground">{label}</div>
             );
           })()}
-          <pre className="bg-background p-3 rounded-lg border border-red-500/30 overflow-x-auto leading-relaxed">
+          <pre className="text-data bg-background p-3 rounded-lg border border-red-500/30 overflow-x-auto leading-relaxed">
             <span className="text-muted-foreground select-none">{excerpt.lineNumber} │ </span>
             {excerpt.text}
             {'\n'}

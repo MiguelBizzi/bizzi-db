@@ -731,7 +731,7 @@ const IndexDrawerBody: React.FC<IndexDrawerProps> = ({
               {result && !result.ok ? (
                 <p className="field-message text-[0.6875rem] font-label text-rose-300">{result.reason}</p>
               ) : (
-                <pre className={`text-[0.6875rem] ${sql ? "font-mono" : "font-label"} text-foreground/90 whitespace-pre-wrap break-all leading-relaxed max-h-40 overflow-y-auto`}>
+                <pre className={`text-data-sm ${sql ? "font-mono" : "font-label"} text-foreground/90 whitespace-pre-wrap break-all leading-relaxed max-h-40 overflow-y-auto`}>
                   {sql || t("viewDesigner.noChanges")}
                 </pre>
               )}

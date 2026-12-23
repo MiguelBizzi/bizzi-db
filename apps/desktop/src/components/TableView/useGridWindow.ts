@@ -9,13 +9,12 @@ import {
 import { flushSync } from "react-dom";
 import {
   GRID_COL_QUANTUM,
-  GRID_HEADER_HEIGHT,
   GRID_OVERSCAN_PX,
   GRID_OVERSCAN_ROWS,
-  GRID_ROW_HEIGHT,
   GRID_ROW_QUANTUM,
   computeGridRange,
   sameGridRange,
+  scrollTopForRowHeight,
   type GridRange,
 } from "../../lib/gridWindow";
 
@@ -31,8 +30,8 @@ interface UseGridWindowOptions {
   rowCount: number;
   offsets: number[];
   leadingWidth: number;
-  rowHeight?: number;
-  headerHeight?: number;
+  rowHeight: number;
+  headerHeight: number;
 }
 
 /**
@@ -46,18 +45,29 @@ export function useGridWindow({
   rowCount,
   offsets,
   leadingWidth,
-  rowHeight = GRID_ROW_HEIGHT,
-  headerHeight = GRID_HEADER_HEIGHT,
+  rowHeight,
+  headerHeight,
 }: UseGridWindowOptions): GridRange {
   const [range, setRange] = useState<GridRange>(INITIAL_RANGE);
   const rangeRef = useRef(range);
   const geometry = useRef({ rowCount, offsets, leadingWidth, rowHeight, headerHeight });
   geometry.current = { rowCount, offsets, leadingWidth, rowHeight, headerHeight };
 
+  // The last offset seen, and the row height it was measured in. Shrinking rows make the browser
+  // clamp the port's own scrollTop before an effect can read it.
+  const position = useRef({ scrollTop: 0, rowHeight });
+
   const update = useCallback(
     (sync: boolean) => {
       const port = portRef.current;
       if (!port) return;
+      // A hidden port reports 0 and cannot be scrolled; the resize when it shows again runs this.
+      if (port.clientHeight > 0) {
+        const { scrollTop, rowHeight: measured } = position.current;
+        const current = geometry.current.rowHeight;
+        if (measured !== current) port.scrollTop = scrollTopForRowHeight(scrollTop, measured, current);
+        position.current = { scrollTop: port.scrollTop, rowHeight: current };
+      }
       const next = computeGridRange({
         scrollTop: port.scrollTop,
         scrollLeft: port.scrollLeft,
@@ -116,30 +126,36 @@ export function useElementWidth(ref: RefObject<HTMLElement | null>): number {
 
 let measureContext: CanvasRenderingContext2D | null | undefined;
 
-/** Width of one character of the element's monospace font; re-measured once web fonts load. */
-export function useMonoCharWidth(ref: RefObject<HTMLElement | null>): number {
+/**
+ * Width of one character of a monospace font, given as a CSS `font` value. Measured again once the
+ * font has loaded, since until then its fallback is what gets measured.
+ */
+export function useMonoCharWidth(font: string): number {
   const [width, setWidth] = useState(7.2);
 
   useLayoutEffect(() => {
+    let current = true;
     const measure = () => {
-      const el = ref.current;
-      if (!el) return;
+      if (!current) return;
       if (measureContext === undefined) {
         measureContext = document.createElement("canvas").getContext("2d");
       }
       if (!measureContext) return;
-      const style = getComputedStyle(el);
-      measureContext.font = `${style.fontSize} ${style.fontFamily}`;
+      measureContext.font = font;
       const sample = 64;
       const next = measureContext.measureText("0".repeat(sample)).width / sample;
       if (next > 0) setWidth((prev) => (Math.abs(prev - next) < 0.005 ? prev : next));
     };
     measure();
     const fonts = document.fonts;
-    void fonts?.ready.then(measure);
+    // A font that fails to load leaves its fallback on screen, which is what was measured.
+    void fonts?.load(font).then(measure, () => {});
     fonts?.addEventListener?.("loadingdone", measure);
-    return () => fonts?.removeEventListener?.("loadingdone", measure);
-  }, [ref]);
+    return () => {
+      current = false;
+      fonts?.removeEventListener?.("loadingdone", measure);
+    };
+  }, [font]);
 
   return width;
 }

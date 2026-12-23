@@ -234,7 +234,7 @@ const PendingChangesDrawerBody: React.FC<PendingChangesDrawerProps> = ({
                 <span>{t('pending.fullScript')}</span>
                 <CopyButton text={allSql} label={t('pending.copyScript')} className="-my-1 -mr-1" />
               </div>
-              <pre className="select-text text-[0.6875rem] font-mono text-foreground/90 whitespace-pre-wrap break-all leading-relaxed">
+              <pre className="select-text text-data-sm font-mono text-foreground/90 whitespace-pre-wrap break-all leading-relaxed">
                 {allSql}
               </pre>
             </div>
@@ -641,7 +641,7 @@ function ChangeCard({
           {mode === 'visual' ? (
             <div className="select-text">{children}</div>
           ) : (
-            <pre className="select-text text-[0.6875rem] font-mono text-foreground/90 whitespace-pre-wrap break-all leading-relaxed">
+            <pre className="select-text text-data-sm font-mono text-foreground/90 whitespace-pre-wrap break-all leading-relaxed">
               {sql}
             </pre>
           )}

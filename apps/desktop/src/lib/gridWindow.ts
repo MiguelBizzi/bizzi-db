@@ -1,8 +1,4 @@
-/** Fixed row pitch of the data grid body. Every cell is pinned to this height. */
-export const GRID_ROW_HEIGHT = 36;
-/** Sticky header row: py-2.5 around one 16px line, plus its bottom border. */
-export const GRID_HEADER_HEIGHT = 37;
-/** Leading checkbox column (w-10 + border). */
+/** Leading checkbox column: 40px plus its border. */
 export const GRID_SELECT_COLUMN_WIDTH = 41;
 
 export const GRID_OVERSCAN_ROWS = 10;
@@ -104,6 +100,14 @@ export function computeGridRange(input: GridWindowInput): GridRange {
     colStart: Math.floor(colStart / cq) * cq,
     colEnd: Math.min(colCount, Math.ceil(colEnd / cq) * cq),
   };
+}
+
+/**
+ * The scroll offset that keeps the first visible row in place when rows change height. The header is
+ * sticky, so it does not count. Rounded down, or a row almost scrolled past would become the next one.
+ */
+export function scrollTopForRowHeight(scrollTop: number, from: number, to: number): number {
+  return Math.floor((scrollTop * to) / from);
 }
 
 export function sameGridRange(a: GridRange, b: GridRange): boolean {
