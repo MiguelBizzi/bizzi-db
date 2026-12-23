@@ -7,6 +7,15 @@ import { startAppearance } from './lib/appearance/appearance';
 import { reportCrash } from './lib/crashReport';
 import { useLocalePreference } from './lib/localePreference';
 import { bindOverlayScroll } from './lib/overlayScroll';
+import '@fontsource-variable/geist-mono';
+import '@fontsource-variable/jetbrains-mono';
+import '@fontsource-variable/jetbrains-mono/wght-italic.css';
+import '@fontsource-variable/geist';
+import '@fontsource-variable/inter';
+import '@fontsource-variable/ibm-plex-sans';
+import '@fontsource-variable/fira-code';
+import '@fontsource-variable/source-code-pro';
+import '@fontsource-variable/source-code-pro/wght-italic.css';
 import './index.css';
 
 bindOverlayScroll(document);

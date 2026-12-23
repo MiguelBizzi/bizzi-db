@@ -416,7 +416,7 @@ export const SqlEditorTab: React.FC<SqlEditorTabProps> = ({
       onMouseDownCapture={() => scopeRef.current?.claim()}
     >
       <div className="flex-1 flex flex-col h-full overflow-hidden">
-        <div className="p-2.5 bg-card border-b border-border flex flex-wrap items-center justify-between gap-2 shrink-0 font-mono text-xs">
+        <div className="p-2.5 bg-card border-b border-border flex flex-wrap items-center justify-between gap-2 shrink-0 font-label text-xs">
           <div className="flex items-center gap-2">
             <div ref={runMenuRef} className="relative flex items-stretch">
               <button
@@ -498,10 +498,10 @@ export const SqlEditorTab: React.FC<SqlEditorTabProps> = ({
         {showSavedQueries && (
           <div className="p-4 bg-popover border-b border-border space-y-3 max-h-72 overflow-y-auto font-sans shadow-inner shrink-0 text-popover-foreground">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-2 font-mono text-xs font-bold text-foreground">
+              <div className="flex items-center gap-2 font-label text-xs font-bold text-foreground">
                 <Bookmark className="w-4 h-4 text-amber-400" />
                 <span>{t('editor.saved.library')}</span>
-                <span className="text-[10px] px-2 py-0.5 rounded bg-muted text-muted-foreground font-normal border border-border">
+                <span className="text-[10px] px-2 py-0.5 rounded bg-muted text-muted-foreground font-mono font-normal border border-border">
                   {t('editor.saved.shown', {
                     shown: String(filteredSavedQueries.length),
                     total: String(savedQueries.length),
@@ -516,14 +516,14 @@ export const SqlEditorTab: React.FC<SqlEditorTabProps> = ({
                   placeholder={t('editor.saved.filterPlaceholder')}
                   value={savedSearchTerm}
                   onChange={(e) => setSavedSearchTerm(e.target.value)}
-                  className="pl-8 pr-3 py-1 bg-background border border-border rounded-lg text-xs font-mono text-foreground placeholder-muted-foreground focus:outline-none focus:border-primary w-52"
+                  className="pl-8 pr-3 py-1 bg-background border border-border rounded-lg text-xs font-label text-foreground placeholder-muted-foreground focus:outline-none focus:border-primary w-52"
                 />
               </div>
             </div>
 
             {allUniqueTags.length > 0 && (
               <div className="flex flex-wrap items-center gap-1.5 pt-1">
-                <span className="text-[10px] font-mono text-muted-foreground mr-1 flex items-center gap-1">
+                <span className="text-[10px] font-label text-muted-foreground mr-1 flex items-center gap-1">
                   <TagIcon className="w-3 h-3 text-muted-foreground" /> {t('editor.saved.tags')}
                 </span>
                 <button
@@ -572,7 +572,7 @@ export const SqlEditorTab: React.FC<SqlEditorTabProps> = ({
                             setShowSavedQueries(false);
                           }}
                           title={t('editor.saved.loadTitle')}
-                          className="px-2 py-0.5 rounded bg-primary/20 hover:bg-primary/30 text-primary text-[10px] font-mono transition-colors"
+                          className="px-2 py-0.5 rounded bg-primary/20 hover:bg-primary/30 text-primary text-[10px] font-label transition-colors"
                         >
                           {t('editor.saved.load')}
                         </button>

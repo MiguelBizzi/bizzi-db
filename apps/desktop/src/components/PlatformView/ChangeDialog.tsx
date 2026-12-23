@@ -69,7 +69,7 @@ export function ChangeDialog({
         className="w-full max-w-md max-h-full bg-popover border border-border rounded-2xl shadow-2xl overflow-hidden flex flex-col text-popover-foreground"
       >
         <header className="px-4 py-3 border-b border-border flex items-center justify-between gap-2 bg-background/60">
-          <h2 id={heading} className="font-mono text-xs font-bold text-foreground break-words min-w-0">
+          <h2 id={heading} className="font-label text-xs font-bold text-foreground break-words min-w-0">
             {title}
           </h2>
           <button
@@ -86,7 +86,7 @@ export function ChangeDialog({
           {warnings.map((warning) => (
             <p
               key={warning}
-              className="p-2.5 rounded-lg bg-amber-500/10 border border-amber-500/30 text-amber-700 dark:text-amber-300 text-[11px] font-mono flex items-start gap-2"
+              className="p-2.5 rounded-lg bg-amber-500/10 border border-amber-500/30 text-amber-700 dark:text-amber-300 text-[11px] font-label flex items-start gap-2"
             >
               <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
               <span className="min-w-0 break-words">{warning}</span>

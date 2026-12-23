@@ -207,7 +207,7 @@ export const TableToolbar: React.FC<TableToolbarProps> = ({
               placeholder={workspaceCopy(paradigm, t).searchPlaceholder}
               value={searchTerm}
               onChange={(e) => onSearchChange(e.target.value)}
-              className="pl-8 pr-3 py-1 bg-background border border-border rounded-lg text-xs font-mono text-foreground placeholder-muted-foreground focus:outline-none focus:border-primary w-48 sm:w-60"
+              className="pl-8 pr-3 py-1 bg-background border border-border rounded-lg text-xs font-mono placeholder:font-label text-foreground placeholder-muted-foreground focus:outline-none focus:border-primary w-48 sm:w-60"
             />
           </div>
           )}
@@ -369,7 +369,7 @@ export const TableToolbar: React.FC<TableToolbarProps> = ({
                           }}
                           placeholder={t('table.toolbar.valuePlaceholder')}
                           aria-label={t('table.toolbar.filterValue')}
-                          className="bg-background border border-border rounded-lg h-7 px-2 text-foreground placeholder-muted-foreground focus:outline-none focus:border-primary w-44"
+                          className="placeholder:font-label bg-background border border-border rounded-lg h-7 px-2 text-foreground placeholder-muted-foreground focus:outline-none focus:border-primary w-44"
                         />
                       )}
                     </div>
@@ -410,7 +410,7 @@ export const TableToolbar: React.FC<TableToolbarProps> = ({
                       <span className="text-muted-foreground shrink-0">{f.operator}</span>
                       {filterNeedsValue(f.operator) && (
                         <span
-                          className={`truncate ${f.value ? 'text-primary' : 'text-muted-foreground italic'}`}
+                          className={`truncate ${f.value ? 'text-primary' : 'text-muted-foreground italic font-label'}`}
                         >
                           {f.value || t('table.toolbar.valueEmpty')}
                         </span>

@@ -92,7 +92,7 @@ export const QueryResultsView: React.FC<QueryResultsViewProps> = ({
 
   if (results.length === 0) {
     return (
-      <div className="flex-1 flex flex-col items-center justify-center p-8 text-center text-muted-foreground bg-background font-mono text-xs h-full">
+      <div className="flex-1 flex flex-col items-center justify-center p-8 text-center text-muted-foreground bg-background font-label text-xs h-full">
         <Table className="w-8 h-8 mb-2 opacity-40 text-primary" />
         <p>{t('editor.results.empty', { shortcut: shortcutLabel('query.run') })}</p>
       </div>
@@ -114,7 +114,7 @@ export const QueryResultsView: React.FC<QueryResultsViewProps> = ({
               title={item.query}
               disabled={isLoading}
               onClick={() => setActiveIndex(index)}
-              className={`px-2.5 py-1 rounded-lg text-[11px] font-mono whitespace-nowrap transition-colors disabled:opacity-50 ${
+              className={`px-2.5 py-1 rounded-lg text-[11px] font-label whitespace-nowrap transition-colors disabled:opacity-50 ${
                 index === activeIndex
                   ? 'bg-primary/20 text-primary border border-primary/30 font-semibold'
                   : 'text-muted-foreground hover:text-foreground border border-transparent'
@@ -174,7 +174,7 @@ function ResultsToolbar({
       <div className="flex items-center gap-3">
         {result && !disabled && <ExecutionSummary result={result} />}
         {disabled && (
-          <div className="text-[11px] text-muted-foreground font-mono">{t('editor.results.runningQuery')}</div>
+          <div className="text-[11px] text-muted-foreground font-label">{t('editor.results.runningQuery')}</div>
         )}
         <DataExportMenu
           columns={result?.columns || []}
@@ -338,7 +338,7 @@ function SingleResultView({
   if (showGrid) {
     const { table, sourceTable, editable } = analysis;
     return (
-      <div className="flex-1 flex flex-col bg-background overflow-hidden font-mono text-xs select-none min-h-0">
+      <div className="flex-1 flex flex-col bg-background overflow-hidden font-label text-xs select-none min-h-0">
         <motion.div
           key="rows"
           variants={fade}
@@ -408,7 +408,7 @@ function SingleResultView({
   }
 
   return (
-    <div className="flex-1 flex flex-col bg-background overflow-hidden font-mono text-xs select-none min-h-0">
+    <div className="flex-1 flex flex-col bg-background overflow-hidden font-label text-xs select-none min-h-0">
       <ResultsToolbar
         dialect={dialect}
         disabled={isLoading}
@@ -439,7 +439,7 @@ function SingleResultView({
               {t('editor.results.succeeded', { ms: String(result.executionTimeMs) })}
             </div>
           ) : (
-            <table className="text-left text-xs">
+            <table className="text-left text-xs font-mono">
               <thead>
                 <tr>
                   {columns.map((col) => (

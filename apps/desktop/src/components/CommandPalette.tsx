@@ -422,7 +422,7 @@ const CommandPaletteBody: React.FC<CommandPaletteProps> = ({
             placeholder={t('palette.placeholder', { shortcut: MOD_K })}
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            className="w-full bg-transparent text-foreground placeholder-muted-foreground text-sm focus:outline-none font-mono"
+            className="w-full bg-transparent text-foreground placeholder-muted-foreground text-sm focus:outline-none font-label"
             aria-autocomplete="list"
             aria-controls="command-palette-results"
           />
@@ -446,7 +446,7 @@ const CommandPaletteBody: React.FC<CommandPaletteProps> = ({
         >
           {quickActions.length > 0 && (
             <div>
-              <div className="px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-muted-foreground font-mono">
+              <div className="px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-muted-foreground font-label">
                 {t('palette.sections.quick')}
               </div>
               <div className="space-y-1 mt-1">
@@ -484,7 +484,7 @@ const CommandPaletteBody: React.FC<CommandPaletteProps> = ({
 
           {filteredTables.length > 0 && (
             <div>
-              <div className="px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-muted-foreground font-mono">
+              <div className="px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-muted-foreground font-label">
                 {t('palette.sections.tables', { count: String(filteredTables.length) })}
               </div>
               <div className="space-y-1 mt-1">
@@ -525,7 +525,7 @@ const CommandPaletteBody: React.FC<CommandPaletteProps> = ({
 
           {filteredRoutines.length > 0 && (
             <div>
-              <div className="px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-muted-foreground font-mono">
+              <div className="px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-muted-foreground font-label">
                 {t('palette.sections.functions', { count: String(filteredRoutines.length) })}
               </div>
               <div className="space-y-1 mt-1">
@@ -564,7 +564,7 @@ const CommandPaletteBody: React.FC<CommandPaletteProps> = ({
 
           {filteredQueries.length > 0 && (
             <div>
-              <div className="px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-muted-foreground font-mono">
+              <div className="px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-muted-foreground font-label">
                 {t('palette.sections.queries', { count: String(filteredQueries.length) })}
               </div>
               <div className="space-y-1 mt-1">
@@ -605,7 +605,7 @@ const CommandPaletteBody: React.FC<CommandPaletteProps> = ({
           )}
         </div>
 
-        <div className="px-4 py-2 border-t border-border bg-background text-[10px] text-muted-foreground flex items-center justify-between font-mono">
+        <div className="px-4 py-2 border-t border-border bg-background text-[10px] text-muted-foreground flex items-center justify-between font-label">
           <span>{t('palette.hints', { shortcut: MOD_K })}</span>
           <span>{t('palette.activeDb', { name: currentDatabase?.name || t('palette.noDb') })}</span>
         </div>

@@ -11,7 +11,7 @@ export const sqlEditorTheme = EditorView.theme(
     '.cm-cursor, .cm-dropCursor': { borderLeftColor: 'var(--foreground)' },
     '.cm-scroller': {
       overflow: 'auto',
-      fontFamily: 'JetBrains Mono, ui-monospace, monospace',
+      fontFamily: 'var(--font-mono)',
       backgroundColor: 'transparent',
     },
     '.cm-gutters': {
@@ -33,7 +33,7 @@ export const sqlEditorTheme = EditorView.theme(
       overflow: 'hidden',
     },
     '.cm-tooltip.cm-tooltip-autocomplete > ul': {
-      fontFamily: 'JetBrains Mono, ui-monospace, monospace',
+      fontFamily: 'var(--font-mono)',
       maxHeight: '15em',
     },
     '.cm-tooltip-autocomplete ul li[aria-selected]': {
@@ -114,7 +114,7 @@ export const sqlEditorTheme = EditorView.theme(
       outline: 'none',
       backgroundColor: 'transparent',
       color: 'var(--foreground)',
-      fontFamily: 'JetBrains Mono, ui-monospace, monospace',
+      fontFamily: 'var(--font-mono)',
       fontSize: '12px',
     },
     '.cm-find-input::placeholder': { color: 'var(--muted-foreground)' },
@@ -126,7 +126,7 @@ export const sqlEditorTheme = EditorView.theme(
       borderRadius: '4px',
       backgroundColor: 'transparent',
       color: 'var(--muted-foreground)',
-      fontFamily: 'JetBrains Mono, ui-monospace, monospace',
+      fontFamily: 'var(--font-mono)',
       fontSize: '11px',
       fontWeight: '600',
       cursor: 'pointer',

@@ -166,7 +166,7 @@ export function FilterExpressionInput({
         aria-controls={listId}
         aria-expanded={showMenu}
         aria-invalid={Boolean(error)}
-        className={`w-full bg-card border rounded-lg px-2.5 py-1.5 text-xs font-mono text-foreground placeholder-muted-foreground focus:outline-none ${
+        className={`w-full bg-card border rounded-lg px-2.5 py-1.5 text-xs font-mono placeholder:font-label text-foreground placeholder-muted-foreground focus:outline-none ${
           error ? 'border-destructive focus:border-destructive' : 'border-border focus:border-primary'
         }`}
         onFocus={() => {
@@ -193,7 +193,7 @@ export function FilterExpressionInput({
         onKeyDown={onKeyDown}
       />
       {error && (
-        <p className="text-[11px] text-destructive font-mono" role="alert">
+        <p className="text-[11px] text-destructive font-label" role="alert">
           {error}
         </p>
       )}

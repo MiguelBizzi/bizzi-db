@@ -158,7 +158,7 @@ export const ForeignKeyFloater: React.FC<ForeignKeyFloaterProps> = ({
             {t('table.fkFloater.loading')}
           </div>
         ) : error ? (
-          <div className="px-3 py-4 text-xs text-rose-400 font-mono leading-relaxed">
+          <div className="px-3 py-4 text-xs text-rose-400 font-label leading-relaxed">
             {error}
           </div>
         ) : !row ? (
@@ -183,7 +183,7 @@ export const ForeignKeyFloater: React.FC<ForeignKeyFloaterProps> = ({
                       {name}
                     </span>
                     {isTarget && !isPk && (
-                      <span className="text-primary shrink-0">{t('table.fkFloater.badge')}</span>
+                      <span className="text-primary shrink-0 font-label">{t('table.fkFloater.badge')}</span>
                     )}
                   </dt>
                   <dd className="min-w-0 text-[11px] font-mono text-foreground break-all">

@@ -46,7 +46,7 @@ export function Metrics({ items }: { items: Metric[] }) {
       {items.map(({ label, value, warning, note }) => (
         <div key={label} className="p-3 rounded-xl bg-background border border-border space-y-1">
           <dt className="text-[10px] text-muted-foreground break-words">{label}</dt>
-          <dd className={`text-lg font-bold select-text break-words ${warning ? 'text-amber-700 dark:text-amber-400' : 'text-foreground'}`}>
+          <dd className={`font-mono text-lg font-bold select-text break-words ${warning ? 'text-amber-700 dark:text-amber-400' : 'text-foreground'}`}>
             {value ?? <SkeletonBar line="h-7" bar="h-4 w-12" />}
           </dd>
           {warning && <dd className="text-[10px] text-amber-700 dark:text-amber-400">{warning}</dd>}
@@ -63,7 +63,7 @@ export function Facts({ items }: { items: { label: string; value: ReactNode; tit
       {items.map(({ label, value, title }) => (
         <div key={label} className="min-w-0">
           <dt className="text-[10px] text-muted-foreground">{label}</dt>
-          <dd className="text-foreground break-all select-text" title={title}>
+          <dd className="font-mono text-foreground break-all select-text" title={title}>
             {value}
           </dd>
         </div>
@@ -80,7 +80,7 @@ export function Subheading({ children, count }: { children: ReactNode; count?: s
   return (
     <h3 className="font-bold text-foreground">
       {children}
-      {count !== undefined && <span className="ml-1.5 font-normal text-muted-foreground">{count}</span>}
+      {count !== undefined && <span className="ml-1.5 font-mono font-normal text-muted-foreground">{count}</span>}
     </h3>
   );
 }
@@ -121,7 +121,7 @@ export function Row({
     <li className="flex items-center justify-between gap-3 p-2.5">
       <div className="min-w-0 space-y-0.5">
         <div className="flex flex-wrap items-center gap-1.5">
-          <span className="min-w-0 font-bold text-foreground [overflow-wrap:anywhere] select-text">{name}</span>
+          <span className="min-w-0 font-mono font-bold text-foreground [overflow-wrap:anywhere] select-text">{name}</span>
           {badge}
         </div>
         {detail && <div className="text-[10px] text-muted-foreground break-words select-text">{detail}</div>}

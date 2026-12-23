@@ -45,13 +45,15 @@ export function ExtensionsCard({ section, changes }: { section?: PlatformSection
           }
           detail={
             <>
-              {[extension.schema, extension.comment].filter(Boolean).join(' • ')}
+              {extension.schema && <span className="font-mono">{extension.schema}</span>}
+              {extension.schema && extension.comment && ' • '}
+              {extension.comment}
               <StagedDetail changes={[stagedFor(extension)]} />
             </>
           }
           action={
             <>
-              <span className="text-muted-foreground select-text">{extension.version}</span>
+              <span className="font-mono text-muted-foreground select-text">{extension.version}</span>
               {!stagedFor(extension) && updateButton(extension)}
               {(extension.name !== REQUIRED_EXTENSION || stagedFor(extension)) && (
                 <ChangeButton
@@ -86,7 +88,7 @@ export function ExtensionsCard({ section, changes }: { section?: PlatformSection
           onChange={(event) => setQuery(event.target.value)}
           placeholder={t('platform.extensions.search')}
           aria-label={t('platform.extensions.search')}
-          className="w-full rounded-lg border border-border bg-background py-1.5 pl-8 pr-2.5 text-foreground placeholder:text-muted-foreground focus:outline-none focus:border-primary"
+          className="w-full rounded-lg border border-border bg-background py-1.5 pl-8 pr-2.5 font-mono placeholder:font-label text-foreground placeholder:text-muted-foreground focus:outline-none focus:border-primary"
         />
       </div>
       {!view ? (

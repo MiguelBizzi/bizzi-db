@@ -74,7 +74,7 @@ const JsonModalBody: React.FC<JsonModalProps> = ({
         <div className="px-4 py-3 border-b border-border flex items-center justify-between bg-background/60">
           <div className="flex items-center gap-2">
             <Code className="w-4 h-4 text-primary" />
-            <span className="font-mono text-xs font-bold text-foreground">
+            <span className="font-label text-xs font-bold text-foreground">
               {t(codec ? 'table.json.titleValue' : 'table.json.titleInspector', { column: columnName })}
             </span>
           </div>
@@ -88,7 +88,7 @@ const JsonModalBody: React.FC<JsonModalProps> = ({
 
         <div className="p-4 space-y-3">
           {error && (
-            <div className="field-message p-2.5 rounded-lg bg-rose-500/10 border border-rose-500/30 text-rose-300 text-xs flex items-center gap-2 font-mono">
+            <div className="field-message p-2.5 rounded-lg bg-rose-500/10 border border-rose-500/30 text-rose-300 text-xs flex items-center gap-2 font-label">
               <AlertCircle className="w-4 h-4 shrink-0" />
               <span>{error}</span>
             </div>
@@ -112,7 +112,7 @@ const JsonModalBody: React.FC<JsonModalProps> = ({
         <div className="px-4 py-3 border-t border-border bg-background/60 flex items-center justify-between">
           <button
             onClick={handleCopy}
-            className="pressable flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-muted hover:bg-accent text-foreground text-xs font-mono border border-border transition-colors"
+            className="pressable flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-muted hover:bg-accent text-foreground text-xs font-label border border-border transition-colors"
           >
             {copied ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
             <span>{copied ? t('ui.copy.copied') : t('table.json.copy')}</span>

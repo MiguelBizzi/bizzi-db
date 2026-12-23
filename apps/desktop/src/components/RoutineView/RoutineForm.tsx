@@ -171,7 +171,7 @@ export function RoutineForm({
           </button>
         </div>
         {draft.parameters.length === 0 ? (
-          <p className="text-[11px] text-muted-foreground font-mono">{t("routine.noParameters")}</p>
+          <p className="text-[11px] text-muted-foreground font-label">{t("routine.noParameters")}</p>
         ) : (
           <div className="space-y-1.5">
             {draft.parameters.map((param, position) => (
@@ -472,11 +472,12 @@ export function RoutineForm({
           </label>
         )}
         {isFunction && caps.dataAccessModes && caps.dataAccessModes.length > 0 && (
-          <label className="flex items-center gap-1.5 text-xs font-mono">
-            <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">{t("routine.form.dataAccess")}</span>
+          <label className="flex items-center gap-1.5 text-xs font-label">
+            <span className="text-[10px] font-label font-bold uppercase tracking-wider text-muted-foreground">{t("routine.form.dataAccess")}</span>
             <Select
               value={draft.dataAccess ?? caps.dataAccessModes[0]}
               aria-label={t("routine.form.dataAccess")}
+              className="font-mono"
               options={caps.dataAccessModes.map((mode) => ({ value: mode, label: mode }))}
               onChange={(dataAccess) =>
                 set({ dataAccess: dataAccess as NonNullable<RoutineDraft["dataAccess"]> })
@@ -526,7 +527,7 @@ export function RoutineForm({
           disabled={disabled}
           placeholder={t("routine.form.commentPlaceholder")}
           onChange={(event) => set({ comment: event.target.value })}
-          className={inputClass}
+          className={`${inputClass} placeholder:font-label`}
         />
       </div>
 

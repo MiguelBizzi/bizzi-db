@@ -374,20 +374,20 @@ export function PlatformOverviewTab({
             <LayoutDashboard className="w-6 h-6 text-emerald-400" />
             <span>{t('platform.title')}</span>
           </h1>
-          <p className="text-xs text-muted-foreground font-mono mt-1">
+          <p className="text-xs text-muted-foreground font-label mt-1">
             {t('platform.subtitle', { name: database.name })}
           </p>
         </div>
         <span
           role="status"
-          className={status === 'refreshing' ? 'text-xs font-mono text-muted-foreground' : 'sr-only'}
+          className={status === 'refreshing' ? 'text-xs font-label text-muted-foreground' : 'sr-only'}
         >
           {status && t(`platform.${status}`)}
         </span>
       </div>
 
       {failure && (
-        <div className={`${NOTICE} font-mono space-y-2`}>
+        <div className={`${NOTICE} font-label space-y-2`}>
           <div role="alert" className="space-y-1">
             <ErrorNotice
               className="font-sans"
@@ -406,7 +406,7 @@ export function PlatformOverviewTab({
         </div>
       )}
 
-      <div className="grid grid-cols-1 xl:grid-cols-2 gap-6 items-start font-mono text-xs">
+      <div className="grid grid-cols-1 xl:grid-cols-2 gap-6 items-start font-label text-xs">
         {inColumn(undefined)}
         <div className="min-w-0 flex flex-col gap-6">{inColumn('left')}</div>
         <div className="min-w-0 flex flex-col gap-6">{inColumn('right')}</div>

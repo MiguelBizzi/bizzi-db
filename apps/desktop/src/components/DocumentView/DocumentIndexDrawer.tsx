@@ -74,7 +74,7 @@ function CheckRow({
         <Checkbox checked={checked} onCheckedChange={onChange} aria-label={label} />
       </span>
       <span>
-        <span className="font-mono">{label}</span>
+        <span className="font-label">{label}</span>
         <span className="block text-[10px] text-muted-foreground">{hint}</span>
       </span>
     </label>
@@ -158,7 +158,7 @@ function Body({ ns, capabilities, keyKinds, disabled, onCreate, onClose }: Docum
           <div className="flex items-center gap-2 min-w-0">
             <ListTree className="w-4 h-4 text-primary shrink-0" />
             <div className="min-w-0">
-              <div id="document-index-title" className="font-mono text-xs font-bold text-foreground">
+              <div id="document-index-title" className="font-label text-xs font-bold text-foreground">
                 {t('schema.designer.newIndex')}
               </div>
               <div className="text-[10px] text-muted-foreground font-mono truncate">
@@ -179,7 +179,7 @@ function Body({ ns, capabilities, keyKinds, disabled, onCreate, onClose }: Docum
         {error && (
           <ErrorNotice
             message={error}
-            className="field-message px-4 py-2 text-[11px] font-mono border-b bg-rose-500/10 text-rose-300 border-rose-500/20"
+            className="field-message px-4 py-2 text-[11px] font-label border-b bg-rose-500/10 text-rose-300 border-rose-500/20"
           />
         )}
 
@@ -203,7 +203,7 @@ function Body({ ns, capabilities, keyKinds, disabled, onCreate, onClose }: Docum
                 placeholder={t('document.index.namePlaceholder')}
                 autoComplete="off"
                 spellCheck={false}
-                className={inputClass}
+                className={`${inputClass} placeholder:font-label`}
               />
             </div>
 
@@ -299,7 +299,7 @@ function Body({ ns, capabilities, keyKinds, disabled, onCreate, onClose }: Docum
                   placeholder={t('document.index.ttlPlaceholder')}
                   inputMode="numeric"
                   autoComplete="off"
-                  className={inputClass}
+                  className={`${inputClass} placeholder:font-label`}
                 />
               </div>
             )}
@@ -317,7 +317,7 @@ function Body({ ns, capabilities, keyKinds, disabled, onCreate, onClose }: Docum
                   placeholder={t('document.index.partialPlaceholder')}
                   rows={2}
                   spellCheck={false}
-                  className={`${inputClass} resize-y`}
+                  className={`placeholder:font-label ${inputClass} resize-y`}
                 />
               </div>
             )}
@@ -327,7 +327,7 @@ function Body({ ns, capabilities, keyKinds, disabled, onCreate, onClose }: Docum
             <div className="rounded-xl bg-background border border-primary/20 p-2.5 space-y-1">
               <div className="text-[10px] font-bold uppercase tracking-wider text-primary">{t('document.commandPreview')}</div>
               {errors.length > 0 ? (
-                <ul className="field-message space-y-0.5 text-[11px] font-mono text-rose-300" aria-label={t('document.index.problems')}>
+                <ul className="field-message space-y-0.5 text-[11px] font-label text-rose-300" aria-label={t('document.index.problems')}>
                   {errors.map((message) => (
                     <li key={message}>{message}</li>
                   ))}

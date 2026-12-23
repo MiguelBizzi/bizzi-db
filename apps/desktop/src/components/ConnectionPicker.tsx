@@ -341,7 +341,7 @@ export const ConnectionPicker: React.FC<ConnectionPickerProps> = ({
                 <div className="flex items-center gap-2">
                   <span className="text-sm font-semibold truncate">{profile.name}</span>
                   <span
-                    className={`text-[10px] px-1.5 py-0.5 rounded-full font-bold uppercase tracking-wider border font-mono ${envBadge(
+                    className={`text-[10px] px-1.5 py-0.5 rounded-full font-bold uppercase tracking-wider border font-label ${envBadge(
                       profile.environment
                     )}`}
                   >
@@ -353,7 +353,7 @@ export const ConnectionPicker: React.FC<ConnectionPickerProps> = ({
                 </p>
               </div>
               {isConnecting && (
-                <span className="hidden sm:inline-flex items-center gap-1.5 text-[11px] font-mono text-muted-foreground shrink-0">
+                <span className="hidden sm:inline-flex items-center gap-1.5 text-[11px] font-label text-muted-foreground shrink-0">
                   <Plug className="w-3 h-3" />
                   {t('shell.picker.connecting')}
                 </span>

@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import type { DatabaseSchema, WorkspaceTab } from '../types';
-import { tabObjectKind } from './tabIcon';
+import { tabNamesObject, tabObjectKind } from './tabIcon';
 
 const database = {
   tables: [
@@ -50,5 +50,25 @@ describe('tabObjectKind', () => {
     expect(tabObjectKind(coll('shop.metrics'), db)).toBe('timeseries');
     expect(tabObjectKind(coll('shop.gone'), db)).toBe('collection');
     expect(tabObjectKind(coll('shop.users'), undefined)).toBe('collection');
+  });
+});
+
+describe('tabNamesObject', () => {
+  const tab = (patch: Partial<WorkspaceTab>): WorkspaceTab => ({ id: 't', type: 'table_data', title: 'x', ...patch });
+
+  test('is true for a tab that shows a database object', () => {
+    expect(tabNamesObject(tab({ tableId: 'a' }))).toBe(true);
+    expect(tabNamesObject(tab({ type: 'schema_designer', tableId: 'a' }))).toBe(true);
+    expect(tabNamesObject(tab({ type: 'view_designer', tableId: 'a' }))).toBe(true);
+    expect(tabNamesObject(tab({ type: 'function_designer', routineId: 'f' }))).toBe(true);
+  });
+
+  test('is false for a query, a tool screen and an object not created yet', () => {
+    for (const type of ['sql_editor', 'document_query', 'erd_schema', 'metrics', 'platform_overview'] as const) {
+      expect(tabNamesObject(tab({ type }))).toBe(false);
+    }
+    expect(tabNamesObject(tab({ type: 'view_designer' }))).toBe(false);
+    expect(tabNamesObject(tab({ type: 'function_designer' }))).toBe(false);
+    expect(tabNamesObject(tab({ type: 'sql_editor', tableId: 'a' }))).toBe(false);
   });
 });

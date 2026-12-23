@@ -1,5 +1,6 @@
 mod crash_log;
 mod documents;
+mod fonts;
 mod platform;
 mod ssh_tunnel;
 mod update_channel;
@@ -38,6 +39,7 @@ use documents::{
     document_value_parse, documents_apply, documents_delete, documents_export, documents_find,
     documents_insert, documents_replace, documents_run, documents_sample_fields,
 };
+use fonts::system_fonts_list;
 use ssh_tunnel::SshTunnel;
 use tauri::{AppHandle, Manager, State};
 use uuid::Uuid;
@@ -1052,6 +1054,7 @@ pub fn run() {
             settings_save,
             keychain_available,
             ssh_pick_private_key,
+            system_fonts_list,
             app_update_channel,
             export_save_file,
             export_save_bytes,

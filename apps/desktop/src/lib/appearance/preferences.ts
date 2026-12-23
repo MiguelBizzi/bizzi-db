@@ -1,4 +1,5 @@
 import { parseColor } from './color';
+import { DEFAULT_FONT_IDS, fontStack, parseFontId } from './fonts';
 import { DEFAULT_THEME_ID, PRESETS } from './presets';
 import {
   deriveTokens,
@@ -87,8 +88,8 @@ function parseFonts(value: unknown): ThemeFonts {
   const stored = isObject(value) ? value : {};
   const fallback = PRESETS[0]!.fonts;
   return {
-    sans: isText(stored.sans) ? stored.sans : fallback.sans,
-    mono: isText(stored.mono) ? stored.mono : fallback.mono,
+    sans: parseFontId(stored.sans, 'ui') ?? DEFAULT_FONT_IDS.ui,
+    mono: parseFontId(stored.mono, 'code') ?? DEFAULT_FONT_IDS.code,
     label: stored.label === 'sans' || stored.label === 'mono' ? stored.label : fallback.label,
   };
 }
@@ -127,8 +128,8 @@ export function parseAppearance(raw: string | null): AppearancePreferences {
     mode: mode === 'light' || mode === 'dark' || mode === 'system' ? mode : DEFAULT_APPEARANCE.mode,
     themeId: isText(themeId) ? themeId : DEFAULT_APPEARANCE.themeId,
     customThemes: parseCustomThemes(stored.customThemes),
-    uiFont: isText(uiFont) ? uiFont : null,
-    codeFont: isText(codeFont) ? codeFont : null,
+    uiFont: parseFontId(uiFont, 'ui'),
+    codeFont: parseFontId(codeFont, 'code'),
     uiSize: parseSize(stored.uiSize, UI_SIZE),
     codeSize: parseSize(stored.codeSize, CODE_SIZE),
   };
@@ -149,10 +150,27 @@ export interface ResolvedAppearance {
   vars: Record<string, string>;
 }
 
+// index.css already is the default theme, so it only writes what the user overrode.
+function fontVars(theme: Theme, { uiFont, codeFont }: AppearancePreferences): Record<string, string> {
+  const own = theme.id === DEFAULT_THEME_ID ? null : theme.fonts;
+  const sans = uiFont ?? own?.sans;
+  const mono = codeFont ?? own?.mono;
+  const vars: Record<string, string> = {};
+  if (sans) vars['--font-sans'] = fontStack(sans, 'ui');
+  if (mono) vars['--font-mono'] = fontStack(mono, 'code');
+
+  if (uiFont || theme.fonts.label === 'sans') {
+    if (sans) vars['--font-label'] = vars['--font-sans']!;
+  } else if (mono) {
+    vars['--font-label'] = vars['--font-mono']!;
+  }
+  return vars;
+}
+
 export function resolveAppearance(prefs: AppearancePreferences, mode: Mode): ResolvedAppearance {
   const theme = findTheme(prefs);
-  // index.css already is the default theme.
-  if (theme.id === DEFAULT_THEME_ID) return { mode, vars: {} };
+  const fonts = fontVars(theme, prefs);
+  if (theme.id === DEFAULT_THEME_ID) return { mode, vars: fonts };
   const tokens = Object.entries(deriveTokens(theme[mode], mode)).map(([token, value]) => [`--${token}`, value]);
-  return { mode, vars: { ...Object.fromEntries(tokens), ...statusVars(theme[mode], mode) } };
+  return { mode, vars: { ...Object.fromEntries(tokens), ...statusVars(theme[mode], mode), ...fonts } };
 }

@@ -340,7 +340,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
             }
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
-            className="w-full pl-8 pr-3 py-1.5 bg-background border border-sidebar-border rounded-lg text-xs text-foreground placeholder-muted-foreground focus:outline-none focus:border-primary font-mono transition-all"
+            className="w-full pl-8 pr-3 py-1.5 bg-background border border-sidebar-border rounded-lg text-xs text-foreground placeholder-muted-foreground focus:outline-none focus:border-primary font-mono placeholder:font-label transition-all"
           />
         </div>
 
@@ -401,13 +401,13 @@ export const Sidebar: React.FC<SidebarProps> = ({
         aria-busy={listMode === 'skeleton'}
         aria-label={listMode === 'skeleton' ? t('shell.sidebar.loading') : undefined}
       >
-        <div className="px-2 py-1 flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-muted-foreground font-mono">
+        <div className="px-2 py-1 flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-muted-foreground font-label">
           <span className="flex items-center gap-1.5">
             {isDocument && nouns ? t('shell.sidebar.collections') : t('shell.sidebar.tablesAndViews')}
             {listMode === 'skeleton' ? (
               <span className="table-skeleton-bar inline-block h-2.5 w-5" />
             ) : (
-              <span>({isDocument ? filteredCollections.length : filteredTables.length})</span>
+              <span className="font-mono">({isDocument ? filteredCollections.length : filteredTables.length})</span>
             )}
           </span>
           <EngineLogo dialect={currentDatabase.dialect} className="w-3.5 h-3.5" />
@@ -504,7 +504,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
         {isRelational && listMode !== 'skeleton' && (routines.length > 0 || onNewRoutine) && (
           <div className="pt-2">
-            <div className="px-2 py-1 flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-muted-foreground font-mono">
+            <div className="px-2 py-1 flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-muted-foreground font-label">
               <button
                 type="button"
                 onClick={() => setRoutinesOpen((open) => !open)}
@@ -515,7 +515,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                   className={`w-3 h-3 transition-transform ${routinesOpen ? 'rotate-90' : ''}`}
                 />
                 {t('shell.sidebar.functions')}
-                <span>({filteredRoutines.length})</span>
+                <span className="font-mono">({filteredRoutines.length})</span>
               </button>
               {onNewRoutine && (
                 <button

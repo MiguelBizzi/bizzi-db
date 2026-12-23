@@ -236,13 +236,13 @@ export const RoutineDesigner: React.FC<RoutineDesignerProps> = ({
 
   const header = (
     <div className="p-4 bg-card border-b border-border flex items-center justify-between shrink-0 gap-3">
-      <div className="flex items-center gap-3 font-mono min-w-0">
+      <div className="flex items-center gap-3 font-label min-w-0">
         <Icon className="w-5 h-5 text-sky-400 shrink-0" />
         <div className="min-w-0">
-          <div className="text-sm font-bold text-foreground truncate">
+          <div className={`text-sm font-bold text-foreground truncate ${routine ? "font-mono" : ""}`}>
             {routine ? signature(routine) : t(kind === "procedure" ? "routine.newProcedure" : "routine.newFunction")}
           </div>
-          <div className="text-xs text-muted-foreground flex items-center gap-1.5 flex-wrap">
+          <div className={`text-xs text-muted-foreground flex items-center gap-1.5 flex-wrap ${routine ? "font-mono" : ""}`}>
             {routine ? (
               <>
                 <span className={`${BADGE} bg-sky-500/10 text-sky-400 border-sky-500/30`}>
@@ -341,7 +341,7 @@ export const RoutineDesigner: React.FC<RoutineDesignerProps> = ({
       )}
 
       {stagedChange && (
-        <div className="px-4 py-2 text-[11px] font-mono border-b bg-amber-500/10 text-amber-300 border-amber-500/20 flex items-center justify-between gap-2">
+        <div className="px-4 py-2 text-[11px] font-label border-b bg-amber-500/10 text-amber-300 border-amber-500/20 flex items-center justify-between gap-2">
           <span className="flex items-center gap-2 min-w-0">
             <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
             <span className="truncate">{t("routine.pending", { title: stagedChange.title })}</span>
@@ -357,7 +357,7 @@ export const RoutineDesigner: React.FC<RoutineDesignerProps> = ({
       )}
 
       {submitError && (
-        <ErrorNotice message={submitError} className="field-message px-4 py-2 text-[11px] font-mono border-b bg-rose-500/10 text-rose-300 border-rose-500/20" />
+        <ErrorNotice message={submitError} className="field-message px-4 py-2 text-[11px] font-label border-b bg-rose-500/10 text-rose-300 border-rose-500/20" />
       )}
 
       {draft ? (
@@ -376,7 +376,7 @@ export const RoutineDesigner: React.FC<RoutineDesignerProps> = ({
             }}
           />
           {plan?.mode === "recreate" && (
-            <div className="p-2.5 rounded-lg bg-amber-500/10 border border-amber-500/30 text-amber-300 text-[11px] font-mono flex items-start gap-2">
+            <div className="p-2.5 rounded-lg bg-amber-500/10 border border-amber-500/30 text-amber-300 text-[11px] font-label flex items-start gap-2">
               <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
               <span>
                 <span className="font-bold">
@@ -389,17 +389,17 @@ export const RoutineDesigner: React.FC<RoutineDesignerProps> = ({
           <div className="rounded-xl bg-background border border-primary/20 p-2.5 space-y-1">
             <div className="text-[10px] font-bold uppercase tracking-wider text-primary">{t("routine.sqlPreview")}</div>
             {result && !result.ok ? (
-              <p className="field-message text-[11px] font-mono text-rose-300">{result.reason}</p>
+              <p className="field-message text-[11px] font-label text-rose-300">{result.reason}</p>
             ) : sql ? (
               <SqlCodeViewer value={sql} dialect={dialect} lineNumbers={false} aria-label={t("routine.sqlPreview")} />
             ) : (
-              <p className="text-[11px] font-mono text-muted-foreground">{t("routine.noChanges")}</p>
+              <p className="text-[11px] font-label text-muted-foreground">{t("routine.noChanges")}</p>
             )}
           </div>
         </form>
       ) : routine ? (
         <>
-          <div className="flex w-full border-b border-border bg-background font-mono text-xs">
+          <div className="flex w-full border-b border-border bg-background font-label text-xs">
             {(["overview", "definition"] as const).map((id) => (
               <button
                 key={id}
@@ -452,7 +452,7 @@ export const RoutineDesigner: React.FC<RoutineDesignerProps> = ({
                   {routine.owner && <Property label={t("routine.overview.owner")}>{routine.owner}</Property>}
                 </div>
 
-                <div className="font-mono text-xs border border-border rounded-xl overflow-hidden bg-card">
+                <div className="font-label text-xs border border-border rounded-xl overflow-hidden bg-card">
                   <table className="w-full text-left border-collapse">
                     <thead className="bg-background border-b border-border">
                       <tr>
@@ -463,10 +463,10 @@ export const RoutineDesigner: React.FC<RoutineDesignerProps> = ({
                         <th className="p-3">{t("routine.overview.default")}</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-border">
+                    <tbody className="divide-y divide-border font-mono">
                       {routine.parameters.length === 0 ? (
                         <tr>
-                          <td colSpan={5} className="p-3 text-muted-foreground">
+                          <td colSpan={5} className="p-3 font-label text-muted-foreground">
                             {t("routine.noParameters")}
                           </td>
                         </tr>
@@ -514,10 +514,10 @@ export const RoutineDesigner: React.FC<RoutineDesignerProps> = ({
                 </div>
                 <div className="rounded-xl border border-border bg-card overflow-hidden">
                   {source.status === "loading" && (
-                    <div className="p-4 text-xs text-muted-foreground font-mono">{t("routine.overview.loading")}</div>
+                    <div className="p-4 text-xs text-muted-foreground font-label">{t("routine.overview.loading")}</div>
                   )}
                   {source.status === "error" && (
-                    <div className="p-4 text-xs text-rose-300 font-mono">{source.error}</div>
+                    <div className="p-4 text-xs text-rose-300 font-label">{source.error}</div>
                   )}
                   {source.status === "ready" && (
                     <SqlCodeViewer

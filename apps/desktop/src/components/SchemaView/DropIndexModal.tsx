@@ -85,7 +85,7 @@ const DropIndexModalBody: React.FC<DropIndexModalProps> = ({
         <header className="px-4 py-3 border-b border-border flex items-center justify-between bg-background/60">
           <div className="flex items-center gap-2 min-w-0">
             <Trash2 className="w-4 h-4 text-rose-500 shrink-0" aria-hidden="true" />
-            <span id="drop-index-title" className="font-mono text-xs font-bold text-foreground truncate">
+            <span id="drop-index-title" className="font-label text-xs font-bold text-foreground truncate">
               {t("schema.dropIndex.title")}
             </span>
           </div>
@@ -101,18 +101,18 @@ const DropIndexModalBody: React.FC<DropIndexModalProps> = ({
 
         <form onSubmit={handleSubmit} className="p-4 space-y-3">
           {!result.ok ? (
-            <div className="p-2.5 rounded-lg bg-amber-500/10 border border-amber-500/30 text-amber-300 text-[11px] font-mono flex items-start gap-2">
+            <div className="p-2.5 rounded-lg bg-amber-500/10 border border-amber-500/30 text-amber-300 text-[11px] font-label flex items-start gap-2">
               <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
               <span>{result.reason}</span>
             </div>
           ) : (
             <>
-              <div className="p-2.5 rounded-lg bg-rose-500/10 border border-rose-500/30 text-rose-200 text-[11px] font-mono flex items-start gap-2">
+              <div className="p-2.5 rounded-lg bg-rose-500/10 border border-rose-500/30 text-rose-200 text-[11px] font-label flex items-start gap-2">
                 <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
                 <span>
                   {rich(
                     "schema.dropIndex.warning",
-                    { b: (chunk) => <span className="font-bold">{chunk}</span> },
+                    { b: (chunk) => <span className="font-mono font-bold">{chunk}</span> },
                     { name: index.name },
                   )}
                 </span>

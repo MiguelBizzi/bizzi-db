@@ -83,7 +83,7 @@ const DeleteColumnModalBody: React.FC<DeleteColumnModalProps> = ({
         <header className="px-4 py-3 border-b border-border flex items-center justify-between bg-background/60">
           <div className="flex items-center gap-2 min-w-0">
             <Trash2 className="w-4 h-4 text-rose-500 shrink-0" aria-hidden="true" />
-            <span id="delete-column-title" className="font-mono text-xs font-bold text-foreground truncate">
+            <span id="delete-column-title" className="font-label text-xs font-bold text-foreground truncate">
               {t('schema.deleteColumn.title')}
             </span>
           </div>
@@ -99,15 +99,15 @@ const DeleteColumnModalBody: React.FC<DeleteColumnModalProps> = ({
 
         <form onSubmit={handleSubmit} className="p-4 space-y-3">
           {submitError && (
-            <ErrorNotice message={submitError} className="field-message p-2.5 rounded-lg bg-rose-500/10 border border-rose-500/30 text-rose-300 text-[11px] font-mono" />
+            <ErrorNotice message={submitError} className="field-message p-2.5 rounded-lg bg-rose-500/10 border border-rose-500/30 text-rose-300 text-[11px] font-label" />
           )}
 
-          <div className="p-2.5 rounded-lg bg-rose-500/10 border border-rose-500/30 text-rose-200 text-[11px] font-mono flex items-start gap-2">
+          <div className="p-2.5 rounded-lg bg-rose-500/10 border border-rose-500/30 text-rose-200 text-[11px] font-label flex items-start gap-2">
             <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
             <span>
               {rich(
                 'schema.deleteColumn.warning',
-                { b: (chunk) => <span className="font-bold">{chunk}</span> },
+                { b: (chunk) => <span className="font-mono font-bold">{chunk}</span> },
                 { name: column.name }
               )}
             </span>

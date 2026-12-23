@@ -399,13 +399,13 @@ export const InteractiveErd: React.FC<InteractiveErdProps> = ({
 
   return (
     <div className="flex-1 flex flex-col h-full bg-background overflow-hidden font-sans select-none text-foreground">
-      <div className="p-3 bg-card border-b border-border flex flex-wrap items-center justify-between gap-2 shrink-0 font-mono text-xs">
+      <div className="p-3 bg-card border-b border-border flex flex-wrap items-center justify-between gap-2 shrink-0 font-label text-xs">
         <div className="flex items-center gap-3 min-w-0">
           <div className="flex items-center gap-2 font-bold text-foreground">
             <Network className="w-4 h-4 text-primary" />
             <span>{t('schema.erd.title')}</span>
           </div>
-          <span className="text-[11px] px-2 py-0.5 rounded bg-primary/10 text-primary border border-primary/20 font-semibold">
+          <span className="text-[11px] px-2 py-0.5 rounded bg-primary/10 text-primary border border-primary/20 font-mono font-semibold">
             {t('schema.erd.summary', {
               tables: t('schema.erd.tables', {
                 count: database.tables.length,
@@ -444,7 +444,7 @@ export const InteractiveErd: React.FC<InteractiveErdProps> = ({
               placeholder={t('schema.erd.findPlaceholder')}
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
-              className="pl-8 pr-3 py-1 bg-background border border-border rounded-lg text-xs font-mono text-foreground placeholder-muted-foreground focus:outline-none focus:border-primary w-48"
+              className="pl-8 pr-3 py-1 bg-background border border-border rounded-lg text-xs font-mono placeholder:font-label text-foreground placeholder-muted-foreground focus:outline-none focus:border-primary w-48"
             />
           </div>
 
@@ -792,13 +792,13 @@ export const InteractiveErd: React.FC<InteractiveErdProps> = ({
                         );
                       })}
                       {node.overflowCount > 0 && (
-                        <div className="h-5 px-1 text-[10px] text-muted-foreground">
+                        <div className="h-5 px-1 text-[10px] font-label text-muted-foreground">
                           {t('schema.erd.more', { amount: String(node.overflowCount) })}
                         </div>
                       )}
                     </div>
 
-                    <div className="mt-auto h-9 px-1.5 bg-background/80 border-t border-border flex items-center justify-between text-[10px] font-mono shrink-0">
+                    <div className="mt-auto h-9 px-1.5 bg-background/80 border-t border-border flex items-center justify-between text-[10px] font-label shrink-0">
                       <button
                         onClick={() => onSelectTableData(node.table)}
                         className="px-2 py-1 rounded bg-muted hover:bg-accent text-primary transition-colors border border-border"

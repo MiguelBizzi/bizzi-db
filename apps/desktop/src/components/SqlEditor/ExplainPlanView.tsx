@@ -49,7 +49,7 @@ export const ExplainPlanView: React.FC<ExplainPlanViewProps> = ({ planNode }) =>
               </span>
               <span className="flex items-center gap-1">
                 <Clock className="w-3 h-3 text-primary" />
-                {node.actualTotalTimeMs ? `${node.actualTotalTimeMs}ms` : t('editor.explain.estimated')}
+                {node.actualTotalTimeMs ? `${node.actualTotalTimeMs}ms` : <span className="font-label">{t('editor.explain.estimated')}</span>}
               </span>
               <span className="flex items-center gap-1">
                 <Layers className="w-3 h-3 text-blue-400" />
@@ -83,11 +83,11 @@ export const ExplainPlanView: React.FC<ExplainPlanViewProps> = ({ planNode }) =>
       <div className="flex items-center justify-between border-b border-border pb-2">
         <div className="flex items-center gap-2">
           <Network className="w-4 h-4 text-primary" />
-          <span className="font-mono text-xs font-bold text-foreground">
+          <span className="font-label text-xs font-bold text-foreground">
             {t('editor.explain.title')}
           </span>
         </div>
-        <span className="text-[11px] font-mono text-muted-foreground">
+        <span className="text-[11px] font-label text-muted-foreground">
           {t('editor.explain.optimizer')}
         </span>
       </div>

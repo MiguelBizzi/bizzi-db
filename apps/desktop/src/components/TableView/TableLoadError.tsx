@@ -8,7 +8,7 @@ export function TableLoadError({ message, onRetry }: { message: string; onRetry:
       className="m-3 p-3 rounded-lg border border-destructive/30 bg-destructive/10 text-destructive text-xs space-y-2"
     >
       <p className="font-semibold">{t('app.tableLoad.failed')}</p>
-      <p className="font-mono select-text">{message}</p>
+      <p className="font-label select-text">{message}</p>
       <button
         type="button"
         onClick={onRetry}

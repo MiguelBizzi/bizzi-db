@@ -113,7 +113,7 @@ const AddColumnDrawerBody: React.FC<AddColumnDrawerProps> = ({
             <div className="min-w-0">
               <div
                 id="add-column-title"
-                className="font-mono text-xs font-bold text-foreground"
+                className="font-label text-xs font-bold text-foreground"
               >
                 {t("schema.addColumn")}
               </div>
@@ -133,7 +133,7 @@ const AddColumnDrawerBody: React.FC<AddColumnDrawerProps> = ({
         </header>
 
         {submitError && (
-          <ErrorNotice message={submitError} className="field-message px-4 py-2 text-[11px] font-mono border-b bg-rose-500/10 text-rose-300 border-rose-500/20" />
+          <ErrorNotice message={submitError} className="field-message px-4 py-2 text-[11px] font-label border-b bg-rose-500/10 text-rose-300 border-rose-500/20" />
         )}
 
         <form onSubmit={handleSubmit} className="flex-1 min-h-0 flex flex-col">
@@ -158,7 +158,7 @@ const AddColumnDrawerBody: React.FC<AddColumnDrawerProps> = ({
               <div className="text-[10px] font-bold uppercase tracking-wider text-primary">
                 {t("viewDesigner.sqlPreview")}
               </div>
-              <pre className="text-[11px] font-mono text-foreground/90 whitespace-pre-wrap break-all leading-relaxed">
+              <pre className={`text-[11px] ${sql ? 'font-mono' : 'font-label'} text-foreground/90 whitespace-pre-wrap break-all leading-relaxed`}>
                 {sql || t("schema.addColumnDrawer.preview")}
               </pre>
             </div>

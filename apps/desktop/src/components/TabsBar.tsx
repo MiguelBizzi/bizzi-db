@@ -30,7 +30,7 @@ import { useMotionPreference } from '../lib/motionPreference';
 import { WorkspaceTab } from '../types';
 import { ContextMenu, type ContextMenuItem } from './ui/ContextMenu';
 import { canClosePaneTabs, type CloseTabKind } from '../lib/tabPaneActions';
-import type { TabObjectKind } from '../lib/tabIcon';
+import { tabNamesObject, type TabObjectKind } from '../lib/tabIcon';
 import type { SplitDirection, SplitSide } from '../lib/workspaceLayout';
 
 const INDICATOR_INSET_PX = 8;
@@ -429,10 +429,10 @@ export const TabsBar: React.FC<TabsBarProps> = ({
                       }
                     }}
                     onClick={(e) => e.stopPropagation()}
-                    className="w-28 min-w-0 bg-transparent border-b border-primary outline-none font-mono text-xs text-foreground"
+                    className={`w-28 min-w-0 bg-transparent border-b border-primary outline-none ${tabNamesObject(tab) ? 'font-mono' : 'font-label'} text-xs text-foreground`}
                   />
                 ) : (
-                  <span className="truncate font-mono">{tab.title}</span>
+                  <span className={`truncate ${tabNamesObject(tab) ? 'font-mono' : 'font-label'}`}>{tab.title}</span>
                 )}
 
                 {tab.hasUncommittedChanges && (

@@ -105,7 +105,7 @@ export function ColumnDraftFields({
             }
             aria-label={t('schema.columnFields.typeLength')}
             placeholder={t('schema.columnFields.length')}
-            className={`${inputClass} mt-2`}
+            className={`placeholder:font-label ${inputClass} mt-2`}
           />
         )}
         {def?.params === 'precisionScale' && (
@@ -120,7 +120,7 @@ export function ColumnDraftFields({
               }
               aria-label={t('schema.columnFields.numericPrecision')}
               placeholder={t('schema.columnFields.precision')}
-              className={inputClass}
+              className={`${inputClass} placeholder:font-label`}
             />
             <input
               type="number"
@@ -132,7 +132,7 @@ export function ColumnDraftFields({
               }
               aria-label={t('schema.columnFields.numericScale')}
               placeholder={t('schema.columnFields.scale')}
-              className={inputClass}
+              className={`${inputClass} placeholder:font-label`}
             />
           </div>
         )}
@@ -221,7 +221,7 @@ export function ColumnDraftFields({
         </label>
         <Select
           id="column-draft-fk"
-          className="font-mono"
+          className={fkValue ? 'font-mono' : 'font-label'}
           value={fkValue}
           searchable
           disabled={disabled}
@@ -283,7 +283,7 @@ function Field({ error, children }: { error?: string; children: ReactNode }) {
   return (
     <div>
       {children}
-      {error && <p className="field-message mt-1 text-[11px] text-rose-300 font-mono">{error}</p>}
+      {error && <p className="field-message mt-1 text-[11px] text-rose-300 font-label">{error}</p>}
     </div>
   );
 }

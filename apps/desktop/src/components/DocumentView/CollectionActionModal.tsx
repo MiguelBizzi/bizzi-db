@@ -45,7 +45,7 @@ const Body: React.FC<CollectionActionModalProps> = ({ collection, action, onClos
         <header className="px-4 py-3 border-b border-border flex items-center justify-between bg-background/60">
           <div className="flex items-center gap-2 min-w-0">
             <Icon className="w-4 h-4 text-rose-500 shrink-0" aria-hidden="true" />
-            <span id={copy.titleId} className="font-mono text-xs font-bold text-foreground truncate">
+            <span id={copy.titleId} className="font-label text-xs font-bold text-foreground truncate">
               {title}
             </span>
           </div>
@@ -66,10 +66,10 @@ const Body: React.FC<CollectionActionModalProps> = ({ collection, action, onClos
           }}
           className="p-4 space-y-3"
         >
-          <div className="p-2.5 rounded-lg bg-rose-500/10 border border-rose-500/30 text-rose-200 text-[11px] font-mono flex items-start gap-2">
+          <div className="p-2.5 rounded-lg bg-rose-500/10 border border-rose-500/30 text-rose-200 text-[11px] font-label flex items-start gap-2">
             <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
             <span>
-              {copy.verb} <span className="font-bold">{collection.id}</span> {copy.effect} {copy.staged}
+              {copy.verb} <span className="font-mono font-bold">{collection.id}</span> {copy.effect} {copy.staged}
             </span>
           </div>
           <div>

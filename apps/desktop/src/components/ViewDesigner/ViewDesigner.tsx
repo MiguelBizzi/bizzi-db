@@ -46,12 +46,15 @@ function CheckRow({
   disabled,
   label,
   hint,
+  translated,
   onChange,
 }: {
   checked: boolean;
   disabled?: boolean;
   label: string;
   hint: string;
+  // The other labels are SQL keywords.
+  translated?: boolean;
   onChange: (checked: boolean) => void;
 }) {
   return (
@@ -64,7 +67,7 @@ function CheckRow({
         <Checkbox checked={checked} onCheckedChange={onChange} aria-label={label} />
       </span>
       <span>
-        <span className="font-mono">{label}</span>
+        <span className={translated ? "font-label" : "font-mono"}>{label}</span>
         <span className="block text-[10px] text-muted-foreground">{hint}</span>
       </span>
     </label>
@@ -186,10 +189,10 @@ export const ViewDesigner: React.FC<ViewDesignerProps> = ({
       className="flex-1 flex flex-col h-full bg-background overflow-hidden font-sans text-foreground"
     >
       <div className="p-4 bg-card border-b border-border flex items-center justify-between shrink-0 gap-3">
-        <div className="flex items-center gap-3 font-mono min-w-0">
+        <div className="flex items-center gap-3 font-label min-w-0">
           <Eye className="w-5 h-5 text-amber-400 shrink-0" />
           <div className="min-w-0">
-            <div className="text-sm font-bold text-foreground truncate">
+            <div className={`text-sm font-bold text-foreground truncate ${view ? "font-mono" : ""}`}>
               {view ? `${view.schema}.${view.name}` : t("viewDesigner.new", { noun })}
             </div>
             <div className="text-xs text-muted-foreground">
@@ -254,7 +257,7 @@ export const ViewDesigner: React.FC<ViewDesignerProps> = ({
       )}
 
       {stagedChange && (
-        <div className="px-4 py-2 text-[11px] font-mono border-b bg-amber-500/10 text-amber-300 border-amber-500/20 flex items-center justify-between gap-2">
+        <div className="px-4 py-2 text-[11px] font-label border-b bg-amber-500/10 text-amber-300 border-amber-500/20 flex items-center justify-between gap-2">
           <span className="flex items-center gap-2 min-w-0">
             <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
             <span className="truncate">{t("viewDesigner.pending", { title: stagedChange.title })}</span>
@@ -270,7 +273,7 @@ export const ViewDesigner: React.FC<ViewDesignerProps> = ({
       )}
 
       {submitError && (
-        <ErrorNotice message={submitError} className="field-message px-4 py-2 text-[11px] font-mono border-b bg-rose-500/10 text-rose-300 border-rose-500/20" />
+        <ErrorNotice message={submitError} className="field-message px-4 py-2 text-[11px] font-label border-b bg-rose-500/10 text-rose-300 border-rose-500/20" />
       )}
 
       <div className="flex-1 overflow-y-auto p-4 space-y-4">
@@ -346,6 +349,7 @@ export const ViewDesigner: React.FC<ViewDesignerProps> = ({
                 checked={draft.recreate}
                 disabled={busy}
                 label={t("viewDesigner.recreate")}
+                translated
                 hint={t("viewDesigner.recreateHint")}
                 onChange={(recreate) => set({ recreate })}
               />
@@ -365,7 +369,7 @@ export const ViewDesigner: React.FC<ViewDesignerProps> = ({
             disabled={busy}
             placeholder={t("viewDesigner.commentPlaceholder")}
             onChange={(event) => set({ comment: event.target.value })}
-            className={inputClass}
+            className={`${inputClass} placeholder:font-label`}
           />
         </div>
         )}
@@ -393,7 +397,7 @@ export const ViewDesigner: React.FC<ViewDesignerProps> = ({
         </div>
 
         {plan && plan.warnings.length > 0 && (
-          <div className="p-2.5 rounded-lg bg-amber-500/10 border border-amber-500/30 text-amber-300 text-[11px] font-mono flex items-start gap-2">
+          <div className="p-2.5 rounded-lg bg-amber-500/10 border border-amber-500/30 text-amber-300 text-[11px] font-label flex items-start gap-2">
             <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
             <span>{plan.warnings.join(" ")}</span>
           </div>
@@ -402,11 +406,11 @@ export const ViewDesigner: React.FC<ViewDesignerProps> = ({
         <div className="rounded-xl bg-background border border-primary/20 p-2.5 space-y-1">
           <div className="text-[10px] font-bold uppercase tracking-wider text-primary">{t("viewDesigner.sqlPreview")}</div>
           {result && !result.ok ? (
-            <p className="field-message text-[11px] font-mono text-rose-300">{result.reason}</p>
+            <p className="field-message text-[11px] font-label text-rose-300">{result.reason}</p>
           ) : sql ? (
             <SqlCodeViewer value={sql} dialect={dialect} lineNumbers={false} aria-label={t("viewDesigner.sqlPreview")} />
           ) : (
-            <p className="text-[11px] font-mono text-muted-foreground">{t("viewDesigner.noChanges")}</p>
+            <p className="text-[11px] font-label text-muted-foreground">{t("viewDesigner.noChanges")}</p>
           )}
         </div>
       </div>

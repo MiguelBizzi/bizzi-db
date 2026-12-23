@@ -415,7 +415,7 @@ function ForeignKeySheetBody({
           </table>
 
           {error && (
-            <div className="px-4 py-3 text-[11px] font-mono text-rose-300">{error}</div>
+            <div className="px-4 py-3 text-[11px] font-label text-rose-300">{error}</div>
           )}
           {!error && !loading && rows.length === 0 && (
             <div className="px-4 py-10 text-center text-xs text-muted-foreground">
@@ -437,11 +437,11 @@ function ForeignKeySheetBody({
         </div>
 
         <footer className="flex items-center justify-between gap-3 px-4 py-2.5 border-t border-border bg-background/60 text-[10px] text-muted-foreground">
-          <span className="flex items-center gap-3 font-mono">
+          <span className="flex items-center gap-3 font-label">
             <span>{t('table.fkSheet.moveHint')}</span>
             <span>{t('table.fkSheet.chooseHint')}</span>
             <span>{t('table.fkSheet.closeHint')}</span>
-            <span className="hidden sm:inline">
+            <span className="hidden sm:inline font-mono">
               {t(hasMore ? 'table.fkSheet.rowsLoadedMore' : 'table.fkSheet.rowsLoaded', {
                 count: rows.length,
                 amount: String(rows.length),

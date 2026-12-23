@@ -181,7 +181,7 @@ const SqlTableDesigner: React.FC<SqlTableDesignerProps> = ({
       className="flex-1 flex flex-col h-full bg-background overflow-hidden font-sans text-foreground"
     >
       <div className="p-4 bg-card border-b border-border flex items-center justify-between shrink-0 gap-3">
-        <div className="flex items-center gap-3 font-mono min-w-0">
+        <div className="flex items-center gap-3 font-label min-w-0">
           <Table2 className="w-5 h-5 text-amber-400 shrink-0" />
           <div className="min-w-0">
             <div className="text-sm font-bold text-foreground">
@@ -203,7 +203,7 @@ const SqlTableDesigner: React.FC<SqlTableDesignerProps> = ({
       </div>
 
       {submitError && (
-        <ErrorNotice message={submitError} className="px-4 py-2 text-[11px] font-mono border-b bg-rose-500/10 text-rose-300 border-rose-500/20" />
+        <ErrorNotice message={submitError} className="px-4 py-2 text-[11px] font-label border-b bg-rose-500/10 text-rose-300 border-rose-500/20" />
       )}
 
       <div className="flex-1 overflow-y-auto p-4 space-y-4">
@@ -298,7 +298,7 @@ const SqlTableDesigner: React.FC<SqlTableDesignerProps> = ({
                       </div>
                     )}
                   </div>
-                  <label className="flex items-center gap-2 text-xs font-mono pb-2.5 shrink-0">
+                  <label className="flex items-center gap-2 text-xs font-label pb-2.5 shrink-0">
                     <Checkbox
                       checked={column.primaryKey}
                       aria-label={t("schema.createTable.primaryKey")}
@@ -343,7 +343,7 @@ const SqlTableDesigner: React.FC<SqlTableDesignerProps> = ({
         </div>
 
         {accessDdlFor(dialect) && (
-          <label className="flex items-center gap-2 text-xs font-mono">
+          <label className="flex items-center gap-2 text-xs font-label">
             <Checkbox
               checked={rowSecurity}
               onCheckedChange={setRowSecurity}
@@ -357,7 +357,7 @@ const SqlTableDesigner: React.FC<SqlTableDesignerProps> = ({
           <div className="text-[10px] font-bold uppercase tracking-wider text-primary">
             {t("viewDesigner.sqlPreview")}
           </div>
-          <pre className="text-[11px] font-mono text-foreground/90 whitespace-pre-wrap break-all leading-relaxed select-text">
+          <pre className={`text-[11px] ${sql ? "font-mono" : "font-label"} text-foreground/90 whitespace-pre-wrap break-all leading-relaxed select-text`}>
             {sql || t("schema.createTable.preview")}
           </pre>
         </div>
@@ -445,7 +445,7 @@ const CollectionDesigner: React.FC<{
       className="flex-1 flex flex-col h-full bg-background overflow-hidden font-sans text-foreground"
     >
       <div className="p-4 bg-card border-b border-border flex items-center justify-between shrink-0 gap-3">
-        <div className="flex items-center gap-3 font-mono min-w-0">
+        <div className="flex items-center gap-3 font-label min-w-0">
           <Table2 className="w-5 h-5 text-amber-400 shrink-0" />
           <div className="min-w-0">
             <div className="text-sm font-bold text-foreground">
@@ -467,7 +467,7 @@ const CollectionDesigner: React.FC<{
       </div>
 
       {submitError && (
-        <ErrorNotice message={submitError} className="px-4 py-2 text-[11px] font-mono border-b bg-rose-500/10 text-rose-300 border-rose-500/20" />
+        <ErrorNotice message={submitError} className="px-4 py-2 text-[11px] font-label border-b bg-rose-500/10 text-rose-300 border-rose-500/20" />
       )}
 
       <div className="flex-1 overflow-y-auto p-4 space-y-4">
@@ -541,7 +541,7 @@ const CollectionDesigner: React.FC<{
           <div className="text-[10px] font-bold uppercase tracking-wider text-primary">
             {t("schema.createCollection.validationPreview")}
           </div>
-          <pre className="text-[11px] font-mono text-foreground/90 whitespace-pre-wrap break-all leading-relaxed select-text">
+          <pre className={`text-[11px] ${validator ? "font-mono" : "font-label"} text-foreground/90 whitespace-pre-wrap break-all leading-relaxed select-text`}>
             {validator
               ? `{ "$jsonSchema": ${validator.schema} }\nvalidationLevel: ${validator.level}\nvalidationAction: ${validator.action}`
               : t("schema.createCollection.noFields")}

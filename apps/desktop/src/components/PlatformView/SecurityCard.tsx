@@ -31,7 +31,9 @@ export function SecurityCounts({ section }: { section: PlatformSection }) {
   const { counts } = securityFindings(section);
   return SEVERITIES.filter((severity) => counts[severity] > 0).map((severity) => (
     <Badge key={severity} tone={SEVERITY_TONE[severity]}>
-      {t(`platform.security.${severity}Count`, { count: counts[severity], amount: format.number(counts[severity]) })}
+      <span className="font-mono">
+        {t(`platform.security.${severity}Count`, { count: counts[severity], amount: format.number(counts[severity]) })}
+      </span>
     </Badge>
   ));
 }
@@ -208,7 +210,7 @@ export function SecurityCard({ section, tables, serverVersionNum, changes, onNew
               }
               detail={
                 <>
-                  {t('platform.security.callers', { roles: format.list(roles) })}
+                  <span className="font-mono">{t('platform.security.callers', { roles: format.list(roles) })}</span>
                   <StagedDetail changes={[staged, revoking]} />
                 </>
               }

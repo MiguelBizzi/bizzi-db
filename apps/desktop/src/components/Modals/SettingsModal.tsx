@@ -110,7 +110,7 @@ const SettingsModalBody: React.FC<SettingsModalProps> = ({
     <Modal className="font-sans select-none text-foreground">
       <ModalPanel className="w-full max-w-lg bg-popover border border-border rounded-2xl shadow-2xl flex flex-col text-popover-foreground">
         <div className="px-5 py-4 border-b border-border flex items-center justify-between bg-background/60 rounded-t-2xl">
-          <div className="flex items-center gap-2.5 font-mono">
+          <div className="flex items-center gap-2.5 font-label">
             <Settings className="w-5 h-5 text-muted-foreground" />
             <span className="text-sm font-bold text-foreground">{t("common.actions.settings")}</span>
           </div>
@@ -123,7 +123,7 @@ const SettingsModalBody: React.FC<SettingsModalProps> = ({
           </button>
         </div>
 
-        <div className="p-5 space-y-4 font-mono text-xs">
+        <div className="p-5 space-y-4 font-label text-xs">
           <div className="space-y-1.5">
             <label
               htmlFor="settings-keychain"

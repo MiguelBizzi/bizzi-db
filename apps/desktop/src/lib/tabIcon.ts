@@ -32,3 +32,7 @@ export function tabObjectKind(
       return undefined;
   }
 }
+
+export function tabNamesObject({ type, tableId, routineId }: WorkspaceTab): boolean {
+  return type !== 'sql_editor' && type !== 'document_query' && Boolean(tableId || routineId);
+}

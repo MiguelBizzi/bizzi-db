@@ -24,7 +24,7 @@ const ActivityLogDrawerBody: React.FC<ActivityLogDrawerProps> = ({
     <Drawer scrim={false}>
     <DrawerPanel className="fixed inset-y-0 right-0 z-40 w-full max-w-md bg-popover border-l border-border shadow-2xl flex flex-col font-sans select-none text-popover-foreground">
       <div className="p-4 border-b border-border bg-background/60 flex items-center justify-between">
-        <div className="flex items-center gap-2 font-mono font-bold text-xs text-foreground">
+        <div className="flex items-center gap-2 font-label font-bold text-xs text-foreground">
           <Logs className="w-4 h-4 text-secondary" />
           <span>{t("activity.title", { amount: String(logs.length) })}</span>
         </div>
@@ -76,7 +76,7 @@ const ActivityLogDrawerBody: React.FC<ActivityLogDrawerProps> = ({
         ))}
 
         {logs.length === 0 && (
-          <div className="p-8 text-center text-muted-foreground">
+          <div className="p-8 text-center text-muted-foreground font-label">
             {t("activity.empty")}
           </div>
         )}

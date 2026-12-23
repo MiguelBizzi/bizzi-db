@@ -261,7 +261,7 @@ const IndexDrawerBody: React.FC<IndexDrawerProps> = ({
           <div className="flex items-center gap-2 min-w-0">
             <ListTree className="w-4 h-4 text-primary shrink-0" />
             <div className="min-w-0">
-              <div id="index-drawer-title" className="font-mono text-xs font-bold text-foreground">
+              <div id="index-drawer-title" className="font-label text-xs font-bold text-foreground">
                 {title}
               </div>
               <div className="text-[10px] text-muted-foreground font-mono truncate">
@@ -281,7 +281,7 @@ const IndexDrawerBody: React.FC<IndexDrawerProps> = ({
         </header>
 
         {submitError && (
-          <ErrorNotice message={submitError} className="field-message px-4 py-2 text-[11px] font-mono border-b bg-rose-500/10 text-rose-300 border-rose-500/20" />
+          <ErrorNotice message={submitError} className="field-message px-4 py-2 text-[11px] font-label border-b bg-rose-500/10 text-rose-300 border-rose-500/20" />
         )}
 
         <form onSubmit={handleSubmit} className="flex-1 min-h-0 flex flex-col">
@@ -455,7 +455,7 @@ const IndexDrawerBody: React.FC<IndexDrawerProps> = ({
                           placeholder={t("schema.indexDrawer.opclassPlaceholder")}
                           aria-label={t("schema.indexDrawer.keyOpclass", { number: String(position + 1) })}
                           onChange={(event) => updateKey(position, { opclass: event.target.value })}
-                          className={`${inputClass} py-1.5`}
+                          className={`placeholder:font-label ${inputClass} py-1.5`}
                         />
                         <input
                           type="text"
@@ -465,7 +465,7 @@ const IndexDrawerBody: React.FC<IndexDrawerProps> = ({
                           placeholder={t("schema.indexDrawer.collationPlaceholder")}
                           aria-label={t("schema.indexDrawer.keyCollation", { number: String(position + 1) })}
                           onChange={(event) => updateKey(position, { collation: event.target.value })}
-                          className={`${inputClass} py-1.5`}
+                          className={`placeholder:font-label ${inputClass} py-1.5`}
                         />
                       </div>
                     )}
@@ -540,7 +540,7 @@ const IndexDrawerBody: React.FC<IndexDrawerProps> = ({
                     <div className="w-48">
                       <Select
                         size="sm"
-                        className="font-mono"
+                        className="font-label"
                         searchable
                         value=""
                         disabled={busy}
@@ -571,7 +571,7 @@ const IndexDrawerBody: React.FC<IndexDrawerProps> = ({
                   spellCheck={false}
                   placeholder={t("schema.indexDrawer.predicatePlaceholder")}
                   onChange={(event) => update({ predicate: event.target.value })}
-                  className={`${inputClass} resize-y`}
+                  className={`placeholder:font-label ${inputClass} resize-y`}
                 />
               </div>
             )}
@@ -641,7 +641,7 @@ const IndexDrawerBody: React.FC<IndexDrawerProps> = ({
                   <div className="w-64">
                     <Select
                       size="sm"
-                      className="font-mono"
+                      className="font-label"
                       value=""
                       disabled={busy}
                       placeholder={t("schema.indexDrawer.addParamPlaceholder")}
@@ -679,7 +679,7 @@ const IndexDrawerBody: React.FC<IndexDrawerProps> = ({
                   spellCheck={false}
                   placeholder={t("schema.indexDrawer.tablespacePlaceholder")}
                   onChange={(event) => update({ tablespace: event.target.value })}
-                  className={inputClass}
+                  className={`${inputClass} placeholder:font-label`}
                 />
               </div>
             )}
@@ -709,7 +709,7 @@ const IndexDrawerBody: React.FC<IndexDrawerProps> = ({
 
           <footer className="px-4 py-3 border-t border-border bg-background/60 space-y-2.5 shrink-0">
             {plan?.mode === "recreate" && (
-              <div className="p-2.5 rounded-lg bg-amber-500/10 border border-amber-500/30 text-amber-300 text-[11px] font-mono flex items-start gap-2">
+              <div className="p-2.5 rounded-lg bg-amber-500/10 border border-amber-500/30 text-amber-300 text-[11px] font-label flex items-start gap-2">
                 <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
                 <span>
                   <span className="font-bold">{t("schema.indexDrawer.rebuilt")}</span>{" "}
@@ -718,7 +718,7 @@ const IndexDrawerBody: React.FC<IndexDrawerProps> = ({
               </div>
             )}
             {plan && plan.mode !== "recreate" && plan.warnings.length > 0 && (
-              <ul className="text-[10px] text-muted-foreground font-mono space-y-0.5">
+              <ul className="text-[10px] text-muted-foreground font-label space-y-0.5">
                 {plan.warnings.map((warning) => (
                   <li key={warning}>• {warning}</li>
                 ))}
@@ -729,9 +729,9 @@ const IndexDrawerBody: React.FC<IndexDrawerProps> = ({
                 {t("viewDesigner.sqlPreview")}
               </div>
               {result && !result.ok ? (
-                <p className="field-message text-[11px] font-mono text-rose-300">{result.reason}</p>
+                <p className="field-message text-[11px] font-label text-rose-300">{result.reason}</p>
               ) : (
-                <pre className="text-[11px] font-mono text-foreground/90 whitespace-pre-wrap break-all leading-relaxed max-h-40 overflow-y-auto">
+                <pre className={`text-[11px] ${sql ? "font-mono" : "font-label"} text-foreground/90 whitespace-pre-wrap break-all leading-relaxed max-h-40 overflow-y-auto`}>
                   {sql || t("viewDesigner.noChanges")}
                 </pre>
               )}

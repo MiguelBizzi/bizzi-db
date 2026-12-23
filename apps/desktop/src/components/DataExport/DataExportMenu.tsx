@@ -381,7 +381,7 @@ function DocumentExportMenu({ documentTarget, exportTriggerRef }: DocumentExport
                   key={item.id}
                   type="button"
                   onClick={() => void runExport(item.id)}
-                  className="w-full flex items-center justify-start gap-2 px-2.5 py-1.5 rounded-lg hover:bg-accent text-foreground font-mono text-left"
+                  className="w-full flex items-center justify-start gap-2 px-2.5 py-1.5 rounded-lg hover:bg-accent text-foreground font-label text-left"
                 >
                   <FormatIcon className={`w-3.5 h-3.5 shrink-0 ${className}`} />
                   <span>{documentFormatLabel(item, t)}</span>
@@ -437,7 +437,7 @@ function FormatDropdown({
                 key={format.id}
                 type="button"
                 onClick={() => onSelect(format.id)}
-                className="w-full flex items-center justify-start gap-2 px-2.5 py-1.5 rounded-lg hover:bg-accent text-foreground font-mono text-left"
+                className="w-full flex items-center justify-start gap-2 px-2.5 py-1.5 rounded-lg hover:bg-accent text-foreground font-label text-left"
               >
                 <FormatIcon className={`w-3.5 h-3.5 shrink-0 ${className}`} />
                 <span>{format.label}</span>

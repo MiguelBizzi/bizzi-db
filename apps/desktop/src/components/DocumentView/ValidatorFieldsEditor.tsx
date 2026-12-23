@@ -94,7 +94,7 @@ export function ValidatorFieldsEditor({
                   onChange={(bsonType) => updateField(index, { ...field, bsonType })}
                 />
               </div>
-              <label className="flex items-center gap-2 text-xs font-mono pb-2.5 shrink-0">
+              <label className="flex items-center gap-2 text-xs font-label pb-2.5 shrink-0">
                 <Checkbox
                   checked={field.required}
                   aria-label={t('document.validator.required')}

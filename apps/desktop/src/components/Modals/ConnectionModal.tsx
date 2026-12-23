@@ -115,7 +115,7 @@ const paramOptions = (options: SelectOption<string>[], t: T): SelectOption<strin
   });
 
 const fieldClass =
-  "h-9 w-full px-3 bg-background border border-border rounded-xl text-foreground focus:outline-none focus:border-primary";
+  "font-mono placeholder:font-label h-9 w-full px-3 bg-background border border-border rounded-xl text-foreground focus:outline-none focus:border-primary";
 
 function RequiredMark() {
   return <span className="text-destructive"> *</span>;
@@ -297,7 +297,7 @@ const ConnectionModalBody: React.FC<ConnectionModalProps> = ({
     <Modal className="connection-modal  font-sans select-none text-foreground">
       <ModalPanel className="w-full max-w-xl bg-popover border border-border rounded-2xl shadow-2xl flex flex-col text-popover-foreground max-h-[90vh]">
         <div className="px-5 py-4 border-b border-border flex items-center justify-between bg-background/60 rounded-t-2xl">
-          <div className="flex items-center gap-2.5 font-mono">
+          <div className="flex items-center gap-2.5 font-label">
             <span className="text-sm font-bold text-foreground">
               {copy.title}
             </span>
@@ -310,7 +310,7 @@ const ConnectionModalBody: React.FC<ConnectionModalProps> = ({
           </button>
         </div>
 
-        <div className="flex w-full border-b border-border bg-background font-mono text-xs">
+        <div className="flex w-full border-b border-border bg-background font-label text-xs">
           <button
             type="button"
             onClick={() => setTab("connection")}
@@ -329,7 +329,7 @@ const ConnectionModalBody: React.FC<ConnectionModalProps> = ({
 
         <form
           onSubmit={handleSave}
-          className="flex flex-col min-h-0 font-mono text-xs"
+          className="flex flex-col min-h-0 font-label text-xs"
           noValidate
         >
           <div className="p-5 space-y-4 overflow-y-auto max-h-[min(70vh,32rem)]">
@@ -345,7 +345,7 @@ const ConnectionModalBody: React.FC<ConnectionModalProps> = ({
                     placeholder={t("connection.string.placeholder")}
                     rows={3}
                     aria-invalid={Boolean(parseError)}
-                    className={`min-h-18 w-full px-3 py-2 bg-background border rounded-xl text-foreground font-mono text-xs resize-y focus:outline-none ${
+                    className={`min-h-18 w-full px-3 py-2 bg-background border rounded-xl text-foreground font-mono placeholder:font-label text-xs resize-y focus:outline-none ${
                       parseError
                         ? "border-destructive focus:border-destructive"
                         : "border-border focus:border-primary"
@@ -443,6 +443,7 @@ const ConnectionModalBody: React.FC<ConnectionModalProps> = ({
                     ]}
                     onChange={(folderId) => patchForm({ folderId })}
                     placement="bottom"
+                    className={form.folderId ? "font-mono" : undefined}
                     aria-label={t("connection.folder")}
                   />
                 </div>

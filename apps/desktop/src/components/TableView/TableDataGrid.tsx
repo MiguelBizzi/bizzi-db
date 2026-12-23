@@ -1245,7 +1245,7 @@ export const TableDataGrid: React.FC<TableDataGridProps> = ({
                         style={ROW_STYLE}
                         className="px-3 py-0 text-center border-r border-border"
                       >
-                        <span className="inline-flex items-center gap-0.5 text-[9px] font-bold uppercase tracking-wider text-emerald-400">
+                        <span className="inline-flex items-center gap-0.5 text-[9px] font-label font-bold uppercase tracking-wider text-emerald-400">
                           <Plus className="w-3 h-3" />
                           {t("table.grid.newRow")}
                         </span>
@@ -1329,7 +1329,7 @@ export const TableDataGrid: React.FC<TableDataGridProps> = ({
 
         <div className="flex items-center gap-3 shrink-0">
           <div className="flex items-center gap-1.5">
-            <span className="text-[11px] hidden sm:inline">{t("table.grid.rows")}</span>
+            <span className="text-[11px] font-label hidden sm:inline">{t("table.grid.rows")}</span>
             <Select
               size="sm"
               placement="top"

@@ -322,7 +322,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                     className="w-4 h-4 shrink-0"
                   />
                 )}
-                <span className="max-w-[160px] truncate font-mono">
+                <span className={`max-w-[160px] truncate ${currentDatabase?.name && !connectingId ? "font-mono" : "font-label"}`}>
                   {connectingId
                     ? t("shell.navbar.connectingTo", { name: connectingProfile?.name ?? "…" })
                     : currentDatabase?.name || t("shell.navbar.noConnection")}
@@ -398,7 +398,7 @@ export const Navbar: React.FC<NavbarProps> = ({
 
             {currentDatabase && (
               <span
-                className={`text-[10px] px-2 py-0.5 rounded-full font-bold uppercase tracking-wider border font-mono ${getEnvBadgeColor(
+                className={`text-[10px] px-2 py-0.5 rounded-full font-bold uppercase tracking-wider border font-label ${getEnvBadgeColor(
                   currentDatabase.environment,
                 )}`}
               >

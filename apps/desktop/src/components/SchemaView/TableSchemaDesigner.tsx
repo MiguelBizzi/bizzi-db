@@ -45,7 +45,7 @@ import { ReadOnlyNotice } from "../ui/ReadOnlyNotice";
 import { managedByMessage } from "../../lib/schemaScope";
 
 const BADGE = "px-1.5 py-0.5 rounded border text-[10px] whitespace-nowrap";
-const PENDING_BADGE = `${BADGE} bg-amber-500/10 text-amber-400 border-amber-500/30`;
+const PENDING_BADGE = `${BADGE} font-label bg-amber-500/10 text-amber-400 border-amber-500/30`;
 const SQL_TOKEN = {
   primaryKey: "PK",
   foreignKey: "FK",
@@ -164,13 +164,13 @@ export const TableSchemaDesigner: React.FC<TableSchemaDesignerProps> = ({
   return (
     <div className="flex-1 flex flex-col h-full bg-background overflow-hidden font-sans select-none text-foreground">
       <div className="p-4 bg-card border-b border-border flex items-center justify-between shrink-0 gap-3">
-        <div className="flex items-center gap-3 font-mono min-w-0">
+        <div className="flex items-center gap-3 font-label min-w-0">
           <Edit3 className="w-5 h-5 text-amber-400 shrink-0" />
           <div className="min-w-0">
             <div className="text-sm font-bold text-foreground truncate">
               {t("schema.designer.title", { name: tableName })}
             </div>
-            <div className="text-xs text-muted-foreground">
+            <div className="text-xs font-mono text-muted-foreground">
               {[
                 table.isView
                   ? t("schema.designer.viewReadOnly")
@@ -216,7 +216,7 @@ export const TableSchemaDesigner: React.FC<TableSchemaDesignerProps> = ({
 
       {platformOwned && <ReadOnlyNotice message={managedByMessage(dialect, t)} />}
 
-      <div className="flex w-full border-b border-border bg-background font-mono text-xs">
+      <div className="flex w-full border-b border-border bg-background font-label text-xs">
         <button
           type="button"
           onClick={() => setActiveTab("columns")}
@@ -253,7 +253,7 @@ export const TableSchemaDesigner: React.FC<TableSchemaDesignerProps> = ({
 
       <div className="flex-1 overflow-auto p-4">
         {activeTab === "columns" && (
-          <div className="font-mono text-xs">
+          <div className="font-label text-xs">
             <div className="border border-border rounded-xl overflow-hidden bg-card">
               <table className="w-full text-left border-collapse">
                 <thead className="bg-background border-b border-border">
@@ -265,7 +265,7 @@ export const TableSchemaDesigner: React.FC<TableSchemaDesignerProps> = ({
                     <th className="p-3 text-right">{t("schema.designer.columnHead.actions")}</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-border">
+                <tbody className="divide-y divide-border font-mono">
                   {columns.map((column) => (
                     <tr
                       key={column.name}
@@ -345,7 +345,7 @@ export const TableSchemaDesigner: React.FC<TableSchemaDesignerProps> = ({
         )}
 
         {activeTab === "indexes" && (
-          <div className="font-mono text-xs">
+          <div className="font-label text-xs">
             {indexes.length === 0 ? (
               <div className="border border-dashed border-border rounded-xl p-8 text-center text-muted-foreground space-y-2">
                 <ListTree className="w-6 h-6 mx-auto opacity-60" />
@@ -368,7 +368,7 @@ export const TableSchemaDesigner: React.FC<TableSchemaDesignerProps> = ({
                       <th className="p-3 text-right">{t("schema.designer.columnHead.actions")}</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-border">
+                  <tbody className="divide-y divide-border font-mono">
                     {indexes.map((index) => {
                       const expanded = expandedIndex === index.name;
                       const notes = insights.get(index.name) ?? [];
@@ -406,7 +406,7 @@ export const TableSchemaDesigner: React.FC<TableSchemaDesignerProps> = ({
                                   </span>
                                 )}
                                 {index.predicate && (
-                                  <span className={`${BADGE} bg-sky-500/10 text-sky-400 border-sky-500/30`}>
+                                  <span className={`${BADGE} bg-sky-500/10 text-sky-400 border-sky-500/30 font-label`}>
                                     {t("schema.designer.partial")}
                                   </span>
                                 )}
@@ -414,7 +414,7 @@ export const TableSchemaDesigner: React.FC<TableSchemaDesignerProps> = ({
                                   <span
                                     key={note.kind}
                                     title={note.message}
-                                    className={`${BADGE} ${
+                                    className={`${BADGE} font-label ${
                                       note.kind === "invalid"
                                         ? "bg-rose-500/10 text-rose-400 border-rose-500/30"
                                         : "bg-amber-500/10 text-amber-400 border-amber-500/30"

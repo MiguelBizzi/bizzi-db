@@ -107,7 +107,7 @@ function Body({ request, namespace, onSave, onClose }: DocumentEditorDrawerProps
           <div className="flex items-center gap-2 min-w-0">
             <FileJson className="w-4 h-4 text-emerald-400 shrink-0" />
             <div className="min-w-0">
-              <div id="document-editor-title" className="font-mono text-xs font-bold text-foreground">
+              <div id="document-editor-title" className="font-label text-xs font-bold text-foreground">
                 {t(isInsert ? 'document.editor.insertTitle' : 'document.editor.editTitle')}
               </div>
               <div className="text-[10px] text-muted-foreground font-mono truncate">{namespace}</div>
@@ -125,7 +125,7 @@ function Body({ request, namespace, onSave, onClose }: DocumentEditorDrawerProps
 
         {error && (
           <div className="border-b bg-rose-500/10 border-rose-500/20 px-4 py-2 flex items-start gap-3">
-            <ErrorNotice message={error} className="flex-1 text-[11px] font-mono text-rose-300" />
+            <ErrorNotice message={error} className="flex-1 text-[11px] font-label text-rose-300" />
           </div>
         )}
 
@@ -150,7 +150,7 @@ function Body({ request, namespace, onSave, onClose }: DocumentEditorDrawerProps
         </div>
 
         <footer className="px-4 py-3 border-t border-border bg-background/60 flex items-center justify-between gap-2 shrink-0">
-          <span className="text-[10px] text-muted-foreground font-mono">
+          <span className="text-[10px] text-muted-foreground font-label">
             {t('document.editor.hint')}
           </span>
           <div className="flex items-center gap-2">

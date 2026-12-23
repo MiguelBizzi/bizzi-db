@@ -8,6 +8,7 @@ import {
   resolveMode,
   UI_SIZE,
 } from './preferences';
+import { fontStack } from './fonts';
 import { PRESETS } from './presets';
 import type { Theme } from './theme';
 
@@ -121,6 +122,23 @@ describe('parseAppearance', () => {
     expect(none!.fonts).toEqual(PRESETS[0]!.fonts);
   });
 
+  test.each(['url(x)', 'fira-code', 'system:', `system:${'a'.repeat(201)}`, 'system:a\nb'])(
+    'drops the font override %p',
+    (uiFont) => {
+      expect(parse({ uiFont }).uiFont).toBeNull();
+    }
+  );
+
+  test('validates a code font override against the code role', () => {
+    expect(parse({ codeFont: 'inter' }).codeFont).toBeNull();
+    expect(parse({ codeFont: 'fira-code' }).codeFont).toBe('fira-code');
+  });
+
+  test('replaces an unusable theme font with the Bizzi one', () => {
+    const [theme] = parseThemes(custom('a', { fonts: { sans: 'fira-code', mono: 'comic', label: 'sans' } }));
+    expect(theme!.fonts).toEqual({ sans: 'geist-mono', mono: 'jetbrains-mono', label: 'sans' });
+  });
+
   test('drops unknown properties', () => {
     const theme = { ...custom('mine'), extra: 'x' };
     expect(parseThemes(theme)).toEqual([custom('mine')]);
@@ -169,5 +187,58 @@ describe('resolveAppearance', () => {
     const prefs = { ...DEFAULT_APPEARANCE, customThemes: [theme], themeId: 'mine' };
     expect(resolveAppearance(prefs, 'dark').vars['--color-rose-200']).toBe('oklch(0.9 0.09 20)');
     expect(resolveAppearance(prefs, 'light').vars['--color-rose-200']).toBeUndefined();
+  });
+});
+
+describe('resolveAppearance fonts', () => {
+  const fonts = (patch: Partial<typeof DEFAULT_APPEARANCE>) => {
+    const { vars } = resolveAppearance({ ...DEFAULT_APPEARANCE, ...patch }, 'dark');
+    return {
+      sans: vars['--font-sans'],
+      mono: vars['--font-mono'],
+      label: vars['--font-label'],
+    };
+  };
+  const stack = (id: string, role: 'ui' | 'code' = 'ui') => fontStack(id, role);
+  const monoLabels = custom('mine', { fonts: { sans: 'geist', mono: 'fira-code', label: 'mono' } });
+  const inMonoLabels = { themeId: 'mine', customThemes: [monoLabels] };
+
+  test('an interface font sets the interface and label fonts only', () => {
+    expect(fonts({ uiFont: 'inter' })).toEqual({ sans: stack('inter'), mono: undefined, label: stack('inter') });
+  });
+
+  test('a code font on Bizzi also moves its monospaced labels', () => {
+    const code = stack('fira-code', 'code');
+    expect(fonts({ codeFont: 'fira-code' })).toEqual({ sans: undefined, mono: code, label: code });
+  });
+
+  test('a theme writes its own fonts', () => {
+    expect(fonts({ themeId: 'grove' })).toEqual({
+      sans: stack('geist'),
+      mono: stack('source-code-pro', 'code'),
+      label: stack('geist'),
+    });
+    expect(fonts(inMonoLabels)).toEqual({
+      sans: stack('geist'),
+      mono: stack('fira-code', 'code'),
+      label: stack('fira-code', 'code'),
+    });
+  });
+
+  test('a code font moves labels only when they are monospaced and no interface font is set', () => {
+    const code = stack('system:Menlo', 'code');
+    expect(fonts({ themeId: 'grove', codeFont: 'system:Menlo' }).label).toBe(stack('geist'));
+    expect(fonts({ ...inMonoLabels, codeFont: 'system:Menlo' }).label).toBe(code);
+    expect(fonts({ ...inMonoLabels, codeFont: 'system:Menlo', uiFont: 'inter' })).toEqual({
+      sans: stack('inter'),
+      mono: code,
+      label: stack('inter'),
+    });
+  });
+
+  test('switching theme keeps the override', () => {
+    for (const themeId of ['bizzi', 'grove', 'cobalt']) {
+      expect(fonts({ themeId, uiFont: 'ibm-plex-sans' }).sans).toBe(stack('ibm-plex-sans'));
+    }
   });
 });

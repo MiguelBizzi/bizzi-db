@@ -21,13 +21,13 @@ export function QueryErrorCard({ result, onJump, fallbackHeading }: QueryErrorCa
   const facts = info ? errorFacts(info, t) : [];
 
   return (
-    <div className="p-4 rounded-xl bg-red-500/10 border border-red-500/40 text-red-400 space-y-3 font-mono text-xs shadow-lg select-text">
+    <div className="p-4 rounded-xl bg-red-500/10 border border-red-500/40 text-red-400 space-y-3 font-label text-xs shadow-lg select-text">
       <div className="flex items-center gap-2 font-bold text-red-400">
         <AlertCircle className="w-5 h-5 shrink-0" />
         <span>{info ? categoryLabel(info.category, t) : (fallbackHeading ?? t('editor.error.fallbackHeading'))}</span>
         <span className="ml-auto flex items-center gap-1.5">
           {(info?.code || info?.vendorCode != null) && (
-            <span className="text-[11px] font-normal text-red-400/80">
+            <span className="text-[11px] font-mono font-normal text-red-400/80">
               {[info?.code, info?.vendorCode != null ? String(info.vendorCode) : undefined]
                 .filter(Boolean)
                 .join(" · ")}
@@ -78,7 +78,7 @@ export function QueryErrorCard({ result, onJump, fallbackHeading }: QueryErrorCa
           {facts.map((fact) => (
             <div key={fact.label} className="contents">
               <dt className="text-muted-foreground">{fact.label}</dt>
-              <dd className="text-red-400 break-words">{fact.value}</dd>
+              <dd className="text-red-400 break-words font-mono">{fact.value}</dd>
             </div>
           ))}
         </dl>
@@ -92,7 +92,7 @@ export function QueryErrorCard({ result, onJump, fallbackHeading }: QueryErrorCa
       )}
 
       <div className="pt-1 flex items-center justify-between">
-        <span className="text-[11px] text-muted-foreground">
+        <span className="text-[11px] font-mono text-muted-foreground">
           {t('editor.error.failedIn', { ms: String(result.executionTimeMs) })}
         </span>
       </div>
