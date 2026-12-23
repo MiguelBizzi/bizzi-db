@@ -78,6 +78,12 @@ describe('localizedHtml', () => {
     expect(localizedHtml(source, 'es', esMeta, ORIGIN)).not.toContain(script);
   });
 
+  test('adds the Search Console tag only when there is a token', () => {
+    const tag = '<meta name="google-site-verification" content="abc" />';
+    expect(localizedHtml(source, 'en', enMeta, ORIGIN, 'abc').split(tag)).toHaveLength(2);
+    expect(localizedHtml(source, 'en', enMeta, ORIGIN, '')).not.toContain('google-site-verification');
+  });
+
   test('describes the site and the app in one JSON-LD graph', () => {
     const graph = jsonLd(localizedHtml(source, 'es', esMeta, ORIGIN))['@graph'];
     expect(graph.find((node) => node['@type'] === 'WebSite')).toMatchObject({

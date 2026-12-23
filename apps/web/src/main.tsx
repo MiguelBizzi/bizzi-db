@@ -1,4 +1,5 @@
 import { loadStoredLocale } from '@db/i18n';
+import { inject } from '@vercel/analytics';
 import { StrictMode } from 'react';
 import { createRoot, hydrateRoot } from 'react-dom/client';
 import App from './App';
@@ -28,4 +29,6 @@ if (redirect) {
   // `vite dev` serves an empty root; only built pages are prerendered.
   if (root.hasChildNodes()) hydrateRoot(root, app);
   else createRoot(root).render(app);
+
+  if (import.meta.env.PROD) inject({ mode: 'production' });
 }

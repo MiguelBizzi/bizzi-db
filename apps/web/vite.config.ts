@@ -3,7 +3,7 @@ import react from '@vitejs/plugin-react';
 import path from 'path';
 import { defineConfig, type Plugin } from 'vite';
 import rootPackage from '../../package.json';
-import { SITE_ORIGIN } from './src/lib/origin';
+import { GOOGLE_SITE_VERIFICATION, SITE_ORIGIN } from './src/lib/origin';
 import { localizedPages } from './vite/localizedPages';
 
 // Keeps the JSON-LD softwareVersion in lockstep with the release version.
@@ -14,7 +14,7 @@ const appVersion: Plugin = {
 };
 
 export default defineConfig({
-  plugins: [react(), tailwindcss(), appVersion, localizedPages(SITE_ORIGIN)],
+  plugins: [react(), tailwindcss(), appVersion, localizedPages(SITE_ORIGIN, GOOGLE_SITE_VERIFICATION)],
   resolve: {
     alias: {
       '@': path.resolve(__dirname, '.'),

@@ -57,6 +57,8 @@ export function Footer() {
         <div className="sm:col-span-3">
           <LanguageSwitcher variant="full" />
         </div>
+
+        <p className="sm:col-span-3 text-center text-[11px]">{t('nav.privacy')}</p>
       </div>
     </footer>
   );

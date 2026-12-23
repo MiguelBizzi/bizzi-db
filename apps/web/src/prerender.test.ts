@@ -91,3 +91,8 @@ test.each(LOCALES)('compares clients in a real table in %s', (locale) => {
   expect(section).toContain(`<time dateTime="${COMPARISON_CHECKED}"`);
   expect(section).not.toContain('nofollow');
 });
+
+test.each(LOCALES)('tells visitors in %s that visits are counted', (locale) => {
+  const html = renderApp(locale);
+  expect(html.slice(html.indexOf('<footer'))).toContain(escapeText(translatorFor(locale).t('nav.privacy')));
+});

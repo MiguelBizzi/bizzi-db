@@ -57,7 +57,13 @@ function replaceRequired(html: string, search: string, replacement: string, what
 
 // `html` is the English index.html; the English strings are located by value so the markup layout stays untouched.
 // A string that is not found throws instead of shipping English metadata on a localized page.
-export function localizedHtml(html: string, locale: Locale, meta: PageMeta, origin: string): string {
+export function localizedHtml(
+  html: string,
+  locale: Locale,
+  meta: PageMeta,
+  origin: string,
+  verification = '',
+): string {
   let out = html;
   if (locale === DEFAULT_LOCALE) {
     // After the charset, which must be within the first 1024 bytes.
@@ -80,7 +86,11 @@ export function localizedHtml(html: string, locale: Locale, meta: PageMeta, orig
     );
   }
   out = replaceRequired(out, '%SITE_ORIGIN%', origin, 'the %SITE_ORIGIN% placeholder');
-  return replaceRequired(out, '  </head>', `${pageTags(locale, origin)}${alternateLinks(origin)}  </head>`, 'the </head> insertion point');
+  const verificationTag = verification
+    ? `    <meta name="google-site-verification" content="${escapeAttribute(verification)}" />\n`
+    : '';
+  const tags = `${verificationTag}${pageTags(locale, origin)}${alternateLinks(origin)}`;
+  return replaceRequired(out, '  </head>', `${tags}  </head>`, 'the </head> insertion point');
 }
 
 // Without it the browser finds the font only after the stylesheet, and the text is drawn twice.
@@ -92,7 +102,7 @@ export function withFontPreload(html: string, files: readonly string[]): string 
 }
 
 // Vite emits one index.html; the other locales are rewritten copies of it served at /<locale>/.
-export function localizedPages(origin: string): Plugin {
+export function localizedPages(origin: string, verification: string): Plugin {
   return {
     name: 'localized-pages',
     enforce: 'post',
@@ -106,7 +116,7 @@ export function localizedPages(origin: string): Plugin {
       for (const locale of LOCALES) {
         let html: string;
         try {
-          html = localizedHtml(withFontPreload(source, Object.keys(bundle)), locale, PAGE_META[locale], origin);
+          html = localizedHtml(withFontPreload(source, Object.keys(bundle)), locale, PAGE_META[locale], origin, verification);
         } catch (error) {
           this.error(error instanceof Error ? error.message : String(error));
         }
