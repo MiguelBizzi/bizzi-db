@@ -12,5 +12,6 @@ export const nav = {
   faq: 'FAQ',
   releases: 'Versões',
   github: 'GitHub',
+  license: 'Licença MIT',
   coffee: 'Me pague um café',
 } satisfies Translation<typeof en>;

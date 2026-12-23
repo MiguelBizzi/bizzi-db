@@ -3,6 +3,7 @@ import { LanguageSwitcher } from '../LanguageSwitcher';
 import { Wordmark } from '../Wordmark';
 import { useI18n } from '../../i18n';
 import {
+  LICENSE_URL,
   PRODUCT_NAME,
   RELEASES_URL,
   REPO_URL,
@@ -19,7 +20,7 @@ export function Footer() {
           <span className="font-semibold text-foreground"><Wordmark /></span>
         </div>
 
-        <div className="flex items-center justify-center gap-6">
+        <div className="flex flex-wrap items-center justify-center gap-x-6 gap-y-2">
           <a
             href={RELEASES_URL}
             className="hover:text-foreground transition-colors"
@@ -31,6 +32,12 @@ export function Footer() {
             className="hover:text-foreground transition-colors"
           >
             {t('nav.github')}
+          </a>
+          <a
+            href={LICENSE_URL}
+            className="hover:text-foreground transition-colors"
+          >
+            {t('nav.license')}
           </a>
           <a
             href={SUPPORT_URL}

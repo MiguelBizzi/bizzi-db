@@ -7,6 +7,7 @@ export const PRODUCT_NAME = 'Bizzi DB';
 // Build-time fallback. The live release (see useLatestRelease) overrides it once GitHub answers.
 export const VERSION: string = rootPackage.version;
 export const REPO_URL = 'https://github.com/MiguelBizzi/bizzi-db';
+export const LICENSE_URL = `${REPO_URL}/blob/main/LICENSE`;
 export const RELEASES_URL = `${REPO_URL}/releases/latest`;
 export const ALL_RELEASES_URL = `${REPO_URL}/releases`;
 export const LATEST_RELEASE_API =

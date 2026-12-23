@@ -1,5 +1,6 @@
 import { expect, test } from 'bun:test';
 import { translatorFor } from './i18n';
+import { faq } from './lib/content';
 import { injectApp, renderApp } from './prerender';
 
 const LOCALES = ['en', 'pt-BR', 'es'] as const;
@@ -59,4 +60,24 @@ test('injects markup verbatim', () => {
 test('refuses a shell without exactly one empty root', () => {
   expect(() => injectApp('<body></body>', 'x')).toThrow('root');
   expect(() => injectApp(SHELL + SHELL, 'x')).toThrow('root');
+});
+
+test.each(LOCALES)('every FAQ answer is in the HTML in %s', (locale) => {
+  const html = renderApp(locale);
+  const items = faq(translatorFor(locale).t);
+  expect(items).toHaveLength(10);
+  for (const { q, a } of items) {
+    expect(html).toContain(escapeText(q));
+    expect(html).toContain(escapeText(a));
+  }
+});
+
+test('says it is open source and links the license', () => {
+  const html = renderApp('en');
+  expect(html).toContain('open-source');
+  expect(html).toContain('href="https://github.com/MiguelBizzi/bizzi-db/blob/main/LICENSE"');
+});
+
+test('does not claim update checks are only manual', () => {
+  expect(faq(translatorFor('en').t)[2]!.a).toContain('on launch and every six hours');
 });

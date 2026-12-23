@@ -3,7 +3,7 @@ import type { features as en } from '../en/features';
 
 export const features = {
   kicker: 'O que vem na v{version}',
-  title: 'O espaço de trabalho como ele é',
+  title: 'Navegue, consulte e modele seu banco de dados',
   intro:
     'SQL, tabelas, schema e conexões, para PostgreSQL, MySQL, SQL Server e Supabase, rodando na sua máquina. O MongoDB tem as próprias telas de documentos.',
   tableGrid: {

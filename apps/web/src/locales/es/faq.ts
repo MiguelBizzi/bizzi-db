@@ -13,7 +13,7 @@ export const faq = {
   },
   offline: {
     q: '¿Funciona sin internet?',
-    a: 'Sí. La app de escritorio no necesita internet para conectarse a instancias locales o privadas de PostgreSQL, MySQL, SQL Server y MongoDB, ni a un Supabase que corra en tu máquina. La búsqueda de actualizaciones usa GitHub Releases solo cuando se lo pides.',
+    a: 'Sí. La app de escritorio no necesita internet para conectarse a instancias locales o privadas de PostgreSQL, MySQL, SQL Server y MongoDB, ni a un Supabase que corra en tu máquina. La app busca actualizaciones en GitHub Releases al abrirse y cada seis horas, y no te interrumpe cuando no hay conexión.',
   },
   ssh: {
     q: '¿Puedo conectarme por SSH?',
@@ -26,5 +26,21 @@ export const faq = {
   why: {
     q: '¿Por qué Rust y Tauri?',
     a: 'Rust ejecuta la sesión con la base de datos, SSH y la validación, para que la gestión de las conexiones quede fuera del hilo de la interfaz. Tauri 2 lo envuelve en una ventana nativa con la WebView del sistema, en lugar de incluir Chromium.',
+  },
+  openSource: {
+    q: '¿Bizzi DB es gratis y open source?',
+    a: 'Sí. Se distribuye bajo la licencia MIT y el código está en GitHub. Todas las funciones están en la descarga gratuita. No hay edición de pago, cuenta ni período de prueba.',
+  },
+  production: {
+    q: '¿Es seguro usarlo en una base de datos de producción?',
+    a: 'Las ediciones en la cuadrícula y los cambios en tablas existentes quedan en Cambios pendientes, donde los revisas antes de aplicarlos. Las instrucciones que ejecutas en el editor SQL corren tal como las escribiste, como en cualquier cliente. Para mayor seguridad, usa una conexión con un usuario de solo lectura.',
+  },
+  supabase: {
+    q: '¿Puedo conectarme a Supabase desde una app de escritorio?',
+    a: 'Sí. Elige Supabase y pega la cadena de conexión del pooler de sesión o la de conexión directa de tu proyecto. Puedes explorar tablas, ejecutar SQL y administrar las políticas de seguridad a nivel de fila. Edge Functions, claves de API y subida de archivos siguen en el panel de Supabase.',
+  },
+  atlas: {
+    q: '¿Funciona con MongoDB Atlas?',
+    a: 'Sí. Pega la cadena de conexión mongodb+srv de Atlas. Puedes explorar y editar documentos, ejecutar comandos del shell, administrar índices y reglas de validación, y exportar a JSON, NDJSON o CSV.',
   },
 } satisfies Translation<typeof en>;

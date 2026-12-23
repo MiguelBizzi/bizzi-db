@@ -147,5 +147,9 @@ export function faq(t: T): FaqItem[] {
     { q: t('faq.ssh.q'), a: t('faq.ssh.a') },
     { q: t('faq.install.q'), a: t('faq.install.a') },
     { q: t('faq.why.q'), a: t('faq.why.a') },
+    { q: t('faq.openSource.q'), a: t('faq.openSource.a') },
+    { q: t('faq.production.q'), a: t('faq.production.a') },
+    { q: t('faq.supabase.q'), a: t('faq.supabase.a') },
+    { q: t('faq.atlas.q'), a: t('faq.atlas.a') },
   ];
 }

@@ -9,5 +9,6 @@ export const nav = {
   faq: 'FAQ',
   releases: 'Releases',
   github: 'GitHub',
+  license: 'MIT License',
   coffee: 'Buy me a coffee',
 } as const;

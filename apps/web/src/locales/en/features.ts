@@ -1,6 +1,6 @@
 export const features = {
   kicker: 'What ships in v{version}',
-  title: 'The workspace you actually get',
+  title: 'Browse, query, and design your database',
   intro:
     'SQL, tables, schema, and connections — for PostgreSQL, MySQL, SQL Server, and Supabase, running on your machine. MongoDB has its own document views.',
   tableGrid: {
