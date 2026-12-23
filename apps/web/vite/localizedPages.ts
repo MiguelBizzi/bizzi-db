@@ -3,6 +3,7 @@ import type { Plugin } from 'vite';
 import { meta as enMeta } from '../src/locales/en/meta';
 import { meta as esMeta } from '../src/locales/es/meta';
 import { meta as ptBRMeta } from '../src/locales/pt-BR/meta';
+import { REDIRECT_SCRIPT } from './redirectScript';
 
 export type PageMeta = { title: string; description: string };
 
@@ -58,7 +59,11 @@ function replaceRequired(html: string, search: string, replacement: string, what
 // A string that is not found throws instead of shipping English metadata on a localized page.
 export function localizedHtml(html: string, locale: Locale, meta: PageMeta, origin: string): string {
   let out = html;
-  if (locale !== DEFAULT_LOCALE) {
+  if (locale === DEFAULT_LOCALE) {
+    // After the charset, which must be within the first 1024 bytes.
+    const charset = '    <meta charset="UTF-8" />\n';
+    out = replaceRequired(out, charset, `${charset}    <script>${REDIRECT_SCRIPT}</script>\n`, 'the charset');
+  } else {
     out = replaceRequired(out, '<html lang="en"', `<html lang="${locale}"`, 'the <html lang="en"> tag');
     out = replaceRequired(
       out,

@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { localizedHtml } from './localizedPages';
+import { REDIRECT_SCRIPT } from './redirectScript';
 import { meta as enMeta } from '../src/locales/en/meta';
 import { meta as ptBRMeta } from '../src/locales/pt-BR/meta';
 import { meta as esMeta } from '../src/locales/es/meta';
@@ -54,7 +55,7 @@ describe('localizedHtml', () => {
       / {4}<(?:link rel="(?:alternate|canonical)"|meta property="og:(?:url|locale)")[^\n]*\n/g,
       '',
     );
-    expect(withoutTags).toBe(source.replaceAll('%SITE_ORIGIN%', ORIGIN));
+    expect(withoutTags.replace(`    <script>${REDIRECT_SCRIPT}</script>\n`, '')).toBe(source.replaceAll('%SITE_ORIGIN%', ORIGIN));
   });
 
   test.each([
@@ -67,6 +68,14 @@ describe('localizedHtml', () => {
     expect(html).toContain(`<link rel="canonical" href="${ORIGIN}${path}" />`);
     expect(html).toContain(`<meta property="og:url" content="${ORIGIN}${path}" />`);
     expect(html).toContain(`<meta property="og:locale" content="${ogLocale}" />`);
+  });
+
+  test('chooses the language before the styles and only on the English page', () => {
+    const script = `<script>${REDIRECT_SCRIPT}</script>`;
+    const en = localizedHtml(source, 'en', enMeta, ORIGIN);
+    expect(en.indexOf(script)).toBeGreaterThan(0);
+    expect(en.indexOf(script)).toBeLessThan(en.indexOf('<link'));
+    expect(localizedHtml(source, 'es', esMeta, ORIGIN)).not.toContain(script);
   });
 
   test('describes the site and the app in one JSON-LD graph', () => {
