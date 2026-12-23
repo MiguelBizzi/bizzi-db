@@ -89,7 +89,7 @@ export function ChangeDialog({
           {warnings.map((warning) => (
             <p
               key={warning}
-              className="p-2.5 rounded-lg bg-amber-500/10 border border-amber-500/30 text-amber-700 dark:text-amber-300 text-[0.6875rem] font-label flex items-start gap-2"
+              className="p-2.5 rounded-lg bg-amber-500/10 border border-amber-500/30 text-amber-300 text-[0.6875rem] font-label flex items-start gap-2"
             >
               <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
               <span className="min-w-0 break-words">{warning}</span>

@@ -143,9 +143,13 @@ describe('decideEarlyKeydown', () => {
       expect(decideEarlyKeydown(event, platform, run)).toBe('ran');
     });
 
-    it(`${platform}: holding the theme shortcut switches once`, () => {
+    it.each([
+      ['the theme shortcut switches', { key: 'D', code: 'KeyD', shiftKey: true }],
+      // Option and N is a dead key on macOS.
+      ['the New Theme shortcut creates', { key: platform === 'macos' ? 'Dead' : 'n', code: 'KeyN', altKey: true }],
+    ])(`${platform}: holding %s once`, (_, keys) => {
       const run = vi.fn(() => true);
-      const event = { key: 'D', code: 'KeyD', shiftKey: true, ...PRIMARY[platform] };
+      const event = { ...keys, ...PRIMARY[platform] };
       expect(decideEarlyKeydown(ev(event), platform, run)).toBe('pass');
       expect(decideEarlyKeydown(ev({ ...event, repeat: true }), platform, run)).toBe('suppressed');
       expect(run).not.toHaveBeenCalled();

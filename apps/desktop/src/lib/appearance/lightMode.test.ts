@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test';
+import { componentSources } from '../componentSources.testing';
 import { cssBlock, cssVariables, indexCss } from '../indexCss.testing';
 import { contrast, parseColor } from './color';
 import { PRESETS } from './presets';
@@ -36,6 +37,25 @@ describe('light status colors', () => {
         expect(`${family}-${shade} ${ratio >= 4.5 ? 'ok' : ratio.toFixed(2)}`).toBe(`${family}-${shade} ok`);
       }
     }
+  });
+});
+
+describe('status classes in components', () => {
+  const PALETTE =
+    'red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose|slate|gray|zinc|neutral|stone';
+
+  function offenders(pattern: string, allowed: (match: RegExpMatchArray) => boolean = () => false): string[] {
+    return componentSources().flatMap(({ file, source }) =>
+      [...source.matchAll(new RegExp(pattern, 'g'))].filter((match) => !allowed(match)).map(([name]) => `${file} ${name}`)
+    );
+  }
+
+  test('use only shades that light mode replaces', () => {
+    expect(offenders(`\\b(?:${PALETTE})-\\d{2,3}\\b`, ([shade]) => `color-${shade}` in light)).toEqual([]);
+  });
+
+  test('have no dark: twin', () => {
+    expect(offenders(`\\bdark:[\\w:-]*-(?:${PALETTE})-\\d{2,3}\\b`)).toEqual([]);
   });
 });
 

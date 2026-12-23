@@ -81,7 +81,8 @@ export function createAppearance({
   let preview: Mode | null = null;
   let written = bootVarNames();
   let applied = 0;
-  let nativeTheme: Mode | null | undefined;
+  // A new window already follows the system. Sending null at the start would turn a dark GTK desktop light.
+  let nativeTheme: Mode | null = null;
   let cancelSave: (() => void) | null = null;
   const listeners = new Set<() => void>();
 

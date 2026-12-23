@@ -47,8 +47,6 @@ test('Bizzi overrides only what differs from the derived value', () => {
     const { key, overrides = {} } = preset('bizzi')[mode];
     const derived = deriveTokens({ key }, mode);
     for (const [token, value] of Object.entries(overrides)) {
-      // Follows the overridden `secondary`, and only happens to match what the derived one would get.
-      if (token === 'secondary-foreground') continue;
       expect(`${token} ${parseColor(value!)!.l} ${parseColor(value!)!.c} ${parseColor(value!)!.h}`).not.toBe(
         `${token} ${parseColor(derived[token as Token])!.l} ${parseColor(derived[token as Token])!.c} ${parseColor(derived[token as Token])!.h}`
       );

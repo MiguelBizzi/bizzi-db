@@ -33,7 +33,7 @@ A value that changes with the mode but not with the theme, such as `--shadow-she
 ## Adding a settings screen
 
 1. Add the id and group to `SETTINGS_SECTIONS` in `lib/settings/sections.ts`.
-2. Add the section component in `components/Settings/` and render it in `SettingsPage.tsx`. Build its rows with `SettingsRow`.
+2. Add the section component in `components/Settings/` and build its rows with `SettingsRow`. Render it in `renderSettingsSection` in `App.tsx`, and give it an icon in `ICONS` in `SettingsPage.tsx`; both are type errors until you do.
 3. Add its copy to `settings.sections` in all three locales.
 4. A command that opens it goes through `openSettingsAt` in `App.tsx` and follows [menu-and-shortcuts](menu-and-shortcuts.md).
 

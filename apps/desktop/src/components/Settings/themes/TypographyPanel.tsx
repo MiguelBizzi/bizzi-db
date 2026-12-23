@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useState } from 'react';
-import { systemFontsList } from '@db/core';
 import type { SystemFont } from '@db/shared';
 import { useI18n } from '../../../i18n';
 import { useAppearance } from '../../../lib/appearance/appearance';
 import { fontLabel, fontOptions, fontStack, optionsWithCurrent, type FontRole } from '../../../lib/appearance/fonts';
+import { loadInstalledFonts } from '../../../lib/appearance/installedFonts';
 import { CODE_SIZE, UI_SIZE } from '../../../lib/appearance/preferences';
 import { Select, type SelectOption } from '../../ui/Select';
 import { SettingsRow } from '../SettingsRow';
@@ -19,7 +19,7 @@ function useInstalledFonts(): InstalledFonts {
     void (async () => {
       let next: InstalledFonts;
       try {
-        next = { phase: 'ready', fonts: await systemFontsList() };
+        next = { phase: 'ready', fonts: await loadInstalledFonts() };
       } catch {
         next = { phase: 'failed' };
       }

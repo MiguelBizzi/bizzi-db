@@ -3505,7 +3505,7 @@ export default function App() {
     "view.textReset": () => setTextSize(resetTextSize),
   };
 
-  const renderSettingsSection = (id: SettingsSectionId) => {
+  const renderSettingsSection = (id: SettingsSectionId): React.JSX.Element => {
     switch (id) {
       case "themes":
         return (
@@ -3537,8 +3537,6 @@ export default function App() {
             onRestartToUpdate={restartToUpdate}
           />
         );
-      default:
-        return null;
     }
   };
 

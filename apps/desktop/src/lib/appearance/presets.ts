@@ -28,7 +28,6 @@ export const PRESETS: readonly Theme[] = [
         card: 'oklch(1 0 0)',
         popover: 'oklch(1 0 0)',
         secondary: 'oklch(0.536 0.0398 196.028)',
-        'secondary-foreground': 'oklch(1 0 0)',
         muted: 'oklch(0.967 0.0029 264.5419)',
         accent: 'oklch(0.9491 0 0)',
         'destructive-foreground': 'oklch(0.9851 0 0)',

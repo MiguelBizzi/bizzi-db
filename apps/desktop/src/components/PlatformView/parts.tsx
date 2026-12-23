@@ -8,12 +8,12 @@ import { SkeletonBar } from './Skeleton';
 export const ACTION =
   'shrink-0 px-2 py-1 rounded-lg border border-border bg-muted hover:bg-accent text-foreground text-[0.6875rem] transition-colors disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-muted';
 export const PENDING =
-  'px-1.5 py-0.5 rounded border text-[0.625rem] bg-amber-500/10 text-amber-700 dark:text-amber-400 border-amber-500/30';
+  'px-1.5 py-0.5 rounded border text-[0.625rem] bg-amber-500/10 text-amber-400 border-amber-500/30';
 const BADGE = 'px-1.5 py-0.5 rounded border text-[0.625rem] whitespace-nowrap';
 const TONES = {
   neutral: 'bg-muted text-muted-foreground border-border',
-  good: 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border-emerald-500/30',
-  warning: 'bg-amber-500/10 text-amber-700 dark:text-amber-400 border-amber-500/30',
+  good: 'bg-emerald-500/10 text-emerald-400 border-emerald-500/30',
+  warning: 'bg-amber-500/10 text-amber-400 border-amber-500/30',
   danger: 'bg-destructive/10 text-destructive border-destructive/30',
 };
 const SHORT = 5;
@@ -46,10 +46,10 @@ export function Metrics({ items }: { items: Metric[] }) {
       {items.map(({ label, value, warning, note }) => (
         <div key={label} className="p-3 rounded-xl bg-background border border-border space-y-1">
           <dt className="text-[0.625rem] text-muted-foreground break-words">{label}</dt>
-          <dd className={`font-mono text-lg font-bold select-text break-words ${warning ? 'text-amber-700 dark:text-amber-400' : 'text-foreground'}`}>
+          <dd className={`font-mono text-lg font-bold select-text break-words ${warning ? 'text-amber-400' : 'text-foreground'}`}>
             {value ?? <SkeletonBar line="h-7" bar="h-4 w-12" />}
           </dd>
-          {warning && <dd className="text-[0.625rem] text-amber-700 dark:text-amber-400">{warning}</dd>}
+          {warning && <dd className="text-[0.625rem] text-amber-400">{warning}</dd>}
           {note && <dd className="text-[0.625rem] text-muted-foreground break-words">{note}</dd>}
         </div>
       ))}
@@ -91,7 +91,7 @@ export function Note({ children }: { children: ReactNode }) {
 
 export function Warning({ children }: { children: ReactNode }) {
   return (
-    <p className="flex items-start gap-1.5 text-amber-700 dark:text-amber-400">
+    <p className="flex items-start gap-1.5 text-amber-400">
       <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
       <span className="min-w-0 break-words">{children}</span>
     </p>

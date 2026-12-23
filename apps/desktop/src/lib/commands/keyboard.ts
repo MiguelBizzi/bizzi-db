@@ -137,8 +137,8 @@ export function decideKeydown(
 
 const TEXT_SIZE_COMMANDS: ReadonlySet<string> = new Set(['view.textLarger', 'view.textSmaller', 'view.textReset']);
 
-/** Holding these would flicker the whole window. */
-const RUNS_ONCE_PER_PRESS: ReadonlySet<string> = new Set(['view.toggleTheme']);
+/** Holding these would flicker the whole window, or create a theme per repeat. */
+const RUNS_ONCE_PER_PRESS: ReadonlySet<string> = new Set(['view.toggleTheme', 'file.newTheme']);
 
 /**
  * What must be settled before a focused input sees the key, as some stop every key they get.

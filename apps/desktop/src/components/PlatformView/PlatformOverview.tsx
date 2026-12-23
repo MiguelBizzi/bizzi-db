@@ -394,7 +394,7 @@ export function PlatformOverviewTab({
               message={invokeErrorMessage(failure.cause, t('platform.loadFailed'), t)}
             />
             {failure.left !== 'nothing' && (
-              <p className="text-amber-700 dark:text-amber-400">{t(failure.left === 'old' ? 'platform.stale' : 'platform.partial')}</p>
+              <p className="text-amber-400">{t(failure.left === 'old' ? 'platform.stale' : 'platform.partial')}</p>
             )}
             {failure.left !== 'nothing' && missing.length > 0 && (
               <p className="text-foreground">{t('platform.missing', { cards: format.list(missing) })}</p>

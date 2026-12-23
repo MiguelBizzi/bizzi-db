@@ -166,7 +166,7 @@ export function FilterExpressionInput({
         aria-controls={listId}
         aria-expanded={showMenu}
         aria-invalid={Boolean(error)}
-        className={`w-full bg-card border rounded-lg px-2.5 py-1.5 text-xs font-mono placeholder:font-label text-foreground placeholder-muted-foreground focus:outline-none ${
+        className={`w-full bg-card border rounded-lg px-2.5 py-1.5 text-data font-mono placeholder:font-label text-foreground placeholder-muted-foreground focus:outline-none ${
           error ? 'border-destructive focus:border-destructive' : 'border-border focus:border-primary'
         }`}
         onFocus={() => {
@@ -218,7 +218,7 @@ export function FilterExpressionInput({
                       type="button"
                       role="option"
                       aria-selected={active}
-                      className={`w-full px-3 py-1.5 min-w-0 flex items-center justify-between gap-2 text-left text-xs font-mono transition-colors ${
+                      className={`w-full px-3 py-1.5 min-w-0 flex items-center justify-between gap-2 text-left text-data font-mono transition-colors ${
                         active ? 'bg-primary/15 text-primary' : 'hover:bg-accent text-foreground'
                       }`}
                       onMouseEnter={() => setHighlighted(index)}

@@ -11,7 +11,7 @@ export interface GridMetrics {
   rowHeight: number;
   /** Sticky header row, including its bottom border. */
   headerHeight: number;
-  /** Width a column reserves per character of the type label in its header. */
+  /** Type label width per character, before what `headerWidth` adds above the default code size. */
   typeCharWidth: number;
 }
 

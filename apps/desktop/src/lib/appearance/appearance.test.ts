@@ -182,6 +182,15 @@ describe('createAppearance', () => {
     expect(root.attributes.has('data-theme-switching')).toBe(false);
   });
 
+  test.each([
+    ['system', []],
+    ['dark', ['dark']],
+    ['light', ['light']],
+  ] as const)('a start under %s sends the native window %j', (mode, sent) => {
+    const { native } = setup({ stored: { [APPEARANCE_KEY]: JSON.stringify({ mode }) } });
+    expect(native).toEqual([...sent]);
+  });
+
   test('tells the native window only when its theme changes', () => {
     const { native, set, appearance } = setup();
     set('dark', 'grove');

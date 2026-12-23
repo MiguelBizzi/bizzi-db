@@ -316,7 +316,8 @@ export const TableToolbar: React.FC<TableToolbarProps> = ({
             <button
               type="button"
               onClick={addCondition}
-              className="pressable shrink-0 flex items-center gap-1 h-[1.875rem] px-2.5 rounded-lg border border-border bg-card text-xs font-medium text-muted-foreground hover:bg-accent hover:text-foreground transition-colors"
+              // As tall as the filter input, whose text follows the code size.
+              className="pressable shrink-0 flex items-center gap-1 h-[calc(var(--text-data)*4/3+0.75rem+2px)] px-2.5 rounded-lg border border-border bg-card text-xs font-medium text-muted-foreground hover:bg-accent hover:text-foreground transition-colors"
             >
               <Plus className="w-3 h-3" />
               <span>{t('table.toolbar.addCondition')}</span>

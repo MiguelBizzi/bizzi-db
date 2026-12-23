@@ -430,12 +430,14 @@ describe('installEarlyKeys', () => {
     expect(ran).toEqual(['view.textLarger']);
   });
 
-  test('keeps a held theme shortcut from the menu', () => {
+  test.each([
+    ['theme', { key: 'd', code: 'KeyD', metaKey: true, shiftKey: true }],
+    ['New Theme', { key: 'Dead', code: 'KeyN', metaKey: true, altKey: true }],
+  ])('keeps a held %s shortcut from the menu', (_, keys) => {
     const t = fakeTarget();
     installEarlyKeys({ platform: 'macos', target: t.target, run: () => true });
-    const toggle = { key: 'd', code: 'KeyD', metaKey: true, shiftKey: true };
-    expect(t.fire('keydown', toggle)).toBe(false);
-    expect(t.fire('keydown', { ...toggle, repeat: true })).toBe(true);
+    expect(t.fire('keydown', keys)).toBe(false);
+    expect(t.fire('keydown', { ...keys, repeat: true })).toBe(true);
   });
 });
 
