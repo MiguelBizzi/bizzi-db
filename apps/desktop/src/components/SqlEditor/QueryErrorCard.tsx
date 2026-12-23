@@ -27,7 +27,7 @@ export function QueryErrorCard({ result, onJump, fallbackHeading }: QueryErrorCa
         <span>{info ? categoryLabel(info.category, t) : (fallbackHeading ?? t('editor.error.fallbackHeading'))}</span>
         <span className="ml-auto flex items-center gap-1.5">
           {(info?.code || info?.vendorCode != null) && (
-            <span className="text-[11px] font-mono font-normal text-red-400/80">
+            <span className="text-[0.6875rem] font-mono font-normal text-red-400/80">
               {[info?.code, info?.vendorCode != null ? String(info.vendorCode) : undefined]
                 .filter(Boolean)
                 .join(" · ")}
@@ -54,12 +54,12 @@ export function QueryErrorCard({ result, onJump, fallbackHeading }: QueryErrorCa
                 type="button"
                 onClick={() => onJump(position)}
                 title={t('editor.error.jump')}
-                className="text-[11px] text-muted-foreground underline decoration-dotted hover:text-foreground"
+                className="text-[0.6875rem] text-muted-foreground underline decoration-dotted hover:text-foreground"
               >
                 {label}
               </button>
             ) : (
-              <div className="text-[11px] text-muted-foreground">{label}</div>
+              <div className="text-[0.6875rem] text-muted-foreground">{label}</div>
             );
           })()}
           <pre className="bg-background p-3 rounded-lg border border-red-500/30 overflow-x-auto leading-relaxed">
@@ -92,7 +92,7 @@ export function QueryErrorCard({ result, onJump, fallbackHeading }: QueryErrorCa
       )}
 
       <div className="pt-1 flex items-center justify-between">
-        <span className="text-[11px] font-mono text-muted-foreground">
+        <span className="text-[0.6875rem] font-mono text-muted-foreground">
           {t('editor.error.failedIn', { ms: String(result.executionTimeMs) })}
         </span>
       </div>

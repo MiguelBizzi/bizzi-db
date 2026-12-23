@@ -190,6 +190,21 @@ describe('resolveAppearance', () => {
   });
 });
 
+describe('resolveAppearance interface size', () => {
+  const scale = (patch: Partial<typeof DEFAULT_APPEARANCE>) =>
+    resolveAppearance({ ...DEFAULT_APPEARANCE, ...patch }, 'dark').vars['--ui-scale'];
+
+  test('scales the interface relative to the default size', () => {
+    expect(scale({ uiSize: 15 })).toBe('1.25');
+    expect(scale({ uiSize: 15, themeId: 'grove' })).toBe('1.25');
+  });
+
+  test('writes no scale at the default size', () => {
+    expect(scale({ uiSize: 12 })).toBeUndefined();
+    expect(scale({ uiSize: 12, themeId: 'grove' })).toBeUndefined();
+  });
+});
+
 describe('resolveAppearance fonts', () => {
   const fonts = (patch: Partial<typeof DEFAULT_APPEARANCE>) => {
     const { vars } = resolveAppearance({ ...DEFAULT_APPEARANCE, ...patch }, 'dark');

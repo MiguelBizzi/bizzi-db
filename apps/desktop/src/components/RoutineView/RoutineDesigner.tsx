@@ -54,7 +54,7 @@ type SourceState =
   | { status: "ready"; source: RoutineSource }
   | { status: "error"; error: string };
 
-const BADGE = "px-1.5 py-0.5 rounded border text-[10px] whitespace-nowrap";
+const BADGE = "px-1.5 py-0.5 rounded border text-[0.625rem] whitespace-nowrap";
 
 function signature(routine: RoutineDefinition): string {
   return `${routine.schema}.${routine.name}(${routine.identityArguments})`;
@@ -63,7 +63,7 @@ function signature(routine: RoutineDefinition): string {
 function Property({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <div className="rounded-xl border border-border bg-card px-3 py-2 min-w-0">
-      <div className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">{label}</div>
+      <div className="text-[0.625rem] font-bold uppercase tracking-wider text-muted-foreground">{label}</div>
       <div className="text-xs font-mono text-foreground truncate" title={typeof children === "string" ? children : undefined}>
         {children}
       </div>
@@ -341,7 +341,7 @@ export const RoutineDesigner: React.FC<RoutineDesignerProps> = ({
       )}
 
       {stagedChange && (
-        <div className="px-4 py-2 text-[11px] font-label border-b bg-amber-500/10 text-amber-300 border-amber-500/20 flex items-center justify-between gap-2">
+        <div className="px-4 py-2 text-[0.6875rem] font-label border-b bg-amber-500/10 text-amber-300 border-amber-500/20 flex items-center justify-between gap-2">
           <span className="flex items-center gap-2 min-w-0">
             <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
             <span className="truncate">{t("routine.pending", { title: stagedChange.title })}</span>
@@ -357,7 +357,7 @@ export const RoutineDesigner: React.FC<RoutineDesignerProps> = ({
       )}
 
       {submitError && (
-        <ErrorNotice message={submitError} className="field-message px-4 py-2 text-[11px] font-label border-b bg-rose-500/10 text-rose-300 border-rose-500/20" />
+        <ErrorNotice message={submitError} className="field-message px-4 py-2 text-[0.6875rem] font-label border-b bg-rose-500/10 text-rose-300 border-rose-500/20" />
       )}
 
       {draft ? (
@@ -376,7 +376,7 @@ export const RoutineDesigner: React.FC<RoutineDesignerProps> = ({
             }}
           />
           {plan?.mode === "recreate" && (
-            <div className="p-2.5 rounded-lg bg-amber-500/10 border border-amber-500/30 text-amber-300 text-[11px] font-label flex items-start gap-2">
+            <div className="p-2.5 rounded-lg bg-amber-500/10 border border-amber-500/30 text-amber-300 text-[0.6875rem] font-label flex items-start gap-2">
               <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
               <span>
                 <span className="font-bold">
@@ -387,13 +387,13 @@ export const RoutineDesigner: React.FC<RoutineDesignerProps> = ({
             </div>
           )}
           <div className="rounded-xl bg-background border border-primary/20 p-2.5 space-y-1">
-            <div className="text-[10px] font-bold uppercase tracking-wider text-primary">{t("routine.sqlPreview")}</div>
+            <div className="text-[0.625rem] font-bold uppercase tracking-wider text-primary">{t("routine.sqlPreview")}</div>
             {result && !result.ok ? (
-              <p className="field-message text-[11px] font-label text-rose-300">{result.reason}</p>
+              <p className="field-message text-[0.6875rem] font-label text-rose-300">{result.reason}</p>
             ) : sql ? (
               <SqlCodeViewer value={sql} dialect={dialect} lineNumbers={false} aria-label={t("routine.sqlPreview")} />
             ) : (
-              <p className="text-[11px] font-label text-muted-foreground">{t("routine.noChanges")}</p>
+              <p className="text-[0.6875rem] font-label text-muted-foreground">{t("routine.noChanges")}</p>
             )}
           </div>
         </form>

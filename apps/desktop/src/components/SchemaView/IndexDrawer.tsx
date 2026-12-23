@@ -37,7 +37,7 @@ import {
 const inputClass =
   "w-full px-3 py-2 bg-background border border-border rounded-xl text-xs font-mono text-foreground placeholder-muted-foreground focus:outline-none focus:border-primary disabled:opacity-50 disabled:cursor-not-allowed";
 const labelClass =
-  "block text-[10px] font-bold uppercase tracking-wider text-muted-foreground mb-1";
+  "block text-[0.625rem] font-bold uppercase tracking-wider text-muted-foreground mb-1";
 const sectionClass = "space-y-1.5";
 const iconButton =
   "p-1 rounded hover:bg-muted text-muted-foreground hover:text-foreground transition-colors disabled:opacity-30";
@@ -84,7 +84,7 @@ function CheckRow({
       </span>
       <span>
         <span className="font-mono">{label}</span>
-        {hint && <span className="block text-[10px] text-muted-foreground">{hint}</span>}
+        {hint && <span className="block text-[0.625rem] text-muted-foreground">{hint}</span>}
       </span>
     </label>
   );
@@ -264,7 +264,7 @@ const IndexDrawerBody: React.FC<IndexDrawerProps> = ({
               <div id="index-drawer-title" className="font-label text-xs font-bold text-foreground">
                 {title}
               </div>
-              <div className="text-[10px] text-muted-foreground font-mono truncate">
+              <div className="text-[0.625rem] text-muted-foreground font-mono truncate">
                 {table.schema}.{table.name}
                 {index ? ` · ${index.name}` : ""}
               </div>
@@ -281,7 +281,7 @@ const IndexDrawerBody: React.FC<IndexDrawerProps> = ({
         </header>
 
         {submitError && (
-          <ErrorNotice message={submitError} className="field-message px-4 py-2 text-[11px] font-label border-b bg-rose-500/10 text-rose-300 border-rose-500/20" />
+          <ErrorNotice message={submitError} className="field-message px-4 py-2 text-[0.6875rem] font-label border-b bg-rose-500/10 text-rose-300 border-rose-500/20" />
         )}
 
         <form onSubmit={handleSubmit} className="flex-1 min-h-0 flex flex-col">
@@ -317,14 +317,14 @@ const IndexDrawerBody: React.FC<IndexDrawerProps> = ({
                   options={caps.methods.map((entry) => ({ value: entry.id, label: entry.label }))}
                   onChange={setMethod}
                 />
-                <p className="text-[10px] text-muted-foreground">{methodDescription(method, dialect, t)}</p>
+                <p className="text-[0.625rem] text-muted-foreground">{methodDescription(method, dialect, t)}</p>
               </div>
             </div>
 
             <div className={sectionClass}>
               <div className="flex items-center justify-between">
                 <span className={labelClass}>{t("schema.indexDrawer.keys")}</span>
-                <label className="flex items-center gap-1.5 text-[10px] text-muted-foreground cursor-pointer">
+                <label className="flex items-center gap-1.5 text-[0.625rem] text-muted-foreground cursor-pointer">
                   <Checkbox
                     checked={showAdvanced}
                     onCheckedChange={setShowAdvanced}
@@ -515,14 +515,14 @@ const IndexDrawerBody: React.FC<IndexDrawerProps> = ({
             {includeSupported && (
               <div className={sectionClass}>
                 <span className={labelClass}>{t("schema.indexDrawer.includeColumns")}</span>
-                <p className="text-[10px] text-muted-foreground">
+                <p className="text-[0.625rem] text-muted-foreground">
                   {t("schema.indexDrawer.includeHint")}
                 </p>
                 <div className="flex flex-wrap items-center gap-1.5">
                   {draft.include.map((column) => (
                     <span
                       key={column}
-                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-sky-500/10 text-sky-400 border border-sky-500/30 text-[11px] font-mono"
+                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-sky-500/10 text-sky-400 border border-sky-500/30 text-[0.6875rem] font-mono"
                     >
                       {column}
                       <button
@@ -709,7 +709,7 @@ const IndexDrawerBody: React.FC<IndexDrawerProps> = ({
 
           <footer className="px-4 py-3 border-t border-border bg-background/60 space-y-2.5 shrink-0">
             {plan?.mode === "recreate" && (
-              <div className="p-2.5 rounded-lg bg-amber-500/10 border border-amber-500/30 text-amber-300 text-[11px] font-label flex items-start gap-2">
+              <div className="p-2.5 rounded-lg bg-amber-500/10 border border-amber-500/30 text-amber-300 text-[0.6875rem] font-label flex items-start gap-2">
                 <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
                 <span>
                   <span className="font-bold">{t("schema.indexDrawer.rebuilt")}</span>{" "}
@@ -718,20 +718,20 @@ const IndexDrawerBody: React.FC<IndexDrawerProps> = ({
               </div>
             )}
             {plan && plan.mode !== "recreate" && plan.warnings.length > 0 && (
-              <ul className="text-[10px] text-muted-foreground font-label space-y-0.5">
+              <ul className="text-[0.625rem] text-muted-foreground font-label space-y-0.5">
                 {plan.warnings.map((warning) => (
                   <li key={warning}>• {warning}</li>
                 ))}
               </ul>
             )}
             <div className="rounded-xl bg-background border border-primary/20 p-2.5 space-y-1">
-              <div className="text-[10px] font-bold uppercase tracking-wider text-primary">
+              <div className="text-[0.625rem] font-bold uppercase tracking-wider text-primary">
                 {t("viewDesigner.sqlPreview")}
               </div>
               {result && !result.ok ? (
-                <p className="field-message text-[11px] font-label text-rose-300">{result.reason}</p>
+                <p className="field-message text-[0.6875rem] font-label text-rose-300">{result.reason}</p>
               ) : (
-                <pre className={`text-[11px] ${sql ? "font-mono" : "font-label"} text-foreground/90 whitespace-pre-wrap break-all leading-relaxed max-h-40 overflow-y-auto`}>
+                <pre className={`text-[0.6875rem] ${sql ? "font-mono" : "font-label"} text-foreground/90 whitespace-pre-wrap break-all leading-relaxed max-h-40 overflow-y-auto`}>
                   {sql || t("viewDesigner.noChanges")}
                 </pre>
               )}

@@ -42,7 +42,7 @@ const ActivityLogDrawerBody: React.FC<ActivityLogDrawerProps> = ({
             key={log.id}
             className="p-3 rounded-xl bg-background border border-border space-y-1.5 hover:border-primary/50 transition-colors"
           >
-            <div className="flex items-center justify-between text-[11px]">
+            <div className="flex items-center justify-between text-[0.6875rem]">
               <div className="flex items-center gap-1.5">
                 {log.status === "SUCCESS" ? (
                   <CheckCircle className="w-3.5 h-3.5 text-emerald-400" />
@@ -55,16 +55,16 @@ const ActivityLogDrawerBody: React.FC<ActivityLogDrawerProps> = ({
                 </span>
               </div>
 
-              <span className="text-[10px] text-muted-foreground">
+              <span className="text-[0.625rem] text-muted-foreground">
                 {systemFormat.time(new Date(log.timestamp), { timeStyle: "medium" })}
               </span>
             </div>
 
-            <div className="p-2 rounded bg-card text-foreground text-[11px] overflow-x-auto whitespace-pre-wrap leading-relaxed border border-border">
+            <div className="p-2 rounded bg-card text-foreground text-[0.6875rem] overflow-x-auto whitespace-pre-wrap leading-relaxed border border-border">
               {log.query}
             </div>
 
-            <div className="flex items-center justify-between text-[10px] text-muted-foreground pt-0.5">
+            <div className="flex items-center justify-between text-[0.625rem] text-muted-foreground pt-0.5">
               <span>{t("activity.duration", { ms: String(log.executionTimeMs) })}</span>
               <span>{t("activity.rowsAffected", { rows: String(log.rowsAffected) })}</span>
               <span className="flex items-center gap-1 text-muted-foreground">

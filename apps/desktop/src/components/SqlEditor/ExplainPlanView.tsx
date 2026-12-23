@@ -39,7 +39,7 @@ export const ExplainPlanView: React.FC<ExplainPlanViewProps> = ({ planNode }) =>
               )}
             </div>
 
-            <div className="flex items-center gap-3 text-[11px] text-muted-foreground font-mono">
+            <div className="flex items-center gap-3 text-[0.6875rem] text-muted-foreground font-mono">
               <span className="flex items-center gap-1">
                 <Zap className="w-3 h-3 text-amber-400" />
                 {t('editor.explain.cost', {
@@ -59,14 +59,14 @@ export const ExplainPlanView: React.FC<ExplainPlanViewProps> = ({ planNode }) =>
           </div>
 
           {node.indexCond && (
-            <div className="mt-2 text-[11px] text-emerald-300/80 bg-background/80 p-1.5 rounded border border-border flex items-center gap-1">
+            <div className="mt-2 text-[0.6875rem] text-emerald-300/80 bg-background/80 p-1.5 rounded border border-border flex items-center gap-1">
               <Filter className="w-3 h-3 text-emerald-400 shrink-0" />
               <span>{t('editor.explain.indexCond', { condition: node.indexCond })}</span>
             </div>
           )}
 
           {node.filter && (
-            <div className="mt-2 text-[11px] text-rose-300/80 bg-background/80 p-1.5 rounded border border-border flex items-center gap-1">
+            <div className="mt-2 text-[0.6875rem] text-rose-300/80 bg-background/80 p-1.5 rounded border border-border flex items-center gap-1">
               <Filter className="w-3 h-3 text-rose-400 shrink-0" />
               <span>{t('editor.explain.filter', { condition: node.filter })}</span>
             </div>
@@ -87,7 +87,7 @@ export const ExplainPlanView: React.FC<ExplainPlanViewProps> = ({ planNode }) =>
             {t('editor.explain.title')}
           </span>
         </div>
-        <span className="text-[11px] font-label text-muted-foreground">
+        <span className="text-[0.6875rem] font-label text-muted-foreground">
           {t('editor.explain.optimizer')}
         </span>
       </div>

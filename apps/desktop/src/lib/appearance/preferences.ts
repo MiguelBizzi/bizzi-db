@@ -167,10 +167,14 @@ function fontVars(theme: Theme, { uiFont, codeFont }: AppearancePreferences): Re
   return vars;
 }
 
+function sizeVars({ uiSize }: AppearancePreferences): Record<string, string> {
+  return uiSize === UI_SIZE.default ? {} : { '--ui-scale': String(uiSize / UI_SIZE.default) };
+}
+
 export function resolveAppearance(prefs: AppearancePreferences, mode: Mode): ResolvedAppearance {
   const theme = findTheme(prefs);
-  const fonts = fontVars(theme, prefs);
-  if (theme.id === DEFAULT_THEME_ID) return { mode, vars: fonts };
+  const own = { ...fontVars(theme, prefs), ...sizeVars(prefs) };
+  if (theme.id === DEFAULT_THEME_ID) return { mode, vars: own };
   const tokens = Object.entries(deriveTokens(theme[mode], mode)).map(([token, value]) => [`--${token}`, value]);
-  return { mode, vars: { ...Object.fromEntries(tokens), ...statusVars(theme[mode], mode), ...fonts } };
+  return { mode, vars: { ...Object.fromEntries(tokens), ...statusVars(theme[mode], mode), ...own } };
 }

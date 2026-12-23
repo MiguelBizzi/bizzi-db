@@ -103,7 +103,7 @@ export function DocumentResultsView({ results, runText, isLoading, exportName, o
         const hasBody = Boolean(result.documents?.length || result.value);
         return (
           <section key={result.id} className="rounded-xl border border-border bg-card overflow-hidden">
-            <header className="flex items-center gap-3 px-3 py-1.5 border-b border-border text-[11px]">
+            <header className="flex items-center gap-3 px-3 py-1.5 border-b border-border text-[0.6875rem]">
               <code className="min-w-0 flex-1 truncate font-mono text-foreground" title={result.command}>
                 {result.command}
               </code>

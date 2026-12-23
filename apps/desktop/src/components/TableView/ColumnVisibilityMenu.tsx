@@ -129,7 +129,7 @@ export function ColumnVisibilityMenu({
           <div className="flex items-center justify-between gap-2 pt-1.5 mt-1 border-t border-border px-1">
             <button
               type="button"
-              className="pressable px-2 py-1 rounded-lg text-[11px] text-muted-foreground hover:bg-accent hover:text-foreground"
+              className="pressable px-2 py-1 rounded-lg text-[0.6875rem] text-muted-foreground hover:bg-accent hover:text-foreground"
               onClick={() => {
                 const names = new Set(filtered.map((column) => column.name));
                 onHiddenColumnsChange([
@@ -142,7 +142,7 @@ export function ColumnVisibilityMenu({
             </button>
             <button
               type="button"
-              className="pressable px-2 py-1 rounded-lg text-[11px] text-primary hover:bg-accent"
+              className="pressable px-2 py-1 rounded-lg text-[0.6875rem] text-primary hover:bg-accent"
               onClick={() => {
                 const names = new Set(filtered.map((column) => column.name));
                 onHiddenColumnsChange(hiddenColumns.filter((name) => !names.has(name)));

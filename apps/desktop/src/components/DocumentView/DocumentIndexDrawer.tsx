@@ -13,7 +13,7 @@ import { Select } from '../ui/Select';
 
 const inputClass =
   'w-full px-3 py-2 bg-background border border-border rounded-xl text-xs font-mono text-foreground placeholder-muted-foreground focus:outline-none focus:border-primary disabled:opacity-50 disabled:cursor-not-allowed';
-const labelClass = 'block text-[10px] font-bold uppercase tracking-wider text-muted-foreground mb-1';
+const labelClass = 'block text-[0.625rem] font-bold uppercase tracking-wider text-muted-foreground mb-1';
 const sectionClass = 'space-y-1.5';
 const iconButton =
   'p-1 rounded hover:bg-muted text-muted-foreground hover:text-foreground transition-colors disabled:opacity-30';
@@ -75,7 +75,7 @@ function CheckRow({
       </span>
       <span>
         <span className="font-label">{label}</span>
-        <span className="block text-[10px] text-muted-foreground">{hint}</span>
+        <span className="block text-[0.625rem] text-muted-foreground">{hint}</span>
       </span>
     </label>
   );
@@ -161,7 +161,7 @@ function Body({ ns, capabilities, keyKinds, disabled, onCreate, onClose }: Docum
               <div id="document-index-title" className="font-label text-xs font-bold text-foreground">
                 {t('schema.designer.newIndex')}
               </div>
-              <div className="text-[10px] text-muted-foreground font-mono truncate">
+              <div className="text-[0.625rem] text-muted-foreground font-mono truncate">
                 {ns.database}.{ns.collection}
               </div>
             </div>
@@ -179,7 +179,7 @@ function Body({ ns, capabilities, keyKinds, disabled, onCreate, onClose }: Docum
         {error && (
           <ErrorNotice
             message={error}
-            className="field-message px-4 py-2 text-[11px] font-label border-b bg-rose-500/10 text-rose-300 border-rose-500/20"
+            className="field-message px-4 py-2 text-[0.6875rem] font-label border-b bg-rose-500/10 text-rose-300 border-rose-500/20"
           />
         )}
 
@@ -325,15 +325,15 @@ function Body({ ns, capabilities, keyKinds, disabled, onCreate, onClose }: Docum
 
           <footer className="px-4 py-3 border-t border-border bg-background/60 space-y-2.5 shrink-0">
             <div className="rounded-xl bg-background border border-primary/20 p-2.5 space-y-1">
-              <div className="text-[10px] font-bold uppercase tracking-wider text-primary">{t('document.commandPreview')}</div>
+              <div className="text-[0.625rem] font-bold uppercase tracking-wider text-primary">{t('document.commandPreview')}</div>
               {errors.length > 0 ? (
-                <ul className="field-message space-y-0.5 text-[11px] font-label text-rose-300" aria-label={t('document.index.problems')}>
+                <ul className="field-message space-y-0.5 text-[0.6875rem] font-label text-rose-300" aria-label={t('document.index.problems')}>
                   {errors.map((message) => (
                     <li key={message}>{message}</li>
                   ))}
                 </ul>
               ) : (
-                <pre className="text-[11px] font-mono text-foreground/90 whitespace-pre-wrap break-all leading-relaxed max-h-40 overflow-y-auto">
+                <pre className="text-[0.6875rem] font-mono text-foreground/90 whitespace-pre-wrap break-all leading-relaxed max-h-40 overflow-y-auto">
                   {createIndexPreview(ns, effective)}
                 </pre>
               )}

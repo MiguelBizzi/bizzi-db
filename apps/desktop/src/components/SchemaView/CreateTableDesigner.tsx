@@ -58,7 +58,7 @@ type CreateTableDesignerProps =
 const inputClass =
   "w-full px-3 py-2 bg-background border border-border rounded-xl text-xs font-mono text-foreground placeholder-muted-foreground focus:outline-none focus:border-primary disabled:opacity-50";
 const labelClass =
-  "block text-[10px] font-bold uppercase tracking-wider text-muted-foreground mb-1";
+  "block text-[0.625rem] font-bold uppercase tracking-wider text-muted-foreground mb-1";
 
 function initialColumns(dialect: DatabaseDialect): NewTableColumn[] {
   const types = columnTypesFor(dialect) ?? [];
@@ -203,7 +203,7 @@ const SqlTableDesigner: React.FC<SqlTableDesignerProps> = ({
       </div>
 
       {submitError && (
-        <ErrorNotice message={submitError} className="px-4 py-2 text-[11px] font-label border-b bg-rose-500/10 text-rose-300 border-rose-500/20" />
+        <ErrorNotice message={submitError} className="px-4 py-2 text-[0.6875rem] font-label border-b bg-rose-500/10 text-rose-300 border-rose-500/20" />
       )}
 
       <div className="flex-1 overflow-y-auto p-4 space-y-4">
@@ -237,7 +237,7 @@ const SqlTableDesigner: React.FC<SqlTableDesignerProps> = ({
               className={inputClass}
             />
             {showErrors && validation.table && (
-              <div className="mt-1 text-[11px] text-rose-300">
+              <div className="mt-1 text-[0.6875rem] text-rose-300">
                 {validation.table}
               </div>
             )}
@@ -260,7 +260,7 @@ const SqlTableDesigner: React.FC<SqlTableDesignerProps> = ({
             </button>
           </div>
           {showErrors && validation.form && (
-            <div className="text-[11px] text-rose-300">{validation.form}</div>
+            <div className="text-[0.6875rem] text-rose-300">{validation.form}</div>
           )}
 
           {columns.map((column, index) => {
@@ -293,7 +293,7 @@ const SqlTableDesigner: React.FC<SqlTableDesignerProps> = ({
                       className={inputClass}
                     />
                     {errors.name && (
-                      <div className="mt-1 text-[11px] text-rose-300">
+                      <div className="mt-1 text-[0.6875rem] text-rose-300">
                         {errors.name}
                       </div>
                     )}
@@ -354,10 +354,10 @@ const SqlTableDesigner: React.FC<SqlTableDesignerProps> = ({
         )}
 
         <div className="rounded-xl bg-background border border-primary/20 p-2.5 space-y-1">
-          <div className="text-[10px] font-bold uppercase tracking-wider text-primary">
+          <div className="text-[0.625rem] font-bold uppercase tracking-wider text-primary">
             {t("viewDesigner.sqlPreview")}
           </div>
-          <pre className={`text-[11px] ${sql ? "font-mono" : "font-label"} text-foreground/90 whitespace-pre-wrap break-all leading-relaxed select-text`}>
+          <pre className={`text-[0.6875rem] ${sql ? "font-mono" : "font-label"} text-foreground/90 whitespace-pre-wrap break-all leading-relaxed select-text`}>
             {sql || t("schema.createTable.preview")}
           </pre>
         </div>
@@ -467,7 +467,7 @@ const CollectionDesigner: React.FC<{
       </div>
 
       {submitError && (
-        <ErrorNotice message={submitError} className="px-4 py-2 text-[11px] font-label border-b bg-rose-500/10 text-rose-300 border-rose-500/20" />
+        <ErrorNotice message={submitError} className="px-4 py-2 text-[0.6875rem] font-label border-b bg-rose-500/10 text-rose-300 border-rose-500/20" />
       )}
 
       <div className="flex-1 overflow-y-auto p-4 space-y-4">
@@ -501,7 +501,7 @@ const CollectionDesigner: React.FC<{
               />
             )}
             {showErrors && databaseError && (
-              <div className="mt-1 text-[11px] text-rose-300">{databaseError}</div>
+              <div className="mt-1 text-[0.6875rem] text-rose-300">{databaseError}</div>
             )}
           </div>
           <div>
@@ -522,7 +522,7 @@ const CollectionDesigner: React.FC<{
               className={inputClass}
             />
             {showErrors && nameError && (
-              <div className="mt-1 text-[11px] text-rose-300">{nameError}</div>
+              <div className="mt-1 text-[0.6875rem] text-rose-300">{nameError}</div>
             )}
           </div>
         </div>
@@ -538,10 +538,10 @@ const CollectionDesigner: React.FC<{
         />
 
         <div className="rounded-xl bg-background border border-primary/20 p-2.5 space-y-1">
-          <div className="text-[10px] font-bold uppercase tracking-wider text-primary">
+          <div className="text-[0.625rem] font-bold uppercase tracking-wider text-primary">
             {t("schema.createCollection.validationPreview")}
           </div>
-          <pre className={`text-[11px] ${validator ? "font-mono" : "font-label"} text-foreground/90 whitespace-pre-wrap break-all leading-relaxed select-text`}>
+          <pre className={`text-[0.6875rem] ${validator ? "font-mono" : "font-label"} text-foreground/90 whitespace-pre-wrap break-all leading-relaxed select-text`}>
             {validator
               ? `{ "$jsonSchema": ${validator.schema} }\nvalidationLevel: ${validator.level}\nvalidationAction: ${validator.action}`
               : t("schema.createCollection.noFields")}

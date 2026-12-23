@@ -54,13 +54,13 @@ const ShortcutsModalBody: React.FC<ShortcutsModalProps> = ({ isOpen, groups, onC
         <div className="p-5 space-y-4 font-label text-xs overflow-y-auto">
           {groups.map(({ group, rows }) => (
             <section key={group} className="space-y-1.5">
-              <h3 className="text-[10px] font-bold uppercase text-muted-foreground">{group}</h3>
+              <h3 className="text-[0.625rem] font-bold uppercase text-muted-foreground">{group}</h3>
               <dl className="bg-background border border-border rounded-xl divide-y divide-border">
                 {rows.map((row) => (
                   <div key={row.label} className="h-8 px-3 flex items-center justify-between gap-3">
                     <dt className="text-foreground truncate">{row.label}</dt>
                     <dd>
-                      <kbd className="px-1.5 py-0.5 text-[10px] font-mono bg-muted border border-border rounded text-muted-foreground">
+                      <kbd className="px-1.5 py-0.5 text-[0.625rem] font-mono bg-muted border border-border rounded text-muted-foreground">
                         {row.shortcut}
                       </kbd>
                     </dd>

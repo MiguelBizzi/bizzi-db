@@ -317,7 +317,7 @@ export function DocumentQueryTab({
                 className="w-full flex items-baseline gap-3 px-2 py-1.5 rounded-lg hover:bg-accent text-left"
               >
                 <span className="font-semibold text-foreground">{query.title}</span>
-                <span className="min-w-0 flex-1 truncate font-mono text-[11px] text-muted-foreground">
+                <span className="min-w-0 flex-1 truncate font-mono text-[0.6875rem] text-muted-foreground">
                   {query.sql}
                 </span>
               </button>

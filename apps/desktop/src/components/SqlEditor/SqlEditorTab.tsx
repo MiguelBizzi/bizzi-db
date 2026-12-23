@@ -501,7 +501,7 @@ export const SqlEditorTab: React.FC<SqlEditorTabProps> = ({
               <div className="flex items-center gap-2 font-label text-xs font-bold text-foreground">
                 <Bookmark className="w-4 h-4 text-amber-400" />
                 <span>{t('editor.saved.library')}</span>
-                <span className="text-[10px] px-2 py-0.5 rounded bg-muted text-muted-foreground font-mono font-normal border border-border">
+                <span className="text-[0.625rem] px-2 py-0.5 rounded bg-muted text-muted-foreground font-mono font-normal border border-border">
                   {t('editor.saved.shown', {
                     shown: String(filteredSavedQueries.length),
                     total: String(savedQueries.length),
@@ -523,12 +523,12 @@ export const SqlEditorTab: React.FC<SqlEditorTabProps> = ({
 
             {allUniqueTags.length > 0 && (
               <div className="flex flex-wrap items-center gap-1.5 pt-1">
-                <span className="text-[10px] font-label text-muted-foreground mr-1 flex items-center gap-1">
+                <span className="text-[0.625rem] font-label text-muted-foreground mr-1 flex items-center gap-1">
                   <TagIcon className="w-3 h-3 text-muted-foreground" /> {t('editor.saved.tags')}
                 </span>
                 <button
                   onClick={() => setSelectedFilterTag('ALL')}
-                  className={`text-[10px] px-2 py-0.5 rounded-full border transition-colors ${
+                  className={`text-[0.625rem] px-2 py-0.5 rounded-full border transition-colors ${
                     selectedFilterTag === 'ALL'
                       ? 'bg-primary text-primary-foreground border-primary font-semibold'
                       : 'bg-background text-muted-foreground border-border hover:text-foreground'
@@ -540,7 +540,7 @@ export const SqlEditorTab: React.FC<SqlEditorTabProps> = ({
                   <button
                     key={tag}
                     onClick={() => setSelectedFilterTag(tag)}
-                    className={`text-[10px] px-2 py-0.5 rounded-full border transition-colors ${
+                    className={`text-[0.625rem] px-2 py-0.5 rounded-full border transition-colors ${
                       selectedFilterTag === tag
                         ? 'bg-primary text-primary-foreground border-primary font-semibold'
                         : 'bg-background text-muted-foreground border-border hover:text-foreground'
@@ -572,7 +572,7 @@ export const SqlEditorTab: React.FC<SqlEditorTabProps> = ({
                             setShowSavedQueries(false);
                           }}
                           title={t('editor.saved.loadTitle')}
-                          className="px-2 py-0.5 rounded bg-primary/20 hover:bg-primary/30 text-primary text-[10px] font-label transition-colors"
+                          className="px-2 py-0.5 rounded bg-primary/20 hover:bg-primary/30 text-primary text-[0.625rem] font-label transition-colors"
                         >
                           {t('editor.saved.load')}
                         </button>
@@ -590,12 +590,12 @@ export const SqlEditorTab: React.FC<SqlEditorTabProps> = ({
                     </div>
 
                     {sq.description && (
-                      <p className="text-[11px] text-muted-foreground mt-0.5 line-clamp-1">
+                      <p className="text-[0.6875rem] text-muted-foreground mt-0.5 line-clamp-1">
                         {sq.description}
                       </p>
                     )}
 
-                    <div className="font-mono text-[10px] text-muted-foreground truncate mt-1 bg-background p-1.5 rounded border border-border">
+                    <div className="font-mono text-[0.625rem] text-muted-foreground truncate mt-1 bg-background p-1.5 rounded border border-border">
                       {sq.sql}
                     </div>
                   </div>
@@ -604,7 +604,7 @@ export const SqlEditorTab: React.FC<SqlEditorTabProps> = ({
                     {(sq.tags || []).map((tag) => (
                       <span
                         key={tag}
-                        className="text-[9px] px-1.5 py-0.5 rounded bg-purple-500/10 text-purple-300 border border-purple-500/20 font-medium flex items-center gap-1 group/tag"
+                        className="text-[0.5625rem] px-1.5 py-0.5 rounded bg-purple-500/10 text-purple-300 border border-purple-500/20 font-medium flex items-center gap-1 group/tag"
                       >
                         #{tag}
                         <button
@@ -633,11 +633,11 @@ export const SqlEditorTab: React.FC<SqlEditorTabProps> = ({
                               setInlineNewTagQueryId(null);
                             }
                           }}
-                          className="w-16 px-1.5 py-0.5 bg-background border border-primary rounded text-[9px] text-foreground focus:outline-none"
+                          className="w-16 px-1.5 py-0.5 bg-background border border-primary rounded text-[0.5625rem] text-foreground focus:outline-none"
                         />
                         <button
                           onClick={() => handleAddInlineTag(sq.id, sq.tags || [])}
-                          className="text-[9px] px-1 rounded bg-primary text-primary-foreground"
+                          className="text-[0.5625rem] px-1 rounded bg-primary text-primary-foreground"
                         >
                           {t('editor.add')}
                         </button>
@@ -648,7 +648,7 @@ export const SqlEditorTab: React.FC<SqlEditorTabProps> = ({
                           setInlineNewTagQueryId(sq.id);
                           setInlineTagInput('');
                         }}
-                        className="text-[9px] px-1.5 py-0.5 rounded bg-background text-muted-foreground hover:text-foreground border border-border flex items-center gap-0.5 transition-colors"
+                        className="text-[0.5625rem] px-1.5 py-0.5 rounded bg-background text-muted-foreground hover:text-foreground border border-border flex items-center gap-0.5 transition-colors"
                       >
                         <Plus className="w-2.5 h-2.5" />
                         <span>{t('editor.saved.addTag')}</span>

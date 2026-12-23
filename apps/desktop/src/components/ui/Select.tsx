@@ -4,8 +4,9 @@ import { Popover } from './Popover';
 import { createPortal } from 'react-dom';
 import { Check, ChevronDown, Search } from 'lucide-react';
 import { useI18n } from '../../i18n';
+import { rootScale } from '../../lib/appearance/rootScale';
 
-/** `max-h-56` on the option list, plus the search box and padding. */
+/** `max-h-56` on the option list, plus the search box and padding, at the default interface size. */
 const MENU_MAX_HEIGHT = 280;
 
 export interface SelectOption<T extends string = string> {
@@ -127,7 +128,7 @@ export function Select<T extends string>({
     placement === 'top' ||
     (inCell &&
       menuBox !== null &&
-      window.innerHeight - menuBox.bottom < MENU_MAX_HEIGHT &&
+      window.innerHeight - menuBox.bottom < MENU_MAX_HEIGHT * rootScale() &&
       menuBox.top > window.innerHeight - menuBox.bottom);
 
   return (

@@ -114,7 +114,7 @@ export const QueryResultsView: React.FC<QueryResultsViewProps> = ({
               title={item.query}
               disabled={isLoading}
               onClick={() => setActiveIndex(index)}
-              className={`px-2.5 py-1 rounded-lg text-[11px] font-label whitespace-nowrap transition-colors disabled:opacity-50 ${
+              className={`px-2.5 py-1 rounded-lg text-[0.6875rem] font-label whitespace-nowrap transition-colors disabled:opacity-50 ${
                 index === activeIndex
                   ? 'bg-primary/20 text-primary border border-primary/30 font-semibold'
                   : 'text-muted-foreground hover:text-foreground border border-transparent'
@@ -174,7 +174,7 @@ function ResultsToolbar({
       <div className="flex items-center gap-3">
         {result && !disabled && <ExecutionSummary result={result} />}
         {disabled && (
-          <div className="text-[11px] text-muted-foreground font-label">{t('editor.results.runningQuery')}</div>
+          <div className="text-[0.6875rem] text-muted-foreground font-label">{t('editor.results.runningQuery')}</div>
         )}
         <DataExportMenu
           columns={result?.columns || []}
@@ -244,7 +244,7 @@ function ResultSubTabs({
 function ExecutionSummary({ result }: { result: QueryExecutionResult }) {
   const { t, rich } = useI18n();
   return (
-    <div className="text-[11px] text-muted-foreground font-mono whitespace-nowrap">
+    <div className="text-[0.6875rem] text-muted-foreground font-mono whitespace-nowrap">
       {rich(
         'editor.results.executedIn',
         { time: (chunk) => <span className="text-emerald-400 font-bold">{chunk}</span> },
@@ -392,7 +392,7 @@ function SingleResultView({
                 {!editable && analysis.readOnlyReason && (
                   <span
                     title={analysis.readOnlyReason}
-                    className="flex items-center gap-1 px-2 py-0.5 rounded-md bg-muted text-muted-foreground border border-border text-[10px] font-sans font-medium cursor-help"
+                    className="flex items-center gap-1 px-2 py-0.5 rounded-md bg-muted text-muted-foreground border border-border text-[0.625rem] font-sans font-medium cursor-help"
                   >
                     <Lock className="w-3 h-3" />
                     {t('editor.results.readOnly')}

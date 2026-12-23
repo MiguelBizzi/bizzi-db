@@ -69,11 +69,11 @@ export function LimitDialog({ role, changes, onClose }: { role: RoleLimit; chang
             />
           </div>
           {limitMs === undefined && (
-            <p className="mt-1 text-[10px] text-destructive">{t('platform.limit.invalid')}</p>
+            <p className="mt-1 text-[0.625rem] text-destructive">{t('platform.limit.invalid')}</p>
           )}
         </div>
       )}
-      <p className="text-[10px] text-muted-foreground">{t('platform.limit.note')}</p>
+      <p className="text-[0.625rem] text-muted-foreground">{t('platform.limit.note')}</p>
     </ChangeDialog>
   );
 }

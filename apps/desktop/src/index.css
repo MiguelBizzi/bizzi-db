@@ -262,6 +262,10 @@
   --default-transition-timing-function: cubic-bezier(0.16, 1, 0.3, 1);
 }
 
+html {
+  font-size: calc(16px * var(--ui-scale, 1));
+}
+
 @layer base {
   * {
     @apply border-border outline-ring/50;

@@ -245,7 +245,7 @@ function GridRowImpl({
                   <span className="absolute inset-y-0 right-1 z-20 flex items-center max-w-[60%] pointer-events-none">
                     <span
                       role="alert"
-                      className="truncate px-1.5 py-0.5 rounded bg-rose-500/15 text-rose-300 text-[10px] font-sans"
+                      className="truncate px-1.5 py-0.5 rounded bg-rose-500/15 text-rose-300 text-[0.625rem] font-sans"
                     >
                       {editing.error}
                     </span>
@@ -255,7 +255,7 @@ function GridRowImpl({
             ) : isJson ? (
               <button
                 onClick={() => actions.openJson(col.name, rowPkVal, displayVal)}
-                className="flex items-center gap-1 px-2 py-0.5 rounded bg-muted hover:bg-accent text-primary text-[11px] font-mono border border-border"
+                className="flex items-center gap-1 px-2 py-0.5 rounded bg-muted hover:bg-accent text-primary text-[0.6875rem] font-mono border border-border"
               >
                 <Code className="w-3 h-3 text-primary" />
                 <span>{display.text}</span>
@@ -271,7 +271,7 @@ function GridRowImpl({
               <span className="text-muted-foreground italic">{display.text}</span>
             ) : display.kind === "bool" ? (
               <span
-                className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${
+                className={`px-1.5 py-0.5 rounded text-[0.625rem] font-bold ${
                   codec.boolValue(displayVal)
                     ? "bg-emerald-500/10 text-emerald-400 border border-emerald-500/30"
                     : "bg-rose-500/10 text-rose-400 border border-rose-500/30"

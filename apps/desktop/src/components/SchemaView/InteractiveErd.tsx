@@ -405,7 +405,7 @@ export const InteractiveErd: React.FC<InteractiveErdProps> = ({
             <Network className="w-4 h-4 text-primary" />
             <span>{t('schema.erd.title')}</span>
           </div>
-          <span className="text-[11px] px-2 py-0.5 rounded bg-primary/10 text-primary border border-primary/20 font-mono font-semibold">
+          <span className="text-[0.6875rem] px-2 py-0.5 rounded bg-primary/10 text-primary border border-primary/20 font-mono font-semibold">
             {t('schema.erd.summary', {
               tables: t('schema.erd.tables', {
                 count: database.tables.length,
@@ -418,7 +418,7 @@ export const InteractiveErd: React.FC<InteractiveErdProps> = ({
             })}
           </span>
           <span
-            className="hidden sm:block min-w-0 truncate text-[10px] text-muted-foreground font-sans italic"
+            className="hidden sm:block min-w-0 truncate text-[0.625rem] text-muted-foreground font-sans italic"
             title={t('schema.erd.panHint')}
           >
             {t('schema.erd.panHint')}
@@ -456,7 +456,7 @@ export const InteractiveErd: React.FC<InteractiveErdProps> = ({
             >
               <ZoomOut className="w-3.5 h-3.5" />
             </button>
-            <span className="text-[10px] w-12 text-center font-mono">
+            <span className="text-[0.625rem] w-12 text-center font-mono">
               {Math.round(clampZoom(viewport.zoom) * 100)}%
             </span>
             <button
@@ -654,7 +654,7 @@ export const InteractiveErd: React.FC<InteractiveErdProps> = ({
                           ? `0 0 0 ${3 / z}px color-mix(in oklch, var(--primary) 35%, transparent)`
                           : undefined,
                       }}
-                      className={`absolute z-10 flex flex-col overflow-hidden rounded-xl border ${
+                      className={`absolute z-10 flex flex-col overflow-hidden rounded-[16px] border ${
                         skeleton ? 'bg-card' : 'bg-muted'
                       } ${
                         emphasized ? 'border-primary z-20' : ''
@@ -665,7 +665,7 @@ export const InteractiveErd: React.FC<InteractiveErdProps> = ({
                         className={`flex shrink-0 items-center whitespace-nowrap font-mono leading-none ${
                           skeleton
                             ? 'gap-[0.5em] border-b border-border bg-background px-[0.7em] font-semibold'
-                            : 'justify-center px-2 font-bold'
+                            : 'justify-center px-[8px] font-bold'
                         } ${emphasized ? 'text-primary' : 'text-foreground'}`}
                       >
                         {skeleton && (
@@ -677,15 +677,15 @@ export const InteractiveErd: React.FC<InteractiveErdProps> = ({
                         <span className="min-w-0 truncate">{label}</span>
                       </div>
                       {skeleton && (
-                        <div className="flex-1 overflow-hidden px-3 pt-1">
+                        <div className="flex-1 overflow-hidden px-[12px] pt-[4px]">
                           {node.visibleColumns.map((col, index) => (
                             <div
                               key={col.name}
                               style={{ height: ERD_ROW_HEIGHT }}
-                              className="flex items-center gap-2"
+                              className="flex items-center gap-[8px]"
                             >
                               <div
-                                className={`h-2 w-2 shrink-0 rounded-sm ${
+                                className={`h-[8px] w-[8px] shrink-0 rounded-[8px] ${
                                   col.isPrimary || col.foreignKey
                                     ? 'bg-primary/70'
                                     : 'bg-transparent'
@@ -695,7 +695,7 @@ export const InteractiveErd: React.FC<InteractiveErdProps> = ({
                                 style={{
                                   width: `${34 + ((index * 37 + col.name.length * 13) % 40)}%`,
                                 }}
-                                className="h-2 rounded-full bg-accent"
+                                className="h-[8px] rounded-full bg-accent"
                               />
                             </div>
                           ))}
@@ -717,7 +717,7 @@ export const InteractiveErd: React.FC<InteractiveErdProps> = ({
                       width: node.width,
                       height: node.height,
                     }}
-                    className={`absolute rounded-xl border shadow-xl bg-card overflow-hidden z-10 flex flex-col ${
+                    className={`absolute rounded-[16px] border shadow-xl bg-card overflow-hidden z-10 flex flex-col ${
                       isDraggingThis
                         ? 'border-primary shadow-primary/20 ring-2 ring-primary/50 z-30 cursor-grabbing'
                         : edgeHit
@@ -733,26 +733,26 @@ export const InteractiveErd: React.FC<InteractiveErdProps> = ({
                       onPointerDown={(event) =>
                         handleTablePointerDown(event, node.id, node.x, node.y)
                       }
-                      className="h-10 shrink-0 px-2.5 bg-background border-b border-border flex items-center justify-between cursor-grab active:cursor-grabbing hover:bg-accent/80 transition-colors touch-none"
+                      className="h-[40px] shrink-0 px-[10px] bg-background border-b border-border flex items-center justify-between cursor-grab active:cursor-grabbing hover:bg-accent/80 transition-colors touch-none"
                     >
-                      <div className="flex items-center gap-2 min-w-0">
-                        <Move className="w-3.5 h-3.5 text-muted-foreground shrink-0" />
-                        <TableIcon className="w-4 h-4 text-primary shrink-0" />
-                        <span className="font-mono text-xs font-bold text-foreground truncate">
+                      <div className="flex items-center gap-[8px] min-w-0">
+                        <Move className="w-[14px] h-[14px] text-muted-foreground shrink-0" />
+                        <TableIcon className="w-[16px] h-[16px] text-primary shrink-0" />
+                        <span className="font-mono text-[12px] leading-[16px] font-bold text-foreground truncate">
                           {node.table.schema !== 'public'
                             ? `${node.table.schema}.${node.table.name}`
                             : node.table.name}
                         </span>
                       </div>
                       {knownRowCount(node.table.rowCount) !== null && (
-                        <span className="text-[10px] font-mono text-muted-foreground shrink-0 ml-2">
+                        <span className="text-[10px] font-mono text-muted-foreground shrink-0 ml-[8px]">
                           {t('schema.erd.rows', { amount: systemFormat.number(node.table.rowCount) })}
                         </span>
                       )}
                     </div>
 
                     <>
-                    <div className="px-2 font-mono text-[11px] shrink-0">
+                    <div className="px-[8px] font-mono text-[11px] shrink-0">
                       {node.visibleColumns.map((col) => {
                         const nullable = col.isNullable !== false;
                         const highlighted = searchColumnSet.has(
@@ -761,16 +761,16 @@ export const InteractiveErd: React.FC<InteractiveErdProps> = ({
                         return (
                           <div
                             key={col.name}
-                            className={`flex items-center gap-1.5 h-5.5 px-1 rounded ${
+                            className={`flex items-center gap-[6px] h-[22px] px-[4px] rounded-[4px] ${
                               highlighted ? 'bg-primary/10' : 'hover:bg-accent'
                             }`}
                           >
                             {col.isPrimary ? (
-                              <Key className="w-3 h-3 text-amber-400 shrink-0" />
+                              <Key className="w-[12px] h-[12px] text-amber-400 shrink-0" />
                             ) : col.foreignKey ? (
-                              <Link className="w-3 h-3 text-primary shrink-0" />
+                              <Link className="w-[12px] h-[12px] text-primary shrink-0" />
                             ) : (
-                              <div className="w-3 h-3 shrink-0" />
+                              <div className="w-[12px] h-[12px] shrink-0" />
                             )}
                             <span
                               className={`truncate min-w-0 ${
@@ -783,7 +783,7 @@ export const InteractiveErd: React.FC<InteractiveErdProps> = ({
                               ) : null}
                             </span>
                             <span
-                              className="ml-auto shrink-0 min-w-18 text-right text-[10px] text-muted-foreground font-sans tabular-nums"
+                              className="ml-auto shrink-0 min-w-[72px] text-right text-[10px] text-muted-foreground font-sans tabular-nums"
                               title={col.type}
                             >
                               {shortColumnType(col.type)}
@@ -792,22 +792,22 @@ export const InteractiveErd: React.FC<InteractiveErdProps> = ({
                         );
                       })}
                       {node.overflowCount > 0 && (
-                        <div className="h-5 px-1 text-[10px] font-label text-muted-foreground">
+                        <div className="h-[20px] px-[4px] text-[10px] font-label text-muted-foreground">
                           {t('schema.erd.more', { amount: String(node.overflowCount) })}
                         </div>
                       )}
                     </div>
 
-                    <div className="mt-auto h-9 px-1.5 bg-background/80 border-t border-border flex items-center justify-between text-[10px] font-label shrink-0">
+                    <div className="mt-auto h-[36px] px-[6px] bg-background/80 border-t border-border flex items-center justify-between text-[10px] font-label shrink-0">
                       <button
                         onClick={() => onSelectTableData(node.table)}
-                        className="px-2 py-1 rounded bg-muted hover:bg-accent text-primary transition-colors border border-border"
+                        className="px-[8px] py-[4px] rounded-[4px] bg-muted hover:bg-accent text-primary transition-colors border border-border"
                       >
                         {t('schema.erd.viewData')}
                       </button>
                       <button
                         onClick={() => onSelectTableSchema(node.table)}
-                        className="px-2 py-1 rounded bg-muted hover:bg-accent text-primary transition-colors border border-border"
+                        className="px-[8px] py-[4px] rounded-[4px] bg-muted hover:bg-accent text-primary transition-colors border border-border"
                       >
                         {t('schema.erd.editSchema')}
                       </button>

@@ -25,7 +25,7 @@ import { DropDocumentIndexModal } from './DropDocumentIndexModal';
 import { ValidatorFieldsEditor } from './ValidatorFieldsEditor';
 
 const SAMPLE_SIZE = 200;
-const BADGE = 'px-1.5 py-0.5 rounded border text-[10px] whitespace-nowrap';
+const BADGE = 'px-1.5 py-0.5 rounded border text-[0.625rem] whitespace-nowrap';
 const PENDING_BADGE = `${BADGE} font-label bg-amber-500/10 text-amber-400 border-amber-500/30`;
 const FLAG_BADGE = `${BADGE} font-label bg-sky-500/10 text-sky-400 border-sky-500/30`;
 const primaryButton =
@@ -168,7 +168,7 @@ export function CollectionStructure({
               <div className="border border-dashed border-border rounded-xl p-8 text-center text-muted-foreground space-y-2">
                 <ListTree className="w-6 h-6 mx-auto opacity-60" />
                 <div>{t('document.structure.noIndexes')}</div>
-                <div className="text-[11px]">{t('document.structure.noIndexesHint')}</div>
+                <div className="text-[0.6875rem]">{t('document.structure.noIndexesHint')}</div>
               </div>
             ) : (
               <div className="border border-border rounded-xl overflow-hidden bg-card">
@@ -271,7 +271,7 @@ function SampledFields({ connectionId, ns }: { connectionId: string; ns: { datab
 
   return (
     <div className="font-label text-xs space-y-2">
-      <div className="flex items-center gap-2 text-[11px] text-muted-foreground font-sans">
+      <div className="flex items-center gap-2 text-[0.6875rem] text-muted-foreground font-sans">
         <span>
           {state.status === 'ready'
             ? t('document.structure.sampledNote', {
@@ -366,7 +366,7 @@ function ValidationRules({
   }, [initial]);
 
   const pendingNote = staged && (
-    <p className="text-[11px] text-amber-400 font-sans">{t('document.structure.pendingRules')}</p>
+    <p className="text-[0.6875rem] text-amber-400 font-sans">{t('document.structure.pendingRules')}</p>
   );
 
   if (initial.mode === 'json') {
@@ -377,7 +377,7 @@ function ValidationRules({
     return (
       <div className="font-label text-xs space-y-3 max-w-3xl">
         {pendingNote}
-        <p className="text-[11px] text-muted-foreground font-sans">
+        <p className="text-[0.6875rem] text-muted-foreground font-sans">
           {t(validator.kind === 'jsonSchema' ? 'document.structure.shownAsJsonSchema' : 'document.structure.shownAsQuery', {
             level: validator.level,
             action: validator.action,
@@ -398,7 +398,7 @@ function ValidationRules({
             editing ? 'border-border' : 'border-dashed border-border text-muted-foreground'
           }`}
         />
-        {jsonError && <p className="field-message text-[11px] text-rose-300">{jsonError}</p>}
+        {jsonError && <p className="field-message text-[0.6875rem] text-rose-300">{jsonError}</p>}
         {preview && <CommandPreview text={preview} />}
         <div className="flex items-center justify-end gap-2">
           {editing ? (
@@ -463,7 +463,7 @@ function ValidationRules({
       }}
     >
       {pendingNote}
-      <p className="text-[11px] text-muted-foreground font-sans">{t('document.structure.rulesNote')}</p>
+      <p className="text-[0.6875rem] text-muted-foreground font-sans">{t('document.structure.rulesNote')}</p>
       <ValidatorFieldsEditor
         idPrefix={`structure-${collection.id}`}
         fields={fields}
@@ -504,8 +504,8 @@ function CommandPreview({ text }: { text: string }) {
   const { t } = useI18n();
   return (
     <div className="rounded-xl bg-background border border-primary/20 p-2.5 space-y-1">
-      <div className="text-[10px] font-bold uppercase tracking-wider text-primary">{t('document.commandPreview')}</div>
-      <pre className="text-[11px] font-mono text-foreground/90 whitespace-pre-wrap break-all leading-relaxed select-text">
+      <div className="text-[0.625rem] font-bold uppercase tracking-wider text-primary">{t('document.commandPreview')}</div>
+      <pre className="text-[0.6875rem] font-mono text-foreground/90 whitespace-pre-wrap break-all leading-relaxed select-text">
         {text}
       </pre>
     </div>

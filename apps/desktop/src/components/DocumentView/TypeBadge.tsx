@@ -31,7 +31,7 @@ export function TypeBadge({ label }: { label: string }) {
   };
   return (
     <span
-      className="shrink-0 px-1.5 rounded border text-[10px] leading-4 font-medium font-sans tabular-nums"
+      className="shrink-0 px-1.5 rounded border text-[0.625rem] leading-4 font-medium font-sans tabular-nums"
       style={style}
     >
       {label}

@@ -44,7 +44,7 @@ import { shortcutLabel } from "../../lib/commands/shortcutLabel";
 import { ReadOnlyNotice } from "../ui/ReadOnlyNotice";
 import { managedByMessage } from "../../lib/schemaScope";
 
-const BADGE = "px-1.5 py-0.5 rounded border text-[10px] whitespace-nowrap";
+const BADGE = "px-1.5 py-0.5 rounded border text-[0.625rem] whitespace-nowrap";
 const PENDING_BADGE = `${BADGE} font-label bg-amber-500/10 text-amber-400 border-amber-500/30`;
 const SQL_TOKEN = {
   primaryKey: "PK",
@@ -287,22 +287,22 @@ export const TableSchemaDesigner: React.FC<TableSchemaDesignerProps> = ({
                       <td className="p-3 text-primary">{column.type}</td>
                       <td className="p-3 space-x-1">
                         {column.isPrimary && (
-                          <span className="px-1.5 py-0.5 rounded bg-amber-500/10 text-amber-400 border border-amber-500/30 text-[10px]">
+                          <span className="px-1.5 py-0.5 rounded bg-amber-500/10 text-amber-400 border border-amber-500/30 text-[0.625rem]">
                             {SQL_TOKEN.primaryKey}
                           </span>
                         )}
                         {column.isNullable === false && (
-                          <span className="px-1.5 py-0.5 rounded bg-rose-500/10 text-rose-400 border border-rose-500/30 text-[10px]">
+                          <span className="px-1.5 py-0.5 rounded bg-rose-500/10 text-rose-400 border border-rose-500/30 text-[0.625rem]">
                             {SQL_TOKEN.notNull}
                           </span>
                         )}
                         {column.isUnique && (
-                          <span className="px-1.5 py-0.5 rounded bg-purple-500/10 text-purple-400 border border-purple-500/30 text-[10px]">
+                          <span className="px-1.5 py-0.5 rounded bg-purple-500/10 text-purple-400 border border-purple-500/30 text-[0.625rem]">
                             {SQL_TOKEN.unique}
                           </span>
                         )}
                         {column.foreignKey && (
-                          <span className="px-1.5 py-0.5 rounded bg-sky-500/10 text-sky-400 border border-sky-500/30 text-[10px]">
+                          <span className="px-1.5 py-0.5 rounded bg-sky-500/10 text-sky-400 border border-sky-500/30 text-[0.625rem]">
                             {SQL_TOKEN.foreignKey}
                           </span>
                         )}
@@ -350,7 +350,7 @@ export const TableSchemaDesigner: React.FC<TableSchemaDesignerProps> = ({
               <div className="border border-dashed border-border rounded-xl p-8 text-center text-muted-foreground space-y-2">
                 <ListTree className="w-6 h-6 mx-auto opacity-60" />
                 <div>{t("schema.designer.noIndexes")}</div>
-                <div className="text-[11px]">
+                <div className="text-[0.6875rem]">
                   {t("schema.designer.noIndexesHint")}
                 </div>
               </div>
@@ -515,7 +515,7 @@ export const TableSchemaDesigner: React.FC<TableSchemaDesignerProps> = ({
               </div>
             )}
             {indexes.some((index) => index.scans != null) && (
-              <p className="mt-2 text-[10px] text-muted-foreground font-sans">
+              <p className="mt-2 text-[0.625rem] text-muted-foreground font-sans">
                 {t("schema.designer.scansNote", { engine: dialectModule(dialect)?.label ?? dialect })}
               </p>
             )}

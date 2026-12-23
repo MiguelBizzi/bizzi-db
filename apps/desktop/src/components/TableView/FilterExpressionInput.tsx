@@ -193,7 +193,7 @@ export function FilterExpressionInput({
         onKeyDown={onKeyDown}
       />
       {error && (
-        <p className="text-[11px] text-destructive font-label" role="alert">
+        <p className="text-[0.6875rem] text-destructive font-label" role="alert">
           {error}
         </p>
       )}
@@ -226,7 +226,7 @@ export function FilterExpressionInput({
                       onClick={() => applyItem(item)}
                     >
                       <span className="truncate">{item.label}</span>
-                      <span className="text-[10px] uppercase tracking-wide text-muted-foreground">
+                      <span className="text-[0.625rem] uppercase tracking-wide text-muted-foreground">
                         {t(`table.filterInput.types.${item.type}`)}
                       </span>
                     </button>

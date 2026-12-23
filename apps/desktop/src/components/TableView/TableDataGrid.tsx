@@ -1153,7 +1153,7 @@ export const TableDataGrid: React.FC<TableDataGridProps> = ({
                         <span className="truncate">{col.name}</span>
                         {col.type !== "unknown" && (
                           <span
-                            className="text-[10px] text-muted-foreground font-normal font-sans"
+                            className="text-[0.625rem] text-muted-foreground font-normal font-sans"
                             title={col.type}
                           >
                             ({shortColumnType(col.type)})
@@ -1245,7 +1245,7 @@ export const TableDataGrid: React.FC<TableDataGridProps> = ({
                         style={ROW_STYLE}
                         className="px-3 py-0 text-center border-r border-border"
                       >
-                        <span className="inline-flex items-center gap-0.5 text-[9px] font-label font-bold uppercase tracking-wider text-emerald-400">
+                        <span className="inline-flex items-center gap-0.5 text-[0.5625rem] font-label font-bold uppercase tracking-wider text-emerald-400">
                           <Plus className="w-3 h-3" />
                           {t("table.grid.newRow")}
                         </span>
@@ -1329,7 +1329,7 @@ export const TableDataGrid: React.FC<TableDataGridProps> = ({
 
         <div className="flex items-center gap-3 shrink-0">
           <div className="flex items-center gap-1.5">
-            <span className="text-[11px] font-label hidden sm:inline">{t("table.grid.rows")}</span>
+            <span className="text-[0.6875rem] font-label hidden sm:inline">{t("table.grid.rows")}</span>
             <Select
               size="sm"
               placement="top"
@@ -1363,7 +1363,7 @@ export const TableDataGrid: React.FC<TableDataGridProps> = ({
             >
               <ChevronLeft className="w-3.5 h-3.5" />
             </button>
-            <span className="px-1.5 text-[11px] text-foreground tabular-nums whitespace-nowrap">
+            <span className="px-1.5 text-[0.6875rem] text-foreground tabular-nums whitespace-nowrap">
               {safePage} / {pageCount}
             </span>
             <button

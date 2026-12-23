@@ -96,7 +96,7 @@ export const StorageDistribution: React.FC<StorageDistributionProps> = ({
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <div className="font-bold text-foreground">{t("metrics.storage.title")}</div>
         {headline && (
-          <div className="text-[11px] text-muted-foreground">{headline}</div>
+          <div className="text-[0.6875rem] text-muted-foreground">{headline}</div>
         )}
       </div>
 
@@ -224,7 +224,7 @@ export const StorageDistribution: React.FC<StorageDistributionProps> = ({
             </div>
           )}
 
-          <div className="flex flex-wrap items-center justify-between gap-2 text-[10px] text-muted-foreground">
+          <div className="flex flex-wrap items-center justify-between gap-2 text-[0.625rem] text-muted-foreground">
             {dist.other.length > 0 ? (
               <span>
                 {t("metrics.storage.showingLargest", {

@@ -57,7 +57,7 @@ export const DatabaseMetrics: React.FC<DatabaseMetricsProps> = ({
               ? t("metrics.notReported")
               : formatSizeMb(totalSizeMb, format)}
           </div>
-          <div className="text-[10px] font-mono text-muted-foreground">
+          <div className="text-[0.625rem] font-mono text-muted-foreground">
             {t("metrics.tablesAndViews", {
               count: objectCount,
               amount: String(objectCount),

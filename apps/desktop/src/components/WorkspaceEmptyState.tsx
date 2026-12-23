@@ -55,7 +55,7 @@ export function WorkspaceEmptyState({
           <Plus className="w-4 h-4" />
           {t('shell.newQuery')}
         </button>
-        <p className="mt-3 text-[11px] font-label text-muted-foreground">
+        <p className="mt-3 text-[0.6875rem] font-label text-muted-foreground">
           {rich(
             'shell.emptyState.hint',
             {

@@ -371,7 +371,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
           <div className="flex items-center gap-1 overflow-x-auto pb-1 scrollbar-always">
             <button
               onClick={() => setSelectedTag('ALL')}
-              className={`px-2 py-0.5 rounded-full text-[10px] font-medium transition-colors shrink-0 ${
+              className={`px-2 py-0.5 rounded-full text-[0.625rem] font-medium transition-colors shrink-0 ${
                 selectedTag === 'ALL'
                   ? 'bg-primary text-primary-foreground font-semibold'
                   : 'bg-muted text-muted-foreground hover:text-foreground'
@@ -383,7 +383,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
               <button
                 key={tag}
                 onClick={() => setSelectedTag(tag)}
-                className={`px-2 py-0.5 rounded-full text-[10px] font-medium transition-colors shrink-0 flex items-center gap-1 ${
+                className={`px-2 py-0.5 rounded-full text-[0.625rem] font-medium transition-colors shrink-0 flex items-center gap-1 ${
                   selectedTag === tag
                     ? 'bg-primary text-primary-foreground font-semibold'
                     : 'bg-muted text-muted-foreground hover:text-foreground border border-sidebar-border'
@@ -401,7 +401,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
         aria-busy={listMode === 'skeleton'}
         aria-label={listMode === 'skeleton' ? t('shell.sidebar.loading') : undefined}
       >
-        <div className="px-2 py-1 flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-muted-foreground font-label">
+        <div className="px-2 py-1 flex items-center justify-between text-[0.625rem] font-bold uppercase tracking-wider text-muted-foreground font-label">
           <span className="flex items-center gap-1.5">
             {isDocument && nouns ? t('shell.sidebar.collections') : t('shell.sidebar.tablesAndViews')}
             {listMode === 'skeleton' ? (
@@ -458,13 +458,13 @@ export const Sidebar: React.FC<SidebarProps> = ({
                         </span>
                         {table.managed && <ManagedLock label={managedByMessage(currentDatabase.dialect, t)} />}
                         {table.isView && (
-                          <span className="text-[9px] px-1 py-0.2 rounded bg-amber-500/10 text-amber-400 border border-amber-500/30 uppercase font-bold">
+                          <span className="text-[0.5625rem] px-1 py-0.2 rounded bg-amber-500/10 text-amber-400 border border-amber-500/30 uppercase font-bold">
                             {t('shell.sidebar.viewBadge')}
                           </span>
                         )}
                         {rowSecurityBadge(table, defaultSchema) && (
                           <span
-                            className="shrink-0 text-[9px] px-1 py-0.2 rounded bg-rose-500/10 text-rose-400 border border-rose-500/30 uppercase font-bold"
+                            className="shrink-0 text-[0.5625rem] px-1 py-0.2 rounded bg-rose-500/10 text-rose-400 border border-rose-500/30 uppercase font-bold"
                             title={t('shell.sidebar.rlsOffTitle')}
                           >
                             {t('shell.sidebar.rlsOffBadge')}
@@ -472,7 +472,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                         )}
                       </div>
                       {stats.length > 0 && (
-                        <div className="flex items-center gap-2 text-[10px] text-muted-foreground font-mono">
+                        <div className="flex items-center gap-2 text-[0.625rem] text-muted-foreground font-mono">
                           {stats.join(' • ')}
                         </div>
                       )}
@@ -504,7 +504,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
         {isRelational && listMode !== 'skeleton' && (routines.length > 0 || onNewRoutine) && (
           <div className="pt-2">
-            <div className="px-2 py-1 flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-muted-foreground font-label">
+            <div className="px-2 py-1 flex items-center justify-between text-[0.625rem] font-bold uppercase tracking-wider text-muted-foreground font-label">
               <button
                 type="button"
                 onClick={() => setRoutinesOpen((open) => !open)}
@@ -560,7 +560,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                           </span>
                           {routine.managed && <ManagedLock label={managedByMessage(currentDatabase.dialect, t)} />}
                         </div>
-                        <div className="text-[10px] text-muted-foreground font-mono truncate">
+                        <div className="text-[0.625rem] text-muted-foreground font-mono truncate">
                           {[
                             routine.kind === 'procedure' ? t('shell.sidebar.procedureKind') : routine.returnType ?? '',
                             routine.language,
@@ -582,7 +582,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                   </div>
                 ))}
                 {filteredRoutines.length === 0 && (
-                  <div className="text-center py-3 px-4 text-[11px] text-muted-foreground">
+                  <div className="text-center py-3 px-4 text-[0.6875rem] text-muted-foreground">
                     {searchTerm ? t('shell.sidebar.noFunctionsSearch', { search: searchTerm }) : t('shell.sidebar.noFunctions')}
                   </div>
                 )}
@@ -610,7 +610,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
             >
               <LayoutDashboard className="w-4 h-4 shrink-0" />
               <span className="min-w-0 truncate">{t('shell.sidebar.overview')}</span>
-              <kbd className="ml-auto shrink-0 text-[10px] font-mono opacity-70">{PLATFORM_SHORTCUT}</kbd>
+              <kbd className="ml-auto shrink-0 text-[0.625rem] font-mono opacity-70">{PLATFORM_SHORTCUT}</kbd>
             </button>
           )}
         </div>

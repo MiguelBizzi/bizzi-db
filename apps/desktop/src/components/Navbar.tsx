@@ -87,7 +87,7 @@ function SwitcherFolderRow({
           <span className="truncate">{name}</span>
         </span>
         <span className="flex items-center gap-2 shrink-0">
-          <span className="text-[10px] text-muted-foreground font-mono">
+          <span className="text-[0.625rem] text-muted-foreground font-mono">
             {count}
           </span>
           <ChevronRight className="w-3 h-3 text-muted-foreground shrink-0" />
@@ -225,7 +225,7 @@ export const Navbar: React.FC<NavbarProps> = ({
               )}
               <ListChecks className="w-4 h-4 relative z-10" />
               {pendingCount > 0 && (
-                <span className="absolute -top-1 -right-1 z-10 min-w-4 h-4 px-1 rounded-full bg-amber-500 text-amber-950 text-[9px] font-bold flex items-center justify-center leading-none">
+                <span className="absolute -top-1 -right-1 z-10 min-w-4 h-4 px-1 rounded-full bg-amber-500 text-amber-950 text-[0.5625rem] font-bold flex items-center justify-center leading-none">
                   {pendingCount > 99 ? "99+" : pendingCount}
                 </span>
               )}
@@ -334,7 +334,7 @@ export const Navbar: React.FC<NavbarProps> = ({
               {switcher.open && (
                 <Popover origin="top" className="absolute top-full left-0 z-50 pt-1 w-64">
                   <div className="bg-popover border border-border rounded-xl shadow-2xl p-1.5">
-                    <div className="px-2 py-1 text-[10px] uppercase font-bold text-muted-foreground tracking-wider">
+                    <div className="px-2 py-1 text-[0.625rem] uppercase font-bold text-muted-foreground tracking-wider">
                       {t("shell.navbar.connections")}
                     </div>
                     {profiles.length === 0 && (
@@ -398,7 +398,7 @@ export const Navbar: React.FC<NavbarProps> = ({
 
             {currentDatabase && (
               <span
-                className={`text-[10px] px-2 py-0.5 rounded-full font-bold uppercase tracking-wider border font-label ${getEnvBadgeColor(
+                className={`text-[0.625rem] px-2 py-0.5 rounded-full font-bold uppercase tracking-wider border font-label ${getEnvBadgeColor(
                   currentDatabase.environment,
                 )}`}
               >
@@ -414,13 +414,13 @@ export const Navbar: React.FC<NavbarProps> = ({
           type="button"
           onClick={onOpenCommandPalette}
           title={t("shell.navbar.openPalette", { shortcut: PALETTE_SHORTCUT })}
-          className="pressable hidden md:flex items-center justify-between w-80 px-3 py-1.5 rounded-lg bg-background hover:bg-muted border border-border text-muted-foreground hover:text-foreground transition-all text-xs cursor-pointer group shadow-inner"
+          className="pressable hidden md:flex items-center justify-between w-80 min-w-0 px-3 py-1.5 rounded-lg bg-background hover:bg-muted border border-border text-muted-foreground hover:text-foreground transition-all text-xs cursor-pointer group shadow-inner"
         >
-          <div className="flex items-center gap-2">
-            <Search className="w-3.5 h-3.5 text-muted-foreground group-hover:text-primary transition-colors" />
-            <span>{t("shell.navbar.searchPlaceholder")}</span>
+          <div className="flex items-center gap-2 min-w-0">
+            <Search className="w-3.5 h-3.5 shrink-0 text-muted-foreground group-hover:text-primary transition-colors" />
+            <span className="truncate">{t("shell.navbar.searchPlaceholder")}</span>
           </div>
-          <kbd className="px-1.5 py-0.5 text-[10px] font-mono bg-muted border border-border rounded text-muted-foreground">
+          <kbd className="px-1.5 py-0.5 text-[0.625rem] font-mono bg-muted border border-border rounded text-muted-foreground">
             {PALETTE_SHORTCUT}
           </kbd>
         </button>

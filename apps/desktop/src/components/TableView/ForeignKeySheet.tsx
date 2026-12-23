@@ -239,7 +239,7 @@ function ForeignKeySheetBody({
                 { table: qualifiedName }
               )}
             </h2>
-            <p className="text-[11px] text-muted-foreground font-mono truncate">
+            <p className="text-[0.6875rem] text-muted-foreground font-mono truncate">
               {sourceLabel} → {referencedTable.name}.{targetColumn}
               {currentValue !== null && currentValue !== '' && (
                 <> · {t('table.fkSheet.current', { value: currentValue })}</>
@@ -290,7 +290,7 @@ function ForeignKeySheetBody({
               <Filter className="w-3.5 h-3.5" />
               {t('table.fkSheet.filter')}
               {activeFilters.length > 0 && (
-                <span className="px-1.5 rounded-full bg-primary/20 text-[10px]">
+                <span className="px-1.5 rounded-full bg-primary/20 text-[0.625rem]">
                   {activeFilters.length}
                 </span>
               )}
@@ -319,7 +319,7 @@ function ForeignKeySheetBody({
               {activeFilters.map((filter) => (
                 <span
                   key={filter.id}
-                  className="inline-flex items-center gap-1 pl-2 pr-1 py-0.5 rounded-lg bg-muted border border-border text-[11px] font-mono text-foreground"
+                  className="inline-flex items-center gap-1 pl-2 pr-1 py-0.5 rounded-lg bg-muted border border-border text-[0.6875rem] font-mono text-foreground"
                 >
                   {serializeFilterExpression([filter], dialect)}
                   <button
@@ -356,7 +356,7 @@ function ForeignKeySheetBody({
                 {columns.map((column) => (
                   <th
                     key={column}
-                    className="px-3 py-2 text-left text-[10px] font-semibold uppercase tracking-wider text-muted-foreground whitespace-nowrap"
+                    className="px-3 py-2 text-left text-[0.625rem] font-semibold uppercase tracking-wider text-muted-foreground whitespace-nowrap"
                   >
                     <span className="inline-flex items-center gap-1">
                       {column === targetColumn && <Key className="w-3 h-3 text-amber-400" />}
@@ -415,7 +415,7 @@ function ForeignKeySheetBody({
           </table>
 
           {error && (
-            <div className="px-4 py-3 text-[11px] font-label text-rose-300">{error}</div>
+            <div className="px-4 py-3 text-[0.6875rem] font-label text-rose-300">{error}</div>
           )}
           {!error && !loading && rows.length === 0 && (
             <div className="px-4 py-10 text-center text-xs text-muted-foreground">
@@ -429,14 +429,14 @@ function ForeignKeySheetBody({
               type="button"
               onClick={loadMore}
               disabled={loading}
-              className="w-full py-2 text-[11px] font-medium text-primary hover:bg-accent disabled:opacity-50"
+              className="w-full py-2 text-[0.6875rem] font-medium text-primary hover:bg-accent disabled:opacity-50"
             >
               {loading ? t('table.fkSheet.loading') : t('table.fkSheet.loadMore')}
             </button>
           )}
         </div>
 
-        <footer className="flex items-center justify-between gap-3 px-4 py-2.5 border-t border-border bg-background/60 text-[10px] text-muted-foreground">
+        <footer className="flex items-center justify-between gap-3 px-4 py-2.5 border-t border-border bg-background/60 text-[0.625rem] text-muted-foreground">
           <span className="flex items-center gap-3 font-label">
             <span>{t('table.fkSheet.moveHint')}</span>
             <span>{t('table.fkSheet.chooseHint')}</span>

@@ -6,7 +6,7 @@ import type { DatabaseDialect, TableSchema } from "../../types";
 import { Switch } from "../ui/Switch";
 
 const PENDING_BADGE =
-  "px-1.5 py-0.5 rounded border text-[10px] font-label whitespace-nowrap bg-amber-500/10 text-amber-400 border-amber-500/30";
+  "px-1.5 py-0.5 rounded border text-[0.625rem] font-label whitespace-nowrap bg-amber-500/10 text-amber-400 border-amber-500/30";
 const SQL_TOKEN = { using: "USING", withCheck: "WITH CHECK", restrictive: "RESTRICTIVE" } as const;
 
 interface PoliciesPanelProps {
@@ -65,7 +65,7 @@ export function PoliciesPanel({ table, dialect, disabled, stagedChanges, onStage
           />
         </div>
         {staged?.warnings.map((warning) => (
-          <p key={warning} className="flex items-start gap-1.5 text-[11px] text-amber-300">
+          <p key={warning} className="flex items-start gap-1.5 text-[0.6875rem] text-amber-300">
             <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
             <span>{warning}</span>
           </p>
@@ -98,7 +98,7 @@ export function PoliciesPanel({ table, dialect, disabled, stagedChanges, onStage
                       <div className="flex items-center gap-1.5 flex-wrap">
                         <span className="font-bold text-foreground select-text">{policy.name}</span>
                         {!policy.permissive && (
-                          <span className="px-1.5 py-0.5 rounded border text-[10px] bg-purple-500/10 text-purple-400 border-purple-500/30">
+                          <span className="px-1.5 py-0.5 rounded border text-[0.625rem] bg-purple-500/10 text-purple-400 border-purple-500/30">
                             {SQL_TOKEN.restrictive}
                           </span>
                         )}

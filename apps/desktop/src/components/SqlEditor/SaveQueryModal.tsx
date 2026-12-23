@@ -101,7 +101,7 @@ export function SaveQueryModal({ sql, title, previewLabel, commentPrefix, onSave
                     key={tag}
                     type="button"
                     onClick={() => toggleSaveTag(tag)}
-                    className={`pressable px-2 py-1 rounded-md text-[11px] font-label border transition-colors ${
+                    className={`pressable px-2 py-1 rounded-md text-[0.6875rem] font-label border transition-colors ${
                       isSelected
                         ? 'bg-purple-600 text-white border-purple-500 font-semibold'
                         : 'bg-background text-muted-foreground border-border hover:border-primary/50'
@@ -139,7 +139,7 @@ export function SaveQueryModal({ sql, title, previewLabel, commentPrefix, onSave
 
           <div>
             <label className="block text-muted-foreground font-medium mb-1 font-label">{previewLabel}</label>
-            <div className="p-3 bg-background border border-border rounded-lg font-mono text-[11px] text-primary max-h-28 overflow-y-auto whitespace-pre-wrap">
+            <div className="p-3 bg-background border border-border rounded-lg font-mono text-[0.6875rem] text-primary max-h-28 overflow-y-auto whitespace-pre-wrap">
               {sql}
             </div>
           </div>

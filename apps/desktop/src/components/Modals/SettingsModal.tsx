@@ -127,7 +127,7 @@ const SettingsModalBody: React.FC<SettingsModalProps> = ({
           <div className="space-y-1.5">
             <label
               htmlFor="settings-keychain"
-              className="text-[10px] font-bold uppercase text-muted-foreground"
+              className="text-[0.625rem] font-bold uppercase text-muted-foreground"
             >
               {storeLabel}
             </label>
@@ -141,18 +141,18 @@ const SettingsModalBody: React.FC<SettingsModalProps> = ({
                 }}
               />
               <span
-                className={`font-bold uppercase text-[10px] ${
+                className={`font-bold uppercase text-[0.625rem] ${
                   keychainEnabled ? "text-primary" : "text-muted-foreground"
                 }`}
               >
                 {keychainEnabled ? t("settings.state.on") : t("settings.state.off")}
               </span>
             </div>
-            <p className="text-[10px] text-muted-foreground">
+            <p className="text-[0.625rem] text-muted-foreground">
               {t("settings.keychain.storedIn", { store: longStore })}
             </p>
             {keychainAvailable === false && !keychainEnabled && (
-              <p className="text-[10px] text-muted-foreground">
+              <p className="text-[0.625rem] text-muted-foreground">
                 {t("settings.keychain.notFound", { store: longStore })}
               </p>
             )}
@@ -168,7 +168,7 @@ const SettingsModalBody: React.FC<SettingsModalProps> = ({
           <div className="space-y-1.5">
             <label
               htmlFor="settings-language"
-              className="text-[10px] font-bold uppercase text-muted-foreground"
+              className="text-[0.625rem] font-bold uppercase text-muted-foreground"
             >
               {t("common.language.label")}
             </label>
@@ -184,7 +184,7 @@ const SettingsModalBody: React.FC<SettingsModalProps> = ({
           <div className="space-y-1.5">
             <label
               htmlFor="settings-motion"
-              className="text-[10px] font-bold uppercase text-muted-foreground"
+              className="text-[0.625rem] font-bold uppercase text-muted-foreground"
             >
               {t("settings.motion.label")}
             </label>
@@ -195,20 +195,20 @@ const SettingsModalBody: React.FC<SettingsModalProps> = ({
               options={motionOptions}
               onChange={onChangeMotionPreference}
             />
-            <p className="text-[10px] text-muted-foreground">
+            <p className="text-[0.625rem] text-muted-foreground">
               {t("settings.motion.description")}
             </p>
           </div>
 
           <div className="space-y-1.5 pt-1">
-            <span className="text-[10px] font-bold uppercase text-muted-foreground">
+            <span className="text-[0.625rem] font-bold uppercase text-muted-foreground">
               {t("settings.updates.title")}
             </span>
-            <p className="text-[10px] text-muted-foreground">
+            <p className="text-[0.625rem] text-muted-foreground">
               {t("settings.updates.version", { version: appVersion })}
             </p>
             <p
-              className={`text-[10px] ${
+              className={`text-[0.625rem] ${
                 updateStatus.phase === "error"
                   ? "text-amber-200"
                   : "text-muted-foreground"
@@ -220,7 +220,7 @@ const SettingsModalBody: React.FC<SettingsModalProps> = ({
               updateStatus.phase === "downloading" ||
               updateStatus.phase === "ready") &&
             updateStatus.notes ? (
-              <p className="text-[10px] text-muted-foreground whitespace-pre-wrap max-h-24 overflow-y-auto">
+              <p className="text-[0.625rem] text-muted-foreground whitespace-pre-wrap max-h-24 overflow-y-auto">
                 {updateStatus.notes}
               </p>
             ) : null}
@@ -231,7 +231,7 @@ const SettingsModalBody: React.FC<SettingsModalProps> = ({
                 onClick={() => {
                   void onCheckForUpdates();
                 }}
-                className="pressable h-9 px-3 rounded-xl border border-border bg-background font-bold uppercase text-[10px] hover:bg-accent disabled:opacity-50"
+                className="pressable h-9 px-3 rounded-xl border border-border bg-background font-bold uppercase text-[0.625rem] hover:bg-accent disabled:opacity-50"
               >
                 {updateStatus.phase === "error"
                   ? t("settings.updates.retry")
@@ -243,7 +243,7 @@ const SettingsModalBody: React.FC<SettingsModalProps> = ({
                 onClick={() => {
                   void onRestartToUpdate();
                 }}
-                className="pressable h-9 px-3 rounded-xl border border-border bg-primary text-primary-foreground font-bold uppercase text-[10px] hover:opacity-90 disabled:opacity-50 disabled:bg-background disabled:text-muted-foreground"
+                className="pressable h-9 px-3 rounded-xl border border-border bg-primary text-primary-foreground font-bold uppercase text-[0.625rem] hover:opacity-90 disabled:opacity-50 disabled:bg-background disabled:text-muted-foreground"
               >
                 {t("settings.updates.restart")}
               </button>

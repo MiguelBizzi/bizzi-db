@@ -316,7 +316,7 @@ export const TableToolbar: React.FC<TableToolbarProps> = ({
             <button
               type="button"
               onClick={addCondition}
-              className="pressable shrink-0 flex items-center gap-1 h-[30px] px-2.5 rounded-lg border border-border bg-card text-xs font-medium text-muted-foreground hover:bg-accent hover:text-foreground transition-colors"
+              className="pressable shrink-0 flex items-center gap-1 h-[1.875rem] px-2.5 rounded-lg border border-border bg-card text-xs font-medium text-muted-foreground hover:bg-accent hover:text-foreground transition-colors"
             >
               <Plus className="w-3 h-3" />
               <span>{t('table.toolbar.addCondition')}</span>
@@ -324,7 +324,7 @@ export const TableToolbar: React.FC<TableToolbarProps> = ({
           </div>
 
           {filters.length === 0 && (
-            <p className="text-[11px] text-muted-foreground">
+            <p className="text-[0.6875rem] text-muted-foreground">
               {rich(
                 'table.toolbar.conditionHint',
                 { code: (chunk) => <span className="font-mono">{chunk}</span> },

@@ -66,7 +66,7 @@ const Body: React.FC<CollectionActionModalProps> = ({ collection, action, onClos
           }}
           className="p-4 space-y-3"
         >
-          <div className="p-2.5 rounded-lg bg-rose-500/10 border border-rose-500/30 text-rose-200 text-[11px] font-label flex items-start gap-2">
+          <div className="p-2.5 rounded-lg bg-rose-500/10 border border-rose-500/30 text-rose-200 text-[0.6875rem] font-label flex items-start gap-2">
             <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
             <span>
               {copy.verb} <span className="font-mono font-bold">{collection.id}</span> {copy.effect} {copy.staged}
@@ -75,7 +75,7 @@ const Body: React.FC<CollectionActionModalProps> = ({ collection, action, onClos
           <div>
             <label
               htmlFor={copy.inputId}
-              className="block text-[10px] font-bold tracking-wide text-muted-foreground mb-1"
+              className="block text-[0.625rem] font-bold tracking-wide text-muted-foreground mb-1"
             >
               {rich(
                 'schema.typeToConfirm',
