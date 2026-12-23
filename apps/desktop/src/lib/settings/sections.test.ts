@@ -7,6 +7,10 @@ describe('settings sections', () => {
     expect(new Set(ids).size).toBe(ids.length);
   });
 
+  test('Settings opens on Themes', () => {
+    expect(SETTINGS_SECTIONS[0].id).toBe('themes');
+  });
+
   test('groups keep the registry order and hold every section once', () => {
     const groups = groupedSections();
     expect(groups.map(({ group }) => group)).toEqual(['personalize', 'application']);

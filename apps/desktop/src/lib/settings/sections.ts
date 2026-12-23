@@ -7,6 +7,7 @@ export interface SettingsSection {
 
 /** In sidebar order. Copy lives in `settings.sections.<id>` and `settings.groups.<group>`. */
 export const SETTINGS_SECTIONS: readonly SettingsSection[] = [
+  { id: 'themes', group: 'personalize' },
   { id: 'language', group: 'personalize' },
   { id: 'accessibility', group: 'personalize' },
   { id: 'security', group: 'application' },

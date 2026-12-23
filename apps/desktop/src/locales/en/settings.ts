@@ -27,6 +27,52 @@ export const settings = {
       description: 'The version you have and new releases.',
     },
   },
+  themes: {
+    mode: {
+      label: 'Mode',
+      light: 'Light',
+      dark: 'Dark',
+      system: 'Match system',
+      now: { light: 'Light right now', dark: 'Dark right now' },
+    },
+    theme: {
+      label: 'Theme',
+      description: 'Every theme has a light and a dark version.',
+    },
+    uiFont: {
+      label: 'Interface font',
+      description: 'Used for menus, buttons and text.',
+    },
+    uiSize: {
+      label: 'Interface size',
+      description: 'Scales text, icons and spacing together.',
+    },
+    codeFont: {
+      label: 'Code font',
+      description: 'Used in the SQL editor and for data.',
+    },
+    codeSize: {
+      label: 'Code and data size',
+      description: 'Text in the SQL editor and data grids.',
+    },
+    fonts: {
+      themeDefault: 'Theme default ({font})',
+      notInstalled: '{font} (not installed)',
+      bundled: 'Bundled',
+      installed: 'Installed',
+      unavailable: 'Installed fonts could not be read. The bundled fonts still work.',
+    },
+    size: {
+      smaller: 'Smaller',
+      larger: 'Larger',
+      reset: 'Reset to {size}',
+    },
+    sample: {
+      label: 'Sample',
+      heading: 'Orders this week',
+      text: 'Most orders were paid on the day they were placed. One is still waiting for payment.',
+    },
+  },
   state: {
     on: 'On',
     off: 'Off',

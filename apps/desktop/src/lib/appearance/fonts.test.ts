@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { BUNDLED_FONTS, fontOptions, fontStack, parseFontId } from './fonts';
+import { BUNDLED_FONTS, fontLabel, fontOptions, fontStack, optionsWithCurrent, parseFontId } from './fonts';
 import { PRESETS } from './presets';
 
 const APP = join(import.meta.dir, '..', '..', '..');
@@ -120,6 +120,28 @@ describe('fontOptions', () => {
     expect(installedLabels('ui')).toEqual(['Fira Code', 'Helvetica', 'Menlo']);
     expect(fontOptions('ui', installed).find((option) => option.label === 'Menlo')!.value).toBe('system:Menlo');
   });
+});
+
+describe('optionsWithCurrent', () => {
+  const options = fontOptions('ui', [{ family: 'Menlo', monospaced: true }]);
+
+  test('changes nothing while the theme font or a listed font is chosen', () => {
+    expect(optionsWithCurrent(options, null)).toEqual(options);
+    expect(optionsWithCurrent(options, 'inter')).toEqual(options);
+    expect(optionsWithCurrent(options, 'system:Menlo')).toEqual(options);
+  });
+
+  test('keeps a font that is no longer installed, marked as missing', () => {
+    expect(optionsWithCurrent(options, 'system:Gone Sans')).toEqual([
+      ...options,
+      { value: 'system:Gone Sans', label: 'Gone Sans', group: 'Installed', missing: true },
+    ]);
+  });
+});
+
+test('fontLabel names bundled and installed fonts', () => {
+  expect(fontLabel('ibm-plex-sans')).toBe('IBM Plex Sans');
+  expect(fontLabel('system:Menlo')).toBe('Menlo');
 });
 
 describe('the default stylesheet', () => {

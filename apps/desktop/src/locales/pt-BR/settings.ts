@@ -29,6 +29,52 @@ export const settings = {
       description: 'A versão instalada e as novas versões.',
     },
   },
+  themes: {
+    mode: {
+      label: 'Modo',
+      light: 'Claro',
+      dark: 'Escuro',
+      system: 'Seguir o sistema',
+      now: { light: 'Claro agora', dark: 'Escuro agora' },
+    },
+    theme: {
+      label: 'Tema',
+      description: 'Todo tema tem uma versão clara e uma escura.',
+    },
+    uiFont: {
+      label: 'Fonte da interface',
+      description: 'Usada em menus, botões e textos.',
+    },
+    uiSize: {
+      label: 'Tamanho da interface',
+      description: 'Ajusta textos, ícones e espaços em conjunto.',
+    },
+    codeFont: {
+      label: 'Fonte do código',
+      description: 'Usada no editor SQL e nos dados.',
+    },
+    codeSize: {
+      label: 'Tamanho do código e dos dados',
+      description: 'Texto do editor SQL e das grades de dados.',
+    },
+    fonts: {
+      themeDefault: 'Padrão do tema ({font})',
+      notInstalled: '{font} (não instalada)',
+      bundled: 'Incluídas no app',
+      installed: 'Instaladas',
+      unavailable: 'Não foi possível ler as fontes instaladas. As fontes incluídas no app continuam disponíveis.',
+    },
+    size: {
+      smaller: 'Diminuir',
+      larger: 'Aumentar',
+      reset: 'Voltar para {size}',
+    },
+    sample: {
+      label: 'Amostra',
+      heading: 'Pedidos desta semana',
+      text: 'A maioria dos pedidos foi paga no mesmo dia. Um ainda está com o pagamento pendente.',
+    },
+  },
   state: {
     on: 'Ativado',
     off: 'Desativado',

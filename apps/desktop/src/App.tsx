@@ -27,6 +27,7 @@ import { ActivityLogDrawer } from "./components/ActivityLog/ActivityLogDrawer";
 import { PendingChangesDrawer } from "./components/PendingChanges/PendingChangesDrawer";
 import { ConnectionModal } from "./components/Modals/ConnectionModal";
 import { SettingsPage } from "./components/Settings/SettingsPage";
+import { ThemesSection } from "./components/Settings/ThemesSection";
 import { LanguageSection } from "./components/Settings/LanguageSection";
 import { AccessibilitySection } from "./components/Settings/AccessibilitySection";
 import { SecuritySection } from "./components/Settings/SecuritySection";
@@ -3459,6 +3460,8 @@ export default function App() {
 
   const renderSettingsSection = (id: SettingsSectionId) => {
     switch (id) {
+      case "themes":
+        return <ThemesSection />;
       case "language":
         return <LanguageSection />;
       case "accessibility":

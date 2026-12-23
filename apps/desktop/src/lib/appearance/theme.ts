@@ -173,7 +173,9 @@ export function deriveTokens(palette: ThemePalette, mode: Mode): Record<Token, s
   ) as Record<Token, string>;
 }
 
-const STATUS_FAMILIES: Record<Status, readonly string[]> = {
+export type StatusFamily = 'emerald' | 'amber' | 'rose' | 'red' | 'sky' | 'blue' | 'purple' | 'indigo';
+
+const STATUS_FAMILIES: Record<Status, readonly StatusFamily[]> = {
   success: ['emerald'],
   warning: ['amber'],
   danger: ['rose', 'red'],
@@ -202,17 +204,19 @@ const STATUS_RAMPS: Record<Mode, Shade[]> = {
   ],
 };
 
+export function statusRamp(family: StatusFamily, { c, h }: Pick<Oklch, 'c' | 'h'>, mode: Mode): Record<string, string> {
+  return Object.fromEntries(
+    STATUS_RAMPS[mode].map(([shade, l, chroma]) => [`--color-${family}-${shade}`, formatOklch({ l, c: chroma(c), h })])
+  );
+}
+
 export function statusVars(palette: ThemePalette, mode: Mode): Record<string, string> {
   const vars: Record<string, string> = {};
   for (const status of STATUS) {
     const override = palette.overrides?.[status];
     const base = override === undefined ? null : parseColor(override);
     if (!base) continue;
-    for (const family of STATUS_FAMILIES[status]) {
-      for (const [shade, l, chroma] of STATUS_RAMPS[mode]) {
-        vars[`--color-${family}-${shade}`] = formatOklch({ l, c: chroma(base.c), h: base.h });
-      }
-    }
+    for (const family of STATUS_FAMILIES[status]) Object.assign(vars, statusRamp(family, base, mode));
   }
   return vars;
 }

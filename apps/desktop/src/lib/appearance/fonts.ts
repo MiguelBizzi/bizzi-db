@@ -57,10 +57,20 @@ export function fontStack(id: string, role: FontRole): string {
   return `${quote(font.family)}, ${font.roles.includes('code') ? MONOSPACE : SANS_SERIF}`;
 }
 
-export function fontOptions(
-  role: FontRole,
-  installed: SystemFont[]
-): { value: string; label: string; group: 'Bundled' | 'Installed' }[] {
+export function fontLabel(id: string): string {
+  if (id.startsWith(SYSTEM_PREFIX)) return id.slice(SYSTEM_PREFIX.length);
+  return BUNDLED_FONTS.find((font) => font.id === id)?.label ?? id;
+}
+
+export interface FontOption {
+  value: string;
+  label: string;
+  group: 'Bundled' | 'Installed';
+  /** Chosen earlier, but not among the fonts found on this computer. */
+  missing?: true;
+}
+
+export function fontOptions(role: FontRole, installed: SystemFont[]): FontOption[] {
   const shipped = BUNDLED_FONTS.filter((font) => font.roles.includes(role));
   const taken = new Set(shipped.flatMap((font) => [font.label.toLowerCase(), font.family.toLowerCase()]));
   return [
@@ -74,4 +84,10 @@ export function fontOptions(
         group: 'Installed' as const,
       })),
   ];
+}
+
+/** Keeps the chosen font listed, or the select would show another one in its place. */
+export function optionsWithCurrent(options: FontOption[], current: string | null): FontOption[] {
+  if (current === null || options.some((option) => option.value === current)) return options;
+  return [...options, { value: current, label: fontLabel(current), group: 'Installed', missing: true }];
 }
