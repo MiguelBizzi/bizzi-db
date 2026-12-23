@@ -1,10 +1,14 @@
 import { describe, expect, test } from 'bun:test';
+import { readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { indexCss } from '../indexCss.testing';
 import { contrast, parseColor } from './color';
 import {
   ADVANCED_GROUPS,
   contrastWarnings,
   createCustomTheme,
   deleteTheme,
+  editKeyColor,
   isCustomTheme,
   KEY_TOKENS,
   newThemeId,
@@ -12,10 +16,13 @@ import {
   setKeyColor,
   setOverride,
   THEME_NAME_LENGTH,
+  UNDRAWN_TOKENS,
+  type ColorName,
+  type KeyColorEdit,
 } from './customThemes';
 import { DEFAULT_APPEARANCE, parseAppearance, type AppearancePreferences } from './preferences';
 import { PRESETS } from './presets';
-import { deriveTokens, KEY_COLORS, STATUS, TOKENS, type KeyColors, type Mode, type Theme, type Token } from './theme';
+import { deriveTokens, KEY_COLORS, STATUS, STATUS_FAMILIES, TOKENS, type KeyColors, type Mode, type Theme, type Token } from './theme';
 
 const MODES: Mode[] = ['light', 'dark'];
 const ID = 'custom-1';
@@ -113,6 +120,9 @@ describe('renameTheme', () => {
   });
 });
 
+// Tokens that move only when a key color crosses a contrast limit.
+const SNAPPED = /^syntax-|primary-foreground$|^secondary/;
+
 describe('setKeyColor', () => {
   test('changes one key of one mode', () => {
     const p = setKeyColor(copyOf('grove'), ID, 'dark', 'accent', '#ff8800');
@@ -129,7 +139,8 @@ describe('setKeyColor', () => {
       expectColor(tokens[token], '#2255cc');
     expect(contrast(oklch(tokens['primary-foreground']), oklch(tokens.primary))).toBeGreaterThan(4.5);
     expect(tokens.popover).toBe(before.popover);
-    expect(tokens.secondary).toBe(before.secondary);
+    expect(oklch(tokens.secondary).h).toBeCloseTo((oklch('#2255cc').h + 150) % 360, 0);
+    expect(tokens.accent).toBe(before.accent);
     expectStored(p);
   });
 
@@ -162,7 +173,7 @@ describe('setKeyColor', () => {
         return TOKENS.filter((token) => after[token] !== before[token]);
       });
       expect([name, changed.filter((token) => !(KEY_TOKENS[name] as readonly Token[]).includes(token))]).toEqual([name, []]);
-      const missed = KEY_TOKENS[name].filter((token) => !changed.includes(token) && !token.startsWith('syntax-') && !token.endsWith('primary-foreground'));
+      const missed = KEY_TOKENS[name].filter((token) => !changed.includes(token) && !SNAPPED.test(token));
       expect([name, missed]).toEqual([name, []]);
     }
   });
@@ -170,6 +181,64 @@ describe('setKeyColor', () => {
   test('the same color in another notation changes nothing', () => {
     const p = setKeyColor(copyOf('bizzi'), ID, 'light', 'background', '#ffffff');
     expect(p.customThemes).toEqual(copyOf('bizzi').customThemes);
+  });
+});
+
+describe('editKeyColor', () => {
+  type Step = [key: keyof KeyColors, value: string];
+  const drag = (from: AppearancePreferences, ...steps: Step[]) => {
+    let p = from;
+    let edit: KeyColorEdit | null = null;
+    for (const [key, value] of steps) ({ preferences: p, edit } = editKeyColor(p, ID, 'light', key, value, edit));
+    return { p, edit };
+  };
+  const bizzi = copyOf('bizzi');
+
+  test('a drag ends the same whichever colors it went through', () => {
+    const direct = drag(bizzi, ['surface', '#f6f6f6']).p;
+    // White is also the value of overrides that have nothing to do with Surface.
+    const through = drag(bizzi, ['surface', '#ffffff'], ['surface', '#f6f6f6']).p;
+    expect(through).toEqual(direct);
+    expect(themeIn(through).light.overrides!['sidebar-accent']).toBe('oklch(1 0 0)');
+    expectStored(through);
+  });
+
+  test('dragging back to where it began restores the theme', () => {
+    const start = themeIn(bizzi).light.key.surface;
+    expect(drag(bizzi, ['surface', '#ffffff'], ['surface', start]).p).toEqual(bizzi);
+  });
+
+  test('keeps what changed between two edits of the same color', () => {
+    const first = drag(bizzi, ['surface', '#ffffff']);
+    const pinned = setOverride(first.p, ID, 'light', 'popover', '#123456');
+    const { preferences } = editKeyColor(pinned, ID, 'light', 'surface', '#f6f6f6', first.edit);
+    expect(themeIn(preferences).light.overrides!.popover).toBe('#123456');
+    expect(themeIn(preferences).light.pinned).toEqual(['popover']);
+  });
+
+  test('another key or mode begins an edit of its own', () => {
+    const { p } = drag(bizzi, ['surface', '#ffffff'], ['accent', '#2255cc']);
+    expect(p).toEqual(setKeyColor(setKeyColor(bizzi, ID, 'light', 'surface', '#ffffff'), ID, 'light', 'accent', '#2255cc'));
+    const first = drag(bizzi, ['surface', '#ffffff']);
+    const dark = editKeyColor(first.p, ID, 'dark', 'surface', '#101010', first.edit).preferences;
+    expect(themeIn(dark).light).toEqual(themeIn(first.p).light);
+    expect(themeIn(dark).dark.key.surface).toBe('#101010');
+  });
+
+  test('two keys that share a value stay independent', () => {
+    const { p: shared } = drag(bizzi, ['surface', '#ffffff']);
+    const surfaceMoved = setKeyColor(shared, ID, 'light', 'surface', '#e0e8f0');
+    expect(tokensOf(surfaceMoved, 'light').background).toBe('oklch(1 0 0)');
+    expectColor(tokensOf(surfaceMoved, 'light').card, '#e0e8f0');
+    const backgroundMoved = setKeyColor(shared, ID, 'light', 'background', '#e0e8f0');
+    expectColor(tokensOf(backgroundMoved, 'light').background, '#e0e8f0');
+    for (const token of ['card', 'popover', 'sidebar'] as const) expectColor(tokensOf(backgroundMoved, 'light')[token], '#ffffff');
+  });
+
+  test('ignores invalid colors and presets, and keeps the edit', () => {
+    const { p, edit } = drag(bizzi, ['surface', '#ffffff']);
+    expect(editKeyColor(p, ID, 'light', 'surface', '#ff', edit)).toEqual({ preferences: p, edit });
+    expect(editKeyColor(p, 'grove', 'light', 'surface', '#ffffff', null).preferences).toBe(p);
   });
 });
 
@@ -259,9 +328,19 @@ describe('contrastWarnings', () => {
     expect(pairs(pinned, 'dark')).toEqual(['buttonOnAccent']);
   });
 
+  test('covers the secondary color of icons', () => {
+    const theme = themeIn(setOverride(copyOf('grove'), ID, 'dark', 'secondary', '#334433'));
+    expect(pairs(theme, 'dark')).toEqual(['secondaryOnBackground', 'secondaryOnSurface']);
+  });
+
+  test('says nothing about colors the app does not draw', () => {
+    const theme = themeIn(setOverride(copyOf('grove'), ID, 'dark', 'sidebar-primary', '#223322'));
+    expect(pairs(theme, 'dark')).toEqual([]);
+  });
+
   test('measures panels as they are drawn, not only the Surface key', () => {
     const theme = themeIn(setOverride(copyOf('grove'), ID, 'dark', 'popover', '#e0e0e0'));
-    expect(pairs(theme, 'dark')).toEqual(['textOnSurface', 'mutedOnSurface', 'accentOnSurface']);
+    expect(pairs(theme, 'dark')).toEqual(['textOnSurface', 'mutedOnSurface', 'accentOnSurface', 'secondaryOnSurface']);
   });
 
   test('groups SQL colors into one warning with the worst ratio', () => {
@@ -286,9 +365,51 @@ describe('contrastWarnings', () => {
   });
 });
 
-test('Advanced lists every color that is not a key color, once', () => {
-  const listed = ADVANCED_GROUPS.flatMap(({ colors }) => colors);
+describe('Advanced', () => {
+  const listed: ColorName[] = ADVANCED_GROUPS.flatMap(({ colors }) => [...colors]);
   const keys: string[] = ['background', 'foreground', 'muted-foreground', 'border', 'primary'];
-  expect([...listed].sort()).toEqual([...TOKENS, ...STATUS].filter((name) => !keys.includes(name)).sort());
-  expect(ADVANCED_GROUPS.map(({ id }) => id)).toEqual(['surfaces', 'text', 'controls', 'status', 'charts', 'sql']);
+
+  test('lists every color once, except the key colors and what the app never draws', () => {
+    const left = [...TOKENS, ...STATUS].filter((name) => !keys.includes(name) && !(UNDRAWN_TOKENS as readonly string[]).includes(name));
+    expect([...listed].sort()).toEqual(left.sort());
+    expect(ADVANCED_GROUPS.map(({ id }) => id)).toEqual(['surfaces', 'text', 'controls', 'status', 'sql']);
+  });
+
+  describe('against the source', () => {
+    const SRC = join(import.meta.dir, '..', '..');
+    // The Themes screen draws colors to preview them, which is no use to the rest of the app.
+    const SKIPPED = /\.test(ing)?\.tsx?$|^lib\/appearance\/|^locales\/|^components\/Settings\/themes\//;
+    const code = readdirSync(SRC, { recursive: true, encoding: 'utf8' })
+      .filter((file) => /\.tsx?$/.test(file) && !SKIPPED.test(file))
+      .map((file) => readFileSync(join(SRC, file), 'utf8'));
+    // Without the lines that only declare a color or name it for Tailwind.
+    const css = indexCss.replace(/^\s*--[\w-]+:[^;]*;/gm, '');
+    const source = [...code, css].join('\n').replace(/\/\*[\s\S]*?\*\/|(?<=^|\s)\/\/.*$/gm, '');
+    const UTILITY =
+      /^(?:bg|text|border(?:-[trblxyse])?|ring(?:-offset)?|outline|divide|fill|stroke|from|via|to|shadow|caret|accent|placeholder|decoration)-(.+)$/;
+    const drawn = new Set([
+      ...[...source.matchAll(/var\(--(?:color-)?([\w-]+)\)/g)].map(([, name]) => name),
+      ...[...new Set(source.match(/[\w-]+/g))].map((word) => word.match(UTILITY)?.[1]),
+    ]);
+    const isDrawn = (token: string) => drawn.has(token);
+
+    test('every token it lists is drawn', () => {
+      expect(listed.filter((name) => (TOKENS as readonly string[]).includes(name) && !isDrawn(name))).toEqual([]);
+    });
+
+    test('every status it lists is drawn', () => {
+      expect(STATUS.filter((status) => !STATUS_FAMILIES[status].some((family) => source.includes(`-${family}-`)))).toEqual([]);
+    });
+
+    test('nothing draws a token it leaves out', () => {
+      expect(UNDRAWN_TOKENS.filter(isDrawn)).toEqual([]);
+    });
+  });
+
+  test('stored overrides of the colors it leaves out still load and apply', () => {
+    for (const token of UNDRAWN_TOKENS) {
+      const p = parseAppearance(JSON.stringify(setOverride(copyOf('grove'), ID, 'dark', token, '#123456')));
+      expectColor(tokensOf(p, 'dark')[token], '#123456');
+    }
+  });
 });

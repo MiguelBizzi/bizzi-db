@@ -71,6 +71,16 @@ export function parseColor(value: string): Oklch | null {
   return color.l <= 1 && color.c <= MAX_CHROMA ? color : null;
 }
 
+/** Whether `text` can still become a hex color by typing on. */
+export function isHexStart(text: string): boolean {
+  return /^#?[\da-f]{0,6}$/i.test(text.trim());
+}
+
+/** Only all six digits count here: deleting `#1a7f5a` passes through `#1a7`, a color of its own. */
+export function hexWhileTyping(text: string): string | null {
+  return /^#?[\da-f]{6}$/i.test(text.trim()) ? parseHexInput(text) : null;
+}
+
 /** Reads a hex color as typed or pasted, with or without the `#`. */
 export function parseHexInput(text: string): string | null {
   const digits = text.trim().replace(/^#/, '');

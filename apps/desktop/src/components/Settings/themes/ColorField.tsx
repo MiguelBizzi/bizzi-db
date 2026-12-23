@@ -1,7 +1,7 @@
 import { useId, useRef, useState } from 'react';
 import { RotateCcw } from 'lucide-react';
 import { useI18n } from '../../../i18n';
-import { parseColor, parseHexInput, toHex } from '../../../lib/appearance/color';
+import { hexWhileTyping, isHexStart, parseColor, parseHexInput, toHex } from '../../../lib/appearance/color';
 
 interface ColorFieldProps {
   label: string;
@@ -21,19 +21,22 @@ export function ColorField({ label, value, onChange, onReset }: ColorFieldProps)
   const field = useRef<HTMLInputElement>(null);
   // What is being typed, which can differ from the color in use.
   const [draft, setDraft] = useState<string | null>(null);
-  const [checked, setChecked] = useState(false);
+  const [entered, setEntered] = useState(false);
 
   const hex = toHex(parseColor(value)!);
-  const invalid = checked && draft !== null;
+  const invalid = draft !== null && (entered || !isHexStart(draft));
 
   // A stored oklch value and its hex are the same color, so only a real change may replace it.
   const change = (next: string) => {
     if (next !== hex) onChange(next);
   };
 
-  const check = () => {
-    setChecked(true);
-    if (draft !== null && (draft.trim() === '' || parseHexInput(draft))) setDraft(null);
+  const applyDraft = (): boolean => {
+    const next = draft === null ? hex : parseHexInput(draft);
+    if (!next) return false;
+    change(next);
+    setDraft(null);
+    return true;
   };
 
   return (
@@ -82,13 +85,15 @@ export function ColorField({ label, value, onChange, onReset }: ColorFieldProps)
           onChange={(event) => {
             const text = event.target.value;
             setDraft(text);
-            setChecked(false);
-            const next = parseHexInput(text);
+            setEntered(false);
+            const next = hexWhileTyping(text);
             if (next) change(next);
           }}
-          onBlur={check}
+          onBlur={() => {
+            if (!applyDraft()) setDraft(null);
+          }}
           onKeyDown={(event) => {
-            if (event.key === 'Enter' && !event.nativeEvent.isComposing) check();
+            if (event.key === 'Enter' && !event.nativeEvent.isComposing) setEntered(!applyDraft());
           }}
           className={`h-7 w-20 shrink-0 rounded-lg border bg-background px-2 font-mono text-xs text-foreground focus:outline-none ${
             invalid ? 'border-rose-500' : 'border-border focus:border-primary'

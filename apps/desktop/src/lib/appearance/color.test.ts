@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { contrast, formatOklch, mix, parseColor, parseHexInput, readable, toHex, type Oklch } from './color';
+import { contrast, formatOklch, mix, parseColor, hexWhileTyping, isHexStart, parseHexInput, readable, toHex, type Oklch } from './color';
 
 const white: Oklch = { l: 1, c: 0, h: 0 };
 const black: Oklch = { l: 0, c: 0, h: 0 };
@@ -30,6 +30,23 @@ describe('parseHexInput', () => {
   test('rejects the rest', () => {
     for (const text of ['', '#', '#ab', '#abcd', '#abcde', '#abcdef0', '#ggg', 'red', 'oklch(0.5 0.1 200)'])
       expect(parseHexInput(text)).toBeNull();
+  });
+});
+
+describe('typing a hex color', () => {
+  test('deleting a color digit by digit and typing another applies only whole colors', () => {
+    const steps = ['#1a7f5', '#1a7f', '#1a7', '#1a', '#1', '#', '', '2', '22', '225', '2255', '2255c', '2255cc'];
+    expect(steps.map(hexWhileTyping).filter((hex) => hex !== null)).toEqual(['#2255cc']);
+  });
+
+  test('three digits count once the field is left', () => {
+    expect(hexWhileTyping('#1a7')).toBeNull();
+    expect(parseHexInput('#1a7')).toBe('#11aa77');
+  });
+
+  test('tells an unfinished color from one that cannot become valid', () => {
+    for (const text of ['', '#', '1a', ' #1a7f ', '#1a7f5a']) expect(isHexStart(text)).toBe(true);
+    for (const text of ['#1g', 'red', '##1', '#1a7f5a0', '#1a 7f']) expect(isHexStart(text)).toBe(false);
   });
 });
 

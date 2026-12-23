@@ -21,14 +21,20 @@ export type ColorName = Token | Status;
 
 /** The tokens `deriveTokens` computes from each key color, which a test keeps true. */
 export const KEY_TOKENS = {
-  background: ['background', 'secondary', 'muted', 'accent', 'sidebar-accent', ...TOKENS.filter((t) => t.startsWith('syntax-'))],
-  surface: ['card', 'popover', 'sidebar'],
+  background: [
+    'background',
+    'secondary',
+    'secondary-foreground',
+    'muted',
+    'accent',
+    'sidebar-accent',
+    ...TOKENS.filter((token) => token.startsWith('syntax-')),
+  ],
+  surface: ['card', 'popover', 'sidebar', 'secondary', 'secondary-foreground'],
   text: [
     'foreground',
     'card-foreground',
     'popover-foreground',
-    'secondary',
-    'secondary-foreground',
     'muted',
     'accent',
     'accent-foreground',
@@ -41,6 +47,8 @@ export const KEY_TOKENS = {
   accent: [
     'primary',
     'primary-foreground',
+    'secondary',
+    'secondary-foreground',
     'ring',
     'chart-1',
     'chart-2',
@@ -52,38 +60,36 @@ export const KEY_TOKENS = {
   ],
 } as const satisfies Record<keyof KeyColors, readonly Token[]>;
 
-/** Every color a theme can set besides its six key colors. */
+/** Set by themes, but nothing in the app draws them yet. A test compares this with the source. */
+export const UNDRAWN_TOKENS = [
+  'secondary-foreground',
+  'destructive-foreground',
+  'chart-1',
+  'chart-2',
+  'chart-4',
+  'chart-5',
+  'sidebar-primary',
+  'sidebar-primary-foreground',
+  'sidebar-accent',
+  'sidebar-accent-foreground',
+  'sidebar-ring',
+] as const satisfies readonly Token[];
+
+/** The drawn colors a theme can set besides its six key colors. */
 export const ADVANCED_GROUPS = [
-  { id: 'surfaces', colors: ['card', 'popover', 'muted', 'sidebar', 'sidebar-accent', 'sidebar-border'] },
+  { id: 'surfaces', colors: ['card', 'popover', 'muted', 'sidebar', 'sidebar-border'] },
   {
     id: 'text',
-    colors: [
-      'card-foreground',
-      'popover-foreground',
-      'accent-foreground',
-      'sidebar-foreground',
-      'sidebar-accent-foreground',
-    ],
+    colors: ['card-foreground', 'popover-foreground', 'accent-foreground', 'sidebar-foreground'],
   },
   {
     id: 'controls',
-    colors: [
-      'primary-foreground',
-      'secondary',
-      'secondary-foreground',
-      'accent',
-      'input',
-      'ring',
-      'sidebar-primary',
-      'sidebar-primary-foreground',
-      'sidebar-ring',
-    ],
+    colors: ['primary-foreground', 'secondary', 'accent', 'input', 'ring', 'chart-3'],
   },
   {
     id: 'status',
-    colors: ['success', 'warning', 'danger', 'info', 'special', 'destructive', 'destructive-foreground'],
+    colors: ['success', 'warning', 'danger', 'info', 'special', 'destructive'],
   },
-  { id: 'charts', colors: ['chart-1', 'chart-2', 'chart-3', 'chart-4', 'chart-5'] },
   {
     id: 'sql',
     colors: [
@@ -172,26 +178,57 @@ export function renameTheme(p: AppearancePreferences, id: string, name: string):
 
 /**
  * Also drops the overrides a copied theme brought along for colors that should now follow this key:
- * those derived from it, and those that were set to its old value.
+ * those derived from it, and those that were set to its old value. `start` is the palette the change
+ * is made to, when not the current one.
  */
 export function setKeyColor(
   p: AppearancePreferences,
   id: string,
   mode: Mode,
   key: keyof KeyColors,
-  value: string
+  value: string,
+  start?: ThemePalette
 ): AppearancePreferences {
   if (parseColor(value) === null) return p;
   return editTheme(p, id, (theme) => {
-    const palette = theme[mode];
+    const palette = start ?? theme[mode];
     const old = palette.key[key];
-    if (sameColor(old, value)) return theme;
+    if (sameColor(old, value)) return palette === theme[mode] ? theme : { ...theme, [mode]: palette };
     const pinned = palette.pinned ?? [];
     const derived: readonly ColorName[] = KEY_TOKENS[key];
     const keep = (name: ColorName, color: string) =>
       pinned.includes(name) || (!derived.includes(name) && !sameColor(color, old));
     return { ...theme, [mode]: buildPalette({ ...palette.key, [key]: value }, palette.overrides, pinned, keep) };
   });
+}
+
+export interface KeyColorEdit {
+  key: keyof KeyColors;
+  start: ThemePalette;
+  last: ThemePalette;
+}
+
+/**
+ * `setKeyColor` for a run of changes to one key, such as a drag. Each one is made to the palette the
+ * run began with, so the colors passed on the way leave no trace. Any other change to the palette
+ * begins a new run.
+ */
+export function editKeyColor(
+  p: AppearancePreferences,
+  id: string,
+  mode: Mode,
+  key: keyof KeyColors,
+  value: string,
+  previous: KeyColorEdit | null
+): { preferences: AppearancePreferences; edit: KeyColorEdit | null } {
+  const paletteIn = (preferences: AppearancePreferences) =>
+    preferences.customThemes.find((theme) => theme.id === id)?.[mode];
+  const current = paletteIn(p);
+  if (!current) return { preferences: p, edit: previous };
+  const start = previous?.key === key && previous.last === current ? previous.start : current;
+  const preferences = setKeyColor(p, id, mode, key, value, start);
+  if (preferences === p) return { preferences, edit: previous };
+  return { preferences, edit: { key, start, last: paletteIn(preferences)! } };
 }
 
 /** Pins a color, or with `null` lets it follow the key colors again. */
@@ -241,11 +278,10 @@ const CONTRAST_PAIRS = {
   mutedOnBackground: [['muted-foreground', 'background']],
   mutedOnSurface: onSurfaces('muted-foreground'),
   accentOnBackground: [['primary', 'background']],
-  accentOnSurface: [...onSurfaces('primary'), ['sidebar-primary', 'sidebar']],
-  buttonOnAccent: [
-    ['primary-foreground', 'primary'],
-    ['sidebar-primary-foreground', 'sidebar-primary'],
-  ],
+  accentOnSurface: onSurfaces('primary'),
+  buttonOnAccent: [['primary-foreground', 'primary']],
+  secondaryOnBackground: [['secondary', 'background']],
+  secondaryOnSurface: onSurfaces('secondary'),
   sqlOnBackground: ADVANCED_GROUPS.find(({ id }) => id === 'sql')!.colors.map((token) => [token as Token, 'background']),
 } satisfies Record<string, readonly TokenPair[]>;
 

@@ -45,10 +45,13 @@ test('Bizzi overrides only what differs from the derived value', () => {
   for (const mode of MODES) {
     const { key, overrides = {} } = preset('bizzi')[mode];
     const derived = deriveTokens({ key }, mode);
-    for (const [token, value] of Object.entries(overrides))
+    for (const [token, value] of Object.entries(overrides)) {
+      // Follows the overridden `secondary`, and only happens to match what the derived one would get.
+      if (token === 'secondary-foreground') continue;
       expect(`${token} ${parseColor(value!)!.l} ${parseColor(value!)!.c} ${parseColor(value!)!.h}`).not.toBe(
         `${token} ${parseColor(derived[token as Token])!.l} ${parseColor(derived[token as Token])!.c} ${parseColor(derived[token as Token])!.h}`
       );
+    }
   }
 });
 
@@ -73,8 +76,8 @@ describe.each(cases)('%s %s', (_name, mode, palette) => {
     expectRatio('text', parseColor(palette.key.text)!, background, 7);
   });
 
-  test('muted, accent and destructive text reach 4.5:1 on background and surface', () => {
-    for (const token of ['muted-foreground', 'primary', 'destructive'] as const) {
+  test('muted, accent, secondary and destructive text reach 4.5:1 on background and surface', () => {
+    for (const token of ['muted-foreground', 'primary', 'secondary', 'destructive'] as const) {
       expectRatio(`${token} on background`, color(token), background, 4.5);
       expectRatio(`${token} on surface`, color(token), surface, 4.5);
     }
@@ -87,6 +90,7 @@ describe.each(cases)('%s %s', (_name, mode, palette) => {
 
   test('filled controls keep their labels readable', () => {
     expectRatio('primary-foreground', color('primary-foreground'), color('primary'), 4.5);
+    expectRatio('secondary-foreground', color('secondary-foreground'), color('secondary'), 4.5);
     expectRatio('accent-foreground', color('accent-foreground'), color('accent'), 4.5);
   });
 

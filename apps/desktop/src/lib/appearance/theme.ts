@@ -104,8 +104,11 @@ const DESTRUCTIVE: Record<Mode, { fill: Oklch; text: Oklch }> = {
   dark: { fill: { l: 0.7, c: 0.18, h: 25 }, text: { l: 0.16, c: 0, h: 0 } },
 };
 
-const ON_ACCENT_LIGHT: Oklch = { l: 1, c: 0, h: 0 };
-const ON_ACCENT_DARK: Oklch = { l: 0.16, c: 0, h: 0 };
+const LIGHT_TEXT: Oklch = { l: 1, c: 0, h: 0 };
+const DARK_TEXT: Oklch = { l: 0.16, c: 0, h: 0 };
+
+const textOn = (fill: Oklch): Oklch =>
+  contrast(LIGHT_TEXT, fill) >= contrast(DARK_TEXT, fill) ? LIGHT_TEXT : DARK_TEXT;
 
 export function deriveTokens(palette: ThemePalette, mode: Mode): Record<Token, string> {
   const key = (name: keyof KeyColors) => parseColor(palette.key[name])!;
@@ -116,13 +119,18 @@ export function deriveTokens(palette: ThemePalette, mode: Mode): Record<Token, s
   const border = key('border');
   const accent = key('accent');
 
-  const onAccent =
-    contrast(ON_ACCENT_LIGHT, accent) >= contrast(ON_ACCENT_DARK, accent) ? ON_ACCENT_LIGHT : ON_ACCENT_DARK;
+  const onAccent = textOn(accent);
   const raised = mix(background, text, 0.12);
   const series = (turn: number): Oklch => ({
     l: mode === 'light' ? 0.55 : 0.72,
     c: Math.max(accent.c, 0.08),
     h: (accent.h + turn) % 360,
+  });
+  // Drawn as icons and thin lines, never as a fill.
+  const secondary = [background, surface].reduce((color, on) => readable(color, on, 4.5), {
+    l: mode === 'light' ? 0.55 : 0.72,
+    c: 0.35 * accent.c,
+    h: (accent.h + 150) % 360,
   });
   const syntax = Object.fromEntries(
     Object.entries(SYNTAX[mode]).map(([token, color]) => [token, readable(color, background, 4.5)])
@@ -137,8 +145,8 @@ export function deriveTokens(palette: ThemePalette, mode: Mode): Record<Token, s
     'popover-foreground': text,
     primary: accent,
     'primary-foreground': onAccent,
-    secondary: raised,
-    'secondary-foreground': text,
+    secondary,
+    'secondary-foreground': textOn(secondary),
     muted: mix(background, text, 0.07),
     'muted-foreground': mutedText,
     accent: raised,

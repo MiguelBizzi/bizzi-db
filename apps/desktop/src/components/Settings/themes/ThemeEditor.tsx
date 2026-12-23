@@ -6,11 +6,12 @@ import { flushAppearance, setPreviewMode, updateAppearance, useAppearance } from
 import {
   ADVANCED_GROUPS,
   contrastWarnings,
+  editKeyColor,
   renameTheme,
-  setKeyColor,
   setOverride,
   THEME_NAME_LENGTH,
   type ColorName,
+  type KeyColorEdit,
 } from '../../../lib/appearance/customThemes';
 import type { AppearancePreferences } from '../../../lib/appearance/preferences';
 import { statusColor } from '../../../lib/appearance/preview';
@@ -18,6 +19,7 @@ import {
   deriveTokens,
   KEY_COLORS,
   STATUS,
+  type KeyColors,
   type Mode,
   type Status,
   type Theme,
@@ -197,6 +199,14 @@ export function ThemeEditor({ theme, onBack, onDelete }: ThemeEditorProps) {
   const nameId = useId();
   const back = useRef<HTMLButtonElement>(null);
   const openedIn = useRef(mode);
+  const keyColorEdit = useRef<KeyColorEdit | null>(null);
+
+  const changeKeyColor = (key: keyof KeyColors, hex: string) =>
+    edit((current) => {
+      const next = editKeyColor(current, theme.id, mode, key, hex, keyColorEdit.current);
+      keyColorEdit.current = next.edit;
+      return next.preferences;
+    });
 
   useLayoutEffect(() => {
     back.current?.focus({ preventScroll: true });
@@ -247,7 +257,7 @@ export function ThemeEditor({ theme, onBack, onDelete }: ThemeEditorProps) {
               key={`${mode}-${key}`}
               label={t(`settings.themes.editor.keys.${key}`)}
               value={theme[mode].key[key]}
-              onChange={(hex) => edit((current) => setKeyColor(current, theme.id, mode, key, hex))}
+              onChange={(hex) => changeKeyColor(key, hex)}
             />
           ))}
         </div>
