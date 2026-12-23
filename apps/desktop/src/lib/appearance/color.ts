@@ -16,6 +16,7 @@ const HEX = /^#([\da-f]{3}|[\da-f]{6})$/i;
 const OKLCH = /^oklch\(\s*(\d*\.?\d+)\s+(\d*\.?\d+)\s+(\d*\.?\d+)\s*\)$/i;
 // Below this chroma the hue is rounding noise from the conversion.
 const GRAY_CHROMA = 1e-4;
+const MAX_CHROMA = 0.5;
 
 const clamp = (value: number) => Math.min(1, Math.max(0, value));
 const round = (value: number) => Math.round(value * 1e4) / 1e4;
@@ -65,7 +66,9 @@ export function parseColor(value: string): Oklch | null {
     return fromLinearRgb([channel(0), channel(2), channel(4)]);
   }
   const match = OKLCH.exec(value);
-  return match ? { l: Number(match[1]), c: Number(match[2]), h: Number(match[3]) } : null;
+  if (!match) return null;
+  const color = { l: Number(match[1]), c: Number(match[2]), h: Number(match[3]) };
+  return color.l <= 1 && color.c <= MAX_CHROMA ? color : null;
 }
 
 export function formatOklch({ l, c, h }: Oklch): string {

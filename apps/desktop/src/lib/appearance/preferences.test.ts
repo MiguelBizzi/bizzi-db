@@ -1,0 +1,173 @@
+import { describe, expect, test } from 'bun:test';
+import {
+  CODE_SIZE,
+  DEFAULT_APPEARANCE,
+  findTheme,
+  parseAppearance,
+  resolveAppearance,
+  resolveMode,
+  UI_SIZE,
+} from './preferences';
+import { PRESETS } from './presets';
+import type { Theme } from './theme';
+
+const grove = PRESETS.find((theme) => theme.id === 'grove')!;
+
+function custom(id: string, patch: Partial<Theme> = {}): Theme {
+  return { ...structuredClone(grove), id, name: `Mine ${id}`, ...patch };
+}
+
+function parse(value: Record<string, unknown>) {
+  return parseAppearance(JSON.stringify(value));
+}
+
+const parseThemes = (...customThemes: unknown[]) => parse({ customThemes }).customThemes;
+
+describe('parseAppearance', () => {
+  test.each([null, '{', '[]', '"dark"', 'null', '{"mode":7}'])('%p gives the defaults', (raw) => {
+    expect(parseAppearance(raw)).toEqual(DEFAULT_APPEARANCE);
+  });
+
+  test('has the agreed defaults', () => {
+    expect(DEFAULT_APPEARANCE).toEqual({
+      mode: 'dark',
+      themeId: 'bizzi',
+      customThemes: [],
+      uiFont: null,
+      codeFont: null,
+      uiSize: 12,
+      codeSize: 12,
+    });
+    expect(UI_SIZE).toEqual({ min: 11, max: 16, default: 12 });
+    expect(CODE_SIZE).toEqual({ min: 10, max: 20, default: 12 });
+  });
+
+  test('keeps good values', () => {
+    const stored = {
+      mode: 'system',
+      themeId: 'mine',
+      customThemes: [custom('mine')],
+      uiFont: 'inter',
+      codeFont: 'system:Menlo',
+      uiSize: 14,
+      codeSize: 18,
+    };
+    expect(parse(stored)).toEqual(stored as never);
+  });
+
+  test('keeps the good fields beside bad ones', () => {
+    const parsed = parse({ mode: 'sepia', themeId: 'grove', uiFont: 3, codeFont: '', customThemes: 'x' });
+    expect(parsed).toEqual({ ...DEFAULT_APPEARANCE, themeId: 'grove' });
+  });
+
+  test('clamps sizes and rejects sizes that are not numbers', () => {
+    expect(parse({ uiSize: 400 }).uiSize).toBe(16);
+    expect(parse({ uiSize: 1 }).uiSize).toBe(11);
+    expect(parse({ uiSize: '12' }).uiSize).toBe(12);
+    expect(parse({ uiSize: 13.4 }).uiSize).toBe(13);
+    expect(parse({ codeSize: 400 }).codeSize).toBe(20);
+    expect(parse({ codeSize: 1 }).codeSize).toBe(10);
+  });
+
+  test('drops a malformed theme and keeps its neighbor', () => {
+    const broken = [
+      null,
+      7,
+      {},
+      custom(''),
+      custom('a', { name: '  ' }),
+      custom('b', { name: 4 as never }),
+      custom('c', { light: undefined }),
+      custom('d', { dark: { key: null as never } }),
+    ];
+    expect(parseThemes(...broken, custom('ok'))).toEqual([custom('ok')]);
+  });
+
+  test('drops a theme with a key color parseColor rejects', () => {
+    for (const bad of ['red', 'oklch(99 9 0)', 'oklch(0.5 0.1 30); } body {', 5]) {
+      const theme = custom('bad');
+      theme.dark.key.accent = bad as never;
+      expect(parseThemes(theme, custom('ok'))).toEqual([custom('ok')]);
+    }
+    const missing = custom('bad');
+    delete (missing.light.key as Partial<Theme['light']['key']>).border;
+    expect(parseThemes(missing)).toEqual([]);
+  });
+
+  test('drops only the invalid override and pinned entries', () => {
+    const theme = custom('mine');
+    theme.dark.overrides = {
+      card: 'oklch(0.3 0 0)',
+      danger: '#ff0000',
+      popover: 'url(x)',
+      ring: 3,
+      nonsense: 'oklch(0.3 0 0)',
+    } as never;
+    theme.dark.pinned = ['card', 'nonsense', 4, 'danger', 'card'] as never;
+    theme.light.overrides = 'x' as never;
+    theme.light.pinned = {} as never;
+
+    const [parsed] = parseThemes(theme);
+
+    expect(parsed!.dark.overrides).toEqual({ card: 'oklch(0.3 0 0)', danger: '#ff0000' });
+    expect(parsed!.dark.pinned).toEqual(['card', 'danger']);
+    expect(parsed!.light).toEqual({ key: grove.light.key });
+  });
+
+  test('replaces bad font fields with the default theme fonts', () => {
+    const [partly] = parseThemes(custom('a', { fonts: { sans: 'inter', mono: 2, label: 'serif' } as never }));
+    expect(partly!.fonts).toEqual({ sans: 'inter', mono: 'jetbrains-mono', label: 'mono' });
+    const [none] = parseThemes(custom('b', { fonts: undefined }));
+    expect(none!.fonts).toEqual(PRESETS[0]!.fonts);
+  });
+
+  test('drops unknown properties', () => {
+    const theme = { ...custom('mine'), extra: 'x' };
+    expect(parseThemes(theme)).toEqual([custom('mine')]);
+  });
+
+  test('drops a custom theme that uses a preset id', () => {
+    expect(parseThemes(custom('grove'), custom('bizzi'), custom('ok'))).toEqual([custom('ok')]);
+  });
+
+  test('keeps the first of two custom themes with one id', () => {
+    const first = custom('mine', { name: 'First' });
+    expect(parseThemes(first, custom('mine', { name: 'Second' }))).toEqual([first]);
+  });
+});
+
+describe('findTheme', () => {
+  test('finds presets and custom themes, and falls back to Bizzi', () => {
+    const prefs = { ...DEFAULT_APPEARANCE, customThemes: [custom('mine')] };
+    expect(findTheme({ ...prefs, themeId: 'grove' })).toBe(grove);
+    expect(findTheme({ ...prefs, themeId: 'mine' }).name).toBe('Mine mine');
+    expect(findTheme({ ...prefs, themeId: 'gone' }).id).toBe('bizzi');
+  });
+});
+
+test('resolveMode follows the system only when asked', () => {
+  expect(resolveMode('system', true)).toBe('dark');
+  expect(resolveMode('system', false)).toBe('light');
+  expect(resolveMode('light', true)).toBe('light');
+  expect(resolveMode('dark', false)).toBe('dark');
+});
+
+describe('resolveAppearance', () => {
+  test.each(['light', 'dark'] as const)('writes nothing for the defaults in %s', (mode) => {
+    expect(resolveAppearance(DEFAULT_APPEARANCE, mode)).toEqual({ mode, vars: {} });
+  });
+
+  test('writes the tokens of another theme', () => {
+    const { vars } = resolveAppearance({ ...DEFAULT_APPEARANCE, themeId: 'grove' }, 'dark');
+    expect(vars['--background']).toBe('oklch(0.215 0.014 155)');
+    expect(vars['--syntax-comment']).toBeDefined();
+  });
+
+  test('writes status ramps only when a theme overrides a status', () => {
+    const theme = custom('mine');
+    theme.dark.overrides = { danger: 'oklch(0.6 0.2 20)' };
+    const prefs = { ...DEFAULT_APPEARANCE, customThemes: [theme], themeId: 'mine' };
+    expect(resolveAppearance(prefs, 'dark').vars['--color-rose-200']).toBe('oklch(0.9 0.09 20)');
+    expect(resolveAppearance(prefs, 'light').vars['--color-rose-200']).toBeUndefined();
+  });
+});

@@ -3,6 +3,7 @@
 @custom-variant dark (&:is(.dark *));
 
 :root {
+  color-scheme: light;
   --background: oklch(1 0 0);
   --foreground: oklch(0.2101 0.0318 264.6645);
   --card: oklch(1 0 0);
@@ -77,6 +78,7 @@
 }
 
 .dark {
+  color-scheme: dark;
   --background: oklch(0.1797 0.0043 308.1928);
   --foreground: oklch(0.8109 0 0);
   --card: oklch(0.1822 0 0);
@@ -140,6 +142,58 @@
   --syntax-operator: oklch(0.74 0.03 260);
   --syntax-punctuation: oklch(0.68 0.01 260);
   --syntax-comment: oklch(0.64 0.02 260);
+}
+
+/* Status classes were picked for a dark background. Unlayered, to win over Tailwind's palette. */
+:root:not(.dark) {
+  --color-amber-200: oklch(0.38 0.096 75);
+  --color-amber-300: oklch(0.43 0.12 75);
+  --color-amber-400: oklch(0.48 0.12 75);
+  --color-amber-500: oklch(0.51 0.12 75);
+  --color-amber-600: oklch(0.5 0.12 75);
+  --color-amber-950: oklch(0.985 0.015 75);
+  --color-emerald-200: oklch(0.38 0.096 160);
+  --color-emerald-300: oklch(0.43 0.12 160);
+  --color-emerald-400: oklch(0.48 0.12 160);
+  --color-emerald-500: oklch(0.51 0.12 160);
+  --color-emerald-600: oklch(0.5 0.12 160);
+  --color-emerald-950: oklch(0.985 0.015 160);
+  --color-rose-200: oklch(0.38 0.144 16);
+  --color-rose-300: oklch(0.43 0.18 16);
+  --color-rose-400: oklch(0.48 0.18 16);
+  --color-rose-500: oklch(0.51 0.18 16);
+  --color-rose-600: oklch(0.5 0.18 16);
+  --color-rose-950: oklch(0.985 0.015 16);
+  --color-red-200: oklch(0.38 0.144 25);
+  --color-red-300: oklch(0.43 0.18 25);
+  --color-red-400: oklch(0.48 0.18 25);
+  --color-red-500: oklch(0.51 0.18 25);
+  --color-red-600: oklch(0.5 0.18 25);
+  --color-red-950: oklch(0.985 0.015 25);
+  --color-sky-200: oklch(0.38 0.096 240);
+  --color-sky-300: oklch(0.43 0.12 240);
+  --color-sky-400: oklch(0.48 0.12 240);
+  --color-sky-500: oklch(0.51 0.12 240);
+  --color-sky-600: oklch(0.5 0.12 240);
+  --color-sky-950: oklch(0.985 0.015 240);
+  --color-blue-200: oklch(0.38 0.12 255);
+  --color-blue-300: oklch(0.43 0.15 255);
+  --color-blue-400: oklch(0.48 0.15 255);
+  --color-blue-500: oklch(0.51 0.15 255);
+  --color-blue-600: oklch(0.5 0.15 255);
+  --color-blue-950: oklch(0.985 0.015 255);
+  --color-purple-200: oklch(0.38 0.144 303);
+  --color-purple-300: oklch(0.43 0.18 303);
+  --color-purple-400: oklch(0.48 0.18 303);
+  --color-purple-500: oklch(0.51 0.18 303);
+  --color-purple-600: oklch(0.5 0.18 303);
+  --color-purple-950: oklch(0.985 0.015 303);
+  --color-indigo-200: oklch(0.38 0.128 277);
+  --color-indigo-300: oklch(0.43 0.16 277);
+  --color-indigo-400: oklch(0.48 0.16 277);
+  --color-indigo-500: oklch(0.51 0.16 277);
+  --color-indigo-600: oklch(0.5 0.16 277);
+  --color-indigo-950: oklch(0.985 0.015 277);
 }
 
 @theme inline {
@@ -403,8 +457,8 @@
   background: conic-gradient(
     from var(--pending-angle),
     transparent 0%,
-    oklch(0.72 0.13 50) 16%,
-    oklch(0.87 0.09 68) 28%,
+    var(--primary) 16%,
+    var(--chart-3) 28%,
     transparent 46%
   );
   -webkit-mask:
@@ -414,6 +468,13 @@
   mask-composite: exclude;
   padding: 1.5px;
   animation: pending-border-spin 2.8s linear infinite;
+}
+
+[data-theme-switching],
+[data-theme-switching] *,
+[data-theme-switching] *::before,
+[data-theme-switching] *::after {
+  transition: none !important;
 }
 
 /* Number fields are typed, not stepped — hide increment/decrement chevrons. */

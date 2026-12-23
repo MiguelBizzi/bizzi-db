@@ -1,10 +1,9 @@
 import { describe, expect, test } from 'bun:test';
-import { readFileSync } from 'node:fs';
+import { cssVariables } from '../indexCss.testing';
 import { contrast, parseColor, type Oklch } from './color';
 import { DEFAULT_THEME_ID, PRESETS } from './presets';
 import { deriveTokens, statusVars, TOKENS, type Mode, type Theme, type Token } from './theme';
 
-const css = readFileSync(new URL('../../index.css', import.meta.url), 'utf8');
 const MODES: Mode[] = ['light', 'dark'];
 
 function preset(id: string): Theme {
@@ -12,9 +11,7 @@ function preset(id: string): Theme {
 }
 
 function cssTokens(mode: Mode): Record<string, Oklch> {
-  const selector = mode === 'light' ? ':root' : '\\.dark';
-  const block = css.match(new RegExp(`${selector}\\s*\\{([^}]*)\\}`))![1]!;
-  const declared = Object.fromEntries([...block.matchAll(/--([\w-]+):\s*([^;]+);/g)].map((m) => [m[1]!, m[2]!]));
+  const declared = cssVariables(mode === 'light' ? ':root' : '.dark');
   return Object.fromEntries(TOKENS.map((token) => [token, parseColor(declared[token]!)!]));
 }
 

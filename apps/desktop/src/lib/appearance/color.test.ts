@@ -77,3 +77,8 @@ describe('readable', () => {
     expect(readable({ l: 0.4, c: 0, h: 0 }, { l: 0.5, c: 0, h: 0 }, 21).l).toBe(0);
   });
 });
+
+test('rejects lightness and chroma no screen color has', () => {
+  for (const value of ['oklch(99 9 0)', 'oklch(1.01 0 0)', 'oklch(0.5 0.51 0)']) expect(parseColor(value)).toBeNull();
+  expect(parseColor('oklch(1 0.5 0)')).toEqual({ l: 1, c: 0.5, h: 0 });
+});

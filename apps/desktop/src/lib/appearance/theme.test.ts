@@ -1,9 +1,7 @@
 import { describe, expect, test } from 'bun:test';
-import { readFileSync } from 'node:fs';
+import { cssBlock } from '../indexCss.testing';
 import { contrast, parseColor } from './color';
 import { deriveTokens, STATUS, statusVars, TOKENS, type ThemePalette } from './theme';
-
-const css = readFileSync(new URL('../../index.css', import.meta.url), 'utf8');
 
 const palette: ThemePalette = {
   key: {
@@ -18,7 +16,7 @@ const palette: ThemePalette = {
 
 describe('TOKENS', () => {
   test.each([':root', '.dark'])('covers every color variable in %s', (selector) => {
-    const block = css.match(new RegExp(`${selector.replace('.', '\\.')}\\s*\\{([^}]*)\\}`))![1]!;
+    const block = cssBlock(selector);
     const colors = [...block.matchAll(/--([\w-]+):\s*(?:oklch\(|#|hsl\(|rgb\()/g)]
       .map((match) => match[1]!)
       .filter((name) => !name.startsWith('shadow'));

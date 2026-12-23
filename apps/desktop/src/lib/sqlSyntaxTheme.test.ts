@@ -1,10 +1,8 @@
 import { describe, expect, test } from 'bun:test';
-import { readFileSync } from 'node:fs';
 import { tags as t } from '@lezer/highlight';
-import { contrast, type Oklch } from './appearance/color';
+import { contrast, parseColor, type Oklch } from './appearance/color';
+import { cssVariables } from './indexCss.testing';
 import { documentHighlightStyle, sqlHighlightStyle, SYNTAX_RULES } from './sqlSyntaxTheme';
-
-const css = readFileSync(new URL('../index.css', import.meta.url), 'utf8');
 
 const TOKENS = [
   'keyword',
@@ -18,13 +16,11 @@ const TOKENS = [
 ] as const;
 
 function themeVars(selector: ':root' | '.dark'): Record<string, Oklch> {
-  const pattern = new RegExp(`${selector.replace('.', '\\.')}\\s*\\{([^}]*)\\}`);
-  const block = css.match(pattern)?.[1] ?? '';
-  const vars: Record<string, Oklch> = {};
-  for (const m of block.matchAll(/--([\w-]+):\s*oklch\(([\d.]+)\s+([\d.]+)\s+([\d.]+)\)/g)) {
-    vars[m[1]] = { l: Number(m[2]), c: Number(m[3]), h: Number(m[4]) };
-  }
-  return vars;
+  const colors = Object.entries(cssVariables(selector)).flatMap(([name, value]) => {
+    const color = parseColor(value);
+    return color ? [[name, color] as const] : [];
+  });
+  return Object.fromEntries(colors);
 }
 
 describe.each([':root', '.dark'] as const)('SQL syntax palette in %s', (selector) => {
