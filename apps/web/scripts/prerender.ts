@@ -1,10 +1,11 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { brotliCompressSync } from 'node:zlib';
 import { SUPPORTED_LOCALES } from '@db/i18n';
 import { CHANGELOG } from '../src/lib/changelog';
 import { SITE_ORIGIN } from '../src/lib/origin';
 import { PATHS } from '../vite/localizedPages';
-import { pageIssues } from './pageIssues';
+import { overBudget, pageIssues } from './pageIssues';
 import { robotsTxt, sitemapXml } from './seoFiles';
 
 // Bun 1.3.11 cannot load the production file of react-dom/server, and the development build renders the same HTML.
@@ -26,6 +27,11 @@ const problems = SUPPORTED_LOCALES.flatMap((locale) => {
 writeFileSync(join(DIST, 'robots.txt'), robotsTxt(SITE_ORIGIN));
 // Every release changes the page (version and changelog), so its date is when the content last changed.
 writeFileSync(join(DIST, 'sitemap.xml'), sitemapXml(SITE_ORIGIN, CHANGELOG[0]!.date));
+
+const entry = readFileSync(join(DIST, 'index.html'), 'utf8').match(/<script type="module"[^>]* src="\/([^"]+)"/)?.[1];
+if (!entry) throw new Error('prerender: the English page has no entry script');
+const entrySize = overBudget(brotliCompressSync(readFileSync(join(DIST, entry))).length);
+if (entrySize) problems.push(entrySize);
 
 if (problems.length > 0) {
   console.error(`The built pages have search problems:\n${problems.map((problem) => `- ${problem}`).join('\n')}`);

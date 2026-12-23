@@ -83,6 +83,14 @@ export function localizedHtml(html: string, locale: Locale, meta: PageMeta, orig
   return replaceRequired(out, '  </head>', `${pageTags(locale, origin)}${alternateLinks(origin)}  </head>`, 'the </head> insertion point');
 }
 
+// Without it the browser finds the font only after the stylesheet, and the text is drawn twice.
+export function withFontPreload(html: string, files: readonly string[]): string {
+  const font = files.find((file) => /geist-mono-latin-wght-normal-[\w-]+\.woff2$/.test(file));
+  if (!font) throw new Error('localizedPages: the build emitted no Latin Geist Mono font to preload');
+  const link = `    <link rel="preload" as="font" type="font/woff2" href="/${font}" crossorigin />\n`;
+  return replaceRequired(html, '  </head>', `${link}  </head>`, 'the </head> insertion point');
+}
+
 // Vite emits one index.html; the other locales are rewritten copies of it served at /<locale>/.
 export function localizedPages(origin: string): Plugin {
   return {
@@ -98,7 +106,7 @@ export function localizedPages(origin: string): Plugin {
       for (const locale of LOCALES) {
         let html: string;
         try {
-          html = localizedHtml(source, locale, PAGE_META[locale], origin);
+          html = localizedHtml(withFontPreload(source, Object.keys(bundle)), locale, PAGE_META[locale], origin);
         } catch (error) {
           this.error(error instanceof Error ? error.message : String(error));
         }

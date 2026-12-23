@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { pageIssues } from './pageIssues';
+import { overBudget, pageIssues } from './pageIssues';
 
 const EXPECTED = { url: 'https://x.test/es/', lang: 'es' };
 
@@ -16,6 +16,8 @@ const VALID = `<!doctype html>
     <link rel="alternate" hreflang="pt-BR" href="https://x.test/pt-BR/" />
     <link rel="alternate" hreflang="es" href="https://x.test/es/" />
     <link rel="alternate" hreflang="x-default" href="https://x.test/" />
+    <link rel="preload" as="font" type="font/woff2" href="/assets/mono.woff2" crossorigin />
+    <meta property="og:image" content="https://x.test/og.png" />
     <script type="application/ld+json">{"@context": "https://schema.org"}</script>
   </head>
   <body><div id="root"><h1>Hi</h1><p>LIKE '%NAME%'</p></div></body>
@@ -51,6 +53,15 @@ describe('pageIssues', () => {
     ['a long description', change('Short', 'a'.repeat(161)), /description/],
     ['no description', change('content="Short"', 'content=""'), /description/],
     ['noindex', change('<title>', '<meta name="robots" content="noindex" /><title>'), /noindex/],
+    [
+      'fonts from Google',
+      change('<title>', '<link href="https://fonts.googleapis.com/css2?family=X" rel="stylesheet" /><title>'),
+      /Google/,
+    ],
+    ['font files from Google', change('<title>', '<link href="https://fonts.gstatic.com" rel="preconnect" /><title>'), /Google/],
+    ['no font preload', change('rel="preload" as="font"', 'rel="prefetch" as="font"'), /preload/],
+    ['no share image', change('property="og:image"', 'property="og:x"'), /og:image/],
+    ['a relative share image', change('content="https://x.test/og.png"', 'content="/og.png"'), /og:image/],
     ['a leftover placeholder', change('<title>', '<meta property="og:url" content="%SITE_ORIGIN%/" /><title>'), /%SITE_ORIGIN%/],
   ])('reports %s', (_name, html, problem) => {
     const issues = pageIssues(html, EXPECTED);
@@ -58,4 +69,9 @@ describe('pageIssues', () => {
     expect(issues.length).toBeGreaterThanOrEqual(1);
     expect(issues[0]).toMatch(problem);
   });
+});
+
+test('limits the entry script', () => {
+  expect(overBudget(125_000)).toBeNull();
+  expect(overBudget(125_001)).toMatch(/125001.*125000/);
 });

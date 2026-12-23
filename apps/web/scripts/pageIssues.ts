@@ -19,6 +19,13 @@ function isValidJson(text: string): boolean {
   }
 }
 
+const ENTRY_JS_BUDGET = 125_000;
+
+export function overBudget(entryJsBytes: number): string | null {
+  if (entryJsBytes <= ENTRY_JS_BUDGET) return null;
+  return `the entry script is ${entryJsBytes} bytes with Brotli, over the budget of ${ENTRY_JS_BUDGET}`;
+}
+
 /** What would hurt this page in search results, most fundamental first; empty when nothing would. */
 export function pageIssues(html: string, expected: { url: string; lang: string }): string[] {
   const issues: string[] = [];
@@ -47,6 +54,12 @@ export function pageIssues(html: string, expected: { url: string; lang: string }
 
   const jsonLd = [...head.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)];
   if (jsonLd.length !== 1 || !isValidJson(jsonLd[0]![1]!)) issues.push('expected one JSON-LD script that parses');
+
+  if (/fonts\.(?:googleapis|gstatic)\.com/.test(html)) issues.push('the page loads fonts from Google');
+  if (!links.some((link) => link.rel === 'preload' && link.as === 'font')) issues.push('expected a font preload');
+
+  const image = metas.find((meta) => meta.property === 'og:image')?.content;
+  if (!image?.startsWith('https://')) issues.push(`expected an absolute og:image, found ${image ?? 'none'}`);
 
   const title = decode(head.match(/<title>([\s\S]*?)<\/title>/)?.[1] ?? '');
   if (title.length === 0 || title.length > 60) issues.push(`the title has ${title.length} characters, expected 1 to 60`);

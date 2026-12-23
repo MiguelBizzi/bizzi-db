@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { localizedHtml } from './localizedPages';
+import { localizedHtml, withFontPreload } from './localizedPages';
 import { REDIRECT_SCRIPT } from './redirectScript';
 import { meta as enMeta } from '../src/locales/en/meta';
 import { meta as ptBRMeta } from '../src/locales/pt-BR/meta';
@@ -121,5 +121,22 @@ describe('localizedHtml with unusual text', () => {
     expect(() => localizedHtml(source.replace('<html lang="en"', '<html'), 'es', esMeta, ORIGIN)).toThrow('<html lang');
     expect(() => localizedHtml(source.replaceAll(enMeta.description, 'x'), 'es', esMeta, ORIGIN)).toThrow('description');
     expect(() => localizedHtml(source.replace('  </head>', '</head>'), 'en', enMeta, ORIGIN)).toThrow('</head>');
+  });
+});
+
+describe('withFontPreload', () => {
+  test('preloads only the Latin body font', () => {
+    const html = withFontPreload(source, [
+      'assets/geist-mono-latin-ext-wght-normal-a.woff2',
+      'assets/geist-mono-latin-wght-normal-B_-1.woff2',
+      'assets/jetbrains-mono-latin-wght-normal-c.woff2',
+    ]);
+    expect(html.match(/rel="preload"[^>]*/g)).toEqual([
+      'rel="preload" as="font" type="font/woff2" href="/assets/geist-mono-latin-wght-normal-B_-1.woff2" crossorigin /',
+    ]);
+  });
+
+  test('throws when the font was not emitted', () => {
+    expect(() => withFontPreload(source, ['assets/index.js'])).toThrow('Geist Mono');
   });
 });
