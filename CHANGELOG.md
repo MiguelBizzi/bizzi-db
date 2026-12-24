@@ -4,18 +4,18 @@ All notable changes to Bizzi DB are recorded here. The format follows [Keep a Ch
 
 New entries go under `## [Unreleased]`; the release process moves them under a version heading. Write for people who use the app, not for people who read commits. Keep entries short and high level: see the [changelog rules](.claude/rules/changelog.md) and [RELEASING.md](RELEASING.md).
 
-## [Unreleased] - JSON tree editor
+## [Unreleased] - File import and JSON tree editor
 
-Work with JSON as a tree, and edit rows more safely.
+Import files, work with JSON as a tree, and edit rows more safely.
 
 ### New
+- Import CSV, JSON and NDJSON files into a table or collection (⌘O / Ctrl+O), or drop them on it.
 - Browse, search and edit JSON as a tree, on every database (⌘⇧J / Ctrl+Shift+J).
 
 ### Fixed
-- JSON columns on PostgreSQL and Supabase now open in the JSON editor.
 - Edits with a multi-column key no longer change other rows, and rows without a key are read-only.
 - Query columns that share a name now each show, copy and export their own value.
-- SQL Server keeps backslashes at line ends and counts a row added with your own identity value.
+- SQL Server: backslashes before line breaks are kept, and rows with your own ID are counted.
 - The Pending Changes button now shows on MongoDB connections.
 
 ## [0.1.33] - 2026-12-24 - Themes

@@ -50,6 +50,7 @@ The TypeScript side is the `DIALECTS` record in `packages/database`. `objectDdlF
 - `apps/desktop/src/lib/dialectBoundary.test.ts` — engine syntax and engine-name branches stay inside dialect modules.
 - `crates/core` — every registered engine round-trips through `dialect_str` / `parse_dialect`.
 - Unit tests for the splitter, paging, filters, values, and error mapping, with no server.
+- File import: teach `lib/import/convertCell.ts` the engine's column type names, add it to the fixtures in `lib/import/importSql.test.ts` (`UPDATE_IMPORT_SCRIPTS=1` rewrites `crates/core/tests/fixtures/import_scripts.json`), and run that script in an `import_script_round_trips` live test.
 - Ignored live tests in `crates/<engine>/tests` calling `db_core::conformance::assert_session`, plus the cases only this engine has. `bun run test:all` runs them.
 
 ## 4. Seed, CI, and the parity note

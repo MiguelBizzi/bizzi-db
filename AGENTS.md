@@ -10,6 +10,7 @@ Read this file before changing code. The same constraints are enforced by `.clau
 - Shell: Tauri 2.2 (`apps/desktop/src-tauri`, crate `db-desktop`). Bundle id `com.bizzidb.app` is locked; it is the app-data path, keychain service, and updater identity.
 - Engines: `db-core`, `db-postgres` (tokio-postgres), `db-mysql` (mysql_async), `db-mssql` (tiberius), `db-mongo` (mongodb driver), `db-supabase` (wraps `db-postgres`).
 - Local persistence: `db-storage` (rusqlite + keyring).
+- File import: `db-import` (CSV, JSON and NDJSON parsing; no Tauri, no database).
 - Shared TS packages: `@db/shared` (DTOs), `@db/database` (dialect modules), `@db/core` (IPC wrappers), `@db/storage` (saved-query IPC), `@db/i18n` (localization: English, Brazilian Portuguese, Spanish).
 - Marketing site: `apps/web`. It is not the product.
 - Tooling: Bun 1.3 workspaces, Turborepo, Rust 1.88, Cargo workspace. Versions in the root `package.json`, `[workspace.package]` in `Cargo.toml`, and `apps/desktop/src-tauri/tauri.conf.json` move together (currently 0.1.31).
@@ -26,10 +27,12 @@ apps/desktop/src/lib/ddl/         SQL the app builds, split by engine (postgres/
 apps/desktop/src/lib/appearance/  themes, light and dark mode, fonts, text sizes
 apps/desktop/src/lib/settings/    settings sections and page behavior
 apps/desktop/src/components/Settings/  settings page, theme list, theme editor
+apps/desktop/src/lib/import/      file import: column mapping, type conversion, the check pass, what gets staged
 apps/desktop/src/lib/document/    MongoDB: typed document tree, edit text, shell-syntax helpers
 apps/desktop/src/components/DocumentView/  MongoDB document list, editor, indexes, query tab
 apps/desktop/src/components/PlatformView/  Project Overview tab (platforms such as Supabase)
 apps/desktop/src-tauri/src/lib.rs Tauri commands, adapter selection, session map
+apps/desktop/src-tauri/src/import.rs  file picker, dropped files, `import_*` commands and their open files
 apps/desktop/src-tauri/permissions/app.toml   IPC allowlist
 packages/shared/src/index.ts      TypeScript DTOs (camelCase, mirrors Rust serde)
 packages/database/src/            quoting, column types, object capabilities, EngineCapabilities
@@ -45,6 +48,7 @@ crates/mssql/src/                 SQL Server session, catalog, filters, values
 crates/mongo/src/                 MongoDB session, introspection, edits, indexes, export, shell parser
 crates/supabase/src/              wraps Postgres: endpoint rules, managed schemas, RLS and policies, overview
 crates/storage/src/               workspace.sqlite and secrets
+crates/import/src/                bytes to rows: encodings, CSV, JSON, limits
 docker/                           Postgres 16, MySQL 8.4, SQL Server 2022, MongoDB 8.0, and Supabase-shaped Postgres 17 seeds
 apps/web/                         landing page
 docs/adding-a-database.md         checklist for a new engine
@@ -61,6 +65,8 @@ docs/localization.md              translation style guide and glossary
    MongoDB is a document engine, not a relational one: `EngineKind::Document` holds a `DocumentAdapter`, `LiveSession::Document` holds `Arc<dyn DocumentSession>`, and its commands (`document_*`) call `document_session_for`. Relational commands refuse a document session. Documents cross IPC as a typed ordered tree (numbers as strings); edits travel as text that Rust parses. The query editor parses shell syntax in Rust and never evaluates JavaScript.
 5. The session runs catalog SQL or the user's SQL. Constructed SQL (filters, preview, DDL) quotes identifiers and escapes literals in that engine's crate or in `lib/ddl`. SQL the user typed is sent as written.
 
+File import does not add a path to the database. `import_pick_file` or a drop on the window gives the webview an id; `import_parse` reads the file into `ImportStore`, `import_rows` pages through it and `import_release` forgets it. `lib/import` converts the rows (`documents_check` parses the ones built for MongoDB) and stages one `import` change, applied like any other.
+
 `query_execute` is intentionally unrestricted. Do not allowlist, rewrite, or block statements there.
 
 ## State
@@ -71,7 +77,7 @@ Persisted workspace (tabs, active tab per connection) goes through `workspaceLoa
 
 Appearance lives outside `App.tsx`, in `lib/appearance/appearance.ts`, and components read it with `useSyncExternalStore`. It is saved in `localStorage` as `bizzi.appearance`; `bizzi.appearance.boot` is the resolved copy that `public/theme-boot.js` applies before the first paint. Rules for colors, sizes and fonts are in `.claude/rules/theming.md`.
 
-Pending row edits (`pendingByTable`) and staged schema changes (`schemaQueue`) stay in memory until the user applies them from the Pending Changes drawer. Creating a new object runs immediately. Altering or dropping an existing object is staged and reviewed with the row changes. On a SQL connection Apply builds one script and sends it through `query_execute`; on a document connection it sends each collection's row changes through `documents_apply` and each staged index drop or validator change through `collection_index_drop` or `collection_set_validator`.
+Pending row edits and imports (`pendingByTable`, whose `imports` hold each staged file's statements or documents) and staged schema changes (`schemaQueue`) stay in memory until the user applies them from the Pending Changes drawer. Creating a new object runs immediately. Altering or dropping an existing object is staged and reviewed with the row changes. On a SQL connection Apply builds one script and sends it through `query_execute`; on a document connection it sends each collection's row changes through `documents_apply` and each staged index drop or validator change through `collection_index_drop` or `collection_set_validator`.
 
 The menu does not read React state directly. `useAppMenu` derives a `CommandContext`. Grids and SQL editors `registerScope` on the command bus so the focused pane receives Run, Find, and Delete. A scope registers once per id and reads changing state through refs. Overlays must set the modal gate (`modals` in `App.tsx`, or `useMenuModalGate`) or menu shortcuts fire on the window behind the dialog.
 
@@ -192,6 +198,7 @@ Comment the constraint a reader cannot see in the next line: an engine rule, a T
 | SQL the app generates | `lib/ddl/<engine>/` and `packages/database` quoting |
 | User-typed SQL, run target, errors | `lib/runTarget.ts`, `lib/sqlQuery.ts`, `crates/core/src/sql.rs`, `crates/*/src/error.rs` |
 | Autocomplete | `lib/sqlContext.ts`, `lib/sqlComplete.ts` |
+| File import | `lib/import/`, `lib/pendingImport.ts`, `crates/import`, `src-tauri/src/import.rs` |
 | Connection form, URI, SSL, SSH | `lib/connectionForm.ts`, `lib/connectionString.ts`, `src-tauri/src/ssh_tunnel.rs` |
 | Introspection | `crates/<engine>/src/objects.rs`, `schema_fingerprint` on the session |
 | Saved queries | `packages/storage`, `saved_queries_*` commands |

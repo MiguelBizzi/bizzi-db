@@ -2,16 +2,16 @@
 import type { ChangelogEntry, UpcomingEntry } from './changelog';
 
 export const UPCOMING: UpcomingEntry | null = {
-  "title": "JSON tree editor",
-  "summary": "Work with JSON as a tree, and edit rows more safely.",
+  "title": "File import and JSON tree editor",
+  "summary": "Import files, work with JSON as a tree, and edit rows more safely.",
   "changes": [
     {
       "kind": "new",
-      "text": "Browse, search and edit JSON as a tree, on every database (⌘⇧J / Ctrl+Shift+J)."
+      "text": "Import CSV, JSON and NDJSON files into a table or collection (⌘O / Ctrl+O), or drop them on it."
     },
     {
-      "kind": "fixed",
-      "text": "JSON columns on PostgreSQL and Supabase now open in the JSON editor."
+      "kind": "new",
+      "text": "Browse, search and edit JSON as a tree, on every database (⌘⇧J / Ctrl+Shift+J)."
     },
     {
       "kind": "fixed",
@@ -23,7 +23,7 @@ export const UPCOMING: UpcomingEntry | null = {
     },
     {
       "kind": "fixed",
-      "text": "SQL Server keeps backslashes at line ends and counts a row added with your own identity value."
+      "text": "SQL Server: backslashes before line breaks are kept, and rows with your own ID are counted."
     },
     {
       "kind": "fixed",
