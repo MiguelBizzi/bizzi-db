@@ -39,6 +39,13 @@ describe('menu command handler wiring', () => {
     expect(grid).not.toMatch(/modalOpen:/);
   });
 
+  test('the header and the palette offer Pending Changes by the rule of its command', () => {
+    expect(HANDLER_FILES[0]).toMatch(/pendingChangesAvailable = isCommandAvailable\("query\.review", commandContext\)/);
+    const props = HANDLER_FILES[0].match(/onOpenPendingChanges=\{[^}]*\}/g);
+    const expected = 'onOpenPendingChanges={pendingChangesAvailable ? openPendingChanges : undefined}';
+    expect(props).toEqual([expected, expected]);
+  });
+
   test('the generated Go to Tab commands have a handler generator', () => {
     expect(tabCommands).toHaveLength(9);
     const generated = HANDLER_FILES[0].includes('view.tab.${');

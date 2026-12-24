@@ -16,6 +16,7 @@ Work with JSON as a tree, and edit rows more safely.
 - Editing or deleting a row with a multi-column primary key no longer changes other rows.
 - Rows without a primary key, and rows in views, are now read-only in the table view.
 - Adding a SQL Server row with your own identity value now says 1 row inserted.
+- The Pending Changes button now shows on MongoDB connections.
 
 ## [0.1.33] - 2026-12-24 - Themes
 
