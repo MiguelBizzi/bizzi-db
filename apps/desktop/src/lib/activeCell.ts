@@ -1,15 +1,15 @@
 import type { ColumnDefinition } from '../types';
 import { isJsonColumn, type CellCodec } from './cellCodec';
-import { primaryKeyColumns, rowKeyEntries, rowKeyOf } from './rowKey';
+import { keyStillIdentifies, primaryKeyColumns, rowKeyEntries, rowKeyOf } from './rowKey';
 
 type Row = Record<string, unknown>;
 
 export interface ActiveCell {
-  /** From `rowKeyOf`. */
-  rowPk: unknown;
   column: string;
   /** The row the cell was picked in, which is all that tells rows apart in a table without a key. */
   row: Row;
+  /** The key columns when it was picked; a schema refresh can change them while the cell stays active. */
+  keyColumns: readonly string[];
 }
 
 type KeyText = (key: unknown) => string;
@@ -22,35 +22,41 @@ function identityOf(key: unknown, columns: ColumnDefinition[], rowKey: KeyText):
 /** Whether `row` is the one the cell was picked in, or that row loaded again. */
 export function isPickedRow(cell: ActiveCell, row: Row, columns: ColumnDefinition[], rowKey: KeyText): boolean {
   if (row === cell.row) return true;
-  const picked = identityOf(cell.rowPk, columns, rowKey);
-  if (picked === null) return false;
-  return picked === identityOf(rowKeyOf(primaryKeyColumns({ columns }), row), columns, rowKey);
+  const picked = rowKeyOf(cell.keyColumns, cell.row);
+  if (!keyStillIdentifies({ columns }, cell.keyColumns, picked)) return false;
+  return rowKey(picked) === identityOf(rowKeyOf(cell.keyColumns, row), columns, rowKey);
 }
 
-function activeRow(cell: ActiveCell, rows: Row[], columns: ColumnDefinition[], rowKey: KeyText): Row | undefined {
-  if (rows.includes(cell.row)) return cell.row;
-  const matches = rows.filter((row) => isPickedRow(cell, row, columns, rowKey));
-  return matches.length === 1 ? matches[0] : undefined;
+/** The active cell's row among `rows`, with its key under the current key columns; `null` when it is not there. */
+export function findActiveRow(
+  cell: ActiveCell,
+  rows: Row[],
+  columns: ColumnDefinition[],
+  rowKey: KeyText,
+): { row: Row; rowPk: unknown } | null {
+  const matches = rows.includes(cell.row)
+    ? [cell.row]
+    : rows.filter((row) => isPickedRow(cell, row, columns, rowKey));
+  if (matches.length !== 1) return null;
+  return { row: matches[0], rowPk: rowKeyOf(primaryKeyColumns({ columns }), matches[0]) };
 }
 
-/** What the active cell shows, staged edit included; `null` when its row is not among `rows` or rows are loading. */
+/** What the active cell shows, staged edit included; `null` when its row is not on screen or rows are loading. */
 export function activeCellValue(opts: {
-  cell: ActiveCell;
-  /** The rows on screen. */
-  rows: Row[];
+  /** From `findActiveRow`. */
+  active: { row: Row; rowPk: unknown } | null;
+  column: string;
   columns: ColumnDefinition[];
   rowKey: KeyText;
   pendingByRow: ReadonlyMap<string, Record<string, { newValue: unknown }>>;
-  /** `rows` still holds the previous page. */
+  /** The rows searched may still be the previous page. */
   loading: boolean;
 }): { value: unknown } | null {
-  const { cell, rows, columns, rowKey, pendingByRow, loading } = opts;
-  if (loading) return null;
-  const row = activeRow(cell, rows, columns, rowKey);
-  if (!row) return null;
-  const key = identityOf(cell.rowPk, columns, rowKey);
-  const pending = key === null ? undefined : pendingByRow.get(key)?.[cell.column];
-  return { value: pending ? pending.newValue : row[cell.column] };
+  const { active, column, columns, rowKey, pendingByRow, loading } = opts;
+  if (loading || !active) return null;
+  const key = identityOf(active.rowPk, columns, rowKey);
+  const pending = key === null ? undefined : pendingByRow.get(key)?.[column];
+  return { value: pending ? pending.newValue : active.row[column] };
 }
 
 /** What Enter opens on the active cell; `shown` comes from `activeCellValue`. */
