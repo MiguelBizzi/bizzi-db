@@ -4,6 +4,11 @@ All notable changes to Bizzi DB are recorded here. The format follows [Keep a Ch
 
 New entries go under `## [Unreleased]`; the release process moves them under a version heading. Write for people who use the app, not for people who read commits. Keep entries short and high level: see the [changelog rules](.claude/rules/changelog.md) and [RELEASING.md](RELEASING.md).
 
+## [Unreleased] - Tab to complete SQL
+
+### Better
+- Tab accepts the SQL suggestion, with a preview of it as you type.
+
 ## [0.1.32] - 2026-12-22 - Supabase
 
 Bizzi DB now supports Supabase as its own database type.

@@ -8,6 +8,7 @@ import { keymap, EditorView } from '@codemirror/view';
 import { Compartment, EditorState, Prec } from '@codemirror/state';
 import { syntaxHighlighting } from '@codemirror/language';
 import { sqlCompletions, type SqlSchemaTable } from '../../lib/sqlComplete';
+import { completionGhost, type GhostCompletion } from '../../lib/completionGhost';
 import { sqlDiagnostics } from '../../lib/sqlDiagnostics';
 import { sqlHighlightStyle } from '../../lib/sqlSyntaxTheme';
 import { sqlEditorTheme } from './editorTheme';
@@ -139,22 +140,25 @@ export const SqlCodeEditor = forwardRef<SqlCodeEditorHandle, SqlCodeEditorProps>
               const word = context.matchBefore(brackets ? /[\w."[\]]*$/ : /[\w."]*$/);
               if (!word && !context.explicit) return null;
               if (items.length === 0 && !context.explicit) return null;
+              const from = word?.from ?? context.pos;
               return {
-                from: word?.from ?? context.pos,
+                from,
                 // sqlCompletions already filters and ranks; CodeMirror's fuzzy
                 // matcher would also reject quoted identifiers like "shop"."us.
                 filter: false,
-                options: items.map((item) => ({
+                options: items.map((item): GhostCompletion => ({
                   label: item.label,
                   apply: item.apply,
                   type: item.type,
                   detail: item.detail,
                   boost: item.boost,
+                  from,
                 })),
               };
             },
           ],
         }),
+        completionGhost,
         // Ctrl-Space, plus Mod-Enter / Mod-Shift-Enter, which run the query rather than
         // defaultKeymap's insertBlankLine. The page sees these keys before the native menu, so the
         // editor handles them itself (through the same path as Query > Run) and preventDefaults
