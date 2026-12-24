@@ -525,7 +525,10 @@ export function CollectionView({
   }
 
   return (
-    <div className="flex h-full min-h-0 min-w-0 bg-background overflow-hidden">
+    <div
+      className="flex h-full min-h-0 min-w-0 bg-background overflow-hidden"
+      data-import-target={collection.id}
+    >
       <div className="flex flex-col flex-1 min-w-0 min-h-0">
         <TableDataGrid
           key={advanced.enabled ? `advanced:${advanced.revision}` : 'grid'}

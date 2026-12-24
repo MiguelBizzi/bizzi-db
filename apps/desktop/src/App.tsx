@@ -25,6 +25,7 @@ import { DatabaseMetrics } from "./components/MetricsView/DatabaseMetrics";
 import { CommandPalette } from "./components/CommandPalette";
 import { ActivityLogDrawer } from "./components/ActivityLog/ActivityLogDrawer";
 import { ImportDialog } from "./components/Import/ImportDialog";
+import { ImportDropOverlay } from "./components/Import/ImportDropOverlay";
 import { PendingChangesDrawer } from "./components/PendingChanges/PendingChangesDrawer";
 import { ConnectionModal } from "./components/Modals/ConnectionModal";
 import { SettingsPage } from "./components/Settings/SettingsPage";
@@ -4103,6 +4104,22 @@ export default function App() {
           action={tableActionConfirm?.action ?? null}
           onClose={() => setTableActionConfirm(null)}
           onConfirm={handleConfirmTableAction}
+        />
+
+        <ImportDropOverlay
+          findTarget={(id) => {
+            const collection = findCollection(id);
+            if (collection) return { kind: "collection", collection };
+            const table = findTable(id);
+            return table ? { kind: "table", table } : null;
+          }}
+          blockedReason={(target) =>
+            importBlockedReason(target, getPending(importTargetId(target)), t)
+          }
+          open={(target, file) => void openImport(target, file)}
+          modalOpen={isOverlayOpen}
+          connectionId={currentDbId}
+          layout={layout}
         />
 
         <OverlayPresence isOpen={importRequest !== null}>

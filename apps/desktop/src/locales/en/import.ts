@@ -11,6 +11,11 @@ export const dataImport = {
     timeSeries: 'Cannot import into a time series',
     drop: 'A drop is staged in Pending Changes. Discard it to import.',
   },
+  drop: {
+    over: 'Drop to import into {name}',
+    oneFile: 'Drop one file at a time.',
+    unsupported: 'Drop a CSV, JSON or NDJSON file.',
+  },
   options: {
     delimiter: 'Delimiter',
     encoding: 'Encoding',

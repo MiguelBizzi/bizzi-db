@@ -1,8 +1,9 @@
 import { describe, expect, test } from 'bun:test';
+import type { ImportDragEvent } from '@db/shared';
 import type { CollectionSchema, PendingModifications, TableSchema } from '../../types';
 import { tEn } from '../../i18n';
 import { emptyPending } from '../pendingChanges';
-import { importBlockedReason, needsProductionConfirm, stageState, type ImportTarget } from './importTarget';
+import { dropOutcome, importBlockedReason, needsProductionConfirm, stageState, type ImportTarget } from './importTarget';
 import type { ScanResult } from './scanImport';
 
 const table = (extra: Partial<TableSchema> = {}): ImportTarget => ({
@@ -87,5 +88,51 @@ describe('stageState', () => {
   test('needs at least one valid row', () => {
     expect(stageState(scan(2, 2), [], true)).toEqual({ ready: false });
     expect(stageState(scan(0, 0), [], false)).toEqual({ ready: false });
+  });
+});
+
+describe('dropOutcome', () => {
+  const drop = (name: string, fileCount = 1): ImportDragEvent => ({
+    phase: 'drop',
+    x: 10,
+    y: 20,
+    file: { id: 'f1', name, sizeBytes: 3 },
+    fileCount,
+  });
+  const outcome = (event: ImportDragEvent, target: ImportTarget | null = table(), blocked: string | null = null, modal = false) =>
+    dropOutcome(event, target, blocked, modal, tEn);
+
+  test('opens one supported file, whatever the case of its extension', () => {
+    for (const name of ['a.csv', 'DATA.CSV', 'a.tsv', 'a.txt', 'a.Json', 'a.ndjson', 'a.jsonl']) {
+      const event = drop(name);
+      expect(outcome(event)).toEqual({ kind: 'open', file: event.file! });
+    }
+  });
+
+  test('refuses several files at once', () => {
+    expect(outcome(drop('a.csv', 2))).toEqual({ kind: 'refuse', reason: 'Drop one file at a time.' });
+  });
+
+  test('refuses a file that is not CSV, JSON or NDJSON', () => {
+    for (const name of ['a.xlsx', 'csv', 'a.csv.zip']) {
+      expect(outcome(drop(name))).toEqual({ kind: 'refuse', reason: 'Drop a CSV, JSON or NDJSON file.' });
+    }
+  });
+
+  test('refuses a blocked target with its reason', () => {
+    expect(outcome(drop('a.csv'), table(), 'Cannot import into a view')).toEqual({
+      kind: 'refuse',
+      reason: 'Cannot import into a view',
+    });
+  });
+
+  test('ignores a drop outside a grid or behind a modal', () => {
+    expect(outcome(drop('a.xlsx', 2), null)).toEqual({ kind: 'ignore' });
+    expect(outcome(drop('a.csv'), table(), null, true)).toEqual({ kind: 'ignore' });
+  });
+
+  test('ignores events that carry no dropped file', () => {
+    expect(outcome({ phase: 'drop', x: 0, y: 0, fileCount: 0 })).toEqual({ kind: 'ignore' });
+    expect(outcome({ phase: 'over', x: 0, y: 0, fileCount: 0 })).toEqual({ kind: 'ignore' });
   });
 });

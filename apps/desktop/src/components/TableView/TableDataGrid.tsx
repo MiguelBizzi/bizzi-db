@@ -1110,6 +1110,7 @@ export const TableDataGrid: React.FC<TableDataGridProps> = ({
       className="flex flex-col h-full min-h-0 min-w-0 bg-background overflow-hidden font-sans select-none text-foreground"
       onFocus={() => scopeRef.current?.claim()}
       onMouseDownCapture={() => scopeRef.current?.claim()}
+      data-import-target={onImport ? table.id : undefined}
     >
       <TableToolbar
         table={table}

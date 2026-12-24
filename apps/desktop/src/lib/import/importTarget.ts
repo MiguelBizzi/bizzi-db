@@ -1,3 +1,4 @@
+import type { ImportDragEvent, ImportFileInfo } from '@db/shared';
 import type { T } from '../../i18n';
 import type { CollectionSchema, Environment, PendingModifications, TableSchema } from '../../types';
 import { rowsReadOnlyReason } from '../schemaScope';
@@ -30,6 +31,28 @@ export function importBlockedReason(
     return t(target.collection.kind === 'view' ? 'import.blocked.view' : 'import.blocked.timeSeries');
   }
   return pending?.tableAction === 'drop' ? t('import.blocked.drop') : null;
+}
+
+export type DropOutcome =
+  | { kind: 'open'; file: ImportFileInfo }
+  | { kind: 'refuse'; reason: string }
+  | { kind: 'ignore' };
+
+/** The extensions the file picker offers in Rust. */
+const DROPPABLE = /\.(csv|tsv|txt|json|ndjson|jsonl)$/i;
+
+export function dropOutcome(
+  event: ImportDragEvent,
+  target: ImportTarget | null,
+  blocked: string | null,
+  modalOpen: boolean,
+  t: T
+): DropOutcome {
+  const { phase, file, fileCount } = event;
+  if (phase !== 'drop' || !file || !target || modalOpen) return { kind: 'ignore' };
+  if (fileCount > 1) return { kind: 'refuse', reason: t('import.drop.oneFile') };
+  if (!DROPPABLE.test(file.name)) return { kind: 'refuse', reason: t('import.drop.unsupported') };
+  return blocked ? { kind: 'refuse', reason: blocked } : { kind: 'open', file };
 }
 
 export function needsProductionConfirm(environment: Environment): boolean {

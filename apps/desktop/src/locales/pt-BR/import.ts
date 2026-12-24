@@ -14,6 +14,11 @@ export const dataImport = {
     timeSeries: 'Não é possível importar para uma série temporal',
     drop: 'Há uma exclusão preparada em Alterações pendentes. Descarte-a para importar.',
   },
+  drop: {
+    over: 'Solte para importar em {name}',
+    oneFile: 'Solte um arquivo por vez.',
+    unsupported: 'Solte um arquivo CSV, JSON ou NDJSON.',
+  },
   options: {
     delimiter: 'Delimitador',
     encoding: 'Codificação',
