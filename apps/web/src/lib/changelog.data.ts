@@ -23,11 +23,11 @@ export const UPCOMING: UpcomingEntry | null = {
     },
     {
       "kind": "better",
-      "text": "Every SQL statement says what it did, such as how many rows were updated."
+      "text": "Every SQL statement says what it did, with the right row count on MySQL too."
     },
     {
       "kind": "fixed",
-      "text": "MySQL updates, inserts and deletes no longer report 0 rows."
+      "text": "Query results stay editable with subqueries in WHERE and with `name` or [name] quoting."
     }
   ]
 };

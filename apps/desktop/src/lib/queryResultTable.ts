@@ -20,7 +20,11 @@ type ResultShape = Pick<
   'query' | 'columns' | 'rows' | 'pageOffset' | 'totalRows'
 >;
 
-const IDENT = String.raw`"[^"]+"|[A-Za-z_][\w$]*`;
+// A bracketed name must not start with a digit, so PostgreSQL's `tags[1]` is not one.
+const QUOTED_IDENT = String.raw`"[^"]*"|\`(?:[^\`]|\`\`)+\`|\[[A-Za-z_](?:[^\]]|\]\])*\]`;
+const IDENT = String.raw`${QUOTED_IDENT}|[A-Za-z_][\w$]*`;
+const QUOTED_IDENTS = new RegExp(QUOTED_IDENT, 'g');
+const TOKENS = new RegExp(String.raw`${QUOTED_IDENT}|[\w$]+|[\s\S]`, 'g');
 const CLAUSE_START = String.raw`where|order|limit|offset|fetch|for`;
 const FROM_TARGET = new RegExp(
   String.raw`\bfrom\s+(${IDENT})(?:\s*\.\s*(${IDENT}))?` +
@@ -43,10 +47,32 @@ function scrub(sql: string): string {
     .replace(/;+\s*$/, '');
 }
 
+/**
+ * Empties parenthesised groups after the outer WHERE. Nothing nested there can
+ * change which table the rows come from, so `id IN (SELECT …)` stays editable.
+ * Unbalanced text is returned as is, so a misread never hides a UNION.
+ */
+function collapseConditions(scrubbed: string): string {
+  let depth = 0;
+  let inWhere = false;
+  let out = '';
+  for (const [token] of scrubbed.matchAll(TOKENS)) {
+    if (token === ')') depth -= 1;
+    if (depth < 0) return scrubbed;
+    if (depth === 0 && /^where$/i.test(token)) inWhere = true;
+    if (!inWhere || depth === 0) out += token;
+    if (token === '(') depth += 1;
+  }
+  if (depth !== 0) return scrubbed;
+  return out.replace(/\bis\s+(?:not\s+)?distinct\s+from\b/gi, '=');
+}
+
 function unquote(ident: string): { name: string; quoted: boolean } {
-  return ident.startsWith('"')
-    ? { name: ident.slice(1, -1), quoted: true }
-    : { name: ident, quoted: false };
+  if (ident.startsWith('"')) return { name: ident.slice(1, -1), quoted: true };
+  // MySQL and SQL Server quoting does not make a name case-sensitive.
+  if (ident.startsWith('`')) return { name: ident.slice(1, -1).replaceAll('``', '`'), quoted: false };
+  if (ident.startsWith('[')) return { name: ident.slice(1, -1).replaceAll(']]', ']'), quoted: false };
+  return { name: ident, quoted: false };
 }
 
 function namesMatch(candidate: string, ref: { name: string; quoted: boolean }): boolean {
@@ -55,7 +81,7 @@ function namesMatch(candidate: string, ref: { name: string; quoted: boolean }): 
 
 function structureProblem(scrubbed: string, t: T): string | null {
   if (!/^select\b/i.test(scrubbed)) return t('lib.queryResult.onlySelect');
-  const withoutQuotedIdents = scrubbed.replace(/"[^"]*"/g, '""');
+  const withoutQuotedIdents = scrubbed.replace(QUOTED_IDENTS, '""');
   if (UNSUPPORTED_CLAUSE.test(withoutQuotedIdents) || AGGREGATE.test(withoutQuotedIdents)) {
     return t('lib.queryResult.clauses');
   }
@@ -126,7 +152,7 @@ export function analyzeQueryResult(
 ): QueryResultAnalysis {
   const columns = resultColumnNames(result);
   const rowCount = resultTotalRows(result);
-  const scrubbed = scrub(result.query);
+  const scrubbed = collapseConditions(scrub(result.query));
 
   const structure = structureProblem(scrubbed, t);
   const target = structure ? null : parseFromTarget(scrubbed);
