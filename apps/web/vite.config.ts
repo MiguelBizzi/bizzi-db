@@ -3,6 +3,7 @@ import react from '@vitejs/plugin-react';
 import path from 'path';
 import { defineConfig, type Plugin } from 'vite';
 import rootPackage from '../../package.json';
+import { GOOGLE_SITE_VERIFICATION, SITE_ORIGIN } from './src/lib/origin';
 import { localizedPages } from './vite/localizedPages';
 
 // Keeps the JSON-LD softwareVersion in lockstep with the release version.
@@ -12,27 +13,16 @@ const appVersion: Plugin = {
     html.replaceAll('%APP_VERSION%', rootPackage.version),
 };
 
-// Absolute origin for hreflang alternates (e.g. https://example.com); empty keeps them root-relative.
-const siteOrigin = (process.env.SITE_ORIGIN ?? '').replace(/\/$/, '');
-
-const missingOriginWarning: Plugin = {
-  name: 'site-origin-warning',
-  apply: 'build',
-  buildStart() {
-    if (siteOrigin === '') {
-      this.warn(
-        'SITE_ORIGIN is not set: hreflang and sitemap URLs will be root-relative, which search engines ignore. Set SITE_ORIGIN to the production origin (e.g. https://example.com).',
-      );
-    }
-  },
-};
-
 export default defineConfig({
-  plugins: [react(), tailwindcss(), appVersion, localizedPages(siteOrigin), missingOriginWarning],
+  plugins: [react(), tailwindcss(), appVersion, localizedPages(SITE_ORIGIN, GOOGLE_SITE_VERIFICATION)],
   resolve: {
     alias: {
       '@': path.resolve(__dirname, '.'),
     },
+  },
+  build: {
+    // Inlining the small subsets would put fonts most visitors never need into the stylesheet.
+    assetsInlineLimit: (file) => (file.endsWith('.woff2') ? false : undefined),
   },
   server: {
     port: 5173,

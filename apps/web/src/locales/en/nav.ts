@@ -9,5 +9,7 @@ export const nav = {
   faq: 'FAQ',
   releases: 'Releases',
   github: 'GitHub',
+  license: 'MIT License',
   coffee: 'Buy me a coffee',
+  privacy: 'This website counts visits without cookies. The app itself has no telemetry.',
 } as const;

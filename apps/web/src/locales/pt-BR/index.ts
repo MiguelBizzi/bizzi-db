@@ -2,6 +2,7 @@ import type { Translation } from '@db/i18n';
 import type { enWeb } from '../en';
 import { architecture } from './architecture';
 import { changelog } from './changelog';
+import { compare } from './compare';
 import { cta } from './cta';
 import { databases } from './databases';
 import { faq } from './faq';
@@ -22,6 +23,7 @@ export const ptBRWeb = {
   architecture,
   showcase,
   changelog,
+  compare,
   faq,
   cta,
 } satisfies Translation<typeof enWeb>;

@@ -12,5 +12,7 @@ export const nav = {
   faq: 'FAQ',
   releases: 'Versões',
   github: 'GitHub',
+  license: 'Licença MIT',
   coffee: 'Me pague um café',
+  privacy: 'Este site conta as visitas sem usar cookies. O app em si não tem telemetria.',
 } satisfies Translation<typeof en>;

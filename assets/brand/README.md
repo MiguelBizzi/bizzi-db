@@ -20,7 +20,8 @@ Wordmark: **Geist Mono SemiBold** (SIL OFL), outlined in the SVGs. "DB" takes th
 - `png/` – fixed-size exports (favicon 16/32/48, app icon up to 1024, marks, lockups).
 - `showcase.html` – the logo in context (dock, title bar, favicon, landing hero, light/dark, monochrome).
 - `svg/dmg-background.svg`, `svg/applications-folder.svg` – the DMG installer. The background ships as `apps/desktop/src-tauri/dmg/background.tiff` (1x+2x); the orange folder is applied by `dmg/brand-dmg.sh` (see below).
-- `generate.mjs` – regenerates everything above, plus `apps/desktop/src-tauri/icons/*` and `apps/web/public/{favicon,apple-touch-icon,app-icon}`.
+- `svg/og-image.svg` – the picture shown when a link to the site is shared (1200×630).
+- `generate.mjs` – regenerates everything above, plus `apps/desktop/src-tauri/icons/*` and `apps/web/public/{favicon,apple-touch-icon,app-icon,og}`.
 
 ## Rules
 

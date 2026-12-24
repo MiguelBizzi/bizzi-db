@@ -337,6 +337,27 @@ out('assets/brand/svg/dmg-background.svg', dmgBg);
   out('apps/desktop/src-tauri/dmg/applications-folder.png', png(folder, 1024));
 }
 
+// The picture shown when a link to the site is shared.
+function ogImageSvg() {
+  const [w, h] = [1200, 630];
+  const lockup = svgs['lockup-horizontal-on-dark'];
+  const [, lw, lh] = lockup.match(/viewBox="0 0 ([\d.]+) ([\d.]+)"/).map(Number);
+  const k = 170 / lh;
+  const lockInner = lockup.replace(/<svg[^>]*>/, '').replace('</svg>', '').trim();
+  return svgDoc(
+    w,
+    h,
+    `<rect width="${w}" height="${h}" fill="${COLOR.ink}"/>` +
+      `<g transform="translate(${(w - lw * k) / 2},130) scale(${k})">${lockInner}</g>` +
+      centeredText('The free, open-source database client', w / 2, 415, 40, COLOR.cream) +
+      centeredText('PostgreSQL · MySQL · SQL Server · MongoDB · Supabase', w / 2, 490, 28, COLOR.amber),
+    ' role="img" aria-label="Bizzi DB, the free, open-source database client"',
+  );
+}
+const ogImage = ogImageSvg();
+out('assets/brand/svg/og-image.svg', ogImage);
+out('apps/web/public/og.png', png(ogImage, 1200));
+
 // Path data for apps/*/src/components/BrandMark.tsx.
 const [a, b, c, d] = cells();
 console.log(JSON.stringify({ viewBox: `0 0 ${MW} ${MH}`, stemTop: a, stemBottom: b, bowlTop: c, bowlBottom: d }, null, 2));
