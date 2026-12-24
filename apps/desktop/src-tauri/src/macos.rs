@@ -1,3 +1,4 @@
+use objc2::{class, msg_send};
 use objc2_app_kit::{NSWindow, NSWindowButton};
 use tauri::{AppHandle, Manager, RunEvent, WebviewWindow, WindowEvent};
 
@@ -14,6 +15,15 @@ pub fn install(window: &WebviewWindow) {
             let _ = target.hide();
         }
     });
+}
+
+/// A webview shows a backdrop in the theme's color until its page paints, and takes a new theme only
+/// when the current Core Animation transaction commits. A window shown before that flashes the old
+/// one. Must run on the main thread.
+pub fn apply_pending_theme() {
+    unsafe {
+        let _: () = msg_send![class!(CATransaction), flush];
+    }
 }
 
 /// Reopens the main window when the Dock icon is clicked while it is hidden.

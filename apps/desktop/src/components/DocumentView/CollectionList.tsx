@@ -65,20 +65,20 @@ export const CollectionList: React.FC<CollectionListProps> = ({
                       {collection.name}
                     </span>
                     {badge && (
-                      <span className="text-[9px] px-1 rounded bg-amber-500/10 text-amber-400 border border-amber-500/30 font-bold">
+                      <span className="text-[0.5625rem] px-1 rounded bg-amber-500/10 text-amber-400 border border-amber-500/30 font-bold">
                         {badge}
                       </span>
                     )}
                   </div>
                   {showDatabase && (
-                    <div className="text-[10px] text-muted-foreground font-mono truncate">
+                    <div className="text-[0.625rem] text-muted-foreground font-mono truncate">
                       {collection.database}
                     </div>
                   )}
                 </div>
               </div>
               <span
-                className="shrink-0 text-[10px] font-mono px-1.5 rounded bg-muted text-muted-foreground"
+                className="shrink-0 text-[0.625rem] font-mono px-1.5 rounded bg-muted text-muted-foreground"
                 aria-label={t('document.list.documentCount', { count: collectionCountLabel(collection, format) })}
               >
                 {collectionCountLabel(collection, format)}

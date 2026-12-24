@@ -44,11 +44,11 @@ describe('resizeEdges', () => {
 describe('navbarPadding', () => {
   test('linux navbar padding', () => {
     expect(navbarPadding('linux')).toBe('pl-4 pr-0');
-    expect(navbarPadding('macos')).toBe('pl-24 pr-4');
+    expect(navbarPadding('macos')).toBe('pl-[96px] pr-4');
   });
 
   test('leaves room for traffic lights on macOS and none for caption buttons on Windows', () => {
-    expect(navbarPadding('macos')).toBe('pl-24 pr-4');
+    expect(navbarPadding('macos')).toBe('pl-[96px] pr-4');
     expect(navbarPadding('windows')).toBe('pl-4 pr-0');
   });
 });

@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import { AnimatePresence } from 'motion/react';
-import { Popover } from '../ui/Popover';
+import { AnchoredMenu } from '../ui/AnchoredMenu';
 import { Columns, Search } from 'lucide-react';
 import { Checkbox } from '../ui/Checkbox';
 import { useI18n } from '../../i18n';
+import { useWorkspaceCovered } from '../../lib/settings/workspaceCovered';
 
 interface ColumnVisibilityMenuProps {
   columns: { name: string }[];
@@ -34,11 +35,13 @@ export function ColumnVisibilityMenu({
     if (disabled) setOpen(false);
   }, [disabled]);
 
+  const covered = useWorkspaceCovered();
   useEffect(() => {
     if (!open) {
       setQuery('');
       return;
     }
+    if (covered) return;
     searchRef.current?.focus();
     const onPointer = (event: MouseEvent) => {
       if (!rootRef.current?.contains(event.target as Node)) setOpen(false);
@@ -52,7 +55,7 @@ export function ColumnVisibilityMenu({
       document.removeEventListener('mousedown', onPointer);
       document.removeEventListener('keydown', onKey);
     };
-  }, [open]);
+  }, [open, covered]);
 
   const toggle = (name: string, visible: boolean) => {
     if (visible) {
@@ -87,7 +90,7 @@ export function ColumnVisibilityMenu({
       </button>
       <AnimatePresence>
       {open && (
-        <Popover origin="top" className="absolute left-0 mt-1 min-w-52 bg-popover border border-border rounded-xl shadow-2xl p-1.5 z-40 text-xs text-popover-foreground">
+        <AnchoredMenu align="left" className="mt-1 min-w-52 bg-popover border border-border rounded-xl shadow-2xl p-1.5 z-40 text-xs text-popover-foreground">
           <div className="relative px-0.5 pb-1">
             <Search className="w-3.5 h-3.5 absolute left-2.5 top-2.5 text-muted-foreground pointer-events-none" />
             <input
@@ -129,7 +132,7 @@ export function ColumnVisibilityMenu({
           <div className="flex items-center justify-between gap-2 pt-1.5 mt-1 border-t border-border px-1">
             <button
               type="button"
-              className="pressable px-2 py-1 rounded-lg text-[11px] text-muted-foreground hover:bg-accent hover:text-foreground"
+              className="pressable px-2 py-1 rounded-lg text-[0.6875rem] text-muted-foreground hover:bg-accent hover:text-foreground"
               onClick={() => {
                 const names = new Set(filtered.map((column) => column.name));
                 onHiddenColumnsChange([
@@ -142,7 +145,7 @@ export function ColumnVisibilityMenu({
             </button>
             <button
               type="button"
-              className="pressable px-2 py-1 rounded-lg text-[11px] text-primary hover:bg-accent"
+              className="pressable px-2 py-1 rounded-lg text-[0.6875rem] text-primary hover:bg-accent"
               onClick={() => {
                 const names = new Set(filtered.map((column) => column.name));
                 onHiddenColumnsChange(hiddenColumns.filter((name) => !names.has(name)));
@@ -151,7 +154,7 @@ export function ColumnVisibilityMenu({
               {t('table.columnMenu.showAll')}
             </button>
           </div>
-        </Popover>
+        </AnchoredMenu>
       )}
       </AnimatePresence>
     </div>

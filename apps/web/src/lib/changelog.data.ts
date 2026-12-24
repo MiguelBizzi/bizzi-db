@@ -2,9 +2,21 @@
 import type { ChangelogEntry, UpcomingEntry } from './changelog';
 
 export const UPCOMING: UpcomingEntry | null = {
-  "title": "Editable query results",
-  "summary": "More query results can be edited in place.",
+  "title": "Themes",
+  "summary": "Make Bizzi DB look the way you like.",
   "changes": [
+    {
+      "kind": "new",
+      "text": "Themes with light and dark mode, plus your own custom themes."
+    },
+    {
+      "kind": "new",
+      "text": "Choose the app's fonts and text size (⌘+ / ⌘-)."
+    },
+    {
+      "kind": "better",
+      "text": "Settings is now a full page."
+    },
     {
       "kind": "fixed",
       "text": "Query results stay editable with subqueries in WHERE and with `name` or [name] quoting."

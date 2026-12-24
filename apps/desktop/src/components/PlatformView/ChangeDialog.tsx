@@ -6,10 +6,11 @@ import { useMenuModalGate } from '../../lib/commands/useMenuModalGate';
 import type { StagedSchemaChange } from '../../lib/schemaQueue';
 import { ErrorNotice } from '../ui/ErrorNotice';
 import { Modal, ModalPanel } from '../ui/Modal';
+import { useWorkspaceCovered } from '../../lib/settings/workspaceCovered';
 
 export const FIELD =
   'w-full px-3 py-2 bg-background border border-border rounded-xl text-xs font-mono text-foreground placeholder-muted-foreground focus:outline-none focus:border-primary disabled:opacity-50';
-export const FIELD_LABEL = 'block text-[10px] font-bold tracking-wide text-muted-foreground mb-1';
+export const FIELD_LABEL = 'block text-[0.625rem] font-bold tracking-wide text-muted-foreground mb-1';
 
 /** Mounted inside an OverlayPresence, once per opening. */
 export function ChangeDialog({
@@ -47,13 +48,15 @@ export function ChangeDialog({
     form.current?.querySelector<HTMLElement>('input:enabled, button:enabled')?.focus();
   }, []);
 
+  const covered = useWorkspaceCovered();
   useEffect(() => {
+    if (covered) return;
     const onKey = (event: KeyboardEvent) => {
       if (event.key === 'Escape' && !event.defaultPrevented) onClose();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [onClose]);
+  }, [covered, onClose]);
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
@@ -69,7 +72,7 @@ export function ChangeDialog({
         className="w-full max-w-md max-h-full bg-popover border border-border rounded-2xl shadow-2xl overflow-hidden flex flex-col text-popover-foreground"
       >
         <header className="px-4 py-3 border-b border-border flex items-center justify-between gap-2 bg-background/60">
-          <h2 id={heading} className="font-mono text-xs font-bold text-foreground break-words min-w-0">
+          <h2 id={heading} className="font-label text-xs font-bold text-foreground break-words min-w-0">
             {title}
           </h2>
           <button
@@ -86,7 +89,7 @@ export function ChangeDialog({
           {warnings.map((warning) => (
             <p
               key={warning}
-              className="p-2.5 rounded-lg bg-amber-500/10 border border-amber-500/30 text-amber-700 dark:text-amber-300 text-[11px] font-mono flex items-start gap-2"
+              className="p-2.5 rounded-lg bg-amber-500/10 border border-amber-500/30 text-amber-300 text-[0.6875rem] font-label flex items-start gap-2"
             >
               <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
               <span className="min-w-0 break-words">{warning}</span>
@@ -94,10 +97,10 @@ export function ChangeDialog({
           ))}
           {sql && (
             <div className="rounded-xl bg-background border border-border p-2.5 space-y-1">
-              <div className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
+              <div className="text-[0.625rem] font-bold uppercase tracking-wider text-muted-foreground">
                 {t('viewDesigner.sqlPreview')}
               </div>
-              <pre className="max-h-48 overflow-y-auto text-[11px] font-mono text-foreground/90 whitespace-pre-wrap break-all select-text">
+              <pre className="max-h-48 overflow-y-auto text-data-sm font-mono text-foreground/90 whitespace-pre-wrap break-all select-text">
                 {sql}
               </pre>
             </div>

@@ -48,7 +48,7 @@ export function ApiCard({ section, changes, onChangeLimit }: ApiCardProps) {
                 }
                 action={
                   <>
-                    <span className="text-foreground select-text">{limitText(limitMs, t, format)}</span>
+                    <span className="font-mono text-foreground select-text">{limitText(limitMs, t, format)}</span>
                     <ChangeButton
                       changes={changes}
                       staged={staged}
@@ -68,7 +68,7 @@ export function ApiCard({ section, changes, onChangeLimit }: ApiCardProps) {
         <PageLink page="dataApi" />
       </div>
       {schemas ? (
-        <p className="text-foreground break-words select-text">{format.list(schemas)}</p>
+        <p className="font-mono text-foreground break-words select-text">{format.list(schemas)}</p>
       ) : (
         <Note>{t('platform.api.schemasElsewhere')}</Note>
       )}

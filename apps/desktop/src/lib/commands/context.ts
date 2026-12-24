@@ -18,6 +18,8 @@ export interface CommandContext {
   /** Paradigm of the connected engine; `null` when no connection is open. */
   paradigm: Paradigm | null;
   modalOpen: boolean;
+  /** Settings covers the workspace, so the command scopes in it are off. */
+  workspaceCovered: boolean;
   textInputFocused: boolean;
   /** A foreign key field or grid cell is focused and can open the referenced-row sheet. */
   foreignKeyTarget: boolean;
@@ -48,6 +50,7 @@ export const EMPTY_CONTEXT: CommandContext = {
   connectionOpen: false,
   paradigm: null,
   modalOpen: false,
+  workspaceCovered: false,
   textInputFocused: false,
   foreignKeyTarget: false,
   sqlSelectionPresent: false,

@@ -20,3 +20,14 @@ describe('executable name', () => {
     expect(config('tauri.linux.conf.json').mainBinaryName).toBe('bizzi-db');
   });
 });
+
+// Each platform file replaces the whole windows array instead of merging into it.
+describe('main window', () => {
+  for (const name of ['tauri.conf.json', 'tauri.macos.conf.json', 'tauri.linux.conf.json', 'tauri.windows.conf.json']) {
+    const { windows } = (config(name).app ?? {}) as { windows?: { label: string; visible?: boolean }[] };
+    if (!windows) continue;
+    test(`starts hidden in ${name}`, () => {
+      expect(windows.find(({ label }) => label === 'main')?.visible).toBe(false);
+    });
+  }
+});

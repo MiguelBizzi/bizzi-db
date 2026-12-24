@@ -138,9 +138,16 @@ describe('COMMANDS registry invariants', () => {
     expect(COMMANDS.map((c) => c.id).sort()).toEqual(
       [
         'app.settings',
+        'app.themes',
         'app.checkUpdates',
         'app.quit',
         'file.newQuery',
+        'file.newTheme',
+        'view.toggleTheme',
+        'view.textLarger',
+        'view.textSmaller',
+        'view.textReset',
+        'view.resetAppearance',
         'file.saveQuery',
         'file.export',
         'edit.formatSql',
@@ -278,6 +285,27 @@ describe('COMMANDS registry invariants', () => {
       expect(cmd.accelerator).toBe(accelerator);
       expect(cmd.allowInModal ?? false).toBe(false);
       expect(cmd.typingConflict ?? false).toBe(false);
+    }
+  });
+
+  test('appearance commands work everywhere, over a dialog and while typing', () => {
+    const spec: Array<[string, string, string]> = [
+      ['app.themes', 'Themes…', 'CmdOrCtrl+Shift+,'],
+      ['file.newTheme', 'New Theme', 'CmdOrCtrl+Alt+N'],
+      ['view.toggleTheme', 'Toggle Light/Dark', 'CmdOrCtrl+Shift+D'],
+      ['view.textLarger', 'Increase Text Size', 'CmdOrCtrl+='],
+      ['view.textSmaller', 'Decrease Text Size', 'CmdOrCtrl+-'],
+      ['view.textReset', 'Reset Text Size', 'CmdOrCtrl+0'],
+      ['view.resetAppearance', 'Reset Appearance to Default', 'CmdOrCtrl+Alt+0'],
+    ];
+    for (const [id, label, accelerator] of spec) {
+      const cmd = commandById(id);
+      expect(commandLabel(cmd.id, tEn)).toBe(label);
+      for (const platform of ['macos', 'windows', 'linux'] as const) {
+        expect(acceleratorFor(cmd, platform)).toBe(accelerator);
+      }
+      expect(isCommandEnabled(cmd, ctx())).toBe(true);
+      expect(isCommandEnabled(cmd, ctx({ modalOpen: true, workspaceCovered: true, textInputFocused: true }))).toBe(true);
     }
   });
 
@@ -629,6 +657,13 @@ describe('menuState for realistic app contexts', () => {
     expect(enabledIds(sqlTabOpen)).toEqual(
       [
         'app.settings',
+        'app.themes',
+        'file.newTheme',
+        'view.toggleTheme',
+        'view.textLarger',
+        'view.textSmaller',
+        'view.textReset',
+        'view.resetAppearance',
         'app.checkUpdates',
         'app.quit',
         'file.newQuery',
@@ -690,7 +725,19 @@ describe('menuState for realistic app contexts', () => {
 
   test('an open modal leaves only the allowInModal commands enabled', () => {
     expect(enabledIds({ ...sqlTabOpen, activeTabType: 'table_data', modalOpen: true })).toEqual(
-      ['app.quit', 'app.settings', 'file.closeWindow', 'view.palette'].sort(),
+      [
+        'app.quit',
+        'app.settings',
+        'app.themes',
+        'file.newTheme',
+        'view.toggleTheme',
+        'view.textLarger',
+        'view.textSmaller',
+        'view.textReset',
+        'view.resetAppearance',
+        'file.closeWindow',
+        'view.palette',
+      ].sort(),
     );
   });
 
@@ -698,6 +745,13 @@ describe('menuState for realistic app contexts', () => {
     expect(enabledIds(ctx())).toEqual(
       [
         'app.settings',
+        'app.themes',
+        'file.newTheme',
+        'view.toggleTheme',
+        'view.textLarger',
+        'view.textSmaller',
+        'view.textReset',
+        'view.resetAppearance',
         'app.checkUpdates',
         'app.quit',
         'file.closeWindow',

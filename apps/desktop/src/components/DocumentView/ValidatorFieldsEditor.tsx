@@ -12,7 +12,7 @@ import { Select } from '../ui/Select';
 
 const inputClass =
   'w-full px-3 py-2 bg-background border border-border rounded-xl text-xs font-mono text-foreground placeholder-muted-foreground focus:outline-none focus:border-primary disabled:opacity-50';
-const labelClass = 'block text-[10px] font-bold uppercase tracking-wider text-muted-foreground mb-1';
+const labelClass = 'block text-[0.625rem] font-bold uppercase tracking-wider text-muted-foreground mb-1';
 
 interface ValidatorFieldsEditorProps {
   /** Prefixes element ids, so two editors can be mounted at once. */
@@ -55,7 +55,7 @@ export function ValidatorFieldsEditor({
         </button>
       </div>
       {fields.length === 0 && (
-        <div className="text-[11px] text-muted-foreground">{t('document.validator.noFields')}</div>
+        <div className="text-[0.6875rem] text-muted-foreground">{t('document.validator.noFields')}</div>
       )}
 
       {fields.map((field, index) => {
@@ -94,7 +94,7 @@ export function ValidatorFieldsEditor({
                   onChange={(bsonType) => updateField(index, { ...field, bsonType })}
                 />
               </div>
-              <label className="flex items-center gap-2 text-xs font-mono pb-2.5 shrink-0">
+              <label className="flex items-center gap-2 text-xs font-label pb-2.5 shrink-0">
                 <Checkbox
                   checked={field.required}
                   aria-label={t('document.validator.required')}
@@ -112,7 +112,7 @@ export function ValidatorFieldsEditor({
                 <Trash2 className="w-4 h-4" />
               </button>
             </div>
-            {error && <div className="mt-1 text-[11px] text-rose-300">{error}</div>}
+            {error && <div className="mt-1 text-[0.6875rem] text-rose-300">{error}</div>}
           </div>
         );
       })}

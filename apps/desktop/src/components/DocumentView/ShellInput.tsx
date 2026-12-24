@@ -10,6 +10,7 @@ import { filterCompletions, type ShellField } from '../../lib/document/shellComp
 import { BASIC_SETUP_WITHOUT_KEYMAPS, EDITOR_KEYMAP } from '../../lib/editorKeymap';
 import { useI18n } from '../../i18n';
 import { sqlEditorTheme } from '../SqlEditor/editorTheme';
+import { useWithCodeText } from '../SqlEditor/useWithCodeText';
 import { shellCompletionSource } from './shellCompletion';
 import { shellMarks } from './shellMarks';
 
@@ -52,7 +53,7 @@ const singleLine = EditorState.transactionFilter.of((tr) => {
 const singleLineTheme = EditorView.theme({
   '&': { height: 'auto' },
   '&.cm-focused': { outline: 'none' },
-  '.cm-scroller': { overflow: 'hidden', lineHeight: '20px' },
+  '.cm-scroller': { overflow: 'hidden', lineHeight: 'calc(20 / 12)' },
   '.cm-content': { padding: '4px 0' },
   '.cm-line': { padding: '0 8px' },
   '.cm-placeholder': { color: 'var(--muted-foreground)' },
@@ -95,7 +96,7 @@ export function ShellInput({
     [],
   );
 
-  const extensions = useMemo(
+  const baseExtensions = useMemo(
     () => [
       javascript(),
       syntaxHighlighting(documentHighlightStyle),
@@ -125,6 +126,7 @@ export function ShellInput({
     ],
     [ariaLabel],
   );
+  const extensions = useWithCodeText(baseExtensions);
 
   return (
     <CodeMirror
@@ -145,7 +147,7 @@ export function ShellInput({
       onCreateEditor={(view) => {
         viewRef.current = view;
       }}
-      className={`min-w-0 bg-background border border-border rounded-lg text-xs focus-within:border-primary transition-colors ${className ?? ''}`}
+      className={`min-w-0 bg-background border border-border rounded-lg text-data focus-within:border-primary transition-colors ${className ?? ''}`}
     />
   );
 }

@@ -7,11 +7,9 @@ import type {
 import { Checkbox } from "../ui/Checkbox";
 import { Select } from "../ui/Select";
 import type { CellCodec } from "../../lib/cellCodec";
-import { GRID_ROW_HEIGHT } from "../../lib/gridWindow";
 import { enumEditOptions } from "../../lib/insertRow";
 import { useI18n } from "../../i18n";
 
-export const ROW_STYLE: React.CSSProperties = { height: GRID_ROW_HEIGHT };
 export const SPACER_CELL = "p-0 border-0";
 
 type PendingUpdate = PendingModifications["updates"][number];
@@ -57,6 +55,8 @@ export interface GridRowActions {
 }
 
 interface GridRowProps {
+  /** The height of the row and its cells; one object per code size, so rows stay memoised. */
+  rowStyle: React.CSSProperties;
   row: Record<string, unknown>;
   pkCol: string;
   columns: ColumnDefinition[];
@@ -79,6 +79,7 @@ interface GridRowProps {
 }
 
 function GridRowImpl({
+  rowStyle,
   row,
   pkCol,
   columns,
@@ -102,7 +103,7 @@ function GridRowImpl({
 
   return (
     <tr
-      style={ROW_STYLE}
+      style={rowStyle}
       className={`hover:bg-accent/50 transition-colors ${
         isPendingDelete
           ? "bg-rose-500/10"
@@ -115,10 +116,11 @@ function GridRowImpl({
     >
       {!readOnly && (
         <td
-          style={ROW_STYLE}
-          className="px-3 py-0 text-center border-r border-border"
+          style={rowStyle}
+          className="px-[12px] py-0 text-center border-r border-border"
         >
           <Checkbox
+            fixedSize
             checked={isSelected}
             onCheckedChange={() => actions.toggleSelect(rowPkVal)}
             aria-label={t('table.grid.selectRow')}
@@ -146,7 +148,7 @@ function GridRowImpl({
         return (
           <td
             key={col.name}
-            style={ROW_STYLE}
+            style={rowStyle}
             onContextMenu={(event) =>
               actions.openCellMenu(event, {
                 column: col,
@@ -173,7 +175,7 @@ function GridRowImpl({
               }
             }}
             className={`border-r border-border whitespace-nowrap font-mono relative transition-colors ${
-              isEditing ? "p-0 overflow-hidden" : "px-3 py-0"
+              isEditing ? "p-0 overflow-hidden" : "px-[12px] py-0"
             } ${
               activeColumn === col.name && !isEditing
                 ? isLinking
@@ -190,7 +192,7 @@ function GridRowImpl({
           >
             {isEditing && enumOptions.length > 0 ? (
               <>
-                <span className="invisible px-3 py-2 pointer-events-none">
+                <span className="invisible px-[12px] pointer-events-none">
                   {editing.value || " "}
                 </span>
                 <Select
@@ -212,7 +214,7 @@ function GridRowImpl({
               </>
             ) : isEditing ? (
               <>
-                <span className="invisible px-3 py-2 pointer-events-none">
+                <span className="invisible px-[12px] pointer-events-none">
                   {editing.value || " "}
                 </span>
                 <input
@@ -237,15 +239,15 @@ function GridRowImpl({
                   }}
                   aria-invalid={editing.error ? true : undefined}
                   title={editing.error}
-                  className={`absolute inset-0 box-border w-full h-full bg-background border-2 rounded-none px-3 py-2 text-xs text-foreground outline-none z-10 ${
+                  className={`absolute inset-0 box-border w-full h-full bg-background border-2 rounded-none px-[12px] py-0 text-data text-foreground outline-none z-10 ${
                     editing.error ? "border-rose-500" : "border-primary"
                   }`}
                 />
                 {editing.error && (
-                  <span className="absolute inset-y-0 right-1 z-20 flex items-center max-w-[60%] pointer-events-none">
+                  <span className="absolute inset-y-0 right-[4px] z-20 flex items-center max-w-[60%] pointer-events-none">
                     <span
                       role="alert"
-                      className="truncate px-1.5 py-0.5 rounded bg-rose-500/15 text-rose-300 text-[10px] font-sans"
+                      className="truncate px-[6px] py-[2px] rounded-[4px] bg-rose-500/15 text-rose-300 text-data-xs font-sans"
                     >
                       {editing.error}
                     </span>
@@ -255,9 +257,9 @@ function GridRowImpl({
             ) : isJson ? (
               <button
                 onClick={() => actions.openJson(col.name, rowPkVal, displayVal)}
-                className="flex items-center gap-1 px-2 py-0.5 rounded bg-muted hover:bg-accent text-primary text-[11px] font-mono border border-border"
+                className="flex items-center gap-[4px] px-[8px] py-[2px] rounded-[4px] bg-muted hover:bg-accent text-primary text-data-sm font-mono border border-border"
               >
-                <Code className="w-3 h-3 text-primary" />
+                <Code className="w-[12px] h-[12px] shrink-0 text-primary" />
                 <span>{display.text}</span>
               </button>
             ) : display.kind === "missing" ? (
@@ -271,7 +273,7 @@ function GridRowImpl({
               <span className="text-muted-foreground italic">{display.text}</span>
             ) : display.kind === "bool" ? (
               <span
-                className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${
+                className={`px-[6px] py-[2px] rounded-[4px] text-data-xs font-bold ${
                   codec.boolValue(displayVal)
                     ? "bg-emerald-500/10 text-emerald-400 border border-emerald-500/30"
                     : "bg-rose-500/10 text-rose-400 border border-rose-500/30"
@@ -280,7 +282,7 @@ function GridRowImpl({
                 {display.text}
               </span>
             ) : (
-              <span className="inline-flex items-center gap-1.5">
+              <span className="inline-flex items-center gap-[6px]">
                 <span>{display.text}</span>
                 {fk && (
                   <button
@@ -294,9 +296,9 @@ function GridRowImpl({
                       actions.openForeignKey(event, fk, displayVal)
                     }
                     onDoubleClick={(event) => event.stopPropagation()}
-                    className="p-0.5 rounded hover:bg-primary/15 text-primary shrink-0"
+                    className="p-[2px] rounded-[4px] hover:bg-primary/15 text-primary shrink-0"
                   >
-                    <ExternalLink className="w-3 h-3" />
+                    <ExternalLink className="w-[12px] h-[12px]" />
                   </button>
                 )}
               </span>
@@ -305,7 +307,7 @@ function GridRowImpl({
             {isPending && (
               <span
                 title={t('table.grid.original', { value: String(pendingUpd.oldValue) })}
-                className="absolute top-1 right-1 w-1.5 h-1.5 rounded-full bg-amber-400"
+                className="absolute top-[4px] right-[4px] w-[6px] h-[6px] rounded-full bg-amber-400"
               />
             )}
           </td>

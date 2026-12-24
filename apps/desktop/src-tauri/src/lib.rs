@@ -1,5 +1,7 @@
 mod crash_log;
 mod documents;
+mod first_show;
+mod fonts;
 mod platform;
 mod ssh_tunnel;
 mod update_channel;
@@ -38,6 +40,7 @@ use documents::{
     document_value_parse, documents_apply, documents_delete, documents_export, documents_find,
     documents_insert, documents_replace, documents_run, documents_sample_fields,
 };
+use fonts::system_fonts_list;
 use ssh_tunnel::SshTunnel;
 use tauri::{AppHandle, Manager, State};
 use uuid::Uuid;
@@ -899,6 +902,11 @@ fn log_client_error(source: String, details: String) -> Result<(), String> {
     crash_log::record(&source, &details)
 }
 
+#[tauri::command(async)]
+fn main_window_show(app: AppHandle) {
+    first_show::show_main_window(&app);
+}
+
 #[tauri::command]
 async fn export_save_file(
     file_name: String,
@@ -999,6 +1007,7 @@ pub fn run() {
         );
 
     builder
+        .manage(first_show::FirstShow::default())
         .setup(|app| {
             crash_log::install(app.handle());
             let path = db_path(app.handle())?;
@@ -1018,10 +1027,12 @@ pub fn run() {
             if let Some(window) = app.get_webview_window("main") {
                 macos::install(&window);
             }
+            first_show::show_main_window_after_delay(app.handle().clone());
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
             log_client_error,
+            main_window_show,
             connections_list,
             connections_save,
             connections_delete,
@@ -1052,6 +1063,7 @@ pub fn run() {
             settings_save,
             keychain_available,
             ssh_pick_private_key,
+            system_fonts_list,
             app_update_channel,
             export_save_file,
             export_save_bytes,
@@ -1114,6 +1126,12 @@ mod tests {
     #[test]
     fn settings_save_runs_off_the_main_thread() {
         assert!(include_str!("lib.rs").contains("#[tauri::command(async)]\nfn settings_save("));
+    }
+
+    // On the main thread it would run ahead of the theme change the page has just queued.
+    #[test]
+    fn main_window_show_runs_off_the_main_thread() {
+        assert!(include_str!("lib.rs").contains("#[tauri::command(async)]\nfn main_window_show("));
     }
 
     #[test]

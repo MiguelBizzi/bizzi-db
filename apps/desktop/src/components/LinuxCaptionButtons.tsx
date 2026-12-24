@@ -28,7 +28,7 @@ export function LinuxCaptionButtons() {
   }, []);
 
   return (
-    <div data-no-drag className="flex items-center gap-2 mr-2">
+    <div data-no-drag className="flex items-center gap-[8px] mr-[8px]">
       {captionButtons(maximized, "linux", t).map(({ action, label }) => (
         <button
           key={action}
@@ -40,7 +40,7 @@ export function LinuxCaptionButtons() {
               console.error(`Window control "${action}" failed`, error);
             });
           }}
-          className="flex h-6 w-6 items-center justify-center rounded-full text-foreground outline-none transition-colors hover:bg-foreground/10"
+          className="flex h-[24px] w-[24px] items-center justify-center rounded-full text-foreground outline-none transition-colors hover:bg-foreground/10"
         >
           <svg
             viewBox="0 0 10 10"

@@ -209,6 +209,7 @@ export function AuthCard({
                   action={actions(user)}
                   detail={
                     <>
+                      <span className="font-mono">
                       {[
                         user.provider,
                         user.createdAt && t('platform.auth.created', { when: format.relative(user.createdAt) }),
@@ -218,6 +219,7 @@ export function AuthCard({
                       ]
                         .filter(Boolean)
                         .join(' • ')}
+                      </span>
                       <StagedDetail changes={stagedFor(user)} />
                     </>
                   }

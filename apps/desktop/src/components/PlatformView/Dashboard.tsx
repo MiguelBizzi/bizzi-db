@@ -158,7 +158,7 @@ export function DashboardOnlyCard() {
         {DASHBOARD_ONLY.map(({ id, pages }) => (
           <Row
             key={id}
-            name={t(`platform.dashboard.pages.${id}`)}
+            name={<span className="font-label">{t(`platform.dashboard.pages.${id}`)}</span>}
             detail={t(`platform.dashboard.only.${id}`)}
             action={pages.map((page) => <PageLink key={page} page={page} short={page === id} />)}
           />

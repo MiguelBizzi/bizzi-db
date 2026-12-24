@@ -16,8 +16,8 @@ import { ChangeDialog, FIELD, FIELD_LABEL, previewOf } from './ChangeDialog';
 import type { Changes } from './changes';
 import { BucketLink, PageLink } from './Dashboard';
 
-const HINT = 'text-[10px] text-muted-foreground';
-const ERROR = 'text-[10px] text-destructive break-words';
+const HINT = 'text-[0.625rem] text-muted-foreground';
+const ERROR = 'text-[0.625rem] text-destructive break-words';
 
 export function BucketDialog({
   bucket,

@@ -1,6 +1,7 @@
 import React, {
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -25,10 +26,32 @@ import { CommandPalette } from "./components/CommandPalette";
 import { ActivityLogDrawer } from "./components/ActivityLog/ActivityLogDrawer";
 import { PendingChangesDrawer } from "./components/PendingChanges/PendingChangesDrawer";
 import { ConnectionModal } from "./components/Modals/ConnectionModal";
-import { SettingsModal } from "./components/Modals/SettingsModal";
+import { SettingsPage } from "./components/Settings/SettingsPage";
+import { ThemesSection } from "./components/Settings/ThemesSection";
+import { useThemeEditing } from "./components/Settings/themes/useThemeEditing";
+import { LanguageSection } from "./components/Settings/LanguageSection";
+import { AccessibilitySection } from "./components/Settings/AccessibilitySection";
+import { SecuritySection } from "./components/Settings/SecuritySection";
+import { UpdatesSection } from "./components/Settings/UpdatesSection";
 import { ShortcutsModal } from "./components/Modals/ShortcutsModal";
 import { WhatsNewDrawer } from "./components/Modals/WhatsNewDrawer";
 import type { ChangelogEntry } from "./lib/changelog";
+import {
+  getAppearance,
+  toggleMode,
+  updateAppearance,
+} from "./lib/appearance/appearance";
+import { keepViewInPlace } from "./lib/appearance/keepInPlace";
+import {
+  changeTextSize,
+  findTheme,
+  resetAppearance,
+  resetTextSize,
+  type AppearancePreferences,
+} from "./lib/appearance/preferences";
+import { workspaceFocusReturner } from "./lib/settings/dismiss";
+import { SETTINGS_SECTIONS, type SettingsSectionId } from "./lib/settings/sections";
+import { WorkspaceCoveredContext } from "./lib/settings/workspaceCovered";
 import {
   decideWhatsNew,
   entriesForManualOpen,
@@ -409,7 +432,26 @@ export default function App() {
   );
   const [isConnectionModalOpen, setIsConnectionModalOpen] = useState(false);
   const [switcherRequest, setSwitcherRequest] = useState(0);
-  const [isSettingsOpen, setIsSettingsOpen] = useState(false);
+  const [settingsSection, setSettingsSection] =
+    useState<SettingsSectionId | null>(null);
+  const [lastSettingsSection, setLastSettingsSection] =
+    useState<SettingsSectionId>(SETTINGS_SECTIONS[0].id);
+  const isSettingsOpen = settingsSection !== null;
+  const themeEditing = useThemeEditing();
+  const closeThemeEditor = themeEditing.close;
+  const closeSettings = useCallback(() => {
+    setSettingsSection(null);
+    closeThemeEditor();
+  }, [closeThemeEditor]);
+  const settingsScrollerRef = useRef<HTMLDivElement>(null);
+  /**
+   * Kept while the workspace is in use: when Settings opens from the palette or the navbar, the
+   * focus has already left the workspace.
+   */
+  const returnFocusRef = useRef<(() => void) | null>(null);
+  useLayoutEffect(() => {
+    if (!isSettingsOpen) returnFocusRef.current?.();
+  }, [isSettingsOpen]);
   const [isKeychainAvailable, setIsKeychainAvailable] = useState<
     boolean | null
   >(null);
@@ -1040,11 +1082,17 @@ export default function App() {
     return tabs.find((tab) => tab.id === tabId);
   };
 
+  /** Focuses a pane that was asked to show a tab, which Settings would hide. */
+  const showPane = (paneId: string) => {
+    closeSettings();
+    setFocusedPaneId(paneId);
+  };
+
   const openTabInPane = (paneId: string, tab: WorkspaceTab) => {
     const targetId = resolveFocusedPaneId(layout, paneId);
     setTabs((prev) => [...prev, tab]);
     setLayout((prev) => addTabToPane(prev, targetId, tab.id));
-    setFocusedPaneId(targetId);
+    showPane(targetId);
   };
 
   const revealTabInPane = (
@@ -1060,7 +1108,7 @@ export default function App() {
       : undefined;
     if (existing) {
       setLayout(setPaneActiveTab(layout, paneId, existing.id));
-      setFocusedPaneId(paneId);
+      showPane(paneId);
       return;
     }
     openTabInPane(paneId, create());
@@ -1113,7 +1161,7 @@ export default function App() {
     if (next === tabs) {
       const paneId = tabPaneId(layout, activeId) ?? activePaneId;
       setLayout(setPaneActiveTab(layout, paneId, activeId));
-      setFocusedPaneId(paneId);
+      showPane(paneId);
     } else {
       openTabInPane(activePaneId, next[next.length - 1]);
     }
@@ -1808,7 +1856,14 @@ export default function App() {
     }
   };
 
+  const openActivityLog = () => {
+    closeSettings();
+    setIsPendingChangesOpen(false);
+    setIsActivityLogOpen(true);
+  };
+
   const openPendingChanges = () => {
+    closeSettings();
     setIsActivityLogOpen(false);
     setPendingError(null);
     setPendingConfirm(null);
@@ -2424,7 +2479,7 @@ export default function App() {
     const paneId = existing && tabPaneId(layout, existing.id);
     if (existing && paneId) {
       setLayout(setPaneActiveTab(layout, paneId, existing.id));
-      setFocusedPaneId(paneId);
+      showPane(paneId);
       return;
     }
     openTabInPane(activePaneId, {
@@ -2492,6 +2547,7 @@ export default function App() {
 
   const handleOpenConnection = useCallback(
     async (id: string, options?: { reconnect?: boolean }) => {
+      closeSettings();
       if (currentDbId === id && !options?.reconnect) {
         return;
       }
@@ -2602,6 +2658,7 @@ export default function App() {
   );
 
   const handleBackToConnections = useCallback(async () => {
+    closeSettings();
     sessions.begin(null, currentDbId);
     unloadedRef.current = false;
     setConnectingId(null);
@@ -2680,8 +2737,9 @@ export default function App() {
     setDefaultFolderId(null);
   };
 
+  const isSecurityOpen = settingsSection === "security";
   useEffect(() => {
-    if (!isSettingsOpen) return;
+    if (!isSecurityOpen) return;
     setIsKeychainAvailable(null);
     let cancelled = false;
     keychainAvailable()
@@ -2694,7 +2752,7 @@ export default function App() {
     return () => {
       cancelled = true;
     };
-  }, [isSettingsOpen]);
+  }, [isSecurityOpen]);
 
   const handleToggleKeychain = async (enabled: boolean) => {
     try {
@@ -3320,6 +3378,16 @@ export default function App() {
     tabs.find((tab) => tab.id === activeTabId)?.tableId,
   );
   const hasPolicyTarget = Boolean(policyTable);
+  const isOverlayOpen =
+    isCommandPaletteOpen ||
+    isShortcutsOpen ||
+    whatsNew.isOpen ||
+    isConnectionModalOpen ||
+    isPendingChangesOpen ||
+    isActivityLogOpen ||
+    Boolean(tableActionConfirm) ||
+    Boolean(routineToDrop) ||
+    Boolean(collectionActionConfirm);
   const commandContext = useMemo(
     () =>
       deriveCommandContext({
@@ -3338,18 +3406,8 @@ export default function App() {
         paradigm: currentDatabase
           ? engineMeta(currentDatabase.dialect)?.paradigm
           : undefined,
-        modals: {
-          isCommandPaletteOpen,
-          isSettingsOpen,
-          isShortcutsOpen,
-          isWhatsNewOpen: whatsNew.isOpen,
-          isConnectionModalOpen,
-          isPendingChangesOpen,
-          isActivityLogOpen,
-          tableActionConfirm: Boolean(tableActionConfirm),
-          routineToDrop: Boolean(routineToDrop),
-          collectionActionConfirm: Boolean(collectionActionConfirm),
-        },
+        modals: { isOverlayOpen, isSettingsOpen },
+        workspaceCovered: isSettingsOpen,
       }),
     [
       tabs,
@@ -3358,16 +3416,8 @@ export default function App() {
       pendingCount,
       paneTabCount,
       closedTabs.length,
-      isCommandPaletteOpen,
+      isOverlayOpen,
       isSettingsOpen,
-      isShortcutsOpen,
-      whatsNew.isOpen,
-      isConnectionModalOpen,
-      isPendingChangesOpen,
-      isActivityLogOpen,
-      tableActionConfirm,
-      routineToDrop,
-      collectionActionConfirm,
       currentDatabase?.dialect,
       structureLocked,
       hasPolicyTarget,
@@ -3409,10 +3459,105 @@ export default function App() {
     if (dashboardRef) openInBrowser(dashboardUrl(dashboardRef, "home"));
   };
 
+  const selectSettingsSection = (id: SettingsSectionId) => {
+    if (id !== settingsSection) themeEditing.close();
+    setSettingsSection(id);
+    setLastSettingsSection(id);
+  };
+
+  const openSettingsAt = (section: SettingsSectionId) => {
+    // These paint above Settings and hold nothing to lose. A form stays open over it.
+    setIsCommandPaletteOpen(false);
+    setIsShortcutsOpen(false);
+    closeWhatsNew();
+    setIsActivityLogOpen(false);
+    setIsPendingChangesOpen(false);
+    // An element that turns inert can lose the focus without a blur event, and a cell editor
+    // stages its value on blur.
+    if (!isSettingsOpen) (document.activeElement as HTMLElement | null)?.blur();
+    selectSettingsSection(section);
+  };
+
+  const openSettings = () =>
+    openSettingsAt(settingsSection ?? lastSettingsSection);
+
+  const newTheme = () => {
+    // A color being typed in an open editor is set on blur, and the copy should have it.
+    (document.activeElement as HTMLElement | null)?.blur();
+    openSettingsAt("themes");
+    themeEditing.duplicate(findTheme(getAppearance()).id);
+  };
+
+  const updateInPlace = (
+    change: (current: AppearancePreferences) => AppearancePreferences,
+  ) =>
+    keepViewInPlace(settingsScrollerRef.current, () =>
+      updateAppearance(change),
+    );
+
+  const appearanceCommands = {
+    "app.themes": () => openSettingsAt("themes"),
+    "file.newTheme": newTheme,
+    "view.toggleTheme": toggleMode,
+    "view.textLarger": () =>
+      updateInPlace((current) => changeTextSize(current, 1)),
+    "view.textSmaller": () =>
+      updateInPlace((current) => changeTextSize(current, -1)),
+    "view.textReset": () => updateInPlace(resetTextSize),
+    "view.resetAppearance": () => {
+      if (themeEditing.themeId !== null) {
+        // A color being typed belongs to the theme, which is kept.
+        (document.activeElement as HTMLElement | null)?.blur();
+        themeEditing.close();
+      }
+      updateInPlace(resetAppearance);
+    },
+  };
+
+  const renderSettingsSection = (id: SettingsSectionId): React.JSX.Element => {
+    switch (id) {
+      case "themes":
+        return (
+          <ThemesSection
+            editing={themeEditing}
+            overlayOpen={isOverlayOpen}
+            onReset={appearanceCommands["view.resetAppearance"]}
+          />
+        );
+      case "language":
+        return <LanguageSection />;
+      case "accessibility":
+        return (
+          <AccessibilitySection
+            motionPreference={motionPreference}
+            onChangeMotionPreference={setMotionPreference}
+          />
+        );
+      case "security":
+        return (
+          <SecuritySection
+            keychainEnabled={appSettings.keychainEnabled}
+            keychainAvailable={isKeychainAvailable}
+            onToggleKeychain={handleToggleKeychain}
+          />
+        );
+      case "updates":
+        return (
+          <UpdatesSection
+            appVersion={appVersion}
+            updateStatus={updateStatus}
+            onCheckForUpdates={checkForAppUpdateManually}
+            onRestartToUpdate={restartToUpdate}
+          />
+        );
+    }
+  };
+
   useAppMenu({
     context: commandContext,
     handlers: {
-      "app.settings": () => setIsSettingsOpen(true),
+      "app.settings": openSettings,
+      ...appearanceCommands,
       "app.checkUpdates": checkForAppUpdateManually,
       "file.newQuery": () => handleOpenNewQueryTab(),
       "file.newConnection": () => openNewConnection(),
@@ -3476,7 +3621,7 @@ export default function App() {
       "view.platform": openPlatformOverview,
       "view.dashboard": openDashboard,
       "view.metrics": openMetrics,
-      "view.activity": () => setIsActivityLogOpen(true),
+      "view.activity": openActivityLog,
       "view.nextTab": () =>
         selectFocusedPaneTab((ids, active) => adjacentTabId(ids, active, 1)),
       "view.prevTab": () =>
@@ -3520,14 +3665,11 @@ export default function App() {
             void handleOpenConnection(id);
           }}
           onOpenCommandPalette={() => setIsCommandPaletteOpen(true)}
-          onOpenActivityLog={() => {
-            setIsPendingChangesOpen(false);
-            setIsActivityLogOpen(true);
-          }}
+          onOpenActivityLog={openActivityLog}
           onOpenPendingChanges={relationalConnection ? openPendingChanges : undefined}
           onOpenNewConnection={() => openNewConnection()}
           onOpenMetrics={relationalConnection ? openMetrics : undefined}
-          onOpenSettings={() => setIsSettingsOpen(true)}
+          onOpenSettings={openSettings}
           onOpenWhatsNew={openWhatsNew}
           onBackToConnections={() => {
             void handleBackToConnections();
@@ -3535,193 +3677,216 @@ export default function App() {
           switcherRequest={switcherRequest}
         />
 
-        {showPicker ? (
-          <ConnectionPicker
-            ready={bootstrapped}
-            profiles={profiles}
-            folders={folders}
-            connectingId={connectingId}
-            connectError={connectError}
-            loadError={loadError}
-            retryingLoad={isRetryingLoad}
-            onRetryLoad={() => {
-              void retryLoad();
-            }}
-            onSelect={(id) => {
-              void handleOpenConnection(id);
-            }}
-            onDelete={(id) => {
-              void handleDeleteConnection(id);
-            }}
-            onEdit={openEditConnection}
-            onNewConnection={openNewConnection}
-            onCreateFolder={handleCreateFolder}
-            onRenameFolder={(id, name) => {
-              void handleRenameFolder(id, name);
-            }}
-            onDeleteFolder={(id, deleteConnections) => {
-              void handleDeleteFolder(id, deleteConnections);
-            }}
-            onMoveConnection={(id, folderId, beforeId) => {
-              void handleMoveConnection(id, folderId, beforeId);
-            }}
-          />
-        ) : (
-          <div className="flex-1 flex overflow-hidden relative">
-            {currentDatabase ? (
-              <ErrorBoundary
-                key={currentDatabase.id}
-                source="sidebar"
-                fallback={(props) => (
-                  <aside className="w-64 shrink-0 border-r border-border bg-card overflow-auto">
-                    <PaneCrashFallback {...props} />
-                  </aside>
-                )}
-              >
-                <Sidebar
-                  width={sidebarWidth}
-                  collapsed={sidebarCollapsed}
-                  resizing={sidebarResizing}
-                  onToggleCollapsed={toggleSidebar}
-                  currentDatabase={currentDatabase}
-                  activeTableId={
-                    activeTab?.type === "table_data" ||
-                    activeTab?.type === "collection_documents"
-                      ? activeTab.tableId
-                      : undefined
-                  }
-                  onSelectTableData={handleSelectTableData}
-                  onOpenErd={openErd}
-                  onOpenPlatformOverview={
-                    platformOverviewAvailable ? openPlatformOverview : undefined
-                  }
-                  onOpenSchemaDesigner={handleEditTableOrView}
-                  onNewIndex={handleNewIndex}
-                  onOpenRoutine={handleOpenRoutine}
-                  onNewRoutine={openNewRoutineDesigner}
-                  onNewView={openNewViewDesigner}
-                  onNewBucket={
-                    platformOverviewAvailable ? openNewBucket : undefined
-                  }
-                  routineHandlers={{
-                    onOpen: handleOpenRoutine,
-                    onEdit: (routine) =>
-                      handleOpenRoutine(routine, { edit: true }),
-                    onOpenSql: handleOpenRoutineSql,
-                    onCopyName: handleCopyRoutineSignature,
-                    onDrop: setRoutineToDrop,
+        <div className="relative flex-1 min-h-0 flex flex-col">
+          <WorkspaceCoveredContext value={isSettingsOpen}>
+            {/* Isolated while covered: its drawers have a higher z-index than Settings. */}
+            <div
+              inert={isSettingsOpen}
+              onFocusCapture={(event) => {
+                returnFocusRef.current =
+                  workspaceFocusReturner(event.currentTarget, event.target) ??
+                  returnFocusRef.current;
+              }}
+              className={`flex-1 min-h-0 flex flex-col ${isSettingsOpen ? "isolate" : ""}`}
+            >
+              {showPicker ? (
+                <ConnectionPicker
+                  ready={bootstrapped}
+                  profiles={profiles}
+                  folders={folders}
+                  connectingId={connectingId}
+                  connectError={connectError}
+                  loadError={loadError}
+                  retryingLoad={isRetryingLoad}
+                  onRetryLoad={() => {
+                    void retryLoad();
                   }}
-                  collectionHandlers={{
-                    onOpen: handleOpenCollection,
-                    onEdit: handleSelectCollectionStructure,
-                    onInsertDocument: handleInsertDocumentInCollection,
-                    onNewIndex: handleNewCollectionIndex,
-                    onEmpty: (collection) =>
-                      setCollectionActionConfirm({
-                        collection,
-                        action: "truncate",
-                      }),
-                    onDrop: (collection) =>
-                      setCollectionActionConfirm({ collection, action: "drop" }),
+                  onSelect={(id) => {
+                    void handleOpenConnection(id);
                   }}
-                  onOpenTableSql={handleOpenTableSql}
-                  onCopyTableSchema={handleCopyTableSchema}
-                  onEmptyTable={(table) =>
-                    setTableActionConfirm({ table, action: "truncate" })
-                  }
-                  onDeleteTable={(table) =>
-                    setTableActionConfirm({ table, action: "drop" })
-                  }
-                  onOpenNewTableModal={openNewTableDesigner}
-                  onRefreshSchemas={refreshSchemas}
-                  onAddTagToTable={(tableName, tag) => {
-                    setDatabases((prev) =>
-                      prev.map((db) =>
-                        db.id === currentDatabase.id
-                          ? {
-                              ...db,
-                              tables: db.tables.map((t) =>
-                                t.name === tableName
-                                  ? { ...t, tags: [...t.tags, tag] }
-                                  : t,
-                              ),
-                            }
-                          : db,
-                      ),
-                    );
+                  onDelete={(id) => {
+                    void handleDeleteConnection(id);
+                  }}
+                  onEdit={openEditConnection}
+                  onNewConnection={openNewConnection}
+                  onCreateFolder={handleCreateFolder}
+                  onRenameFolder={(id, name) => {
+                    void handleRenameFolder(id, name);
+                  }}
+                  onDeleteFolder={(id, deleteConnections) => {
+                    void handleDeleteFolder(id, deleteConnections);
+                  }}
+                  onMoveConnection={(id, folderId, beforeId) => {
+                    void handleMoveConnection(id, folderId, beforeId);
                   }}
                 />
-              </ErrorBoundary>
-            ) : (
-              <aside className="w-64 border-r border-border bg-card" />
-            )}
-            {currentDatabase && !sidebarCollapsed && (
-              <SidebarResizeHandle
-                width={sidebarWidth}
-                onResize={updateSidebarWidth}
-                onReset={() => updateSidebarWidth(DEFAULT_SIDEBAR_WIDTH)}
-                onDragChange={setSidebarResizing}
-              />
-            )}
+              ) : (
+                <div className="flex-1 flex overflow-hidden relative">
+                  {currentDatabase ? (
+                    <ErrorBoundary
+                      key={currentDatabase.id}
+                      source="sidebar"
+                      fallback={(props) => (
+                        <aside className="w-64 shrink-0 border-r border-border bg-card overflow-auto">
+                          <PaneCrashFallback {...props} />
+                        </aside>
+                      )}
+                    >
+                      <Sidebar
+                        width={sidebarWidth}
+                        collapsed={sidebarCollapsed}
+                        resizing={sidebarResizing}
+                        onToggleCollapsed={toggleSidebar}
+                        currentDatabase={currentDatabase}
+                        activeTableId={
+                          activeTab?.type === "table_data" ||
+                          activeTab?.type === "collection_documents"
+                            ? activeTab.tableId
+                            : undefined
+                        }
+                        onSelectTableData={handleSelectTableData}
+                        onOpenErd={openErd}
+                        onOpenPlatformOverview={
+                          platformOverviewAvailable ? openPlatformOverview : undefined
+                        }
+                        onOpenSchemaDesigner={handleEditTableOrView}
+                        onNewIndex={handleNewIndex}
+                        onOpenRoutine={handleOpenRoutine}
+                        onNewRoutine={openNewRoutineDesigner}
+                        onNewView={openNewViewDesigner}
+                        onNewBucket={
+                          platformOverviewAvailable ? openNewBucket : undefined
+                        }
+                        routineHandlers={{
+                          onOpen: handleOpenRoutine,
+                          onEdit: (routine) =>
+                            handleOpenRoutine(routine, { edit: true }),
+                          onOpenSql: handleOpenRoutineSql,
+                          onCopyName: handleCopyRoutineSignature,
+                          onDrop: setRoutineToDrop,
+                        }}
+                        collectionHandlers={{
+                          onOpen: handleOpenCollection,
+                          onEdit: handleSelectCollectionStructure,
+                          onInsertDocument: handleInsertDocumentInCollection,
+                          onNewIndex: handleNewCollectionIndex,
+                          onEmpty: (collection) =>
+                            setCollectionActionConfirm({
+                              collection,
+                              action: "truncate",
+                            }),
+                          onDrop: (collection) =>
+                            setCollectionActionConfirm({ collection, action: "drop" }),
+                        }}
+                        onOpenTableSql={handleOpenTableSql}
+                        onCopyTableSchema={handleCopyTableSchema}
+                        onEmptyTable={(table) =>
+                          setTableActionConfirm({ table, action: "truncate" })
+                        }
+                        onDeleteTable={(table) =>
+                          setTableActionConfirm({ table, action: "drop" })
+                        }
+                        onOpenNewTableModal={openNewTableDesigner}
+                        onRefreshSchemas={refreshSchemas}
+                        onAddTagToTable={(tableName, tag) => {
+                          setDatabases((prev) =>
+                            prev.map((db) =>
+                              db.id === currentDatabase.id
+                                ? {
+                                    ...db,
+                                    tables: db.tables.map((t) =>
+                                      t.name === tableName
+                                        ? { ...t, tags: [...t.tags, tag] }
+                                        : t,
+                                    ),
+                                  }
+                                : db,
+                            ),
+                          );
+                        }}
+                      />
+                    </ErrorBoundary>
+                  ) : (
+                    <aside className="w-64 border-r border-border bg-card" />
+                  )}
+                  {currentDatabase && !sidebarCollapsed && (
+                    <SidebarResizeHandle
+                      width={sidebarWidth}
+                      onResize={updateSidebarWidth}
+                      onReset={() => updateSidebarWidth(DEFAULT_SIDEBAR_WIDTH)}
+                      onDragChange={setSidebarResizing}
+                    />
+                  )}
 
-            <div className="flex-1 flex flex-col h-full overflow-hidden bg-background">
-              <WorkspacePanes
-                layout={layout}
-                tabs={tabs}
-                focusedPaneId={activePaneId}
-                onFocusPane={setFocusedPaneId}
-                onSelectTab={handleSelectPaneTab}
-                onCloseTab={handleCloseTab}
-                onCloseTabs={handleCloseTabs}
-                onRenameTab={handleRenameTab}
-                onSplitPane={handleSplitPane}
-                onReorderTabs={handleReorderTabs}
-                onOpenNewQueryTab={(paneId) =>
-                  handleOpenNewQueryTab(undefined, paneId)
-                }
-                onResizeSplit={handleResizeSplit}
-                renderTabContent={renderTabContent}
-                objectKindOf={(tab) => tabObjectKind(tab, currentDatabase)}
-                paradigm={
-                  currentDatabase
-                    ? engineMeta(currentDatabase.dialect)?.paradigm
-                    : undefined
-                }
-              />
-            </div>
+                  <div className="flex-1 flex flex-col h-full overflow-hidden bg-background">
+                    <WorkspacePanes
+                      layout={layout}
+                      tabs={tabs}
+                      focusedPaneId={activePaneId}
+                      onFocusPane={setFocusedPaneId}
+                      onSelectTab={handleSelectPaneTab}
+                      onCloseTab={handleCloseTab}
+                      onCloseTabs={handleCloseTabs}
+                      onRenameTab={handleRenameTab}
+                      onSplitPane={handleSplitPane}
+                      onReorderTabs={handleReorderTabs}
+                      onOpenNewQueryTab={(paneId) =>
+                        handleOpenNewQueryTab(undefined, paneId)
+                      }
+                      onResizeSplit={handleResizeSplit}
+                      renderTabContent={renderTabContent}
+                      objectKindOf={(tab) => tabObjectKind(tab, currentDatabase)}
+                      paradigm={
+                        currentDatabase
+                          ? engineMeta(currentDatabase.dialect)?.paradigm
+                          : undefined
+                      }
+                    />
+                  </div>
 
-            {connectingId && (
-              <div
-                role="status"
-                aria-live="polite"
-                className="absolute inset-0 z-20 flex items-center justify-center bg-background/70 backdrop-blur-[1px]"
-              >
-                <div className="flex items-center gap-2.5 rounded-xl border border-border bg-card px-4 py-2.5 text-sm shadow-lg">
-                  <Loader2 className="w-4 h-4 animate-spin text-primary" />
-                  <span>
-                    {rich(
-                      "app.connectingTo",
-                      {
-                        name: (chunk) => (
-                          <span className="font-mono font-semibold">
-                            {chunk}
-                          </span>
-                        ),
-                      },
-                      {
-                        name:
-                          profiles.find((p) => p.id === connectingId)?.name ??
-                          "…",
-                      },
-                    )}
-                  </span>
+                  {connectingId && (
+                    <div
+                      role="status"
+                      aria-live="polite"
+                      className="absolute inset-0 z-20 flex items-center justify-center bg-background/70 backdrop-blur-[1px]"
+                    >
+                      <div className="flex items-center gap-2.5 rounded-xl border border-border bg-card px-4 py-2.5 text-sm shadow-lg">
+                        <Loader2 className="w-4 h-4 animate-spin text-primary" />
+                        <span>
+                          {rich(
+                            "app.connectingTo",
+                            {
+                              name: (chunk) => (
+                                <span className="font-mono font-semibold">
+                                  {chunk}
+                                </span>
+                              ),
+                            },
+                            {
+                              name:
+                                profiles.find((p) => p.id === connectingId)?.name ??
+                                "…",
+                            },
+                          )}
+                        </span>
+                      </div>
+                    </div>
+                  )}
                 </div>
-              </div>
-            )}
-          </div>
-        )}
+              )}
+            </div>
+          </WorkspaceCoveredContext>
+          <SettingsPage
+            section={settingsSection}
+            overlayOpen={isOverlayOpen}
+            onSelectSection={selectSettingsSection}
+            onClose={closeSettings}
+            renderSection={renderSettingsSection}
+            scrollerRef={settingsScrollerRef}
+          />
+        </div>
 
-        {/* Rendered before the palette and settings so they paint on top (equal z-50, no portal). */}
+        {/* Rendered before the palette so it paints on top (equal z-50, no portal). */}
         <ShortcutsModal
           isOpen={isShortcutsOpen}
           groups={shortcutGroups}
@@ -3752,17 +3917,23 @@ export default function App() {
           }
           onOpenDashboard={dashboardRef ? openDashboard : undefined}
           onOpenMetrics={relationalConnection ? openMetrics : undefined}
-          onOpenActivityLog={() => {
-            setIsPendingChangesOpen(false);
-            setIsActivityLogOpen(true);
-          }}
+          onOpenActivityLog={openActivityLog}
           onOpenPendingChanges={relationalConnection ? openPendingChanges : undefined}
           onOpenNewQuery={() => handleOpenNewQueryTab()}
           onSelectRoutine={(routine) => handleOpenRoutine(routine)}
           onNewRoutine={relationalConnection ? openNewRoutineDesigner : undefined}
           onNewView={relationalConnection ? openNewViewDesigner : undefined}
           onNewBucket={platformOverviewAvailable ? openNewBucket : undefined}
-          onToggleSidebar={currentDatabase ? toggleSidebar : undefined}
+          onToggleSidebar={
+            currentDatabase
+              ? () => {
+                  closeSettings();
+                  toggleSidebar();
+                }
+              : undefined
+          }
+          onOpenSettings={openSettings}
+          appearanceCommands={appearanceCommands}
           onSelectDatabase={(dbId) => setCurrentDbId(dbId)}
         />
 
@@ -3852,19 +4023,6 @@ export default function App() {
           onSave={handleSaveConnection}
           onEnableKeychain={() => handleToggleKeychain(true)}
           onPickPrivateKey={() => sshPickPrivateKey(t('lib.dialogs.sshKeyTitle'))}
-        />
-        <SettingsModal
-          isOpen={isSettingsOpen}
-          keychainEnabled={appSettings.keychainEnabled}
-          keychainAvailable={isKeychainAvailable}
-          appVersion={appVersion}
-          updateStatus={updateStatus}
-          motionPreference={motionPreference}
-          onChangeMotionPreference={setMotionPreference}
-          onClose={() => setIsSettingsOpen(false)}
-          onToggleKeychain={handleToggleKeychain}
-          onCheckForUpdates={checkForAppUpdateManually}
-          onRestartToUpdate={restartToUpdate}
         />
         <AnimatePresence>
           {shouldShowUpdateBanner(updateStatus, dismissedUpdateVersion) ? (

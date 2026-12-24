@@ -259,7 +259,7 @@ export function DocumentQueryTab({
       onFocus={() => scopeRef.current?.claim()}
       onMouseDownCapture={() => scopeRef.current?.claim()}
     >
-      <div className="p-2.5 bg-card border-b border-border flex flex-wrap items-center gap-2 shrink-0 font-mono text-xs">
+      <div className="p-2.5 bg-card border-b border-border flex flex-wrap items-center gap-2 shrink-0 font-label text-xs">
         <button
           onClick={() => runFromButton('auto')}
           disabled={isRunning}
@@ -285,7 +285,7 @@ export function DocumentQueryTab({
           options={databases.map((name) => ({ value: name, label: name }))}
           onChange={(name) => onStateChange({ ...state, database: name, databasePicked: true })}
           searchable
-          className="w-40"
+          className="w-40 font-mono"
         />
         <button onClick={() => setIsSaveOpen(true)} className={buttonClass}>
           <Save className="w-3.5 h-3.5 text-amber-400" />
@@ -317,7 +317,7 @@ export function DocumentQueryTab({
                 className="w-full flex items-baseline gap-3 px-2 py-1.5 rounded-lg hover:bg-accent text-left"
               >
                 <span className="font-semibold text-foreground">{query.title}</span>
-                <span className="min-w-0 flex-1 truncate font-mono text-[11px] text-muted-foreground">
+                <span className="min-w-0 flex-1 truncate font-mono text-[0.6875rem] text-muted-foreground">
                   {query.sql}
                 </span>
               </button>

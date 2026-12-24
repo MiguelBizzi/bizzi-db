@@ -4,9 +4,16 @@ All notable changes to Bizzi DB are recorded here. The format follows [Keep a Ch
 
 New entries go under `## [Unreleased]`; the release process moves them under a version heading. Write for people who use the app, not for people who read commits. Keep entries short and high level: see the [changelog rules](.claude/rules/changelog.md) and [RELEASING.md](RELEASING.md).
 
-## [Unreleased] - Editable query results
+## [Unreleased] - Themes
 
-More query results can be edited in place.
+Make Bizzi DB look the way you like.
+
+### New
+- Themes with light and dark mode, plus your own custom themes.
+- Choose the app's fonts and text size (⌘+ / ⌘-).
+
+### Better
+- Settings is now a full page.
 
 ### Fixed
 - Query results stay editable with subqueries in WHERE and with `name` or [name] quoting.

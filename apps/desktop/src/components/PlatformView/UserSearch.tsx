@@ -41,7 +41,7 @@ export function UserSearch({ busy, onSearch }: { busy: boolean; onSearch: (term:
           autoCapitalize="off"
           autoCorrect="off"
           spellCheck={false}
-          className="w-full rounded-lg border border-border bg-background py-1.5 pl-8 pr-2.5 text-foreground placeholder:text-muted-foreground focus:outline-none focus:border-primary"
+          className="w-full rounded-lg border border-border bg-background py-1.5 pl-8 pr-2.5 font-mono placeholder:font-label text-foreground placeholder:text-muted-foreground focus:outline-none focus:border-primary"
         />
       </div>
       <button type="submit" className={ACTION} disabled={busy || term.trim() === ''}>

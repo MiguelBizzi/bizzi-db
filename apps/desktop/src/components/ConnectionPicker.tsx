@@ -341,7 +341,7 @@ export const ConnectionPicker: React.FC<ConnectionPickerProps> = ({
                 <div className="flex items-center gap-2">
                   <span className="text-sm font-semibold truncate">{profile.name}</span>
                   <span
-                    className={`text-[10px] px-1.5 py-0.5 rounded-full font-bold uppercase tracking-wider border font-mono ${envBadge(
+                    className={`text-[0.625rem] px-1.5 py-0.5 rounded-full font-bold uppercase tracking-wider border font-label ${envBadge(
                       profile.environment
                     )}`}
                   >
@@ -353,7 +353,7 @@ export const ConnectionPicker: React.FC<ConnectionPickerProps> = ({
                 </p>
               </div>
               {isConnecting && (
-                <span className="hidden sm:inline-flex items-center gap-1.5 text-[11px] font-mono text-muted-foreground shrink-0">
+                <span className="hidden sm:inline-flex items-center gap-1.5 text-[0.6875rem] font-label text-muted-foreground shrink-0">
                   <Plug className="w-3 h-3" />
                   {t('shell.picker.connecting')}
                 </span>
@@ -370,14 +370,14 @@ export const ConnectionPicker: React.FC<ConnectionPickerProps> = ({
                       setPendingDeleteId(null);
                       onDelete(profile.id);
                     }}
-                    className="px-2 py-1 rounded-lg text-[11px] font-semibold bg-destructive/15 text-destructive hover:bg-destructive/25"
+                    className="px-2 py-1 rounded-lg text-[0.6875rem] font-semibold bg-destructive/15 text-destructive hover:bg-destructive/25"
                   >
                     {t('common.actions.delete')}
                   </button>
                   <button
                     type="button"
                     onClick={() => setPendingDeleteId(null)}
-                    className="px-2 py-1 rounded-lg text-[11px] font-semibold text-muted-foreground hover:bg-accent"
+                    className="px-2 py-1 rounded-lg text-[0.6875rem] font-semibold text-muted-foreground hover:bg-accent"
                   >
                     {t('common.actions.cancel')}
                   </button>
@@ -526,7 +526,7 @@ export const ConnectionPicker: React.FC<ConnectionPickerProps> = ({
                   >
                     {folders.length > 0 && (
                       <div className="flex items-center justify-between px-1 pb-2">
-                        <h2 className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
+                        <h2 className="text-[0.6875rem] font-bold uppercase tracking-wider text-muted-foreground">
                           {t('shell.picker.ungrouped')}
                           <span className="ml-1.5 font-mono">({tree.ungrouped.length})</span>
                         </h2>
@@ -606,7 +606,7 @@ export const ConnectionPicker: React.FC<ConnectionPickerProps> = ({
                               <span className="text-sm font-semibold truncate">
                                 {group.folder.name}
                               </span>
-                              <span className="text-[11px] font-mono text-muted-foreground">
+                              <span className="text-[0.6875rem] font-mono text-muted-foreground">
                                 {group.profiles.length}
                               </span>
                             </>
@@ -623,7 +623,7 @@ export const ConnectionPicker: React.FC<ConnectionPickerProps> = ({
                                     setFolderDelete(null);
                                     onDeleteFolder(group.folder.id, false);
                                   }}
-                                  className="px-2 py-1 rounded-lg text-[11px] font-semibold hover:bg-accent"
+                                  className="px-2 py-1 rounded-lg text-[0.6875rem] font-semibold hover:bg-accent"
                                 >
                                   {copy.keep}
                                 </button>
@@ -637,21 +637,21 @@ export const ConnectionPicker: React.FC<ConnectionPickerProps> = ({
                                       count: group.profiles.length,
                                     })
                                   }
-                                  className="px-2 py-1 rounded-lg text-[11px] font-semibold bg-destructive/15 text-destructive hover:bg-destructive/25"
+                                  className="px-2 py-1 rounded-lg text-[0.6875rem] font-semibold bg-destructive/15 text-destructive hover:bg-destructive/25"
                                 >
                                   {copy.remove}
                                 </button>
                                 <button
                                   type="button"
                                   onClick={() => setFolderDelete(null)}
-                                  className="px-2 py-1 rounded-lg text-[11px] font-semibold text-muted-foreground hover:bg-accent"
+                                  className="px-2 py-1 rounded-lg text-[0.6875rem] font-semibold text-muted-foreground hover:bg-accent"
                                 >
                                   {t('common.actions.cancel')}
                                 </button>
                               </>
                             ) : (
                               <>
-                                <span className="text-[11px] text-muted-foreground max-w-36 truncate">
+                                <span className="text-[0.6875rem] text-muted-foreground max-w-36 truncate">
                                   {copy.confirmRemove}
                                 </span>
                                 <button
@@ -661,14 +661,14 @@ export const ConnectionPicker: React.FC<ConnectionPickerProps> = ({
                                     setFolderDelete(null);
                                     onDeleteFolder(group.folder.id, true);
                                   }}
-                                  className="px-2 py-1 rounded-lg text-[11px] font-semibold bg-destructive/15 text-destructive hover:bg-destructive/25"
+                                  className="px-2 py-1 rounded-lg text-[0.6875rem] font-semibold bg-destructive/15 text-destructive hover:bg-destructive/25"
                                 >
                                   {t('common.actions.delete')}
                                 </button>
                                 <button
                                   type="button"
                                   onClick={() => setFolderDelete(null)}
-                                  className="px-2 py-1 rounded-lg text-[11px] font-semibold text-muted-foreground hover:bg-accent"
+                                  className="px-2 py-1 rounded-lg text-[0.6875rem] font-semibold text-muted-foreground hover:bg-accent"
                                 >
                                   {t('common.actions.cancel')}
                                 </button>
