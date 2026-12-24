@@ -381,6 +381,11 @@ export interface QueryExecutionResult {
   timestamp: string;
   executionTimeMs: number;
   affectedRows?: number;
+  /**
+   * Rows an UPDATE found, changed or not. Only MySQL reports it, because its
+   * `affectedRows` leaves out rows that already hold the new value.
+   */
+  matchedRows?: number;
   columns?: string[];
   rows?: Record<string, unknown>[];
   error?: string;

@@ -48,11 +48,6 @@ export const editor = {
     grid: 'Cuadrícula de resultados ({rows})',
     explain: 'Plan EXPLAIN',
     executedIn: 'Ejecutada en <time>{time}</time>',
-    affected: {
-      one: '{amount} fila afectada',
-      other: '{amount} filas afectadas',
-    },
-    succeeded: 'Consulta ejecutada correctamente en {ms}ms. 0 filas devueltas.',
     readOnly: 'Solo lectura',
     readOnlyResult: 'Este resultado es de solo lectura.',
   },

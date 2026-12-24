@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { defaultQuerySql, newQuerySql, nextUntitledQueryTitle, queryErrorText, resultTabLabel } from './sqlQuery';
+import { defaultQuerySql, newQuerySql, nextUntitledQueryTitle, queryErrorText } from './sqlQuery';
 
 describe('defaultQuerySql', () => {
   test('qualifies schema and table with Postgres identifiers', () => {
@@ -65,12 +65,5 @@ describe('queryErrorText', () => {
     expect(queryErrorText('')).toBe('Query failed with no message from the server.');
     expect(queryErrorText('   ')).toBe('Query failed with no message from the server.');
     expect(queryErrorText(undefined)).toBe('Query failed with no message from the server.');
-  });
-});
-
-describe('resultTabLabel', () => {
-  test('numbers result sets from one', () => {
-    expect(resultTabLabel(0)).toBe('Query 1 Results');
-    expect(resultTabLabel(3)).toBe('Query 4 Results');
   });
 });

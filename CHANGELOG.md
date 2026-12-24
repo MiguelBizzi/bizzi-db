@@ -15,6 +15,7 @@ Make Bizzi DB look the way you like.
 ### Better
 - Settings is now a full page.
 - Tab accepts the SQL suggestion, with a preview of it as you type.
+- Every SQL statement says what it did, with the right row count on MySQL too.
 
 ### Fixed
 - Query results stay editable with subqueries in WHERE and with `name` or [name] quoting.

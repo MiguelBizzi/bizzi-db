@@ -45,8 +45,6 @@ export const editor = {
     grid: 'Results Grid ({rows})',
     explain: 'EXPLAIN Plan',
     executedIn: 'Executed in <time>{time}</time>',
-    affected: { one: '{amount} rows affected', other: '{amount} rows affected' },
-    succeeded: 'Query executed successfully in {ms}ms. 0 rows returned.',
     readOnly: 'Read-only',
     readOnlyResult: 'This result is read-only.',
   },

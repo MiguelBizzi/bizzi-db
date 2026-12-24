@@ -404,3 +404,43 @@ async fn introspect_has_no_platform_fields() {
         assert!(!keys.contains(field), "{field}");
     }
 }
+
+#[tokio::test]
+#[ignore = "requires local MySQL (bun run db:up / TEST_MYSQL=1)"]
+async fn writes_report_how_many_rows_they_touched() {
+    let session = connect().await;
+    let results = session
+        .execute(
+            "CREATE TEMPORARY TABLE shop.counted (id INT PRIMARY KEY, n INT);
+             INSERT INTO shop.counted VALUES (1, 1), (2, 1), (3, 1);
+             UPDATE shop.counted SET n = 5 WHERE id < 3;
+             UPDATE shop.counted SET n = 5 WHERE id < 3;
+             UPDATE shop.counted SET n = 6 WHERE id = 99;
+             SELECT * FROM shop.counted;
+             DELETE FROM shop.counted;
+             DROP TEMPORARY TABLE shop.counted",
+            None,
+        )
+        .await
+        .expect("script");
+    let counts: Vec<_> = results
+        .iter()
+        .map(|result| {
+            assert!(result.error.is_none(), "{:?}", result.error);
+            (result.affected_rows, result.matched_rows)
+        })
+        .collect();
+    assert_eq!(
+        counts,
+        [
+            (Some(0), None),
+            (Some(3), None),
+            (Some(2), Some(2)),
+            (Some(0), Some(2)),
+            (Some(0), Some(0)),
+            (Some(3), None),
+            (Some(3), None),
+            (Some(0), None),
+        ]
+    );
+}

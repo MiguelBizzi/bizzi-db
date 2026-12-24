@@ -492,6 +492,10 @@ pub struct QueryExecutionResult {
     pub execution_time_ms: u64,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub affected_rows: Option<u64>,
+    /// Rows an `UPDATE` found, changed or not. Only MySQL reports it, because its
+    /// `affected_rows` leaves out rows that already hold the new value.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub matched_rows: Option<u64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub columns: Option<Vec<String>>,
     #[serde(skip_serializing_if = "Option::is_none")]

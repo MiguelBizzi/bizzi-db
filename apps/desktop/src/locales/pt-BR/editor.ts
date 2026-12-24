@@ -48,12 +48,6 @@ export const editor = {
     grid: 'Grade de resultados ({rows})',
     explain: 'Plano EXPLAIN',
     executedIn: 'Executada em <time>{time}</time>',
-    affected: {
-      zero: 'Nenhuma linha afetada',
-      one: '{amount} linha afetada',
-      other: '{amount} linhas afetadas',
-    },
-    succeeded: 'Consulta executada com sucesso em {ms}ms. Nenhuma linha retornada.',
     readOnly: 'Somente leitura',
     readOnlyResult: 'Este resultado é somente leitura.',
   },

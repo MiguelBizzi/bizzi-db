@@ -10,10 +10,11 @@ import {
 } from '../../types';
 import { ExplainPlanView } from './ExplainPlanView';
 import { QueryErrorCard } from './QueryErrorCard';
+import { StatementOutcomePanel } from './StatementOutcomePanel';
 import { Lock, Table, Network } from 'lucide-react';
 import { DataExportMenu } from '../DataExport/DataExportMenu';
 import { inferQualifiedTable } from '../../lib/dataExport';
-import { resultTabLabel } from '../../lib/sqlQuery';
+import { resultTabLabel, statementOutcome } from '../../lib/statementOutcome';
 import { analyzeQueryResult } from '../../lib/queryResultTable';
 import { hasUnloadedRows } from '../../lib/queryPaging';
 import { shortcutLabel } from '../../lib/commands/shortcutLabel';
@@ -56,6 +57,7 @@ interface QueryResultsViewProps {
   results: QueryExecutionResult[];
   isLoading?: boolean;
   activeIndex: number;
+  failureNote?: string;
   onActiveIndexChange: (index: number) => void;
   grid: QueryGridActions;
   /** Receives the shown result's default CSV export, for the menu bar's Export command. */
@@ -67,6 +69,7 @@ export const QueryResultsView: React.FC<QueryResultsViewProps> = ({
   results,
   isLoading = false,
   activeIndex,
+  failureNote,
   onActiveIndexChange,
   grid,
   exportTriggerRef,
@@ -120,7 +123,7 @@ export const QueryResultsView: React.FC<QueryResultsViewProps> = ({
                   : 'text-muted-foreground hover:text-foreground border border-transparent'
               }`}
             >
-              {resultTabLabel(index, t)}
+              {resultTabLabel(item, t)}
             </button>
           ))}
         </div>
@@ -131,6 +134,7 @@ export const QueryResultsView: React.FC<QueryResultsViewProps> = ({
           dialect={dialect}
           result={result}
           isLoading={isLoading}
+          failureNote={failureNote}
           grid={grid}
           exportTriggerRef={exportTriggerRef}
         />
@@ -243,6 +247,7 @@ function ResultSubTabs({
 
 function ExecutionSummary({ result }: { result: QueryExecutionResult }) {
   const { t, rich } = useI18n();
+  const outcome = useMemo(() => statementOutcome(result, t), [result, t]);
   return (
     <div className="text-[0.6875rem] text-muted-foreground font-mono whitespace-nowrap">
       {rich(
@@ -250,11 +255,7 @@ function ExecutionSummary({ result }: { result: QueryExecutionResult }) {
         { time: (chunk) => <span className="text-emerald-400 font-bold">{chunk}</span> },
         { time: `${result.executionTimeMs}ms` }
       )}
-      {result.affectedRows !== undefined &&
-        ` • ${t('editor.results.affected', {
-          count: result.affectedRows,
-          amount: String(result.affectedRows),
-        })}`}
+      {` • ${outcome.message}`}
     </div>
   );
 }
@@ -297,12 +298,14 @@ function SingleResultView({
   dialect,
   result,
   isLoading,
+  failureNote,
   grid,
   exportTriggerRef,
 }: {
   dialect: DatabaseDialect;
   result: QueryExecutionResult;
   isLoading: boolean;
+  failureNote?: string;
   grid: QueryGridActions;
   exportTriggerRef?: RefObject<(() => void) | null>;
 }) {
@@ -312,6 +315,7 @@ function SingleResultView({
     () => analyzeQueryResult(result, grid.tables, t),
     [result, grid.tables, t]
   );
+  const outcome = useMemo(() => statementOutcome(result, t), [result, t]);
 
   if (result.error && !isLoading) {
     return (
@@ -323,8 +327,15 @@ function SingleResultView({
         className="p-4 bg-background flex-1 overflow-auto"
       >
         <QueryErrorCard result={result} />
+        {failureNote && (
+          <p className="mt-3 px-1 text-xs text-muted-foreground select-text">{failureNote}</p>
+        )}
       </motion.div>
     );
+  }
+
+  if (!outcome.returnsRows && !result.explainPlan && !isLoading) {
+    return <StatementOutcomePanel outcome={outcome} result={result} />;
   }
 
   const columns =
@@ -436,7 +447,7 @@ function SingleResultView({
             </div>
           ) : rows.length === 0 ? (
             <div className="p-8 text-center text-muted-foreground">
-              {t('editor.results.succeeded', { ms: String(result.executionTimeMs) })}
+              {outcome.message}
             </div>
           ) : (
             <table className="text-left text-data font-mono">

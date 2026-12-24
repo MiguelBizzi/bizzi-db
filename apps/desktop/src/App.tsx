@@ -78,6 +78,7 @@ import {
   ConnectionFolder,
   WorkspaceState,
   AppSettings,
+  QueryExecutionResult,
 } from "./types";
 import { ResizeHandles } from "./components/ResizeHandles";
 import { DEFAULT_APP_SETTINGS, DEFAULT_PREVIEW_LIMIT } from "@db/shared";
@@ -134,6 +135,12 @@ import { firstExecutionError } from "./lib/executionResult";
 import { createApplyReport, type ApplyReport } from "./lib/applyReport";
 import { overviewCache } from "./lib/platformOverview";
 import { dashboardUrl } from "./lib/supabaseLinks";
+import {
+  appliedSummary,
+  rowStatementResults,
+  statementOutcome,
+  type AppliedSummary,
+} from "./lib/statementOutcome";
 import {
   resolveRoutine,
   routineTabTitle,
@@ -511,7 +518,13 @@ export default function App() {
     null,
   );
   const [applyingAllChanges, setApplyingAllChanges] = useState(false);
-  const [pendingStatus, setPendingStatus] = useState<string | null>(null);
+  const [pendingStatus, setPendingOutcome] = useState<AppliedSummary | null>(
+    null,
+  );
+  const setPendingStatus = (status: string | AppliedSummary | null) =>
+    setPendingOutcome(
+      typeof status === "string" ? { message: status, tone: "success" } : status,
+    );
   const [pendingError, setPendingError] = useState<string | null>(null);
   const [routineToDrop, setRoutineToDrop] = useState<RoutineDefinition | null>(
     null,
@@ -1066,8 +1079,9 @@ export default function App() {
   }, [currentDbId]);
 
   useEffect(() => {
-    if (!pendingStatus) return;
-    const timeout = window.setTimeout(() => setPendingStatus(null), 3200);
+    // A warning stays until the next action: the user has to read it.
+    if (pendingStatus?.tone !== "success") return;
+    const timeout = window.setTimeout(() => setPendingOutcome(null), 3200);
     return () => window.clearTimeout(timeout);
   }, [pendingStatus]);
 
@@ -1844,6 +1858,8 @@ export default function App() {
       await refreshTableRows(table);
       bumpDataRevisions([table.id]);
       await refreshHistory();
+      const inserted = res.results.at(-1);
+      if (inserted) toast.success(statementOutcome(inserted, t).message);
       return {};
     } catch (e: unknown) {
       return {
@@ -1867,6 +1883,7 @@ export default function App() {
     setIsActivityLogOpen(false);
     setPendingError(null);
     setPendingConfirm(null);
+    setPendingStatus(null);
     setIsPendingChangesOpen(true);
   };
 
@@ -2090,7 +2107,7 @@ export default function App() {
       }
       bumpDataRevisions([ref.tableId]);
       await refreshHistory();
-      if (isStillOpen(hold)) setPendingStatus(t("lib.document.applied.single"));
+      if (isStillOpen(hold)) setPendingStatus(appliedSummary(res.results, 0, t));
       else await leave();
     } catch (e: unknown) {
       if (counts.applied > 0 && !isStillOpen(hold))
@@ -2192,6 +2209,7 @@ export default function App() {
     const hasTransaction = Boolean(rowSql.trim()) || transactional.length > 0;
     const applied: StagedSchemaChange[] = [];
     let rowsApplied = false;
+    let results: QueryExecutionResult[] = [];
     const execute = (sql: string) =>
       report.attempt(
         async () => {
@@ -2199,6 +2217,7 @@ export default function App() {
             connectionId: currentDatabase.id,
             sql,
           });
+          results = res.results;
           return firstExecutionError(res.results) ?? null;
         },
         (e) => invokeErrorMessage(e, t("app.errors.applyChangesFailed"), t),
@@ -2213,6 +2232,7 @@ export default function App() {
       report.interrupted(counts);
       await refreshHistory();
     };
+    let rowResults: QueryExecutionResult[] = [];
     setApplyingAllChanges(true);
     setPendingError(null);
     try {
@@ -2226,6 +2246,10 @@ export default function App() {
           return;
         }
         rowsApplied = true;
+        rowResults = rowStatementResults(
+          results,
+          countPendingChanges(pendingByTable),
+        );
         counts.applied = countPendingChanges(pendingByTable) + transactional.length;
         reloadOverview();
         applied.push(...transactional);
@@ -2280,12 +2304,7 @@ export default function App() {
       await refreshHistory();
       if (!isStillOpen(hold)) await leave();
       else if (counts.applied > 0)
-        setPendingStatus(
-          t("lib.document.applied.many", {
-            count: counts.applied,
-            changes: String(counts.applied),
-          }),
-        );
+        setPendingStatus(appliedSummary(rowResults, applied.length, t));
     } catch (e: unknown) {
       if (!isStillOpen(hold)) markRowsStale();
       report.rejected(

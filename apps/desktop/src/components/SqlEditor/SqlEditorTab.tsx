@@ -29,6 +29,7 @@ import { invokeErrorMessage } from '../../lib/invokeError';
 import { toast } from '../../lib/toast';
 import { useI18n } from '../../i18n';
 import { queryErrorText } from '../../lib/sqlQuery';
+import { scriptFailureNote } from '../../lib/statementOutcome';
 import { analyzeQueryResult } from '../../lib/queryResultTable';
 import { lastPageOffset, mergePageResult, QUERY_PAGE_SIZE } from '../../lib/queryPaging';
 import {
@@ -136,11 +137,17 @@ export const SqlEditorTab: React.FC<SqlEditorTabProps> = ({
     return source ? (dataRevisionsRef.current[source.id] ?? 0) : 0;
   };
 
-  const commitResults = (results: QueryExecutionResult[]) => {
+  const commitResults = (results: QueryExecutionResult[], failureNote?: string) => {
     const fetchedRevisions = Object.fromEntries(
       results.map((result) => [result.id, revisionOf(result)])
     );
-    onTabStateChange(() => ({ results, activeResultIndex: 0, fetchedRevisions }));
+    const failedIndex = results.findIndex((result) => result.error);
+    onTabStateChange(() => ({
+      results,
+      activeResultIndex: Math.max(failedIndex, 0),
+      failureNote,
+      fetchedRevisions,
+    }));
   };
 
   /**
@@ -238,7 +245,14 @@ export const SqlEditorTab: React.FC<SqlEditorTabProps> = ({
     setIsRunning(true);
     try {
       const res = await onExecuteQuery(targetSql);
-      commitResults(res);
+      const failed = res.some((result) => result.error);
+      const transactionalDdl =
+        dialectModule(currentDatabase.dialect)?.capabilities.transactionalDdl !== false;
+      const ranges = failed ? await onStatementRanges(targetSql).catch(() => null) : null;
+      commitResults(
+        res,
+        scriptFailureNote(res, ranges?.length ?? res.length, transactionalDdl, t)
+      );
     } catch (e: unknown) {
       commitResults([
         {
@@ -708,6 +722,7 @@ export const SqlEditorTab: React.FC<SqlEditorTabProps> = ({
               results={queryResults}
               isLoading={isRunning}
               activeIndex={clampResultIndex(tabState.activeResultIndex, queryResults.length)}
+              failureNote={tabState.failureNote}
               onActiveIndexChange={(index) =>
                 onTabStateChange((prev) => ({ ...prev, activeResultIndex: index }))
               }
