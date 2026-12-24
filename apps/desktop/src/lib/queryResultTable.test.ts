@@ -66,6 +66,62 @@ describe('analyzeQueryResult editability', () => {
     expect(analyze(sql, ['id', 'email']).editable).toBe(true);
   });
 
+  test.each([
+    ['IN subquery', 'id IN (SELECT user_id FROM orders)'],
+    ['EXISTS', 'EXISTS (SELECT 1 FROM orders o WHERE o.user_id = users.id)'],
+    ['aggregate subquery', 'id = (SELECT max(user_id) FROM orders) ORDER BY id LIMIT 5'],
+    ['subquery with a join', 'id IN (SELECT o.id FROM orders o JOIN users u ON u.id = o.user_id)'],
+    ['set operation in a subquery', 'id IN (SELECT 1 UNION SELECT 2)'],
+    ['EXTRACT', 'extract(year FROM created_at) = 2024'],
+    ['IS DISTINCT FROM', "email IS DISTINCT FROM 'a'"],
+    ['IS NOT DISTINCT FROM', 'email IS NOT DISTINCT FROM meta'],
+    ['parenthesis in a quoted name', '"a(b" = 1 AND id IN (SELECT user_id FROM orders)'],
+  ])('a WHERE condition only filters rows: %s', (_label, condition) => {
+    expect(analyze(`SELECT * FROM users WHERE ${condition}`, ['id', 'email']).editable).toBe(true);
+  });
+
+  test.each([
+    ['union', 'SELECT id FROM users WHERE id IN (1) UNION SELECT id FROM orders'],
+    ['group by', 'SELECT id FROM users WHERE id IN (1) GROUP BY id'],
+    ['comma join', 'SELECT users.id FROM users, orders WHERE users.id IN (1)'],
+    ['nested where', 'SELECT id FROM (SELECT id FROM users WHERE id IN (1)) t'],
+    ['union after a bracketed name', 'SELECT id FROM users WHERE [a(b] = 1 UNION SELECT id FROM orders'],
+    ['union after an unbalanced parenthesis', 'SELECT id FROM users WHERE (id = 1 UNION SELECT id FROM orders'],
+  ])('a WHERE condition does not hide a %s', (_label, sql) => {
+    expect(analyze(sql, ['id']).editable).toBe(false);
+  });
+
+  test.each([
+    ['backticks', 'SELECT * FROM `users`'],
+    ['qualified backticks', 'SELECT `id`, `email` FROM `public`.`users` WHERE `id` = 1'],
+    ['brackets', 'SELECT * FROM [users]'],
+    ['qualified brackets', 'SELECT TOP 10 [id], [email] FROM [public].[users] AS [u] WHERE [id] = 1'],
+    ['different case', 'SELECT * FROM [Users]'],
+    ['keywords as column names', 'SELECT * FROM `users` WHERE `from` = 1 AND [union] = 2'],
+  ])('resolves names quoted with %s', (_label, sql) => {
+    const result = analyze(sql, ['id', 'email']);
+    expect(result.editable).toBe(true);
+    expect(result.sourceTable?.id).toBe('public.users');
+  });
+
+  test('unescapes doubled closing quotes in table names', () => {
+    const odd = ['a`b', 'a]b'].map((name) =>
+      table(name, [{ name: 'id', type: 'integer', isPrimary: true }])
+    );
+    const source = (query: string) =>
+      analyzeQueryResult({ query, columns: ['id'] }, odd).sourceTable?.name;
+    expect(source('SELECT id FROM `a``b`')).toBe('a`b');
+    expect(source('SELECT id FROM [a]]b]')).toBe('a]b');
+  });
+
+  test.each([
+    ['backtick join', 'SELECT `users`.`id` FROM `users` JOIN `orders` ON 1 = 1'],
+    ['bracket comma join', 'SELECT [users].[id] FROM [users], [orders]'],
+    ['cross-database name', 'SELECT id FROM [other].[public].[users]'],
+  ])('read-only for a %s', (_label, sql) => {
+    expect(analyze(sql, ['id']).editable).toBe(false);
+  });
+
   test('read-only when the primary key column is not selected', () => {
     const result = analyze('SELECT email FROM users', ['email']);
     expect(result.editable).toBe(false);
