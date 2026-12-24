@@ -19,6 +19,7 @@ import {
   withoutApplied,
   type TablePendingBundle,
 } from './pendingChanges';
+import { documentChangePreview, documentScriptPreview } from './document/documentPlan';
 import {
   committedBeforeFailure,
   committedNote,
@@ -332,7 +333,7 @@ describe('committedBeforeFailure', () => {
     ...script.slice(0, index).map((query) => result(query)),
     { ...result(script[index]), error: 'boom', errorInfo: { category, message: 'boom' } },
   ];
-  const nothing = { emptied: [], applied: [], dropped: [] };
+  const nothing = { emptied: [], applied: [], dropped: [], maybeApplied: false };
 
   test('a failing import leaves only the empty behind', () => {
     for (const index of [2, 3, 4, 5]) {
@@ -352,17 +353,27 @@ describe('committedBeforeFailure', () => {
       emptied: [t.id],
       applied: [t.id, u.id],
       dropped: [],
+      maybeApplied: false,
     });
     expect(committedBeforeFailure(bundles, failingAt(7), 'MySQL')).toEqual({
       emptied: [t.id],
       applied: [t.id, u.id, w.id],
       dropped: [w.id],
+      maybeApplied: false,
     });
   });
 
   test('a connection lost at the first drop may not have committed', () => {
-    expect(committedBeforeFailure(bundles, failingAt(6, 'connection'), 'MySQL').applied).toEqual([]);
-    expect(committedBeforeFailure(bundles, failingAt(7, 'connection'), 'MySQL').applied).toHaveLength(3);
+    const first = committedBeforeFailure(bundles, failingAt(6, 'connection'), 'MySQL');
+    expect(first).toEqual({ ...nothing, emptied: [t.id], maybeApplied: true });
+    expect(committedNote(first, bundles)).toBe(
+      'The table public.t was already emptied. The connection was lost while dropping a table, so the import may already be saved. Check the table before retrying.',
+    );
+    expect(committedNote({ ...first, emptied: [] }, bundles)).toStartWith('The connection was lost');
+    const second = committedBeforeFailure(bundles, failingAt(7, 'connection'), 'MySQL');
+    expect(second.applied).toHaveLength(3);
+    expect(second.maybeApplied).toBe(false);
+    expect(committedBeforeFailure(bundles, failingAt(4, 'connection'), 'MySQL').maybeApplied).toBe(false);
   });
 
   test('only for an import on an engine whose DDL commits', () => {
@@ -376,7 +387,7 @@ describe('committedBeforeFailure', () => {
     expect(note(1)).toBeUndefined();
     expect(note(4)).toBe('The table public.t was already emptied.');
     expect(note(6)).toBe('The other changes were already applied, but a table could not be dropped.');
-    expect(committedNote({ emptied: [t.id, u.id], applied: [], dropped: [] }, bundles)).toBe(
+    expect(committedNote({ ...nothing, emptied: [t.id, u.id] }, bundles)).toBe(
       'These tables were already emptied: public.t, public.u.',
     );
   });
@@ -424,4 +435,34 @@ describe('rowStatementCount', () => {
 test('only an apply that holds an import asks for a short echo', () => {
   expect(echoLimitFor(bundlesOf({ [t.id]: stageImport(emptyPending(), item()) }))).toBe(2000);
   expect(echoLimitFor(bundlesOf({ [t.id]: stageCellUpdate(emptyPending(), 1, 'a', 1, 2) }))).toBeUndefined();
+});
+
+describe('on a document engine, which has no SQL module', () => {
+  const staged = {
+    nothing: [],
+    'an import and a staged empty': bundlesOf({
+      [t.id]: stageImport(stageTableAction(emptyPending(), 'truncate'), documents),
+    }),
+    'an import': bundlesOf({ [t.id]: stageImport(emptyPending(), documents) }),
+    'a drop': bundlesOf({ [t.id]: stageTableAction(emptyPending(), 'drop') }),
+  };
+
+  test.each(Object.entries(staged))('the drawer can ask about %s', (_, bundles) => {
+    expect(emptyOutlivesImport(bundles, 'MongoDB')).toBe(false);
+    expect(echoLimitFor(bundles)).toBe(bundles.some((bundle) => bundle.imports.length > 0) ? 2000 : undefined);
+    expect(() => rowStatementCount(bundles, 'MongoDB')).not.toThrow();
+    expect(committedBeforeFailure(bundles, [], 'MongoDB').emptied).toEqual([]);
+  });
+
+  test('an import can be staged, counted, previewed and discarded', () => {
+    const pending = stageImport(emptyPending(), documents);
+    const ref = { kind: 'import', tableId: t.id, importId: 'd1' } as const;
+    const [bundle] = flattenPending({ [t.id]: pending }, [], undefined);
+    expect(countPendingChanges({ [t.id]: pending })).toBe(1);
+    expect(previewForChange(bundle, ref, 'MongoDB')).toBe('');
+    expect(previewForAll([bundle], 'MongoDB')).toBe('');
+    expect(documentChangePreview(bundle, ref, { [t.id]: pending })).toBeNull();
+    expect(documentScriptPreview([bundle], { [t.id]: pending })).toBe('');
+    expect(hasPending(removeChange(pending, ref))).toBe(false);
+  });
 });
