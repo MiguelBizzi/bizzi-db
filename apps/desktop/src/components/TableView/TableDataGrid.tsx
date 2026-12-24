@@ -43,6 +43,7 @@ import {
   isSetColumnDefault,
   SET_COLUMN_DEFAULT,
 } from "../../lib/pendingChanges";
+import { activeCellValue, type ActiveCell } from "../../lib/activeCell";
 import {
   canOpenJson,
   isJsonColumn,
@@ -202,6 +203,8 @@ interface TableDataGridProps {
   exportTriggerRef?: RefObject<(() => void) | null>;
   /** How cell values are shown, edited and compared; pass a module constant. */
   cellCodec?: CellCodec;
+  /** Columns whose name is a dotted path into nested fields, not one key. */
+  nestedColumns?: ReadonlySet<string>;
   /** Fields the filter bar names and suggests; `table.columns` when unset. */
   filterColumns?: ColumnDefinition[];
   /**
@@ -307,6 +310,7 @@ export const TableDataGrid: React.FC<TableDataGridProps> = ({
   isFocusedPane = false,
   exportTriggerRef,
   cellCodec = sqlCellCodec,
+  nestedColumns,
   filterColumns,
   filterBar,
   filterErrorHint,
@@ -349,10 +353,7 @@ export const TableDataGrid: React.FC<TableDataGridProps> = ({
   useEffect(() => {
     onSelectionChangeRef.current?.(selectedRowPks);
   }, [selectedRowPks]);
-  const [activeCell, setActiveCell] = useState<{
-    rowPk: unknown;
-    column: string;
-  } | null>(null);
+  const [activeCell, setActiveCell] = useState<ActiveCell | null>(null);
   const onActiveColumnChangeRef = useRef(onActiveColumnChange);
   onActiveColumnChangeRef.current = onActiveColumnChange;
   const activeColumnName = activeCell?.column ?? null;
@@ -798,13 +799,15 @@ export const TableDataGrid: React.FC<TableDataGridProps> = ({
   const gridHidden = body !== undefined;
   const activeJson = useMemo(() => {
     if (!activeCell || !activeColumnDef || editingCell || gridHidden) return null;
-    const key = rowKey(activeCell.rowPk);
-    const row = filteredRows.find((r) => rowKey(r[pkCol]) === key);
-    if (!row) return null;
-    const pending = pendingByRow.get(key)?.[activeColumnDef.name];
-    const value = pending ? pending.newValue : row[activeColumnDef.name];
-    return canOpenJson(value, activeColumnDef, cellCodec) ? { value } : null;
-  }, [activeCell, activeColumnDef, editingCell, gridHidden, filteredRows, pendingByRow, pkCol, rowKey, cellCodec]);
+    const shown = activeCellValue({
+      cell: activeCell,
+      rows: filteredRows,
+      columns: table.columns,
+      rowKey,
+      pendingByRow,
+    });
+    return shown && canOpenJson(shown.value, activeColumnDef, cellCodec) ? shown : null;
+  }, [activeCell, activeColumnDef, editingCell, gridHidden, filteredRows, table.columns, pendingByRow, rowKey, cellCodec]);
   const jsonCell = activeJson !== null;
   useEffect(() => {
     scopeRef.current?.setContext({ jsonCell });
@@ -828,7 +831,7 @@ export const TableDataGrid: React.FC<TableDataGridProps> = ({
       : undefined;
     if (column.foreignKey && target) {
       setEditingCell(null);
-      setActiveCell({ rowPk, column: columnName });
+      setActiveCell({ rowPk, column: columnName, row });
       setFkSheet({
         rowPk,
         column,
@@ -941,13 +944,14 @@ export const TableDataGrid: React.FC<TableDataGridProps> = ({
               pendingDelete: Boolean(contextMenu.isPendingDelete),
             })
               ? () => {
-                  setActiveCell({ rowPk: contextMenu.rowPk, column: contextMenu.column.name });
+                  setActiveCell({ rowPk: contextMenu.rowPk, column: contextMenu.column.name, row: contextMenu.row ?? {} });
                   openCellEditor(contextMenu.rowPk, contextMenu.column.name);
                 }
               : undefined,
+          commandScope: registerMenuScope,
           onOpenJson: canOpenJson(contextMenu.displayValue, contextMenu.column, cellCodec)
             ? () => {
-                setActiveCell({ rowPk: contextMenu.rowPk, column: contextMenu.column.name });
+                setActiveCell({ rowPk: contextMenu.rowPk, column: contextMenu.column.name, row: contextMenu.row ?? {} });
                 openJson(contextMenu.column.name, contextMenu.rowPk, contextMenu.displayValue);
               }
             : undefined,
@@ -1038,14 +1042,16 @@ export const TableDataGrid: React.FC<TableDataGridProps> = ({
   };
 
   const jsonReadOnly =
-    isCellLocked(jsonModalState.columnName) || pendingDeletePks.has(rowKey(jsonModalState.rowPk));
+    Boolean(table.isView) ||
+    isCellLocked(jsonModalState.columnName) ||
+    pendingDeletePks.has(rowKey(jsonModalState.rowPk));
 
   // Rows are memoised, so they get stable callbacks that always call the
   // latest handlers instead of closures that change on every render.
   const latestActions = useRef<GridRowActions>(null as never);
   latestActions.current = {
     toggleSelect: handleToggleRowSelect,
-    activateCell: (rowPk, column) => setActiveCell({ rowPk, column }),
+    activateCell: (rowPk, column, row) => setActiveCell({ rowPk, column, row }),
     openCellMenu,
     openJson,
     startEdit: (rowPk, column, value) => {
@@ -1067,7 +1073,7 @@ export const TableDataGrid: React.FC<TableDataGridProps> = ({
   const rowActions = useMemo<GridRowActions>(
     () => ({
       toggleSelect: (pk) => latestActions.current.toggleSelect(pk),
-      activateCell: (pk, c) => latestActions.current.activateCell(pk, c),
+      activateCell: (pk, c, r) => latestActions.current.activateCell(pk, c, r),
       openCellMenu: (e, t) => latestActions.current.openCellMenu(e, t),
       openJson: (c, pk, v) => latestActions.current.openJson(c, pk, v),
       startEdit: (pk, c, v) => latestActions.current.startEdit(pk, c, v),
@@ -1539,6 +1545,7 @@ export const TableDataGrid: React.FC<TableDataGridProps> = ({
         pathExpressions={(path, container) =>
           engineMeta(dialect)?.pathExpressions({
             column: jsonModalState.columnName,
+            nestedColumn: nestedColumns?.has(jsonModalState.columnName),
             path,
             container,
             jsonColumn: table.columns.some(
@@ -1665,6 +1672,8 @@ function cellMenuItems(opts: {
   onChooseReferenced?: () => void;
   /** Set when the cell's value can be opened as JSON. */
   onOpenJson?: () => void;
+  /** The grid takes menu commands, so their shortcuts work in it. */
+  commandScope: boolean;
   onClone?: () => void;
   cloneDisabled: boolean;
 }): ContextMenuItem[] {
@@ -1756,7 +1765,7 @@ function cellMenuItems(opts: {
           {
             id: "open-json",
             label: opts.t("commands.edit.openJson"),
-            hint: shortcutLabel("edit.openJson"),
+            hint: opts.commandScope ? shortcutLabel("edit.openJson") : undefined,
             onSelect: opts.onOpenJson,
           },
         ]

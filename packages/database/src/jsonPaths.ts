@@ -3,6 +3,8 @@ export type JsonPath = readonly (string | number)[];
 /** `column` is '' when the path starts at a whole document. */
 export interface PathTarget {
   column: string;
+  /** `column` is a dotted path into nested fields rather than one name. */
+  nestedColumn?: boolean;
   path: JsonPath;
   container: boolean;
   /** The column's type is JSON. */
@@ -71,8 +73,9 @@ export function sqlServerPaths(quoteIdent: Quote, quoteLiteral: Quote): PathExpr
 }
 
 /** Dot notation has no escape for a dot, a leading `$` or an empty name. */
-export const mongoshPaths: PathExpressions = belowRoot(({ column, path }) => {
-  const keys = column === '' ? path : [column, ...path];
+export const mongoshPaths: PathExpressions = belowRoot(({ column, nestedColumn, path }) => {
+  const steps = nestedColumn ? column.split('.') : [column];
+  const keys = column === '' ? path : [...steps, ...path];
   const unreachable = keys.some(
     (key) => typeof key === 'string' && (key === '' || key.includes('.') || key.startsWith('$')),
   );

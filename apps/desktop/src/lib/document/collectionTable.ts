@@ -219,8 +219,9 @@ const columnFor = (name: string, aliases: readonly string[] | undefined): Column
  *
  * Each `expanded` field that holds an object is replaced, in place, by a
  * column per field inside it (from `documents` and the sample), named by its
- * dotted path. `topColumns` are the columns with nothing expanded, and
- * `expandable` names the shown columns that can expand.
+ * dotted path. `topColumns` are the columns with nothing expanded,
+ * `expandable` names the shown columns that can expand, and `nested` the ones
+ * whose name is such a path rather than one key.
  */
 export function collectionTable(
   collection: CollectionSchema,
@@ -228,7 +229,7 @@ export function collectionTable(
   documents: DocValue[],
   sample: FieldSample | null,
   expanded: ReadonlySet<string> = new Set(),
-): { table: TableSchema; rows: Record<string, unknown>[]; topColumns: ColumnDefinition[]; expandable: ReadonlySet<string> } {
+): { table: TableSchema; rows: Record<string, unknown>[]; topColumns: ColumnDefinition[]; expandable: ReadonlySet<string>; nested: ReadonlySet<string> } {
   const all = mergeSeenFields(seen, documents);
   const names = ['_id', ...all.names.filter((name) => name !== '_id')];
   const sampled = sampleAliases(sample, isTopLevel);
@@ -273,7 +274,8 @@ export function collectionTable(
     updatedAt: '',
     isView: !collectionWritable(collection),
   };
-  return { table, rows, topColumns, expandable };
+  const nested = new Set(columns.map(({ name }) => name).filter((name) => !ctx.topLevel.has(name)));
+  return { table, rows, topColumns, expandable, nested };
 }
 
 export type FieldExpansion = { kind: 'expand' | 'collapse'; field: string };

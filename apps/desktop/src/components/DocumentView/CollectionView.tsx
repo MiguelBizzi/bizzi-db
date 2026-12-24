@@ -529,6 +529,7 @@ export function CollectionView({
           rows={built.rows}
           dialect={dialect}
           cellCodec={documentCellCodec}
+          nestedColumns={built.nested}
           isLoading={loading}
           matchCount={total}
           pendingModifications={pendingModifications}

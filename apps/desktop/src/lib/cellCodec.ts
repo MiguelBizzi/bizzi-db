@@ -66,13 +66,17 @@ export class CellParseError extends Error {
   }
 }
 
+function isArrayColumn(column: ColumnDefinition): boolean {
+  return column.type.trim().endsWith('[]');
+}
+
 function isJsonValue(value: unknown): boolean {
   return typeof value === 'object' && value !== null && !isSetColumnDefault(value);
 }
 
 /** An array of JSON values (`jsonb[]`) is written as a PostgreSQL array, not as JSON. */
 export function isJsonColumn(column: ColumnDefinition): boolean {
-  return isJsonType(column.type) && !column.type.trim().endsWith('[]');
+  return isJsonType(column.type) && !isArrayColumn(column);
 }
 
 // Runs for every cell drawn, so it never parses.
@@ -86,10 +90,12 @@ function jsonPreview(text: string): string {
 
 /** Whether the JSON editor can open this cell: a JSON cell, or text that looks like an object or array. */
 export function canOpenJson(value: unknown, column: ColumnDefinition, codec: Pick<CellCodec, 'isJson'>): boolean {
+  if (isArrayColumn(column)) return false;
   if (codec.isJson(value, column)) return true;
   if (typeof value !== 'string') return false;
   const text = value.trim();
-  return (text.startsWith('{') && text.endsWith('}')) || (text.startsWith('[') && text.endsWith(']'));
+  // A query result may not say its column is an array, and PostgreSQL writes those as `{a,b}`.
+  return (/^\{\s*["}]/.test(text) && text.endsWith('}')) || (text.startsWith('[') && text.endsWith(']'));
 }
 
 /**

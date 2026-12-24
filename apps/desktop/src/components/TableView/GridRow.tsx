@@ -34,7 +34,7 @@ export interface CellMenuTarget {
 /** Stable callbacks, so memoised rows only re-render when their own data changes. */
 export interface GridRowActions {
   toggleSelect: (rowPk: unknown) => void;
-  activateCell: (rowPk: unknown, column: string) => void;
+  activateCell: (rowPk: unknown, column: string, row: Record<string, unknown>) => void;
   openCellMenu: (event: React.MouseEvent, target: CellMenuTarget) => void;
   openJson: (column: string, rowPk: unknown, value: unknown) => void;
   startEdit: (rowPk: unknown, column: string, value: string) => void;
@@ -160,7 +160,7 @@ function GridRowImpl({
               })
             }
             onClick={() => {
-              if (!isEditing) actions.activateCell(rowPkVal, col.name);
+              if (!isEditing) actions.activateCell(rowPkVal, col.name, row);
             }}
             onDoubleClick={() => {
               if (isPendingDelete) return;

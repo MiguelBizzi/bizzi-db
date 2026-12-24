@@ -153,7 +153,13 @@ describe('canOpenJson', () => {
   test.each([
     ['{"a": 1}', true],
     [' [1, 2]\n', true],
-    ['{not json}', true],
+    ['{ "a": 1 }', true],
+    ['{\n  "a": 1\n}', true],
+    ['{}', true],
+    ['[1]', true],
+    ['{a,b}', false],
+    ['{1,2}', false],
+    ['{{1},{2}}', false],
     ['hello', false],
     ['{"a": 1', false],
     ['[1}', false],
@@ -163,6 +169,16 @@ describe('canOpenJson', () => {
     [5, false],
   ])('%j in a text column can be opened: %p', (value, expected) => {
     expect(canOpenJson(value, notes, sqlCellCodec)).toBe(expected);
+  });
+
+  test('PostgreSQL array text is not JSON when a query result has no column type', () => {
+    expect(canOpenJson('{a,b}', { name: 'tags', type: 'unknown' }, sqlCellCodec)).toBe(false);
+  });
+
+  test.each(['text[]', 'jsonb[]', 'json[]', 'integer[]'])('nothing in a %s column can be opened', (type) => {
+    for (const value of ['{a,b}', '{}', '{"a b","c"}', '{"{\\"a\\": 1}"}', '[1]']) {
+      expect(canOpenJson(value, { name: 'tags', type }, sqlCellCodec)).toBe(false);
+    }
   });
 
   test('a JSON cell can be opened even when its text is cut short', () => {

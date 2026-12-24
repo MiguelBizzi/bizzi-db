@@ -10,7 +10,7 @@ export const CELL_PADDING_X = 25;
 const FK_BUTTON_WIDTH = 24;
 const BADGE_CHROME = 14;
 const JSON_BUTTON_CHROME = 34;
-/** `{...}` previews are cut at 24 characters and suffixed with "...". */
+/** The longest preview: 24 characters, then "..." when the value goes on. */
 const JSON_PREVIEW_CHARS = 27;
 const HEADER_ICON_WIDTH = 20;
 const HEADER_SORT_WIDTH = 22;

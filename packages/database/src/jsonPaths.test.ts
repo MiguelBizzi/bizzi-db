@@ -123,6 +123,16 @@ test('mongosh has no path for a key with a dot or a leading $', () => {
   expect(ENGINES.MongoDB.pathExpressions({ ...scalar, column: 'a.b' })).toEqual([]);
 });
 
+test('mongosh reads the dots of a nested column as steps, but not those of a key below it', () => {
+  const nested: PathTarget = { ...scalar, column: 'address.geo', nestedColumn: true, path: ['lat'] };
+  expect(ENGINES.MongoDB.pathExpressions(nested)).toEqual([{ label: 'mongosh', text: '"address.geo.lat"' }]);
+  for (const key of ['a.b', '$set', '']) {
+    expect(ENGINES.MongoDB.pathExpressions({ ...nested, path: [key] })).toEqual([]);
+  }
+  expect(ENGINES.MongoDB.pathExpressions({ ...nested, column: 'address.$geo' })).toEqual([]);
+  expect(ENGINES.MongoDB.pathExpressions({ ...nested, path: [] })).toEqual([]);
+});
+
 test('mongosh escapes the string it quotes', () => {
   const [expression] = ENGINES.MongoDB.pathExpressions({ ...scalar, column: '', path: ['say "hi"', 'a$'] });
   expect(expression!.text).toBe(String.raw`"say \"hi\".a$"`);
