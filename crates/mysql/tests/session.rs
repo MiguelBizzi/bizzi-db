@@ -493,3 +493,113 @@ async fn repeated_and_unnamed_columns_keep_their_own_values() {
         }
     }
 }
+
+#[tokio::test]
+#[ignore = "requires local MySQL (bun run db:up)"]
+async fn import_script_round_trips() {
+    let _guard = schema_lock().await;
+    let session = connect().await;
+    let scripts: serde_json::Value = serde_json::from_str(include_str!(
+        "../../core/tests/fixtures/import_scripts.json"
+    ))
+    .expect("import_scripts.json");
+    let script = |key: &str| {
+        scripts["MySQL"][key]
+            .as_str()
+            .expect("a script")
+            .to_string()
+    };
+    let drop_table = "DROP TABLE IF EXISTS shop.import_check";
+    let columns = [
+        "`id`",
+        "`big`",
+        "`amount`",
+        "`ratio`",
+        "`flag`",
+        "`at`",
+        "`name`",
+        "`code`",
+        "`doc`",
+        "HEX(`data`)",
+        "`it's \"odd\" name`",
+        "`made`",
+        "`empty_day`",
+    ];
+    let select = format!(
+        "SELECT {} FROM shop.import_check ORDER BY id",
+        columns
+            .iter()
+            .enumerate()
+            .map(|(i, column)| format!("CONCAT('<', CAST({column} AS CHAR), '>') AS c{i}"))
+            .collect::<Vec<_>>()
+            .join(", ")
+    );
+    let mut results = Vec::new();
+    for sql in [
+        drop_table.to_string(),
+        script("create"),
+        script("insert"),
+        select.clone(),
+    ] {
+        results.extend(session.execute(&sql, None).await.expect("execute"));
+    }
+    session.execute(drop_table, None).await.expect("drop");
+
+    for result in &results {
+        assert!(
+            result.error.is_none(),
+            "{}: {:?}",
+            result.query,
+            result.error
+        );
+    }
+    let rows: Vec<Vec<Option<String>>> = results
+        .last()
+        .and_then(|result| result.rows.as_ref())
+        .expect("rows")
+        .iter()
+        .map(|row| {
+            (0..columns.len())
+                .map(|i| row[format!("c{i}")].as_str().map(str::to_string))
+                .collect()
+        })
+        .collect();
+    let expected: [&[Option<&str>]; 2] = [
+        &[
+            Some(r#"<10>"#),
+            Some(r#"<9007199254740993>"#),
+            Some(r#"<12345678901234567.8901>"#),
+            Some(r#"<0.001500>"#),
+            Some(r#"<1>"#),
+            Some(r#"<2026-03-04 05:06:07.123>"#),
+            Some("<O'Brien\\ said; \\\nGO\nnext \\\r\nlast\\>"),
+            Some(r#"<\x41>"#),
+            Some(r#"<{"a": "O'Brien\\", "n": 9007199254740993}>"#),
+            Some(r#"<DEADBEEF>"#),
+            Some(r#"<quoted>"#),
+            Some(r#"<auto>"#),
+            None,
+        ],
+        &[
+            Some(r#"<11>"#),
+            None,
+            None,
+            None,
+            None,
+            None,
+            Some(r#"<GO>"#),
+            None,
+            None,
+            None,
+            None,
+            Some(r#"<auto>"#),
+            None,
+        ],
+    ];
+    assert_eq!(rows.len(), expected.len());
+    for (row, expected) in rows.iter().zip(expected) {
+        for ((column, got), want) in columns.iter().zip(row).zip(expected) {
+            assert_eq!(got.as_deref(), *want, "{column}");
+        }
+    }
+}

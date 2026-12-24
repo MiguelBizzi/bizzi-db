@@ -61,6 +61,8 @@ export interface EngineCapabilities {
   invalidIndexes: boolean;
   /** Identifiers are quoted with `[` `]`. */
   bracketIdents: boolean;
+  /** A backslash that ends a line inside a string literal is dropped along with the line break. */
+  backslashContinuation: boolean;
   /** Scripts separate batches with a client directive such as `GO`. */
   batchSeparator: boolean;
   /** Columns can be IDENTITY. The property cannot be added or removed with ALTER COLUMN. */
@@ -237,6 +239,7 @@ const NATIVE_DIALECTS: Record<SqlFamily, DialectMeta> = {
       ilike: true,
       invalidIndexes: true,
       bracketIdents: false,
+      backslashContinuation: false,
       batchSeparator: false,
       identityColumns: false,
       rowSecurity: false,
@@ -295,6 +298,7 @@ const NATIVE_DIALECTS: Record<SqlFamily, DialectMeta> = {
       ilike: false,
       invalidIndexes: false,
       bracketIdents: false,
+      backslashContinuation: false,
       batchSeparator: false,
       identityColumns: false,
       rowSecurity: false,
@@ -373,6 +377,7 @@ const NATIVE_DIALECTS: Record<SqlFamily, DialectMeta> = {
       ilike: false,
       invalidIndexes: false,
       bracketIdents: true,
+      backslashContinuation: true,
       batchSeparator: true,
       identityColumns: true,
       rowSecurity: false,
