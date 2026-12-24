@@ -15,6 +15,10 @@ Make Bizzi DB look the way you like.
 ### Better
 - Settings is now a full page.
 - Tab accepts the SQL suggestion, with a preview of it as you type.
+- Every SQL statement says what it did, such as how many rows were updated.
+
+### Fixed
+- MySQL updates, inserts and deletes no longer report 0 rows.
 
 ## [0.1.32] - 2026-12-22 - Supabase
 

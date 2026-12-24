@@ -4,6 +4,8 @@ import type { QueryExecutionResult } from '../types';
 export interface SqlTabState {
   results: QueryExecutionResult[];
   activeResultIndex: number;
+  /** What a failed script left undone; absent when it succeeded. */
+  failureNote?: string;
   /**
    * Data revision of each result's source table when it was fetched, so a tab
    * that was unmounted during an apply knows its rows are stale on return.

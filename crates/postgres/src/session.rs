@@ -73,6 +73,7 @@ impl PostgresAdapter {
                 timestamp: Utc::now().to_rfc3339(),
                 execution_time_ms: 0,
                 affected_rows: None,
+                matched_rows: None,
                 columns: None,
                 rows: None,
                 error: Some("empty result".into()),
@@ -462,6 +463,7 @@ fn success_result(
         timestamp,
         execution_time_ms: started.elapsed().as_millis() as u64,
         affected_rows: Some(collected.affected_rows),
+        matched_rows: None,
         columns: if collected.columns.is_empty() {
             None
         } else {
@@ -488,6 +490,7 @@ fn error_result(
         timestamp,
         execution_time_ms: started.elapsed().as_millis() as u64,
         affected_rows: None,
+        matched_rows: None,
         columns: None,
         rows: None,
         error: Some(error.message.clone()),

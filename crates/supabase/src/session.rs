@@ -237,6 +237,7 @@ pub(crate) mod fake {
             timestamp: String::new(),
             execution_time_ms: 0,
             affected_rows: None,
+            matched_rows: None,
             columns: None,
             rows,
             error_info: None,

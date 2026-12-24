@@ -3,6 +3,7 @@ import { OverlayPresence } from "../ui/OverlayPresence";
 import { Drawer, DrawerPanel } from "../ui/Drawer";
 import { ActivityLogItem } from "../../types";
 import { useI18n } from "../../i18n";
+import { loggedRowsText } from "../../lib/statementOutcome";
 import { Logs, CheckCircle, AlertTriangle, User, X } from "lucide-react";
 
 interface ActivityLogDrawerProps {
@@ -66,7 +67,9 @@ const ActivityLogDrawerBody: React.FC<ActivityLogDrawerProps> = ({
 
             <div className="flex items-center justify-between text-[0.625rem] text-muted-foreground pt-0.5">
               <span>{t("activity.duration", { ms: String(log.executionTimeMs) })}</span>
-              <span>{t("activity.rowsAffected", { rows: String(log.rowsAffected) })}</span>
+              {log.status === "SUCCESS" && (
+                <span>{loggedRowsText(log.query, log.rowsAffected, t)}</span>
+              )}
               <span className="flex items-center gap-1 text-muted-foreground">
                 <User className="w-3 h-3" />
                 {log.user}

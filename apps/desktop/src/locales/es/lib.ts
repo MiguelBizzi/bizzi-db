@@ -53,7 +53,6 @@ export const lib = {
   query: {
     untitled: 'Consulta sin título',
     untitledNumbered: 'Consulta sin título {number}',
-    resultTab: 'Resultados de la consulta {number}',
   },
   editorSearch: {
     noResults: 'Sin resultados',

@@ -11,6 +11,7 @@ import { errors } from './errors';
 import { lib } from './lib';
 import { menu } from './menu';
 import { metrics } from './metrics';
+import { outcome } from './outcome';
 import { palette } from './palette';
 import { pending } from './pending';
 import { platform } from './platform';
@@ -35,6 +36,7 @@ export const esApp = {
   lib,
   menu,
   metrics,
+  outcome,
   palette,
   pending,
   platform,

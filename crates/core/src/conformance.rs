@@ -134,6 +134,12 @@ pub async fn assert_session(session: &dyn Session, seed: &ConformanceSeed) -> Re
     if dml.iter().any(|result| result.error.is_some()) {
         return Err(format!("dml failed: {dml:?}"));
     }
+    let found = dml
+        .last()
+        .and_then(|result| result.matched_rows.or(result.affected_rows));
+    if found != Some(1) {
+        return Err(format!("dml_sql touches one row, reported {found:?}"));
+    }
     let after = session
         .schema_fingerprint()
         .await

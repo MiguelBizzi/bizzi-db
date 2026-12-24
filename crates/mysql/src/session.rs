@@ -275,8 +275,15 @@ async fn run_statement(
             }
         }
     }
-    match exec_rows(conn, stmt, Vec::new()).await {
-        Ok(rows) => success_result(stmt, timestamp.clone(), started, &rows),
+    match exec_counted(conn, stmt).await {
+        Ok((rows, counts)) => {
+            let mut result = success_result(stmt, timestamp, started, &rows);
+            if let Some(counts) = counts {
+                result.affected_rows = Some(counts.affected);
+                result.matched_rows = counts.matched;
+            }
+            result
+        }
         Err(err) => error_result(stmt, timestamp, started, err),
     }
 }
@@ -327,6 +334,35 @@ async fn collect_page(
         index += 1;
     }
     Ok((kept, index))
+}
+
+struct WriteCounts {
+    affected: u64,
+    matched: Option<u64>,
+}
+
+/// Runs a statement as written. The counts are `None` when it returned a result
+/// set, whose size is its row count.
+#[allow(clippy::result_large_err)]
+async fn exec_counted(
+    conn: &mut mysql_async::Conn,
+    sql: &str,
+) -> Result<(Vec<serde_json::Value>, Option<WriteCounts>), QueryError> {
+    let mut result = conn
+        .query_iter(sql)
+        .await
+        .map_err(|err| map_error(&err, sql))?;
+    let counts = result.columns_ref().is_empty().then(|| WriteCounts {
+        affected: result.affected_rows(),
+        matched: matched_rows(&result.info()),
+    });
+    Ok((drain(&mut result, sql).await?, counts))
+}
+
+/// Reads the first number of an `UPDATE` reply: `Rows matched: 3  Changed: 0  Warnings: 0`.
+fn matched_rows(info: &str) -> Option<u64> {
+    let rest = info.strip_prefix("Rows matched:")?;
+    rest.split_whitespace().next()?.parse().ok()
 }
 
 #[allow(clippy::result_large_err)]
@@ -403,6 +439,7 @@ fn success_result(
         timestamp,
         execution_time_ms: started.elapsed().as_millis() as u64,
         affected_rows: Some(rows.len() as u64),
+        matched_rows: None,
         columns,
         rows: Some(rows.to_vec()),
         error: None,
@@ -425,6 +462,7 @@ fn error_result(
         timestamp,
         execution_time_ms: started.elapsed().as_millis() as u64,
         affected_rows: None,
+        matched_rows: None,
         columns: None,
         rows: None,
         error: Some(error.message.clone()),
@@ -451,6 +489,16 @@ fn _row_type_anchor(_row: Row) {}
 mod tests {
     use super::*;
     use db_core::DatabaseDialect;
+
+    #[test]
+    fn matched_rows_reads_only_update_replies() {
+        assert_eq!(
+            matched_rows("Rows matched: 3  Changed: 0  Warnings: 0"),
+            Some(3)
+        );
+        assert_eq!(matched_rows("Records: 3  Duplicates: 0  Warnings: 0"), None);
+        assert_eq!(matched_rows(""), None);
+    }
 
     #[test]
     fn require_accepts_invalid_certs_and_disabled_skips_tls() {

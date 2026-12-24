@@ -20,6 +20,14 @@ export const UPCOMING: UpcomingEntry | null = {
     {
       "kind": "better",
       "text": "Tab accepts the SQL suggestion, with a preview of it as you type."
+    },
+    {
+      "kind": "better",
+      "text": "Every SQL statement says what it did, such as how many rows were updated."
+    },
+    {
+      "kind": "fixed",
+      "text": "MySQL updates, inserts and deletes no longer report 0 rows."
     }
   ]
 };

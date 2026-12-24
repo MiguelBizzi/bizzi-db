@@ -39,7 +39,3 @@ export function queryErrorText(error: string | undefined, t: T = tEn): string {
   const trimmed = error?.trim();
   return trimmed || t('errors.query.noMessage');
 }
-
-export function resultTabLabel(index: number, t: T = tEn): string {
-  return t('lib.query.resultTab', { number: String(index + 1) });
-}

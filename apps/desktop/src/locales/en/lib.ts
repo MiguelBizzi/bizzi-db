@@ -50,7 +50,6 @@ export const lib = {
   query: {
     untitled: 'Untitled Query',
     untitledNumbered: 'Untitled Query {number}',
-    resultTab: 'Query {number} Results',
   },
   editorSearch: {
     noResults: 'No results',

@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { OverlayPresence } from '../ui/OverlayPresence';
 import { Drawer, DrawerPanel } from '../ui/Drawer';
 import { CopyButton } from '../ui/CopyButton';
+import type { AppliedSummary } from "../../lib/statementOutcome";
 import { ErrorNotice } from '../ui/ErrorNotice';
 import {
   Check,
@@ -54,7 +55,7 @@ interface PendingChangesDrawerProps {
   dialect?: DatabaseDialect;
   applyingKey: string | null;
   applyingAll: boolean;
-  statusMessage: string | null;
+  statusMessage: AppliedSummary | null;
   errorMessage: string | null;
   onClose: () => void;
   onApprove: (ref: PendingChangeRef) => void;
@@ -211,9 +212,13 @@ const PendingChangesDrawerBody: React.FC<PendingChangesDrawerProps> = ({
         )}
         {!errorMessage && statusMessage && (
           <div
-            className="px-4 py-2 text-[0.6875rem] font-label border-b bg-emerald-500/10 text-emerald-300 border-emerald-500/20 select-text"
+            className={`px-4 py-2 text-[0.6875rem] font-label border-b select-text ${
+              statusMessage.tone === 'warning'
+                ? 'bg-amber-500/10 text-amber-300 border-amber-500/20'
+                : 'bg-emerald-500/10 text-emerald-300 border-emerald-500/20'
+            }`}
           >
-            {statusMessage}
+            {statusMessage.message}
           </div>
         )}
 
