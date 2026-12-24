@@ -16,6 +16,7 @@ import {
 import type { ConnectionFolder, ConnectionProfile } from '../types';
 import { useI18n } from '../i18n';
 import { EngineLogo } from './icons/EngineLogo';
+import { EnvironmentBadge } from './ui/EnvironmentBadge';
 import { ContextMenu, type ContextMenuItem } from './ui/ContextMenu';
 import {
   type ConnectionDropTarget,
@@ -53,17 +54,6 @@ interface ConnectionPickerProps {
     folderId: string | null,
     beforeId?: string | null
   ) => void;
-}
-
-function envBadge(env: string) {
-  switch (env) {
-    case 'production':
-      return 'bg-emerald-500/10 text-emerald-400 border-emerald-500/30';
-    case 'staging':
-      return 'bg-amber-500/10 text-amber-400 border-amber-500/30';
-    default:
-      return 'bg-blue-500/10 text-blue-400 border-blue-500/30';
-  }
 }
 
 type FolderDeleteState =
@@ -340,13 +330,7 @@ export const ConnectionPicker: React.FC<ConnectionPickerProps> = ({
               <div className="min-w-0 flex-1">
                 <div className="flex items-center gap-2">
                   <span className="text-sm font-semibold truncate">{profile.name}</span>
-                  <span
-                    className={`text-[0.625rem] px-1.5 py-0.5 rounded-full font-bold uppercase tracking-wider border font-label ${envBadge(
-                      profile.environment
-                    )}`}
-                  >
-                    {profile.environment}
-                  </span>
+                  <EnvironmentBadge environment={profile.environment} compact />
                 </div>
                 <p className="text-xs text-muted-foreground font-mono truncate mt-0.5">
                   {profile.user}@{profile.host}:{profile.port}/{profile.database}

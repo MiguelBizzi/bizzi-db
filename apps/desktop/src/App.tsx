@@ -2470,6 +2470,13 @@ export default function App() {
 
   // Not the saved profile: that one can already point at another project.
   const openedProfile = sessions.profile(currentDatabase?.id);
+  /** The same answer the destructive warning goes by. */
+  const environmentOf = (connectionId: string | undefined) =>
+    reachedProfile(
+      sessions.profile(connectionId),
+      profiles.find((saved) => saved.id === connectionId),
+    )?.environment;
+  const currentEnvironment = environmentOf(currentDatabase?.id);
   const dashboardRef =
     openedProfile &&
     engineMeta(openedProfile.dialect)?.platformProject?.(openedProfile).ref;
@@ -3712,6 +3719,7 @@ export default function App() {
           profiles={profiles}
           folders={folders}
           currentDatabase={currentDatabase}
+          environment={currentEnvironment}
           pendingCount={pendingCount}
           connectingId={connectingId}
           onSelectDatabase={(id) => {
@@ -3775,6 +3783,12 @@ export default function App() {
                 />
               ) : (
                 <div className="flex-1 flex overflow-hidden relative">
+                  {currentEnvironment === "production" && (
+                    <div
+                      aria-hidden="true"
+                      className="pointer-events-none absolute inset-x-0 top-0 z-20 h-0.5 bg-rose-500"
+                    />
+                  )}
                   {currentDatabase ? (
                     <ErrorBoundary
                       key={currentDatabase.id}
@@ -3889,6 +3903,10 @@ export default function App() {
                       onResizeSplit={handleResizeSplit}
                       renderTabContent={renderTabContent}
                       objectKindOf={(tab) => tabObjectKind(tab, currentDatabase)}
+                      isProductionTab={(tab) =>
+                        environmentOf(tab.databaseId ?? currentDatabase?.id) ===
+                        "production"
+                      }
                       paradigm={
                         currentDatabase
                           ? engineMeta(currentDatabase.dialect)?.paradigm
@@ -4039,6 +4057,7 @@ export default function App() {
           schemaChanges={currentSchemaChanges}
           tables={pendingTables}
           dialect={currentDatabase?.dialect}
+          environment={currentEnvironment}
           changePreview={
             documentConnection
               ? (bundle, ref) =>

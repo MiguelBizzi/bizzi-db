@@ -7,6 +7,7 @@ import type { ConnectionProfile } from '../../types';
 import { useI18n } from '../../i18n';
 import { warningSummary } from '../../lib/destructiveWarning';
 import { SqlCodeViewer } from '../SqlEditor/SqlCodeViewer';
+import { EnvironmentBadge } from '../ui/EnvironmentBadge';
 import { Modal, ModalPanel } from '../ui/Modal';
 import { OverlayPresence } from '../ui/OverlayPresence';
 
@@ -83,10 +84,9 @@ function DestructiveWarningBody({
 
         <div className="p-4 space-y-3 min-h-0 overflow-y-auto">
           <div id={summary} className="space-y-3">
-            <p className="text-xs text-muted-foreground break-words">
-              <span className="font-semibold text-foreground">{profile.name}</span>
-              {' · '}
-              {t(`connection.environments.${profile.environment}`)}
+            <p className="flex items-center gap-2 text-xs">
+              <span className="min-w-0 break-words font-semibold text-foreground">{profile.name}</span>
+              <EnvironmentBadge environment={profile.environment} />
             </p>
             <ul
               tabIndex={0}

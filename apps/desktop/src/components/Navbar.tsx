@@ -16,9 +16,10 @@ import {
 } from "lucide-react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { handleTitlebarMouseDown } from "../lib/windowDrag";
-import { ConnectionFolder, ConnectionProfile, DatabaseSchema } from "../types";
+import { ConnectionFolder, ConnectionProfile, DatabaseSchema, Environment } from "../types";
 import { EngineLogo } from "./icons/EngineLogo";
 import { BrandMark } from "./icons/BrandMark";
+import { EnvironmentBadge } from "./ui/EnvironmentBadge";
 import {
   connectionSwitcherEntries,
   groupConnections,
@@ -41,6 +42,8 @@ interface NavbarProps {
   profiles: ConnectionProfile[];
   folders: ConnectionFolder[];
   currentDatabase: DatabaseSchema | null;
+  /** The environment of the open connection. */
+  environment?: Environment;
   variant?: "picker" | "workspace";
   pendingCount?: number;
   connectingId?: string | null;
@@ -123,6 +126,9 @@ function SwitcherFolderRow({
                     <EngineLogo dialect={profile.dialect} className="w-4 h-4 shrink-0" />
                   )}
                   <span className="truncate font-mono">{profile.name}</span>
+                  {profile.environment === "production" && (
+                    <EnvironmentBadge environment="production" />
+                  )}
                 </button>
               ))
             )}
@@ -138,6 +144,7 @@ export const Navbar: React.FC<NavbarProps> = ({
   profiles,
   folders,
   currentDatabase,
+  environment,
   variant = "workspace",
   pendingCount = 0,
   connectingId = null,
@@ -191,18 +198,6 @@ export const Navbar: React.FC<NavbarProps> = ({
   const connectingProfile = connectingId
     ? profiles.find((p) => p.id === connectingId)
     : undefined;
-
-  const getEnvBadgeColor = (env: string) => {
-    switch (env) {
-      case "production":
-        return "bg-emerald-500/10 text-emerald-400 border-emerald-500/30";
-      case "staging":
-        return "bg-amber-500/10 text-amber-400 border-amber-500/30";
-      case "development":
-      default:
-        return "bg-blue-500/10 text-blue-400 border-blue-500/30";
-    }
-  };
 
   const toolbar = (
     <div className="flex items-center gap-2">
@@ -372,6 +367,9 @@ export const Navbar: React.FC<NavbarProps> = ({
                           <span className="truncate font-mono">
                             {entry.profile.name}
                           </span>
+                          {entry.profile.environment === "production" && (
+                            <EnvironmentBadge environment="production" />
+                          )}
                         </button>
                       ) : (
                         <SwitcherFolderRow
@@ -402,15 +400,7 @@ export const Navbar: React.FC<NavbarProps> = ({
               </AnimatePresence>
             </div>
 
-            {currentDatabase && (
-              <span
-                className={`text-[0.625rem] px-2 py-0.5 rounded-full font-bold uppercase tracking-wider border font-label ${getEnvBadgeColor(
-                  currentDatabase.environment,
-                )}`}
-              >
-                {currentDatabase.environment}
-              </span>
-            )}
+            {environment && <EnvironmentBadge environment={environment} />}
           </>
         )}
       </div>

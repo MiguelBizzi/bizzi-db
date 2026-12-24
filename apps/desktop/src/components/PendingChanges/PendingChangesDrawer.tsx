@@ -21,9 +21,10 @@ import {
   Layers,
   AlertTriangle,
 } from 'lucide-react';
-import type { DatabaseDialect, PendingModifications, TableSchema } from '../../types';
+import type { DatabaseDialect, Environment, PendingModifications, TableSchema } from '../../types';
 import { useI18n, type T } from '../../i18n';
 import { dialectModule, engineMeta } from '@db/database';
+import { EnvironmentBadge } from '../ui/EnvironmentBadge';
 import {
   PendingChangeRef,
   TablePendingBundle,
@@ -53,6 +54,7 @@ interface PendingChangesDrawerProps {
   schemaChanges: StagedSchemaChange[];
   tables: TableSchema[];
   dialect?: DatabaseDialect;
+  environment?: Environment;
   applyingKey: string | null;
   applyingAll: boolean;
   statusMessage: AppliedSummary | null;
@@ -79,6 +81,7 @@ const PendingChangesDrawerBody: React.FC<PendingChangesDrawerProps> = ({
   schemaChanges,
   tables,
   dialect,
+  environment,
   applyingKey,
   applyingAll,
   statusMessage,
@@ -164,8 +167,9 @@ const PendingChangesDrawerBody: React.FC<PendingChangesDrawerProps> = ({
           <div className="flex items-center gap-2 min-w-0">
             <ListChecks className="w-4 h-4 text-amber-400 shrink-0" />
             <div className="min-w-0">
-              <div className="font-label text-xs font-bold text-foreground">
+              <div className="flex items-center gap-2 font-label text-xs font-bold text-foreground">
                 {t('common.terms.pendingChanges')}
+                {environment === 'production' && <EnvironmentBadge environment={environment} />}
               </div>
               <div className="text-[0.625rem] text-muted-foreground font-mono">
                 {pendingSummary(total, t)}
