@@ -38,6 +38,37 @@ describe('searchTree', () => {
     expect([...searchTree(tree, 'x[2]')!.matches]).toEqual([at('b')]);
   });
 
+  test('a bare $. matches nothing yet', () => expect(found('$.')).toEqual([]));
+
+  test('finds null values by the text the tree shows', () => expect(found('null')).toEqual([at('user', 'address', 'zip')]));
+
+  test('finds values that have no editable text by what the tree shows', () => {
+    const matchesOf = (value: DocValue, query: string) =>
+      searchTree({ t: 'object', entries: [['v', value]] }, query)!.matches.size;
+    expect(matchesOf({ t: 'regex', pattern: '^ab+c$', options: 'i' }, 'ab+c')).toBe(1);
+    expect(matchesOf({ t: 'regex', pattern: `${'a'.repeat(200)}tail`, options: '' }, 'tail')).toBe(1);
+    expect(matchesOf({ t: 'binary', subtype: 0, base64: 'AQID' }, 'aqid')).toBe(1);
+    expect(matchesOf({ t: 'timestamp', seconds: 1700000000, increment: 3 }, '1700000000')).toBe(1);
+    expect(matchesOf({ t: 'minKey' }, 'minkey')).toBe(1);
+    expect(matchesOf({ t: 'maxKey' }, 'maxkey')).toBe(1);
+    expect(matchesOf({ t: 'undefined' }, 'undefined')).toBe(1);
+    expect(matchesOf({ t: 'other', ejson: '{"$code": "run()"}' }, 'run()')).toBe(1);
+  });
+
+  test('an empty string and containers do not match by displayed text', () => {
+    const tree = parseJsonTree('{"a":"","b":{},"c":[]}');
+    for (const query of ['""', '{}', '[]']) expect(searchTree(tree, query)!.matches.size).toBe(0);
+  });
+
+  test('a digits-only query skips array indexes', () => {
+    const matchesOf = (json: string, query: string) => [...searchTree(parseJsonTree(json), query)!.matches];
+    expect(matchesOf('[5,1,7]', '1')).toEqual([at(1)]);
+    expect(matchesOf('[5,7,1]', '1')).toEqual([at(2)]);
+    expect(matchesOf('{"10":"a","list":[5,7]}', '1')).toEqual([at('10')]);
+    expect(matchesOf('[5,7]', '[1]')).toEqual([]);
+    expect(matchesOf('{"list":[5,7]}', '[1]')).toEqual([at('list', 1)]);
+  });
+
   test('lists every ancestor of a match', () => {
     expect([...searchTree(root, 'recife')!.ancestors].sort()).toEqual([at(), at('user'), at('user', 'address')].sort());
     expect(searchTree(root, 'nothing here')!.ancestors.size).toBe(0);

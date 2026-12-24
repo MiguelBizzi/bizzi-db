@@ -1,8 +1,24 @@
 import type { DocValue } from '@db/shared';
-import { treeKey, type TreePath } from '../document/docTree';
+import { previewText, treeKey, type TreePath } from '../document/docTree';
 import { scalarText } from '../document/docEdit';
 
 export const SEARCH_LIMIT = 1000;
+
+/** Scalars with no editable text, so they match on what the tree shows. */
+const SHOWN_TEXT_TYPES = new Set<DocValue['t']>([
+  'null',
+  'regex',
+  'binary',
+  'timestamp',
+  'minKey',
+  'maxKey',
+  'undefined',
+  'other',
+]);
+
+function valueText(value: DocValue): string {
+  return SHOWN_TEXT_TYPES.has(value.t) ? previewText(value, Infinity) : scalarText(value);
+}
 
 export interface TreeSearch {
   /** `treeKey(0, path)` of each matching node. */
@@ -17,6 +33,8 @@ export function searchTree(root: DocValue, query: string, limit = SEARCH_LIMIT):
   const text = query.trim().toLowerCase();
   if (text === '') return null;
   const pathText = text.replace(/\[(\d+)\]/g, '.$1').replace(/^\$\./, '');
+  // A bare number would otherwise match every array index containing it.
+  const digitsOnly = /^\d+$/.test(text);
   const matches = new Set<string>();
   const ancestors = new Set<string>();
   const path: TreePath = [];
@@ -39,15 +57,14 @@ export function searchTree(root: DocValue, query: string, limit = SEARCH_LIMIT):
     const key = segment.toLowerCase();
     const start = path.length > 1 ? parentPath.length + 1 : 0;
     const nodePath = path.length > 1 ? `${parentPath}.${key}` : key;
-    const at = nodePath.lastIndexOf(pathText);
-    // The key alone is checked too: brackets in a key are not index syntax.
-    if (
-      (at >= 0 && at + pathText.length > start) ||
-      key.includes(text) ||
-      scalarText(value).toLowerCase().includes(text)
-    ) {
-      record();
+    let named = false;
+    if (!(digitsOnly && typeof path[path.length - 1] === 'number')) {
+      // `$.` normalizes to nothing, which every path would contain.
+      const at = pathText === '' ? -1 : nodePath.lastIndexOf(pathText);
+      // The key alone is checked too: brackets in a key are not index syntax.
+      named = (at >= 0 && at + pathText.length > start) || key.includes(text);
     }
+    if (named || valueText(value).toLowerCase().includes(text)) record();
     const child = (next: string | number, item: DocValue) => {
       path.push(next);
       visit(item, String(next), nodePath);
