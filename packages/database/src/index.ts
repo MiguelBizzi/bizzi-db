@@ -1,5 +1,6 @@
 import type { DatabaseDialect } from '@db/shared';
 import type { DocumentEngineMeta, EngineMeta } from './engines';
+import { mysqlPaths, postgresPaths, sqlServerPaths } from './jsonPaths';
 import { MONGODB } from './mongo';
 import { MYSQL_OBJECTS, POSTGRES_OBJECTS, SQLSERVER_OBJECTS, type ObjectCapabilities } from './objects';
 import { supabaseDialect } from './supabase';
@@ -16,6 +17,7 @@ export type {
   Paradigm,
 } from './engines';
 export { MONGODB } from './mongo';
+export { jsonPath, type JsonPath, type PathExpression, type PathTarget } from './jsonPaths';
 export {
   columnTypesFor,
   type ColumnTypeDef,
@@ -204,6 +206,7 @@ const NATIVE_DIALECTS: Record<SqlFamily, DialectMeta> = {
     editorDialect: 'PostgreSQL',
     quoteIdent: quoteSqlIdent,
     quoteLiteral: quoteSqlLiteral,
+    pathExpressions: postgresPaths(quoteSqlIdent, quoteSqlLiteral),
     booleanLiteral: (value) => (value ? 'TRUE' : 'FALSE'),
     emptyInsert: 'DEFAULT VALUES',
     byteaLiteral: (hex) => `'\\x${hex}'`,
@@ -260,6 +263,7 @@ const NATIVE_DIALECTS: Record<SqlFamily, DialectMeta> = {
     editorDialect: 'MySQL',
     quoteIdent: quoteMysqlIdent,
     quoteLiteral: quoteMysqlLiteral,
+    pathExpressions: mysqlPaths(quoteMysqlIdent, quoteMysqlLiteral),
     booleanLiteral: (value) => (value ? 'TRUE' : 'FALSE'),
     emptyInsert: '() VALUES ()',
     byteaLiteral: (hex) => `X'${hex}'`,
@@ -317,6 +321,7 @@ const NATIVE_DIALECTS: Record<SqlFamily, DialectMeta> = {
     editorDialect: 'MSSQL',
     quoteIdent: quoteBracketIdent,
     quoteLiteral: quoteNationalLiteral,
+    pathExpressions: sqlServerPaths(quoteBracketIdent, quoteNationalLiteral),
     booleanLiteral: (value) => (value ? '1' : '0'),
     emptyInsert: 'DEFAULT VALUES',
     byteaLiteral: (hex) => `0x${hex}`,

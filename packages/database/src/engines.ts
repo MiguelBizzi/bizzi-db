@@ -1,4 +1,5 @@
 import type { DatabaseDialect, Paradigm } from '@db/shared';
+import type { PathExpressions } from './jsonPaths';
 
 export type { Paradigm };
 
@@ -49,6 +50,7 @@ export interface EngineMeta {
   /** The hosted project behind an endpoint, as far as its address tells. */
   platformProject?: (endpoint: { host: string; user: string }) => { ref?: string; region?: string };
   nouns: EngineNouns;
+  pathExpressions: PathExpressions;
 }
 
 export interface DocumentCapabilities {
