@@ -35,7 +35,7 @@ const ShortcutsModalBody: React.FC<ShortcutsModalProps> = ({ isOpen, groups, onC
         className="w-full max-w-lg max-h-[80vh] bg-popover border border-border rounded-2xl shadow-2xl flex flex-col text-popover-foreground"
       >
         <div className="px-5 py-4 border-b border-border flex items-center justify-between bg-background/60 rounded-t-2xl">
-          <div className="flex items-center gap-2.5 font-mono">
+          <div className="flex items-center gap-2.5 font-label">
             <Keyboard className="w-5 h-5 text-muted-foreground" aria-hidden="true" />
             <span id={titleId} className="text-sm font-bold text-foreground">
               {t('common.actions.keyboardShortcuts')}
@@ -51,16 +51,16 @@ const ShortcutsModalBody: React.FC<ShortcutsModalProps> = ({ isOpen, groups, onC
           </button>
         </div>
 
-        <div className="p-5 space-y-4 font-mono text-xs overflow-y-auto">
+        <div className="p-5 space-y-4 font-label text-xs overflow-y-auto">
           {groups.map(({ group, rows }) => (
             <section key={group} className="space-y-1.5">
-              <h3 className="text-[10px] font-bold uppercase text-muted-foreground">{group}</h3>
+              <h3 className="text-[0.625rem] font-bold uppercase text-muted-foreground">{group}</h3>
               <dl className="bg-background border border-border rounded-xl divide-y divide-border">
                 {rows.map((row) => (
                   <div key={row.label} className="h-8 px-3 flex items-center justify-between gap-3">
                     <dt className="text-foreground truncate">{row.label}</dt>
                     <dd>
-                      <kbd className="px-1.5 py-0.5 text-[10px] font-mono bg-muted border border-border rounded text-muted-foreground">
+                      <kbd className="px-1.5 py-0.5 text-[0.625rem] font-mono bg-muted border border-border rounded text-muted-foreground">
                         {row.shortcut}
                       </kbd>
                     </dd>

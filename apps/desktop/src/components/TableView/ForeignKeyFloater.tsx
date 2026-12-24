@@ -12,6 +12,7 @@ import {
 import { writeClipboard } from "../../lib/dataExport";
 import { toast } from "../../lib/toast";
 import { useI18n } from "../../i18n";
+import { useWorkspaceCovered } from "../../lib/settings/workspaceCovered";
 
 const FLOATER_WIDTH = 320;
 const COPIED_FEEDBACK_MS = 1500;
@@ -92,6 +93,11 @@ export const ForeignKeyFloater: React.FC<ForeignKeyFloaterProps> = ({
     };
   }, [onClose]);
 
+  const covered = useWorkspaceCovered();
+  useEffect(() => {
+    if (covered) onClose();
+  }, [covered, onClose]);
+
   useEffect(() => () => window.clearTimeout(copiedTimer.current), []);
 
   const qualified = table
@@ -137,7 +143,7 @@ export const ForeignKeyFloater: React.FC<ForeignKeyFloaterProps> = ({
               {qualified}
             </span>
           </div>
-          <p className="mt-0.5 font-mono text-[10px] text-muted-foreground truncate">
+          <p className="mt-0.5 font-mono text-[0.625rem] text-muted-foreground truncate">
             {targetColumn} = {formatCellValue(value)}
           </p>
         </div>
@@ -158,7 +164,7 @@ export const ForeignKeyFloater: React.FC<ForeignKeyFloaterProps> = ({
             {t('table.fkFloater.loading')}
           </div>
         ) : error ? (
-          <div className="px-3 py-4 text-xs text-rose-400 font-mono leading-relaxed">
+          <div className="px-3 py-4 text-xs text-rose-400 font-label leading-relaxed">
             {error}
           </div>
         ) : !row ? (
@@ -175,7 +181,7 @@ export const ForeignKeyFloater: React.FC<ForeignKeyFloaterProps> = ({
                   key={name}
                   className="grid grid-cols-[7.5rem_1fr] gap-2 px-3 py-1.5 items-start"
                 >
-                  <dt className="flex items-center gap-1 min-w-0 text-[10px] font-mono text-muted-foreground">
+                  <dt className="flex items-center gap-1 min-w-0 text-[0.625rem] font-mono text-muted-foreground">
                     {isPk && (
                       <Key className="w-3 h-3 text-amber-400 shrink-0" />
                     )}
@@ -183,10 +189,10 @@ export const ForeignKeyFloater: React.FC<ForeignKeyFloaterProps> = ({
                       {name}
                     </span>
                     {isTarget && !isPk && (
-                      <span className="text-primary shrink-0">{t('table.fkFloater.badge')}</span>
+                      <span className="text-primary shrink-0 font-label">{t('table.fkFloater.badge')}</span>
                     )}
                   </dt>
-                  <dd className="min-w-0 text-[11px] font-mono text-foreground break-all">
+                  <dd className="min-w-0 text-[0.6875rem] font-mono text-foreground break-all">
                     {row[name] === null || row[name] === undefined ? (
                       <span className="italic text-muted-foreground">NULL</span>
                     ) : (

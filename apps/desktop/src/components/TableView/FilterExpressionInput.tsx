@@ -166,7 +166,7 @@ export function FilterExpressionInput({
         aria-controls={listId}
         aria-expanded={showMenu}
         aria-invalid={Boolean(error)}
-        className={`w-full bg-card border rounded-lg px-2.5 py-1.5 text-xs font-mono text-foreground placeholder-muted-foreground focus:outline-none ${
+        className={`w-full bg-card border rounded-lg px-2.5 py-1.5 text-data font-mono placeholder:font-label text-foreground placeholder-muted-foreground focus:outline-none ${
           error ? 'border-destructive focus:border-destructive' : 'border-border focus:border-primary'
         }`}
         onFocus={() => {
@@ -193,7 +193,7 @@ export function FilterExpressionInput({
         onKeyDown={onKeyDown}
       />
       {error && (
-        <p className="text-[11px] text-destructive font-mono" role="alert">
+        <p className="text-[0.6875rem] text-destructive font-label" role="alert">
           {error}
         </p>
       )}
@@ -218,7 +218,7 @@ export function FilterExpressionInput({
                       type="button"
                       role="option"
                       aria-selected={active}
-                      className={`w-full px-3 py-1.5 min-w-0 flex items-center justify-between gap-2 text-left text-xs font-mono transition-colors ${
+                      className={`w-full px-3 py-1.5 min-w-0 flex items-center justify-between gap-2 text-left text-data font-mono transition-colors ${
                         active ? 'bg-primary/15 text-primary' : 'hover:bg-accent text-foreground'
                       }`}
                       onMouseEnter={() => setHighlighted(index)}
@@ -226,7 +226,7 @@ export function FilterExpressionInput({
                       onClick={() => applyItem(item)}
                     >
                       <span className="truncate">{item.label}</span>
-                      <span className="text-[10px] uppercase tracking-wide text-muted-foreground">
+                      <span className="text-[0.625rem] uppercase tracking-wide text-muted-foreground">
                         {t(`table.filterInput.types.${item.type}`)}
                       </span>
                     </button>

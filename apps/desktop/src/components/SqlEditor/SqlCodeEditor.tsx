@@ -12,6 +12,7 @@ import { completionGhost, type GhostCompletion } from '../../lib/completionGhost
 import { sqlDiagnostics } from '../../lib/sqlDiagnostics';
 import { sqlHighlightStyle } from '../../lib/sqlSyntaxTheme';
 import { sqlEditorTheme } from './editorTheme';
+import { useWithCodeText } from './useWithCodeText';
 import { sqlSearch } from './searchPanel';
 import { editorPhrases } from '../../lib/editorPhrases';
 import { useI18n, type T } from '../../i18n';
@@ -106,7 +107,7 @@ export const SqlCodeEditor = forwardRef<SqlCodeEditorHandle, SqlCodeEditorProps>
       },
     }));
 
-    const extensions = useMemo(
+    const baseExtensions = useMemo(
       () => [
         sql({
           dialect: meta ? CODEMIRROR_DIALECT[meta.editorDialect] : PostgreSQL,
@@ -180,6 +181,7 @@ export const SqlCodeEditor = forwardRef<SqlCodeEditorHandle, SqlCodeEditorProps>
       ],
       [dialect, meta, localeCompartment]
     );
+    const extensions = useWithCodeText(baseExtensions);
 
     return (
       <CodeMirror
@@ -206,7 +208,7 @@ export const SqlCodeEditor = forwardRef<SqlCodeEditorHandle, SqlCodeEditorProps>
           hasSelectionRef.current = has;
           onSelectionChangeRef.current?.(has);
         }}
-        className="h-full w-full text-xs bg-background"
+        className="h-full w-full text-data bg-background"
       />
     );
   }

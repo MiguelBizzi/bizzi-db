@@ -20,6 +20,14 @@ import {
   HardDrive,
   PanelLeft,
   LayoutDashboard,
+  AArrowDown,
+  AArrowUp,
+  ALargeSmall,
+  Palette,
+  Plus,
+  RotateCcw,
+  SunMoon,
+  Settings,
 } from 'lucide-react';
 import { DatabaseSchema, RoutineDefinition, TableSchema, SavedQuery } from '../types';
 import { knownRowCount } from '../lib/format';
@@ -27,6 +35,18 @@ import { shortcutLabel } from '../lib/commands/shortcutLabel';
 import { useI18n } from '../i18n';
 
 const MOD_K = shortcutLabel('view.palette');
+
+const APPEARANCE_ACTIONS = [
+  { command: 'app.themes', action: 'themes', icon: Palette },
+  { command: 'file.newTheme', action: 'newTheme', icon: Plus },
+  { command: 'view.toggleTheme', action: 'toggleTheme', icon: SunMoon },
+  { command: 'view.textLarger', action: 'textLarger', icon: AArrowUp },
+  { command: 'view.textSmaller', action: 'textSmaller', icon: AArrowDown },
+  { command: 'view.textReset', action: 'textReset', icon: ALargeSmall },
+  { command: 'view.resetAppearance', action: 'resetAppearance', icon: RotateCcw },
+] as const;
+
+type AppearanceCommandId = (typeof APPEARANCE_ACTIONS)[number]['command'];
 
 interface CommandPaletteProps {
   isOpen: boolean;
@@ -49,6 +69,8 @@ interface CommandPaletteProps {
   onNewView?: () => void;
   onNewBucket?: () => void;
   onToggleSidebar?: () => void;
+  onOpenSettings: () => void;
+  appearanceCommands: Record<AppearanceCommandId, () => void>;
   onSelectDatabase: (dbId: string) => void;
 }
 
@@ -76,6 +98,8 @@ const CommandPaletteBody: React.FC<CommandPaletteProps> = ({
   onNewView,
   onNewBucket,
   onToggleSidebar,
+  onOpenSettings,
+  appearanceCommands,
 }) => {
   const { t, systemFormat } = useI18n();
   const [query, setQuery] = useState('');
@@ -245,6 +269,28 @@ const CommandPaletteBody: React.FC<CommandPaletteProps> = ({
             onClose();
           },
         },
+        {
+          id: 'action-settings',
+          label: t('palette.actions.settings'),
+          icon: Settings,
+          iconClass: 'text-muted-foreground',
+          shortcut: shortcutLabel('app.settings'),
+          run: () => {
+            onOpenSettings();
+            onClose();
+          },
+        },
+        ...APPEARANCE_ACTIONS.map(({ command, action, icon }) => ({
+          id: `action-${command}`,
+          label: t(`palette.actions.${action}`),
+          icon,
+          iconClass: 'text-muted-foreground',
+          shortcut: shortcutLabel(command),
+          run: () => {
+            appearanceCommands[command]();
+            onClose();
+          },
+        })),
       ].filter((action) => matches(action.label)),
     [
       t,
@@ -261,6 +307,8 @@ const CommandPaletteBody: React.FC<CommandPaletteProps> = ({
       onNewView,
       onNewBucket,
       onToggleSidebar,
+      onOpenSettings,
+      appearanceCommands,
     ]
   );
 
@@ -422,11 +470,11 @@ const CommandPaletteBody: React.FC<CommandPaletteProps> = ({
             placeholder={t('palette.placeholder', { shortcut: MOD_K })}
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            className="w-full bg-transparent text-foreground placeholder-muted-foreground text-sm focus:outline-none font-mono"
+            className="w-full bg-transparent text-foreground placeholder-muted-foreground text-sm focus:outline-none font-label"
             aria-autocomplete="list"
             aria-controls="command-palette-results"
           />
-          <kbd className="hidden sm:inline px-1.5 py-0.5 mr-2 text-[10px] font-mono bg-muted border border-border rounded text-muted-foreground">
+          <kbd className="hidden sm:inline px-1.5 py-0.5 mr-2 text-[0.625rem] font-mono bg-muted border border-border rounded text-muted-foreground">
             Esc{/* i18n-ignore: key name */}
           </kbd>
           <button
@@ -446,7 +494,7 @@ const CommandPaletteBody: React.FC<CommandPaletteProps> = ({
         >
           {quickActions.length > 0 && (
             <div>
-              <div className="px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-muted-foreground font-mono">
+              <div className="px-3 py-1 text-[0.625rem] font-bold uppercase tracking-wider text-muted-foreground font-label">
                 {t('palette.sections.quick')}
               </div>
               <div className="space-y-1 mt-1">
@@ -469,7 +517,7 @@ const CommandPaletteBody: React.FC<CommandPaletteProps> = ({
                         <span>{action.label}</span>
                       </div>
                       {'shortcut' in action && action.shortcut ? (
-                        <span className="text-[10px] font-mono text-muted-foreground">
+                        <span className="text-[0.625rem] font-mono text-muted-foreground">
                           {action.shortcut}
                         </span>
                       ) : (
@@ -484,7 +532,7 @@ const CommandPaletteBody: React.FC<CommandPaletteProps> = ({
 
           {filteredTables.length > 0 && (
             <div>
-              <div className="px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-muted-foreground font-mono">
+              <div className="px-3 py-1 text-[0.625rem] font-bold uppercase tracking-wider text-muted-foreground font-label">
                 {t('palette.sections.tables', { count: String(filteredTables.length) })}
               </div>
               <div className="space-y-1 mt-1">
@@ -508,7 +556,7 @@ const CommandPaletteBody: React.FC<CommandPaletteProps> = ({
                         <Table className="w-4 h-4 text-primary" />
                         <span>{table.name}</span>
                       </div>
-                      <div className="flex items-center gap-2 text-[10px] text-muted-foreground font-mono">
+                      <div className="flex items-center gap-2 text-[0.625rem] text-muted-foreground font-mono">
                         {knownRowCount(table.rowCount) !== null && (
                           <span>{t('palette.rows', { count: table.rowCount, amount: systemFormat.number(table.rowCount) })}</span>
                         )}
@@ -525,7 +573,7 @@ const CommandPaletteBody: React.FC<CommandPaletteProps> = ({
 
           {filteredRoutines.length > 0 && (
             <div>
-              <div className="px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-muted-foreground font-mono">
+              <div className="px-3 py-1 text-[0.625rem] font-bold uppercase tracking-wider text-muted-foreground font-label">
                 {t('palette.sections.functions', { count: String(filteredRoutines.length) })}
               </div>
               <div className="space-y-1 mt-1">
@@ -552,7 +600,7 @@ const CommandPaletteBody: React.FC<CommandPaletteProps> = ({
                           {routine.name}({routine.identityArguments})
                         </span>
                       </div>
-                      <span className="px-1.5 py-0.5 rounded bg-muted text-muted-foreground text-[10px] font-mono shrink-0">
+                      <span className="px-1.5 py-0.5 rounded bg-muted text-muted-foreground text-[0.625rem] font-mono shrink-0">
                         {routine.schema}
                       </span>
                     </button>
@@ -564,7 +612,7 @@ const CommandPaletteBody: React.FC<CommandPaletteProps> = ({
 
           {filteredQueries.length > 0 && (
             <div>
-              <div className="px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-muted-foreground font-mono">
+              <div className="px-3 py-1 text-[0.625rem] font-bold uppercase tracking-wider text-muted-foreground font-label">
                 {t('palette.sections.queries', { count: String(filteredQueries.length) })}
               </div>
               <div className="space-y-1 mt-1">
@@ -586,7 +634,7 @@ const CommandPaletteBody: React.FC<CommandPaletteProps> = ({
                     >
                       <div className="min-w-0 pr-2">
                         <div className="font-medium text-foreground truncate">{saved.title}</div>
-                        <div className="font-mono text-[10px] text-muted-foreground truncate">
+                        <div className="font-mono text-[0.625rem] text-muted-foreground truncate">
                           {saved.sql}
                         </div>
                       </div>
@@ -605,7 +653,7 @@ const CommandPaletteBody: React.FC<CommandPaletteProps> = ({
           )}
         </div>
 
-        <div className="px-4 py-2 border-t border-border bg-background text-[10px] text-muted-foreground flex items-center justify-between font-mono">
+        <div className="px-4 py-2 border-t border-border bg-background text-[0.625rem] text-muted-foreground flex items-center justify-between font-label">
           <span>{t('palette.hints', { shortcut: MOD_K })}</span>
           <span>{t('palette.activeDb', { name: currentDatabase?.name || t('palette.noDb') })}</span>
         </div>

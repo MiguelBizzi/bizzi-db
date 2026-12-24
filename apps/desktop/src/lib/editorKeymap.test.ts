@@ -64,6 +64,11 @@ describe('editor keymaps vs menu accelerators', () => {
     });
   }
 
+  test('no editor binding takes a key that also changes the text size', () => {
+    const keys = [...editorShortcuts(() => true), ...BASIC_SETUP_KEYMAP].flatMap((b) => [b.key, b.mac, b.win, b.linux]);
+    for (const key of ['Mod-=', 'Mod-+', 'Mod-Shift-=', 'Shift-Mod-=', 'Mod--', 'Mod-0']) expect(keys).not.toContain(key);
+  });
+
   test('the allowlist is exactly the intended harmless overlaps', () => {
     expect([...MENU_KEY_OVERLAP_ALLOWLIST].sort()).toEqual(
       ['edit.deleteRows', 'edit.find', 'edit.insertRow', 'edit.toggleComment', 'query.run', 'query.runAll'].sort(),

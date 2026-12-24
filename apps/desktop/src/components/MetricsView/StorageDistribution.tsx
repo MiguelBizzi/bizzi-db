@@ -71,7 +71,7 @@ export const StorageDistribution: React.FC<StorageDistributionProps> = ({
         highlight === row.name ? "bg-muted/60" : ""
       }`}
     >
-      <span className="truncate text-foreground">{row.name}</span>
+      <span className="truncate font-mono text-foreground">{row.name}</span>
       <div className="h-2 rounded-full bg-muted/50 overflow-hidden">
         <div
           className={`h-full rounded-full transition-[width] duration-500 motion-reduce:transition-none ${
@@ -82,10 +82,10 @@ export const StorageDistribution: React.FC<StorageDistributionProps> = ({
           }}
         />
       </div>
-      <span className="text-right tabular-nums text-foreground">
+      <span className="text-right font-mono tabular-nums text-foreground">
         {formatSizeMb(row.sizeMb, format)}
       </span>
-      <span className="text-right tabular-nums text-muted-foreground">
+      <span className="text-right font-mono tabular-nums text-muted-foreground">
         {formatPct(row.pct, format)}
       </span>
     </div>
@@ -96,7 +96,7 @@ export const StorageDistribution: React.FC<StorageDistributionProps> = ({
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <div className="font-bold text-foreground">{t("metrics.storage.title")}</div>
         {headline && (
-          <div className="text-[11px] text-muted-foreground">{headline}</div>
+          <div className="text-[0.6875rem] text-muted-foreground">{headline}</div>
         )}
       </div>
 
@@ -162,7 +162,7 @@ export const StorageDistribution: React.FC<StorageDistributionProps> = ({
                 count: allRows.length,
                 amount: String(allRows.length),
               })}
-              className="w-full rounded-lg border border-border bg-background py-1.5 pl-8 pr-3 text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-ring select-text"
+              className="w-full rounded-lg border border-border bg-background py-1.5 pl-8 pr-3 font-mono placeholder:font-label text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-ring select-text"
             />
           </div>
 
@@ -206,10 +206,10 @@ export const StorageDistribution: React.FC<StorageDistributionProps> = ({
                         }}
                       />
                     </div>
-                    <span className="text-right tabular-nums text-foreground">
+                    <span className="text-right font-mono tabular-nums text-foreground">
                       {formatSizeMb(dist.otherMb, format)}
                     </span>
-                    <span className="text-right tabular-nums text-muted-foreground">
+                    <span className="text-right font-mono tabular-nums text-muted-foreground">
                       {formatPct(dist.otherPct, format)}
                     </span>
                   </button>
@@ -224,7 +224,7 @@ export const StorageDistribution: React.FC<StorageDistributionProps> = ({
             </div>
           )}
 
-          <div className="flex flex-wrap items-center justify-between gap-2 text-[10px] text-muted-foreground">
+          <div className="flex flex-wrap items-center justify-between gap-2 text-[0.625rem] text-muted-foreground">
             {dist.other.length > 0 ? (
               <span>
                 {t("metrics.storage.showingLargest", {

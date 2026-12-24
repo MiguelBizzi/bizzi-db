@@ -115,7 +115,7 @@ const paramOptions = (options: SelectOption<string>[], t: T): SelectOption<strin
   });
 
 const fieldClass =
-  "h-9 w-full px-3 bg-background border border-border rounded-xl text-foreground focus:outline-none focus:border-primary";
+  "font-mono placeholder:font-label h-9 w-full px-3 bg-background border border-border rounded-xl text-foreground focus:outline-none focus:border-primary";
 
 function RequiredMark() {
   return <span className="text-destructive"> *</span>;
@@ -297,7 +297,7 @@ const ConnectionModalBody: React.FC<ConnectionModalProps> = ({
     <Modal className="connection-modal  font-sans select-none text-foreground">
       <ModalPanel className="w-full max-w-xl bg-popover border border-border rounded-2xl shadow-2xl flex flex-col text-popover-foreground max-h-[90vh]">
         <div className="px-5 py-4 border-b border-border flex items-center justify-between bg-background/60 rounded-t-2xl">
-          <div className="flex items-center gap-2.5 font-mono">
+          <div className="flex items-center gap-2.5 font-label">
             <span className="text-sm font-bold text-foreground">
               {copy.title}
             </span>
@@ -310,7 +310,7 @@ const ConnectionModalBody: React.FC<ConnectionModalProps> = ({
           </button>
         </div>
 
-        <div className="flex w-full border-b border-border bg-background font-mono text-xs">
+        <div className="flex w-full border-b border-border bg-background font-label text-xs">
           <button
             type="button"
             onClick={() => setTab("connection")}
@@ -329,14 +329,14 @@ const ConnectionModalBody: React.FC<ConnectionModalProps> = ({
 
         <form
           onSubmit={handleSave}
-          className="flex flex-col min-h-0 font-mono text-xs"
+          className="flex flex-col min-h-0 font-label text-xs"
           noValidate
         >
           <div className="p-5 space-y-4 overflow-y-auto max-h-[min(70vh,32rem)]">
             {tab === "connection" && (
               <>
                 <div className="space-y-1.5">
-                  <label className="text-[10px] font-bold uppercase text-muted-foreground">
+                  <label className="text-[0.625rem] font-bold uppercase text-muted-foreground">
                     {t("connection.string.label")}
                   </label>
                   <textarea
@@ -345,23 +345,23 @@ const ConnectionModalBody: React.FC<ConnectionModalProps> = ({
                     placeholder={t("connection.string.placeholder")}
                     rows={3}
                     aria-invalid={Boolean(parseError)}
-                    className={`min-h-18 w-full px-3 py-2 bg-background border rounded-xl text-foreground font-mono text-xs resize-y focus:outline-none ${
+                    className={`min-h-18 w-full px-3 py-2 bg-background border rounded-xl text-foreground font-mono placeholder:font-label text-xs resize-y focus:outline-none ${
                       parseError
                         ? "border-destructive focus:border-destructive"
                         : "border-border focus:border-primary"
                     }`}
                   />
                   {parseError && (
-                    <p className="field-message text-[10px] text-destructive">{parseError}</p>
+                    <p className="field-message text-[0.625rem] text-destructive">{parseError}</p>
                   )}
                   {!parseError && ignoredOptions.length > 0 && (
-                    <p className="field-message text-[10px] text-muted-foreground">
+                    <p className="field-message text-[0.625rem] text-muted-foreground">
                       {t("connection.string.ignoredOptions", { options: ignoredOptions.join(", ") })}
                     </p>
                   )}
                   {!parseError &&
                     notices.map((notice) => (
-                      <p key={notice} className="field-message text-[10px] text-muted-foreground">
+                      <p key={notice} className="field-message text-[0.625rem] text-muted-foreground">
                         {t(`connection.string.${notice}`)}
                       </p>
                     ))}
@@ -369,14 +369,14 @@ const ConnectionModalBody: React.FC<ConnectionModalProps> = ({
 
                 <div className="flex items-center gap-3">
                   <div className="h-px flex-1 bg-border" />
-                  <span className="text-[10px] font-bold uppercase text-muted-foreground shrink-0">
+                  <span className="text-[0.625rem] font-bold uppercase text-muted-foreground shrink-0">
                     {t("connection.string.orManual")}
                   </span>
                   <div className="h-px flex-1 bg-border" />
                 </div>
 
                 <div className="space-y-1.5">
-                  <label className="text-[10px] font-bold uppercase text-muted-foreground">
+                  <label className="text-[0.625rem] font-bold uppercase text-muted-foreground">
                     {t("connection.engine")}
                   </label>
                   <div className="grid grid-cols-2 gap-2">
@@ -408,7 +408,7 @@ const ConnectionModalBody: React.FC<ConnectionModalProps> = ({
                 </div>
 
                 <div className="space-y-1.5">
-                  <label className="text-[10px] font-bold uppercase text-muted-foreground">
+                  <label className="text-[0.625rem] font-bold uppercase text-muted-foreground">
                     {t("connection.name")}
                     <RequiredMark />
                   </label>
@@ -424,12 +424,12 @@ const ConnectionModalBody: React.FC<ConnectionModalProps> = ({
                     className={fieldErrorClass("name")}
                   />
                   {showError("name") && (
-                    <p className="text-[10px] text-destructive">{errors.name}</p>
+                    <p className="text-[0.625rem] text-destructive">{errors.name}</p>
                   )}
                 </div>
 
                 <div className="space-y-1.5">
-                  <label className="text-[10px] font-bold uppercase text-muted-foreground">
+                  <label className="text-[0.625rem] font-bold uppercase text-muted-foreground">
                     {t("connection.folder")}
                   </label>
                   <Select
@@ -443,13 +443,14 @@ const ConnectionModalBody: React.FC<ConnectionModalProps> = ({
                     ]}
                     onChange={(folderId) => patchForm({ folderId })}
                     placement="bottom"
+                    className={form.folderId ? "font-mono" : undefined}
                     aria-label={t("connection.folder")}
                   />
                 </div>
 
                 <div className="grid grid-cols-3 gap-3">
                   <div className={`${showPort ? "col-span-2" : "col-span-3"} space-y-1.5`}>
-                    <label className="text-[10px] font-bold uppercase text-muted-foreground">
+                    <label className="text-[0.625rem] font-bold uppercase text-muted-foreground">
                       {t("connection.host")}
                       <RequiredMark />
                     </label>
@@ -469,12 +470,12 @@ const ConnectionModalBody: React.FC<ConnectionModalProps> = ({
                       className={fieldErrorClass("host")}
                     />
                     {showError("host") && (
-                      <p className="text-[10px] text-destructive">{errors.host}</p>
+                      <p className="text-[0.625rem] text-destructive">{errors.host}</p>
                     )}
                   </div>
                   {showPort && (
                     <div className="space-y-1.5">
-                      <label className="text-[10px] font-bold uppercase text-muted-foreground">
+                      <label className="text-[0.625rem] font-bold uppercase text-muted-foreground">
                         {t("connection.port")}
                         <RequiredMark />
                       </label>
@@ -495,19 +496,19 @@ const ConnectionModalBody: React.FC<ConnectionModalProps> = ({
                         className={fieldErrorClass("port")}
                       />
                       {showError("port") && (
-                        <p className="text-[10px] text-destructive">{errors.port}</p>
+                        <p className="text-[0.625rem] text-destructive">{errors.port}</p>
                       )}
                     </div>
                   )}
                 </div>
 
                 {meta?.hostSuffixes && (
-                  <p className="text-[10px] text-muted-foreground">{t("connection.hostHint")}</p>
+                  <p className="text-[0.625rem] text-muted-foreground">{t("connection.hostHint")}</p>
                 )}
 
                 <div className="grid grid-cols-2 gap-3">
                   <div className="space-y-1.5">
-                    <label className="text-[10px] font-bold uppercase text-muted-foreground">
+                    <label className="text-[0.625rem] font-bold uppercase text-muted-foreground">
                       {t("connection.databaseName")}
                       {meta?.databaseOptional ? (
                         <span className="ml-1 font-normal normal-case tracking-normal text-muted-foreground">
@@ -529,13 +530,13 @@ const ConnectionModalBody: React.FC<ConnectionModalProps> = ({
                       className={fieldErrorClass("databaseName")}
                     />
                     {showError("databaseName") && (
-                      <p className="text-[10px] text-destructive">
+                      <p className="text-[0.625rem] text-destructive">
                         {errors.databaseName}
                       </p>
                     )}
                   </div>
                   <div className="space-y-1.5">
-                    <label className="text-[10px] font-bold uppercase text-muted-foreground">
+                    <label className="text-[0.625rem] font-bold uppercase text-muted-foreground">
                       {t("connection.username")}
                       {credentials && <RequiredMark />}
                     </label>
@@ -551,7 +552,7 @@ const ConnectionModalBody: React.FC<ConnectionModalProps> = ({
                       className={fieldErrorClass("username")}
                     />
                     {showError("username") && (
-                      <p className="text-[10px] text-destructive">
+                      <p className="text-[0.625rem] text-destructive">
                         {errors.username}
                       </p>
                     )}
@@ -559,7 +560,7 @@ const ConnectionModalBody: React.FC<ConnectionModalProps> = ({
                 </div>
 
                 <div className="space-y-1.5">
-                  <label className="text-[10px] font-bold uppercase text-muted-foreground">
+                  <label className="text-[0.625rem] font-bold uppercase text-muted-foreground">
                     {t("connection.password")}
                     {passwordRequiredFor(form.dialect, form.username) && !isEdit && <RequiredMark />}
                   </label>
@@ -576,12 +577,12 @@ const ConnectionModalBody: React.FC<ConnectionModalProps> = ({
                     className={fieldErrorClass("password")}
                   />
                   {showError("password") && (
-                    <p className="text-[10px] text-destructive">
+                    <p className="text-[0.625rem] text-destructive">
                       {errors.password}
                     </p>
                   )}
                   {isEdit && copy.passwordHint && !showError("password") && (
-                    <p className="text-[10px] text-muted-foreground">
+                    <p className="text-[0.625rem] text-muted-foreground">
                       {copy.passwordHint}
                     </p>
                   )}
@@ -594,7 +595,7 @@ const ConnectionModalBody: React.FC<ConnectionModalProps> = ({
                       const label = (
                         <label
                           htmlFor={`param-${spec.key}`}
-                          className="text-[10px] font-bold uppercase text-muted-foreground"
+                          className="text-[0.625rem] font-bold uppercase text-muted-foreground"
                         >
                           {paramLabel(spec.key, spec.label, t)}
                         </label>
@@ -646,7 +647,7 @@ const ConnectionModalBody: React.FC<ConnectionModalProps> = ({
 
                 <div className="grid grid-cols-2 gap-3">
                   <div className="space-y-1.5 min-w-0">
-                    <label className="text-[10px] font-bold uppercase text-muted-foreground">
+                    <label className="text-[0.625rem] font-bold uppercase text-muted-foreground">
                       {t("connection.environment")}
                     </label>
                     <Select
@@ -658,7 +659,7 @@ const ConnectionModalBody: React.FC<ConnectionModalProps> = ({
                     />
                   </div>
                   <div className="space-y-1.5 min-w-0">
-                    <label className="text-[10px] font-bold uppercase text-muted-foreground">
+                    <label className="text-[0.625rem] font-bold uppercase text-muted-foreground">
                       {t("connection.poolSize")}
                     </label>
                     <input
@@ -680,12 +681,12 @@ const ConnectionModalBody: React.FC<ConnectionModalProps> = ({
                       className={fieldErrorClass("poolSize")}
                     />
                     {showError("poolSize") && (
-                      <p className="text-[10px] text-destructive">
+                      <p className="text-[0.625rem] text-destructive">
                         {errors.poolSize}
                       </p>
                     )}
                     {meta?.extraConnections !== undefined && !errors.poolSize && (
-                      <p className="text-[10px] text-muted-foreground">
+                      <p className="text-[0.625rem] text-muted-foreground">
                         {t("connection.poolTotal", {
                           total: String(form.poolSize + meta.extraConnections),
                           extra: String(meta.extraConnections),
@@ -700,7 +701,7 @@ const ConnectionModalBody: React.FC<ConnectionModalProps> = ({
             {tab === "security" && (
               <>
                 <div className="space-y-1.5">
-                  <label className="text-[10px] font-bold uppercase text-muted-foreground">
+                  <label className="text-[0.625rem] font-bold uppercase text-muted-foreground">
                     {t("common.terms.sslMode")}
                   </label>
                   <Select
@@ -709,7 +710,7 @@ const ConnectionModalBody: React.FC<ConnectionModalProps> = ({
                     onChange={(sslMode) => patchForm({ sslMode })}
                     aria-label={t("common.terms.sslMode")}
                   />
-                  <p className="text-[10px] text-muted-foreground">
+                  <p className="text-[0.625rem] text-muted-foreground">
                     {t("connection.ssl.help")}
                   </p>
                 </div>
@@ -722,7 +723,7 @@ const ConnectionModalBody: React.FC<ConnectionModalProps> = ({
                 )}
 
                 <div className="space-y-1.5">
-                  <label className="text-[10px] font-bold uppercase text-muted-foreground">
+                  <label className="text-[0.625rem] font-bold uppercase text-muted-foreground">
                     {t("connection.ssh.tunnel")}
                   </label>
                   <Select
@@ -737,7 +738,7 @@ const ConnectionModalBody: React.FC<ConnectionModalProps> = ({
                   <>
                     <div className="grid grid-cols-3 gap-3">
                       <div className="col-span-2 space-y-1.5">
-                        <label className="text-[10px] font-bold uppercase text-muted-foreground">
+                        <label className="text-[0.625rem] font-bold uppercase text-muted-foreground">
                           {t("connection.ssh.server")}
                           <RequiredMark />
                         </label>
@@ -753,13 +754,13 @@ const ConnectionModalBody: React.FC<ConnectionModalProps> = ({
                           className={fieldErrorClass("sshHost")}
                         />
                         {showError("sshHost") && (
-                          <p className="text-[10px] text-destructive">
+                          <p className="text-[0.625rem] text-destructive">
                             {errors.sshHost}
                           </p>
                         )}
                       </div>
                       <div className="space-y-1.5">
-                        <label className="text-[10px] font-bold uppercase text-muted-foreground">
+                        <label className="text-[0.625rem] font-bold uppercase text-muted-foreground">
                           {t("connection.port")}
                           <RequiredMark />
                         </label>
@@ -780,7 +781,7 @@ const ConnectionModalBody: React.FC<ConnectionModalProps> = ({
                           className={fieldErrorClass("sshPort")}
                         />
                         {showError("sshPort") && (
-                          <p className="text-[10px] text-destructive">
+                          <p className="text-[0.625rem] text-destructive">
                             {errors.sshPort}
                           </p>
                         )}
@@ -788,7 +789,7 @@ const ConnectionModalBody: React.FC<ConnectionModalProps> = ({
                     </div>
 
                     <div className="space-y-1.5">
-                      <label className="text-[10px] font-bold uppercase text-muted-foreground">
+                      <label className="text-[0.625rem] font-bold uppercase text-muted-foreground">
                         {t("connection.username")}
                         <RequiredMark />
                       </label>
@@ -804,14 +805,14 @@ const ConnectionModalBody: React.FC<ConnectionModalProps> = ({
                         className={fieldErrorClass("sshUser")}
                       />
                       {showError("sshUser") && (
-                        <p className="text-[10px] text-destructive">
+                        <p className="text-[0.625rem] text-destructive">
                           {errors.sshUser}
                         </p>
                       )}
                     </div>
 
                     <div className="space-y-1.5">
-                      <label className="text-[10px] font-bold uppercase text-muted-foreground">
+                      <label className="text-[0.625rem] font-bold uppercase text-muted-foreground">
                         {t("connection.ssh.authentication")}
                       </label>
                       <Select
@@ -824,7 +825,7 @@ const ConnectionModalBody: React.FC<ConnectionModalProps> = ({
 
                     {form.sshAuth === "password" ? (
                       <div className="space-y-1.5">
-                        <label className="text-[10px] font-bold uppercase text-muted-foreground">
+                        <label className="text-[0.625rem] font-bold uppercase text-muted-foreground">
                           {t("connection.ssh.password")}
                           {!isEdit && <RequiredMark />}
                         </label>
@@ -845,7 +846,7 @@ const ConnectionModalBody: React.FC<ConnectionModalProps> = ({
                           className={fieldErrorClass("sshPassword")}
                         />
                         {showError("sshPassword") && (
-                          <p className="text-[10px] text-destructive">
+                          <p className="text-[0.625rem] text-destructive">
                             {errors.sshPassword}
                           </p>
                         )}
@@ -869,7 +870,7 @@ const ConnectionModalBody: React.FC<ConnectionModalProps> = ({
                     ) : (
                       <>
                         <div className="space-y-1.5">
-                          <label className="text-[10px] font-bold uppercase text-muted-foreground">
+                          <label className="text-[0.625rem] font-bold uppercase text-muted-foreground">
                             {t("connection.ssh.privateKey")}
                             <RequiredMark />
                           </label>
@@ -901,13 +902,13 @@ const ConnectionModalBody: React.FC<ConnectionModalProps> = ({
                             </button>
                           </div>
                           {showError("sshKeyPath") && (
-                            <p className="text-[10px] text-destructive">
+                            <p className="text-[0.625rem] text-destructive">
                               {errors.sshKeyPath}
                             </p>
                           )}
                         </div>
                         <div className="space-y-1.5">
-                          <label className="text-[10px] font-bold uppercase text-muted-foreground">
+                          <label className="text-[0.625rem] font-bold uppercase text-muted-foreground">
                             {t("connection.ssh.passphrase")}
                           </label>
                           <input

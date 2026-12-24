@@ -10,10 +10,11 @@ import { Drawer, DrawerPanel } from '../ui/Drawer';
 import { ErrorNotice } from '../ui/ErrorNotice';
 import { OverlayPresence } from '../ui/OverlayPresence';
 import { Select } from '../ui/Select';
+import { useWorkspaceCovered } from '../../lib/settings/workspaceCovered';
 
 const inputClass =
   'w-full px-3 py-2 bg-background border border-border rounded-xl text-xs font-mono text-foreground placeholder-muted-foreground focus:outline-none focus:border-primary disabled:opacity-50 disabled:cursor-not-allowed';
-const labelClass = 'block text-[10px] font-bold uppercase tracking-wider text-muted-foreground mb-1';
+const labelClass = 'block text-[0.625rem] font-bold uppercase tracking-wider text-muted-foreground mb-1';
 const sectionClass = 'space-y-1.5';
 const iconButton =
   'p-1 rounded hover:bg-muted text-muted-foreground hover:text-foreground transition-colors disabled:opacity-30';
@@ -74,8 +75,8 @@ function CheckRow({
         <Checkbox checked={checked} onCheckedChange={onChange} aria-label={label} />
       </span>
       <span>
-        <span className="font-mono">{label}</span>
-        <span className="block text-[10px] text-muted-foreground">{hint}</span>
+        <span className="font-label">{label}</span>
+        <span className="block text-[0.625rem] text-muted-foreground">{hint}</span>
       </span>
     </label>
   );
@@ -97,13 +98,15 @@ function Body({ ns, capabilities, keyKinds, disabled, onCreate, onClose }: Docum
   const panelRef = useRef<HTMLElement>(null);
   const locked = busy || Boolean(disabled);
 
+  const covered = useWorkspaceCovered();
   useEffect(() => {
+    if (covered) return;
     const onKey = (event: KeyboardEvent) => {
       if (event.key === 'Escape' && !busy) onClose();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [onClose, busy]);
+  }, [covered, onClose, busy]);
 
   // 2dsphere is the index type's own name, so it has no entry and keeps the engine's label.
   const kinds = useMemo(
@@ -158,10 +161,10 @@ function Body({ ns, capabilities, keyKinds, disabled, onCreate, onClose }: Docum
           <div className="flex items-center gap-2 min-w-0">
             <ListTree className="w-4 h-4 text-primary shrink-0" />
             <div className="min-w-0">
-              <div id="document-index-title" className="font-mono text-xs font-bold text-foreground">
+              <div id="document-index-title" className="font-label text-xs font-bold text-foreground">
                 {t('schema.designer.newIndex')}
               </div>
-              <div className="text-[10px] text-muted-foreground font-mono truncate">
+              <div className="text-[0.625rem] text-muted-foreground font-mono truncate">
                 {ns.database}.{ns.collection}
               </div>
             </div>
@@ -179,7 +182,7 @@ function Body({ ns, capabilities, keyKinds, disabled, onCreate, onClose }: Docum
         {error && (
           <ErrorNotice
             message={error}
-            className="field-message px-4 py-2 text-[11px] font-mono border-b bg-rose-500/10 text-rose-300 border-rose-500/20"
+            className="field-message px-4 py-2 text-[0.6875rem] font-label border-b bg-rose-500/10 text-rose-300 border-rose-500/20"
           />
         )}
 
@@ -203,7 +206,7 @@ function Body({ ns, capabilities, keyKinds, disabled, onCreate, onClose }: Docum
                 placeholder={t('document.index.namePlaceholder')}
                 autoComplete="off"
                 spellCheck={false}
-                className={inputClass}
+                className={`${inputClass} placeholder:font-label`}
               />
             </div>
 
@@ -299,7 +302,7 @@ function Body({ ns, capabilities, keyKinds, disabled, onCreate, onClose }: Docum
                   placeholder={t('document.index.ttlPlaceholder')}
                   inputMode="numeric"
                   autoComplete="off"
-                  className={inputClass}
+                  className={`${inputClass} placeholder:font-label`}
                 />
               </div>
             )}
@@ -317,7 +320,7 @@ function Body({ ns, capabilities, keyKinds, disabled, onCreate, onClose }: Docum
                   placeholder={t('document.index.partialPlaceholder')}
                   rows={2}
                   spellCheck={false}
-                  className={`${inputClass} resize-y`}
+                  className={`placeholder:font-label ${inputClass} resize-y`}
                 />
               </div>
             )}
@@ -325,15 +328,15 @@ function Body({ ns, capabilities, keyKinds, disabled, onCreate, onClose }: Docum
 
           <footer className="px-4 py-3 border-t border-border bg-background/60 space-y-2.5 shrink-0">
             <div className="rounded-xl bg-background border border-primary/20 p-2.5 space-y-1">
-              <div className="text-[10px] font-bold uppercase tracking-wider text-primary">{t('document.commandPreview')}</div>
+              <div className="text-[0.625rem] font-bold uppercase tracking-wider text-primary">{t('document.commandPreview')}</div>
               {errors.length > 0 ? (
-                <ul className="field-message space-y-0.5 text-[11px] font-mono text-rose-300" aria-label={t('document.index.problems')}>
+                <ul className="field-message space-y-0.5 text-[0.6875rem] font-label text-rose-300" aria-label={t('document.index.problems')}>
                   {errors.map((message) => (
                     <li key={message}>{message}</li>
                   ))}
                 </ul>
               ) : (
-                <pre className="text-[11px] font-mono text-foreground/90 whitespace-pre-wrap break-all leading-relaxed max-h-40 overflow-y-auto">
+                <pre className="text-data-sm font-mono text-foreground/90 whitespace-pre-wrap break-all leading-relaxed max-h-40 overflow-y-auto">
                   {createIndexPreview(ns, effective)}
                 </pre>
               )}

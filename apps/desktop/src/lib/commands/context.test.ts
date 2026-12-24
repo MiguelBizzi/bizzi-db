@@ -58,6 +58,7 @@ describe('EMPTY_CONTEXT', () => {
       connectionOpen: false,
       paradigm: null,
       modalOpen: false,
+      workspaceCovered: false,
       textInputFocused: false,
       foreignKeyTarget: false,
       sqlSelectionPresent: false,

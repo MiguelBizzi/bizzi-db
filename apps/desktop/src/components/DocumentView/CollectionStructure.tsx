@@ -25,9 +25,9 @@ import { DropDocumentIndexModal } from './DropDocumentIndexModal';
 import { ValidatorFieldsEditor } from './ValidatorFieldsEditor';
 
 const SAMPLE_SIZE = 200;
-const BADGE = 'px-1.5 py-0.5 rounded border text-[10px] whitespace-nowrap';
-const PENDING_BADGE = `${BADGE} bg-amber-500/10 text-amber-400 border-amber-500/30`;
-const FLAG_BADGE = `${BADGE} bg-sky-500/10 text-sky-400 border-sky-500/30`;
+const BADGE = 'px-1.5 py-0.5 rounded border text-[0.625rem] whitespace-nowrap';
+const PENDING_BADGE = `${BADGE} font-label bg-amber-500/10 text-amber-400 border-amber-500/30`;
+const FLAG_BADGE = `${BADGE} font-label bg-sky-500/10 text-sky-400 border-sky-500/30`;
 const primaryButton =
   'pressable flex items-center gap-1.5 px-4 py-2 rounded-lg bg-primary hover:opacity-90 text-primary-foreground font-bold text-xs shadow-md transition-colors disabled:opacity-50 shrink-0';
 
@@ -121,11 +121,11 @@ export function CollectionStructure({
   return (
     <div className="flex-1 flex flex-col h-full bg-background overflow-hidden font-sans select-none text-foreground">
       <div className="p-4 bg-card border-b border-border flex items-center justify-between shrink-0 gap-3">
-        <div className="flex items-center gap-3 font-mono min-w-0">
+        <div className="flex items-center gap-3 font-label min-w-0">
           <Edit3 className="w-5 h-5 text-amber-400 shrink-0" />
           <div className="min-w-0">
             <div className="text-sm font-bold text-foreground truncate">{t('document.structure.title', { id: collection.id })}</div>
-            <div className="text-xs text-muted-foreground">{stats.join(' • ')}</div>
+            <div className="text-xs font-mono text-muted-foreground">{stats.join(' • ')}</div>
           </div>
         </div>
         {activeTab === 'indexes' && (
@@ -136,7 +136,7 @@ export function CollectionStructure({
         )}
       </div>
 
-      <div className="flex w-full border-b border-border bg-background font-mono text-xs">
+      <div className="flex w-full border-b border-border bg-background font-label text-xs">
         <button type="button" onClick={() => setActiveTab('fields')} className={tabClass('fields')}>
           {t('document.structure.fields')}
         </button>
@@ -163,12 +163,12 @@ export function CollectionStructure({
           />
         )}
         {activeTab === 'indexes' && manageable && (
-          <div className="font-mono text-xs">
+          <div className="font-label text-xs">
             {collection.indexes.length === 0 ? (
               <div className="border border-dashed border-border rounded-xl p-8 text-center text-muted-foreground space-y-2">
                 <ListTree className="w-6 h-6 mx-auto opacity-60" />
                 <div>{t('document.structure.noIndexes')}</div>
-                <div className="text-[11px]">{t('document.structure.noIndexesHint')}</div>
+                <div className="text-[0.6875rem]">{t('document.structure.noIndexesHint')}</div>
               </div>
             ) : (
               <div className="border border-border rounded-xl overflow-hidden bg-card">
@@ -180,7 +180,7 @@ export function CollectionStructure({
                       <th className="p-3 text-right">{t('schema.designer.indexHead.actions')}</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-border">
+                  <tbody className="divide-y divide-border font-mono">
                     {collection.indexes.map((index) => (
                       <tr key={index.name} className="hover:bg-accent/60 transition-colors">
                         <td className="p-3">
@@ -270,8 +270,8 @@ function SampledFields({ connectionId, ns }: { connectionId: string; ns: { datab
   const rows = state.status === 'ready' ? sampledFieldRows(state.sample) : [];
 
   return (
-    <div className="font-mono text-xs space-y-2">
-      <div className="flex items-center gap-2 text-[11px] text-muted-foreground font-sans">
+    <div className="font-label text-xs space-y-2">
+      <div className="flex items-center gap-2 text-[0.6875rem] text-muted-foreground font-sans">
         <span>
           {state.status === 'ready'
             ? t('document.structure.sampledNote', {
@@ -311,7 +311,7 @@ function SampledFields({ connectionId, ns }: { connectionId: string; ns: { datab
                 <th className="p-3 text-right">{t('document.structure.presentIn')}</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-border">
+            <tbody className="divide-y divide-border font-mono">
               {rows.map((row) => (
                 <tr key={row.path} className="hover:bg-accent/60 transition-colors">
                   <td className="p-3 font-bold text-foreground">{row.path}</td>
@@ -366,7 +366,7 @@ function ValidationRules({
   }, [initial]);
 
   const pendingNote = staged && (
-    <p className="text-[11px] text-amber-400 font-sans">{t('document.structure.pendingRules')}</p>
+    <p className="text-[0.6875rem] text-amber-400 font-sans">{t('document.structure.pendingRules')}</p>
   );
 
   if (initial.mode === 'json') {
@@ -375,9 +375,9 @@ function ValidationRules({
     const parsed = editing ? parseValidatorEdit(validator, jsonText, t) : null;
     const preview = parsed?.validator ? stagedValidatorChange(collection, parsed.validator, t).sql : null;
     return (
-      <div className="font-mono text-xs space-y-3 max-w-3xl">
+      <div className="font-label text-xs space-y-3 max-w-3xl">
         {pendingNote}
-        <p className="text-[11px] text-muted-foreground font-sans">
+        <p className="text-[0.6875rem] text-muted-foreground font-sans">
           {t(validator.kind === 'jsonSchema' ? 'document.structure.shownAsJsonSchema' : 'document.structure.shownAsQuery', {
             level: validator.level,
             action: validator.action,
@@ -394,11 +394,11 @@ function ValidationRules({
             setJsonText(event.target.value);
             setJsonError(null);
           }}
-          className={`w-full px-3 py-2 bg-background border rounded-xl text-xs font-mono text-foreground focus:outline-none focus:border-primary resize-y select-text ${
+          className={`w-full px-3 py-2 bg-background border rounded-xl text-data font-mono text-foreground focus:outline-none focus:border-primary resize-y select-text ${
             editing ? 'border-border' : 'border-dashed border-border text-muted-foreground'
           }`}
         />
-        {jsonError && <p className="field-message text-[11px] text-rose-300">{jsonError}</p>}
+        {jsonError && <p className="field-message text-[0.6875rem] text-rose-300">{jsonError}</p>}
         {preview && <CommandPreview text={preview} />}
         <div className="flex items-center justify-end gap-2">
           {editing ? (
@@ -463,7 +463,7 @@ function ValidationRules({
       }}
     >
       {pendingNote}
-      <p className="text-[11px] text-muted-foreground font-sans">{t('document.structure.rulesNote')}</p>
+      <p className="text-[0.6875rem] text-muted-foreground font-sans">{t('document.structure.rulesNote')}</p>
       <ValidatorFieldsEditor
         idPrefix={`structure-${collection.id}`}
         fields={fields}
@@ -504,8 +504,8 @@ function CommandPreview({ text }: { text: string }) {
   const { t } = useI18n();
   return (
     <div className="rounded-xl bg-background border border-primary/20 p-2.5 space-y-1">
-      <div className="text-[10px] font-bold uppercase tracking-wider text-primary">{t('document.commandPreview')}</div>
-      <pre className="text-[11px] font-mono text-foreground/90 whitespace-pre-wrap break-all leading-relaxed select-text">
+      <div className="text-[0.625rem] font-bold uppercase tracking-wider text-primary">{t('document.commandPreview')}</div>
+      <pre className="text-data-sm font-mono text-foreground/90 whitespace-pre-wrap break-all leading-relaxed select-text">
         {text}
       </pre>
     </div>

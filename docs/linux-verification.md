@@ -213,3 +213,11 @@ On the first Linux release, after it is published.
 | macOS: ⌘ shortcuts | |
 | macOS: DMG installs and launches | |
 | macOS: in-app update | |
+
+## 5. Known limits
+
+Not failures. Note anything that differs from what is described here.
+
+| Limit | Cause |
+|---|---|
+| Changing the theme from Dark or Light back to Match system can show the light palette on a dark desktop until the app restarts. Starting under Match system is not affected. | tao 0.31.1 turns off the GTK dark preference when the window theme is cleared, instead of restoring the desktop's value (`platform_impl/linux/event_loop.rs`) |

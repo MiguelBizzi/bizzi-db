@@ -3,10 +3,13 @@ import {
   CELL_PADDING_X,
   cellTextUnits,
   estimateColumnWidths,
+  headerWidth,
 } from "./gridColumnWidths";
+import { gridMetrics } from "./gridMetrics";
 import { SET_COLUMN_DEFAULT } from "./pendingChanges";
 
 const CHAR = 7;
+const { typeCharWidth } = gridMetrics(12);
 const column = (name: string, extra: Record<string, unknown> = {}) =>
   ({ name, type: "text", ...extra }) as any;
 
@@ -23,7 +26,7 @@ describe("cellTextUnits", () => {
 });
 
 describe("estimateColumnWidths", () => {
-  const opts = { charWidth: CHAR, pending: [] as any[] };
+  const opts = { charWidth: CHAR, typeCharWidth, pending: [] as any[] };
 
   test("a column is as wide as its widest cell", () => {
     const widths = estimateColumnWidths(
@@ -116,8 +119,55 @@ test("a codec that previews json inline sizes json cells from the preview text",
   };
   const sql = { display: () => ({ kind: "json" as const, text: preview }), isJson: () => true };
   const col = { name: "a", type: "object", isNullable: true } as any;
-  const [inlineWidth] = estimateColumnWidths([col], [{ a: 1 }], { charWidth: 7, pending: [], codec: inline });
-  const [sqlWidth] = estimateColumnWidths([col], [{ a: 1 }], { charWidth: 7, pending: [], codec: sql });
+  const [inlineWidth] = estimateColumnWidths([col], [{ a: 1 }], { charWidth: 7, typeCharWidth, pending: [], codec: inline });
+  const [sqlWidth] = estimateColumnWidths([col], [{ a: 1 }], { charWidth: 7, typeCharWidth, pending: [], codec: sql });
   expect(inlineWidth).toBeGreaterThan(sqlWidth);
   expect(inlineWidth).toBeGreaterThanOrEqual(Math.ceil(preview.length * 7 * (11 / 12)));
+});
+
+describe("code sizes", () => {
+  const columns = [
+    column("id", { type: "integer", isPrimary: true }),
+    column("customer_reference_id", {
+      type: "integer",
+      foreignKey: { targetTable: "customers", targetColumn: "id" },
+    }),
+    column("created_at", { type: "timestamp with time zone" }),
+    column("ok", { type: "boolean" }),
+    column("meta", { type: "jsonb" }),
+    column("x", { type: "unknown" }),
+  ];
+  const row = {
+    id: 1,
+    customer_reference_id: "123456789012345678901",
+    created_at: "2026-01-01 00:00:00.000000+00",
+    ok: true,
+    meta: { a: 1 },
+    x: "long enough",
+  };
+  const charWidth = (size: number) => 0.6 * size;
+
+  test("headers keep today's widths at the default size", () => {
+    expect(columns.map((col) => headerWidth(col, 7.2, typeCharWidth))).toEqual([140, 277, 200, 120, 123, 57]);
+  });
+
+  test("columns keep today's widths at the default size", () => {
+    expect(estimateColumnWidths(columns, [row], { charWidth: 7.2, typeCharWidth, pending: [] })).toEqual([
+      140, 277, 236, 120, 240, 107,
+    ]);
+  });
+
+  test.each([10, 12, 16, 20])("the header holds its name, type label and icons at %d", (size) => {
+    const metrics = gridMetrics(size);
+    // Geist Mono, the default interface font, is 0.6em wide; the label is 10/12 of the code size.
+    const labelChar = 0.6 * size * (10 / 12);
+    // The label has always been allowed 0.4px per character less than it takes.
+    const shortfall = 0.4;
+    for (const [name, label, icons] of [["id", "(int4)", 1], ["created_at", "(timestamptz)", 0]] as const) {
+      const col = columns.find((c) => c.name === name)!;
+      const needed =
+        CELL_PADDING_X + 20 * icons + name.length * charWidth(size) + 6 + label.length * (labelChar - shortfall) + 22;
+      expect(headerWidth(col, charWidth(size), metrics.typeCharWidth)).toBeGreaterThanOrEqual(needed);
+    }
+  });
 });

@@ -47,6 +47,7 @@ export function JobsCard({ section, changes }: { section?: PlatformSection; chan
               }
               detail={
                 <>
+                  <span className="font-mono">
                   {[
                     job.schedule,
                     job.lastRunAt
@@ -55,6 +56,7 @@ export function JobsCard({ section, changes }: { section?: PlatformSection; chan
                   ]
                     .filter(Boolean)
                     .join(' • ')}
+                  </span>
                   {job.message && <span className="block text-destructive">{job.message}</span>}
                   <StagedDetail changes={[stagedFor(job)]} />
                 </>

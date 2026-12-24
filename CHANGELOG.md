@@ -4,9 +4,16 @@ All notable changes to Bizzi DB are recorded here. The format follows [Keep a Ch
 
 New entries go under `## [Unreleased]`; the release process moves them under a version heading. Write for people who use the app, not for people who read commits. Keep entries short and high level: see the [changelog rules](.claude/rules/changelog.md) and [RELEASING.md](RELEASING.md).
 
-## [Unreleased] - Tab to complete SQL
+## [Unreleased] - Themes
+
+Make Bizzi DB look the way you like.
+
+### New
+- Themes with light and dark mode, plus your own custom themes.
+- Choose the app's fonts and text size (⌘+ / ⌘-).
 
 ### Better
+- Settings is now a full page.
 - Tab accepts the SQL suggestion, with a preview of it as you type.
 
 ## [0.1.32] - 2026-12-22 - Supabase

@@ -24,7 +24,7 @@ const ActivityLogDrawerBody: React.FC<ActivityLogDrawerProps> = ({
     <Drawer scrim={false}>
     <DrawerPanel className="fixed inset-y-0 right-0 z-40 w-full max-w-md bg-popover border-l border-border shadow-2xl flex flex-col font-sans select-none text-popover-foreground">
       <div className="p-4 border-b border-border bg-background/60 flex items-center justify-between">
-        <div className="flex items-center gap-2 font-mono font-bold text-xs text-foreground">
+        <div className="flex items-center gap-2 font-label font-bold text-xs text-foreground">
           <Logs className="w-4 h-4 text-secondary" />
           <span>{t("activity.title", { amount: String(logs.length) })}</span>
         </div>
@@ -42,7 +42,7 @@ const ActivityLogDrawerBody: React.FC<ActivityLogDrawerProps> = ({
             key={log.id}
             className="p-3 rounded-xl bg-background border border-border space-y-1.5 hover:border-primary/50 transition-colors"
           >
-            <div className="flex items-center justify-between text-[11px]">
+            <div className="flex items-center justify-between text-[0.6875rem]">
               <div className="flex items-center gap-1.5">
                 {log.status === "SUCCESS" ? (
                   <CheckCircle className="w-3.5 h-3.5 text-emerald-400" />
@@ -55,16 +55,16 @@ const ActivityLogDrawerBody: React.FC<ActivityLogDrawerProps> = ({
                 </span>
               </div>
 
-              <span className="text-[10px] text-muted-foreground">
+              <span className="text-[0.625rem] text-muted-foreground">
                 {systemFormat.time(new Date(log.timestamp), { timeStyle: "medium" })}
               </span>
             </div>
 
-            <div className="p-2 rounded bg-card text-foreground text-[11px] overflow-x-auto whitespace-pre-wrap leading-relaxed border border-border">
+            <div className="p-2 rounded bg-card text-foreground text-data-sm overflow-x-auto whitespace-pre-wrap leading-relaxed border border-border">
               {log.query}
             </div>
 
-            <div className="flex items-center justify-between text-[10px] text-muted-foreground pt-0.5">
+            <div className="flex items-center justify-between text-[0.625rem] text-muted-foreground pt-0.5">
               <span>{t("activity.duration", { ms: String(log.executionTimeMs) })}</span>
               <span>{t("activity.rowsAffected", { rows: String(log.rowsAffected) })}</span>
               <span className="flex items-center gap-1 text-muted-foreground">
@@ -76,7 +76,7 @@ const ActivityLogDrawerBody: React.FC<ActivityLogDrawerProps> = ({
         ))}
 
         {logs.length === 0 && (
-          <div className="p-8 text-center text-muted-foreground">
+          <div className="p-8 text-center text-muted-foreground font-label">
             {t("activity.empty")}
           </div>
         )}

@@ -6,14 +6,14 @@ import { metricValue } from '../../lib/platformOverview';
 import { SkeletonBar } from './Skeleton';
 
 export const ACTION =
-  'shrink-0 px-2 py-1 rounded-lg border border-border bg-muted hover:bg-accent text-foreground text-[11px] transition-colors disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-muted';
+  'shrink-0 px-2 py-1 rounded-lg border border-border bg-muted hover:bg-accent text-foreground text-[0.6875rem] transition-colors disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-muted';
 export const PENDING =
-  'px-1.5 py-0.5 rounded border text-[10px] bg-amber-500/10 text-amber-700 dark:text-amber-400 border-amber-500/30';
-const BADGE = 'px-1.5 py-0.5 rounded border text-[10px] whitespace-nowrap';
+  'px-1.5 py-0.5 rounded border text-[0.625rem] bg-amber-500/10 text-amber-400 border-amber-500/30';
+const BADGE = 'px-1.5 py-0.5 rounded border text-[0.625rem] whitespace-nowrap';
 const TONES = {
   neutral: 'bg-muted text-muted-foreground border-border',
-  good: 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border-emerald-500/30',
-  warning: 'bg-amber-500/10 text-amber-700 dark:text-amber-400 border-amber-500/30',
+  good: 'bg-emerald-500/10 text-emerald-400 border-emerald-500/30',
+  warning: 'bg-amber-500/10 text-amber-400 border-amber-500/30',
   danger: 'bg-destructive/10 text-destructive border-destructive/30',
 };
 const SHORT = 5;
@@ -45,12 +45,12 @@ export function Metrics({ items }: { items: Metric[] }) {
     <dl className="grid grid-cols-[repeat(auto-fill,minmax(8.5rem,1fr))] gap-2">
       {items.map(({ label, value, warning, note }) => (
         <div key={label} className="p-3 rounded-xl bg-background border border-border space-y-1">
-          <dt className="text-[10px] text-muted-foreground break-words">{label}</dt>
-          <dd className={`text-lg font-bold select-text break-words ${warning ? 'text-amber-700 dark:text-amber-400' : 'text-foreground'}`}>
+          <dt className="text-[0.625rem] text-muted-foreground break-words">{label}</dt>
+          <dd className={`font-mono text-lg font-bold select-text break-words ${warning ? 'text-amber-400' : 'text-foreground'}`}>
             {value ?? <SkeletonBar line="h-7" bar="h-4 w-12" />}
           </dd>
-          {warning && <dd className="text-[10px] text-amber-700 dark:text-amber-400">{warning}</dd>}
-          {note && <dd className="text-[10px] text-muted-foreground break-words">{note}</dd>}
+          {warning && <dd className="text-[0.625rem] text-amber-400">{warning}</dd>}
+          {note && <dd className="text-[0.625rem] text-muted-foreground break-words">{note}</dd>}
         </div>
       ))}
     </dl>
@@ -62,8 +62,8 @@ export function Facts({ items }: { items: { label: string; value: ReactNode; tit
     <dl className="flex flex-wrap gap-x-6 gap-y-2">
       {items.map(({ label, value, title }) => (
         <div key={label} className="min-w-0">
-          <dt className="text-[10px] text-muted-foreground">{label}</dt>
-          <dd className="text-foreground break-all select-text" title={title}>
+          <dt className="text-[0.625rem] text-muted-foreground">{label}</dt>
+          <dd className="font-mono text-foreground break-all select-text" title={title}>
             {value}
           </dd>
         </div>
@@ -80,7 +80,7 @@ export function Subheading({ children, count }: { children: ReactNode; count?: s
   return (
     <h3 className="font-bold text-foreground">
       {children}
-      {count !== undefined && <span className="ml-1.5 font-normal text-muted-foreground">{count}</span>}
+      {count !== undefined && <span className="ml-1.5 font-mono font-normal text-muted-foreground">{count}</span>}
     </h3>
   );
 }
@@ -91,7 +91,7 @@ export function Note({ children }: { children: ReactNode }) {
 
 export function Warning({ children }: { children: ReactNode }) {
   return (
-    <p className="flex items-start gap-1.5 text-amber-700 dark:text-amber-400">
+    <p className="flex items-start gap-1.5 text-amber-400">
       <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
       <span className="min-w-0 break-words">{children}</span>
     </p>
@@ -121,10 +121,10 @@ export function Row({
     <li className="flex items-center justify-between gap-3 p-2.5">
       <div className="min-w-0 space-y-0.5">
         <div className="flex flex-wrap items-center gap-1.5">
-          <span className="min-w-0 font-bold text-foreground [overflow-wrap:anywhere] select-text">{name}</span>
+          <span className="min-w-0 font-mono font-bold text-foreground [overflow-wrap:anywhere] select-text">{name}</span>
           {badge}
         </div>
-        {detail && <div className="text-[10px] text-muted-foreground break-words select-text">{detail}</div>}
+        {detail && <div className="text-[0.625rem] text-muted-foreground break-words select-text">{detail}</div>}
       </div>
       {action && <div className="flex shrink-0 flex-wrap items-center justify-end gap-2 max-w-[50%]">{action}</div>}
     </li>
@@ -197,12 +197,12 @@ export function Statement({ text, cut }: { text: string | undefined; cut: boolea
       <code
         ref={code}
         {...(open && overflows && { tabIndex: 0, role: 'region', 'aria-label': t('platform.performance.statementText') })}
-        className={`whitespace-pre-wrap ${open ? 'block max-h-80 overflow-y-auto' : 'line-clamp-3'}`}
+        className={`text-data whitespace-pre-wrap ${open ? 'block max-h-80 overflow-y-auto' : 'line-clamp-3'}`}
       >
         {text}
       </code>
       {cut && (
-        <span className="block text-[10px] text-muted-foreground">{t('platform.performance.cutStatement')}</span>
+        <span className="block text-[0.625rem] text-muted-foreground">{t('platform.performance.cutStatement')}</span>
       )}
       {(open || overflows) && (
         <button type="button" className={ACTION} aria-expanded={open} onClick={() => setOpen(!open)}>

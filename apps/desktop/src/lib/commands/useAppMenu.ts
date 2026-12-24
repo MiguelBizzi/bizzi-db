@@ -6,7 +6,7 @@ import { toast } from '../toast';
 import { getLocalContext, registerScope, runCommand, subscribeBus, type CommandHandler } from './commandBus';
 import { createAltTapTracker } from './altTap';
 import { isTextInputTarget, type CommandContext } from './context';
-import { decideKeydown, isNavigationMouseButton } from './keyboard';
+import { decideEarlyKeydown, decideKeydown, isNavigationMouseButton } from './keyboard';
 import { installMenu, type MenuApi, type MenuHost } from './menuHost';
 import { buildMenuModel } from './menuModel';
 import type { Platform } from './accelerator';
@@ -34,12 +34,14 @@ export interface MenuSync {
  * The context the menu gates on: local scope context over the app context, plus typing focus.
  * `modalOpen` is OR-ed: a component overlay (local) and an app-level modal each count, and a
  * scope publishing `modalOpen: false` must not clear the app's `true`.
+ * While Settings covers the workspace its scopes do not count.
  */
 export function mergeMenuContext(
   app: CommandContext,
   local: Partial<CommandContext>,
   textInputFocused: boolean,
 ): CommandContext {
+  if (app.workspaceCovered) return { ...app, textInputFocused };
   return { ...app, ...local, modalOpen: app.modalOpen || Boolean(local.modalOpen), textInputFocused };
 }
 
@@ -191,6 +193,20 @@ export function installMenuKeyboard(opts: {
   };
 }
 
+/** Runs ahead of the menu and of `installKeyboard`, which skip a key handled here. Returns the uninstall function. */
+export function installEarlyKeys(opts: {
+  platform: Platform;
+  target: Pick<Window, 'addEventListener' | 'removeEventListener'>;
+  run(commandId: string): boolean;
+}): () => void {
+  const onKeyDown = (e: KeyboardEvent) => {
+    if (decideEarlyKeydown(e, opts.platform, opts.run) !== 'pass') e.preventDefault();
+  };
+  const capture = { capture: true };
+  opts.target.addEventListener('keydown', onKeyDown, capture);
+  return () => opts.target.removeEventListener('keydown', onKeyDown, capture);
+}
+
 /**
  * Installs the native menu (again when the language changes), registers `handlers` as the 'app' command scope, and keeps
  * item enablement in sync with `context`, local scope context and text-input focus.
@@ -246,6 +262,8 @@ export function useAppMenu(args: { context: CommandContext; handlers: Record<str
   useEffect(() => {
     menu.sync();
   }, [args.context, menu, locale]);
+
+  useEffect(() => installEarlyKeys({ platform: currentPlatform(), target: window, run: menu.run }), [menu]);
 
   useEffect(() => {
     let active = true;

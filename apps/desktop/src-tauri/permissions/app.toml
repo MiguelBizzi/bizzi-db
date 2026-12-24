@@ -32,6 +32,7 @@ commands.allow = [
   "settings_save",
   "keychain_available",
   "ssh_pick_private_key",
+  "system_fonts_list",
   "app_update_channel",
   "export_save_file",
   "export_save_bytes",
@@ -52,5 +53,6 @@ commands.allow = [
   "collection_drop",
   "collection_index_create",
   "collection_index_drop",
-  "log_client_error"
+  "log_client_error",
+  "main_window_show"
 ]

@@ -1,12 +1,14 @@
 import { describe, expect, test } from "bun:test";
 import {
-  GRID_HEADER_HEIGHT,
-  GRID_ROW_HEIGHT,
   columnOffsets,
   computeGridRange,
   fitColumnWidths,
   sameGridRange,
+  scrollTopForRowHeight,
 } from "./gridWindow";
+import { gridMetrics } from "./gridMetrics";
+
+const { rowHeight, headerHeight } = gridMetrics(12);
 
 const base = {
   scrollTop: 0,
@@ -14,8 +16,8 @@ const base = {
   viewportWidth: 1000,
   viewportHeight: 400,
   rowCount: 1000,
-  rowHeight: GRID_ROW_HEIGHT,
-  headerHeight: GRID_HEADER_HEIGHT,
+  rowHeight,
+  headerHeight,
   leadingWidth: 0,
   offsets: columnOffsets(Array.from({ length: 60 }, () => 200)),
   overscanRows: 5,
@@ -169,5 +171,42 @@ describe("computeGridRange without columns", () => {
       overscanRows: 10,
     });
     expect(range).toEqual({ rowStart: 90, rowEnd: 125, colStart: 0, colEnd: 0 });
+  });
+});
+
+describe("other code sizes", () => {
+  test.each([10, 12, 20])("the row at the top of the viewport is mounted at %d", (size) => {
+    const metrics = gridMetrics(size);
+    const range = computeGridRange({
+      ...base,
+      rowHeight: metrics.rowHeight,
+      headerHeight: metrics.headerHeight,
+      scrollTop: 500 * metrics.rowHeight + metrics.headerHeight,
+    });
+    expect(range.rowStart).toBeLessThanOrEqual(500);
+    expect(range.rowEnd).toBeGreaterThan(500);
+  });
+});
+
+describe("scrollTopForRowHeight", () => {
+  const sizes = [10, 11, 12, 13, 17, 20];
+  const heights = sizes.map((size) => gridMetrics(size).rowHeight);
+  const firstRow = (scrollTop: number, height: number) => Math.floor(scrollTop / height);
+
+  test("keeps a row that starts at the top exactly at the top", () => {
+    expect(scrollTopForRowHeight(500 * 36, 36, 48)).toBe(500 * 48);
+    expect(scrollTopForRowHeight(0, 36, 48)).toBe(0);
+  });
+
+  test("lands on the same first row from any offset, in whole pixels", () => {
+    for (const from of heights) {
+      for (const to of heights) {
+        for (let top = 17_000; top < 17_000 + 2 * from; top++) {
+          const next = scrollTopForRowHeight(top, from, to);
+          expect(Number.isInteger(next)).toBe(true);
+          expect(firstRow(next, to)).toBe(firstRow(top, from));
+        }
+      }
+    }
   });
 });

@@ -15,7 +15,7 @@ export function SkeletonRows({ count, detail = true }: { count: number; detail?:
       {Array.from({ length: count }, (_, row) => (
         <div key={row} className="p-2.5 space-y-0.5">
           <SkeletonBar line={detail ? 'h-4' : 'h-6'} bar={`h-3 ${NAME_WIDTHS[row % NAME_WIDTHS.length]}`} />
-          {detail && <SkeletonBar line="h-[13.33px]" bar="h-2 w-48" />}
+          {detail && <SkeletonBar line="h-[0.833125rem]" bar="h-2 w-48" />}
         </div>
       ))}
     </div>

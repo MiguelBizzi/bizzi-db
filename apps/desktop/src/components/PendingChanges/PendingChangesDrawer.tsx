@@ -163,14 +163,14 @@ const PendingChangesDrawerBody: React.FC<PendingChangesDrawerProps> = ({
           <div className="flex items-center gap-2 min-w-0">
             <ListChecks className="w-4 h-4 text-amber-400 shrink-0" />
             <div className="min-w-0">
-              <div className="font-mono text-xs font-bold text-foreground">
+              <div className="font-label text-xs font-bold text-foreground">
                 {t('common.terms.pendingChanges')}
               </div>
-              <div className="text-[10px] text-muted-foreground font-mono">
+              <div className="text-[0.625rem] text-muted-foreground font-mono">
                 {pendingSummary(total, t)}
               </div>
               {!transactionalDdl && schemaChanges.length > 0 && (
-                <p className="text-[10px] text-amber-400 mt-1">
+                <p className="text-[0.625rem] text-amber-400 mt-1">
                   {t('pending.schemaCommitNotice')}
                 </p>
               )}
@@ -206,12 +206,12 @@ const PendingChangesDrawerBody: React.FC<PendingChangesDrawerProps> = ({
         {errorMessage && (
           <ErrorNotice
             message={errorMessage}
-            className="px-4 py-2 text-[11px] font-mono border-b bg-rose-500/10 text-rose-300 border-rose-500/20"
+            className="px-4 py-2 text-[0.6875rem] font-label border-b bg-rose-500/10 text-rose-300 border-rose-500/20"
           />
         )}
         {!errorMessage && statusMessage && (
           <div
-            className="px-4 py-2 text-[11px] font-mono border-b bg-emerald-500/10 text-emerald-300 border-emerald-500/20 select-text"
+            className="px-4 py-2 text-[0.6875rem] font-label border-b bg-emerald-500/10 text-emerald-300 border-emerald-500/20 select-text"
           >
             {statusMessage}
           </div>
@@ -230,11 +230,11 @@ const PendingChangesDrawerBody: React.FC<PendingChangesDrawerProps> = ({
 
           {mode === 'query' && total > 0 && (
             <div className="p-3 rounded-xl bg-background border border-amber-500/20 space-y-1.5">
-              <div className="flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-amber-400">
+              <div className="flex items-center justify-between text-[0.625rem] font-bold uppercase tracking-wider text-amber-400">
                 <span>{t('pending.fullScript')}</span>
                 <CopyButton text={allSql} label={t('pending.copyScript')} className="-my-1 -mr-1" />
               </div>
-              <pre className="select-text text-[11px] font-mono text-foreground/90 whitespace-pre-wrap break-all leading-relaxed">
+              <pre className="select-text text-data-sm font-mono text-foreground/90 whitespace-pre-wrap break-all leading-relaxed">
                 {allSql}
               </pre>
             </div>
@@ -242,7 +242,7 @@ const PendingChangesDrawerBody: React.FC<PendingChangesDrawerProps> = ({
 
           {schemaChanges.length > 0 && (
             <section className="space-y-2">
-              <div className="flex items-center gap-1.5 px-1 text-[10px] uppercase tracking-wider font-bold text-muted-foreground font-mono">
+              <div className="flex items-center gap-1.5 px-1 text-[0.625rem] uppercase tracking-wider font-bold text-muted-foreground font-label">
                 <Layers className="w-3 h-3" />
                 <span>{t('pending.schemaChanges', { count: String(schemaChanges.length) })}</span>
               </div>
@@ -273,7 +273,7 @@ const PendingChangesDrawerBody: React.FC<PendingChangesDrawerProps> = ({
 
           {bundles.map((bundle) => (
             <section key={bundle.tableId} className="space-y-2">
-              <div className="flex items-center gap-1.5 px-1 text-[10px] uppercase tracking-wider font-bold text-muted-foreground font-mono">
+              <div className="flex items-center gap-1.5 px-1 text-[0.625rem] uppercase tracking-wider font-bold text-muted-foreground font-mono">
                 <Table2 className="w-3 h-3" />
                 <span className="truncate">
                   {bundle.schema}.{bundle.tableName}
@@ -329,7 +329,7 @@ const PendingChangesDrawerBody: React.FC<PendingChangesDrawerProps> = ({
                       <ChangeCard
                         key={changeKey(ref)}
                         kind="update"
-                        title={`${pk} = ${formatCellValue(row.primaryKeyValue)}`}
+                        title={<span className="font-mono">{`${pk} = ${formatCellValue(row.primaryKeyValue)}`}</span>}
                         sql={preview(bundle, ref)}
                         mode={mode}
                         busy={busy}
@@ -363,7 +363,7 @@ const PendingChangesDrawerBody: React.FC<PendingChangesDrawerProps> = ({
                       <ChangeCard
                         key={changeKey(ref)}
                         kind="delete"
-                        title={`${pk} = ${formatCellValue(row.primaryKeyValue)}`}
+                        title={<span className="font-mono">{`${pk} = ${formatCellValue(row.primaryKeyValue)}`}</span>}
                         sql={preview(bundle, ref)}
                         mode={mode}
                         busy={busy}
@@ -414,7 +414,7 @@ const PendingChangesDrawerBody: React.FC<PendingChangesDrawerProps> = ({
               <button
                 type="button"
                 onClick={handleCopy}
-                className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-muted hover:bg-accent text-foreground text-xs font-mono border border-border transition-colors"
+                className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-muted hover:bg-accent text-foreground text-xs font-label border border-border transition-colors"
               >
                 {copied ? (
                   <Check className="w-3.5 h-3.5 text-emerald-400" />
@@ -424,7 +424,7 @@ const PendingChangesDrawerBody: React.FC<PendingChangesDrawerProps> = ({
                 <span>{copied ? t('ui.copy.copied') : t('pending.copySql')}</span>
               </button>
             ) : (
-              <span className="text-[10px] text-muted-foreground font-mono">
+              <span className="text-[0.625rem] text-muted-foreground font-label">
                 {t('pending.confirmOnce')}
               </span>
             )}
@@ -493,7 +493,7 @@ function ModeButton({
     <button
       type="button"
       onClick={onClick}
-      className={`flex items-center gap-1 px-2 py-1 rounded-md text-[10px] font-semibold uppercase tracking-wide transition-colors ${
+      className={`flex items-center gap-1 px-2 py-1 rounded-md text-[0.625rem] font-semibold uppercase tracking-wide transition-colors ${
         active
           ? 'bg-card text-foreground shadow-sm'
           : 'text-muted-foreground hover:text-foreground'
@@ -547,7 +547,7 @@ function TableActionCard({
         onArmApprove={() => onArmApprove(key, () => onApprove(ref))}
         onCancel={() => onCancel(ref)}
       >
-        <p className="text-[11px] text-rose-200/90">{copy.detail}</p>
+        <p className="text-[0.6875rem] text-rose-200/90">{copy.detail}</p>
       </ChangeCard>
     </KindGroup>
   );
@@ -578,7 +578,7 @@ function KindGroup({
           : Pencil;
   return (
     <div className="space-y-1.5">
-      <div className={`flex items-center gap-1 px-1 text-[10px] font-bold uppercase tracking-wider font-mono ${tone}`}>
+      <div className={`flex items-center gap-1 px-1 text-[0.625rem] font-bold uppercase tracking-wider font-label ${tone}`}>
         <Icon className="w-3 h-3" />
         {label}
       </div>
@@ -603,7 +603,7 @@ function ChangeCard({
   kind: 'insert' | 'update' | 'delete' | 'truncate' | 'drop';
   /** Badge text when it differs from `kind`. */
   badge?: string;
-  title: string;
+  title: React.ReactNode;
   sql: string;
   mode: ReviewMode;
   busy: boolean;
@@ -633,15 +633,15 @@ function ChangeCard({
       <div className="px-3 py-2 flex items-start justify-between gap-2">
         <div className="min-w-0 space-y-1.5">
           <div className="flex items-center gap-1.5">
-            <span className={`px-1.5 py-0.5 rounded text-[9px] font-bold uppercase tracking-wider ${badge}`}>
+            <span className={`px-1.5 py-0.5 rounded text-[0.5625rem] font-bold uppercase tracking-wider ${badge}`}>
               {badgeLabel ?? t(`pending.badge.${kind}`)}
             </span>
-            <span className="text-[11px] font-mono text-foreground truncate">{title}</span>
+            <span className="text-[0.6875rem] font-label text-foreground truncate">{title}</span>
           </div>
           {mode === 'visual' ? (
             <div className="select-text">{children}</div>
           ) : (
-            <pre className="select-text text-[11px] font-mono text-foreground/90 whitespace-pre-wrap break-all leading-relaxed">
+            <pre className="select-text text-data-sm font-mono text-foreground/90 whitespace-pre-wrap break-all leading-relaxed">
               {sql}
             </pre>
           )}
@@ -662,7 +662,7 @@ function ChangeCard({
             disabled={busy}
             onClick={onArmApprove}
             title={armed ? t('pending.clickAgain') : t('pending.approveTitle')}
-            className={`px-2 py-1 rounded-lg text-[10px] font-bold transition-colors disabled:opacity-50 ${
+            className={`px-2 py-1 rounded-lg text-[0.625rem] font-bold transition-colors disabled:opacity-50 ${
               armed
                 ? 'bg-amber-400 text-amber-950'
                 : 'bg-amber-500/20 text-amber-300 hover:bg-amber-500/30 border border-amber-500/30'
@@ -686,13 +686,13 @@ function InsertVisual({
   const { t } = useI18n();
   const entries = Object.entries(data);
   if (entries.length === 0) {
-    return <p className="text-[11px] text-muted-foreground italic">{t('pending.emptyRow')}</p>;
+    return <p className="text-[0.6875rem] text-muted-foreground italic">{t('pending.emptyRow')}</p>;
   }
   return (
     <div className="space-y-0.5">
       {entries.map(([column, value]) => (
-        <div key={column} className="flex items-baseline gap-2 font-mono text-[11px]">
-          <span className="text-muted-foreground w-24 truncate shrink-0">{column}</span>
+        <div key={column} className="flex items-baseline gap-2 font-mono text-data-sm">
+          <span className="text-muted-foreground w-[calc(var(--text-data)*8)] truncate shrink-0">{column}</span>
           <span className="text-emerald-300 break-all">{formatValue(value)}</span>
         </div>
       ))}
@@ -710,8 +710,8 @@ function UpdateVisual({
   return (
     <div className="space-y-0.5">
       {cells.map((cell) => (
-        <div key={cell.columnName} className="flex items-baseline gap-2 font-mono text-[11px]">
-          <span className="text-muted-foreground w-24 truncate shrink-0">{cell.columnName}</span>
+        <div key={cell.columnName} className="flex items-baseline gap-2 font-mono text-data-sm">
+          <span className="text-muted-foreground w-[calc(var(--text-data)*8)] truncate shrink-0">{cell.columnName}</span>
           <span className="text-muted-foreground/80 line-through break-all">
             {formatValue(cell.oldValue)}
           </span>
@@ -739,8 +739,8 @@ function DeleteVisual({
   return (
     <div className="space-y-0.5">
       {rows.map(([column, value]) => (
-        <div key={column} className="flex items-baseline gap-2 font-mono text-[11px]">
-          <span className="text-muted-foreground w-24 truncate shrink-0">{column}</span>
+        <div key={column} className="flex items-baseline gap-2 font-mono text-data-sm">
+          <span className="text-muted-foreground w-[calc(var(--text-data)*8)] truncate shrink-0">{column}</span>
           <span className="text-rose-300/90 line-through break-all">
             {formatValue(value)}
           </span>
@@ -771,8 +771,8 @@ function SchemaChangeVisual({ change }: { change: StagedSchemaChange }) {
   const { t } = useI18n();
   return (
     <div className="space-y-1">
-      <div className="flex items-baseline gap-2 font-mono text-[11px]">
-        <span className="text-muted-foreground w-24 truncate shrink-0">
+      <div className="flex items-baseline gap-2 font-mono text-[0.6875rem]">
+        <span className="text-muted-foreground w-24 truncate shrink-0 font-label">
           {change.document?.kind === 'setValidator'
             ? t('pending.objects.validation')
             : t(OBJECT_LABEL_KEYS[change.objectKind])}
@@ -783,12 +783,12 @@ function SchemaChangeVisual({ change }: { change: StagedSchemaChange }) {
         </span>
       </div>
       {!change.transactional && (
-        <p className="text-[10px] text-muted-foreground font-mono">
+        <p className="text-[0.625rem] text-muted-foreground font-label">
           {t('pending.runsOutside')}
         </p>
       )}
       {change.warnings.map((warning) => (
-        <p key={warning} className="flex items-start gap-1.5 text-[10px] text-amber-300 font-mono">
+        <p key={warning} className="flex items-start gap-1.5 text-[0.625rem] text-amber-300 font-label">
           <AlertTriangle className="w-3 h-3 shrink-0 mt-0.5" />
           <span>{warning}</span>
         </p>

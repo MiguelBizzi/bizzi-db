@@ -1,8 +1,10 @@
 import type { ColumnDefinition } from "../types";
 import { shortColumnType } from "./columnTypeDisplay";
+import { CODE_SIZE } from "./appearance/preferences";
+import { gridMetrics } from "./gridMetrics";
 import { sqlCellCodec, type CellCodec } from "./cellCodec";
 
-/** px-3 on both sides plus the 1px right border. */
+/** 12px on both sides plus the 1px right border. */
 export const CELL_PADDING_X = 25;
 
 const FK_BUTTON_WIDTH = 24;
@@ -12,7 +14,6 @@ const JSON_BUTTON_CHROME = 34;
 const JSON_PREVIEW_CHARS = 27;
 const HEADER_ICON_WIDTH = 20;
 const HEADER_SORT_WIDTH = 22;
-const HEADER_TYPE_CHAR_WIDTH = 5.6;
 const SAFETY = 2;
 
 const NARROW_ONLY = /^[\u0000-ჿ]*$/;
@@ -52,8 +53,10 @@ export interface PendingCellText {
 }
 
 export interface ColumnWidthOptions {
-  /** Width of one monospace character at the grid's 12px size. */
+  /** Width of one monospace character at the grid's text size. */
   charWidth: number;
+  /** From `gridMetrics`. */
+  typeCharWidth: number;
   /** Staged edits: their new value can be wider than anything loaded. */
   pending: readonly PendingCellText[];
   codec?: Pick<CellCodec, "display" | "isJson" | "previewsJsonInline">;
@@ -83,13 +86,21 @@ function valueWidth(
   );
 }
 
-export function headerWidth(column: ColumnDefinition, charWidth: number): number {
+const DEFAULT_TYPE_CHAR_WIDTH = gridMetrics(CODE_SIZE.default).typeCharWidth;
+
+// The interface font is about 1/14 wider than `typeCharWidth`. The name's slack covers that at the
+// default size, but not once it has grown with the text.
+function typeLabelCharWidth(typeCharWidth: number): number {
+  return typeCharWidth + Math.max(0, typeCharWidth - DEFAULT_TYPE_CHAR_WIDTH) / 14;
+}
+
+export function headerWidth(column: ColumnDefinition, charWidth: number, typeCharWidth: number): number {
   let width = CELL_PADDING_X + HEADER_SORT_WIDTH + SAFETY;
   if (column.isPrimary) width += HEADER_ICON_WIDTH;
   if (column.foreignKey) width += HEADER_ICON_WIDTH;
   width += cellTextUnits(column.name) * charWidth;
   if (column.type !== "unknown") {
-    width += 6 + `(${shortColumnType(column.type)})`.length * HEADER_TYPE_CHAR_WIDTH;
+    width += 6 + `(${shortColumnType(column.type)})`.length * typeLabelCharWidth(typeCharWidth);
   }
   return Math.ceil(width);
 }
@@ -109,7 +120,7 @@ export function estimateColumnWidths(
   rows: readonly Record<string, unknown>[],
   options: ColumnWidthOptions,
 ): number[] {
-  const { charWidth, pending, codec = sqlCellCodec } = options;
+  const { charWidth, typeCharWidth, pending, codec = sqlCellCodec } = options;
   return columns.map((column) => {
     let widest = 0;
     for (let i = 0; i < rows.length; i++) {
@@ -121,6 +132,6 @@ export function estimateColumnWidths(
       widest = Math.max(widest, valueWidth(update.newValue, column, charWidth, codec));
     }
     const cells = Math.ceil(widest + CELL_PADDING_X + SAFETY);
-    return Math.max(cells, headerWidth(column, charWidth));
+    return Math.max(cells, headerWidth(column, charWidth, typeCharWidth));
   });
 }

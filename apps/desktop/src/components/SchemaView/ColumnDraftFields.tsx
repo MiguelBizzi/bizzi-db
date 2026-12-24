@@ -14,7 +14,7 @@ import { useI18n } from '../../i18n';
 const inputClass =
   'w-full px-3 py-2 bg-background border border-border rounded-xl text-xs font-mono text-foreground placeholder-muted-foreground focus:outline-none focus:border-primary disabled:opacity-50 disabled:cursor-not-allowed';
 
-const labelClass = 'block text-[10px] font-bold uppercase tracking-wider text-muted-foreground mb-1';
+const labelClass = 'block text-[0.625rem] font-bold uppercase tracking-wider text-muted-foreground mb-1';
 
 export function ColumnDraftFields({
   draft,
@@ -105,7 +105,7 @@ export function ColumnDraftFields({
             }
             aria-label={t('schema.columnFields.typeLength')}
             placeholder={t('schema.columnFields.length')}
-            className={`${inputClass} mt-2`}
+            className={`placeholder:font-label ${inputClass} mt-2`}
           />
         )}
         {def?.params === 'precisionScale' && (
@@ -120,7 +120,7 @@ export function ColumnDraftFields({
               }
               aria-label={t('schema.columnFields.numericPrecision')}
               placeholder={t('schema.columnFields.precision')}
-              className={inputClass}
+              className={`${inputClass} placeholder:font-label`}
             />
             <input
               type="number"
@@ -132,7 +132,7 @@ export function ColumnDraftFields({
               }
               aria-label={t('schema.columnFields.numericScale')}
               placeholder={t('schema.columnFields.scale')}
-              className={inputClass}
+              className={`${inputClass} placeholder:font-label`}
             />
           </div>
         )}
@@ -169,7 +169,7 @@ export function ColumnDraftFields({
               type="button"
               disabled={disabled}
               onClick={() => onChange({ ...draft, defaultValue: preset.sql })}
-              className={`px-1.5 py-0.5 rounded-md text-[10px] font-semibold font-mono border transition-colors ${
+              className={`px-1.5 py-0.5 rounded-md text-[0.625rem] font-semibold font-mono border transition-colors ${
                 draft.defaultValue === preset.sql
                   ? 'bg-primary/20 text-primary border-primary/40'
                   : 'bg-muted text-muted-foreground border-border hover:text-foreground'
@@ -221,7 +221,7 @@ export function ColumnDraftFields({
         </label>
         <Select
           id="column-draft-fk"
-          className="font-mono"
+          className={fkValue ? 'font-mono' : 'font-label'}
           value={fkValue}
           searchable
           disabled={disabled}
@@ -283,7 +283,7 @@ function Field({ error, children }: { error?: string; children: ReactNode }) {
   return (
     <div>
       {children}
-      {error && <p className="field-message mt-1 text-[11px] text-rose-300 font-mono">{error}</p>}
+      {error && <p className="field-message mt-1 text-[0.6875rem] text-rose-300 font-label">{error}</p>}
     </div>
   );
 }

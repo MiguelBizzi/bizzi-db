@@ -93,18 +93,19 @@ import { useDebouncedValue } from "../../lib/useDebouncedValue";
 import { Select, SelectOption } from "../ui/Select";
 import { ContextMenu, type ContextMenuItem } from "../ui/ContextMenu";
 import {
-  GRID_ROW_HEIGHT,
   GRID_SELECT_COLUMN_WIDTH,
   columnOffsets,
   fitColumnWidths,
 } from "../../lib/gridWindow";
+import { gridMetrics } from "../../lib/gridMetrics";
+import { useAppearanceValue } from "../../lib/appearance/appearance";
+import { codeFontStack } from "../../lib/appearance/preferences";
 import {
   editingCellWidth,
   estimateColumnWidths,
 } from "../../lib/gridColumnWidths";
 import {
   GridRow,
-  ROW_STYLE,
   SPACER_CELL,
   type CellMenuTarget,
   type GridRowActions,
@@ -116,6 +117,9 @@ import {
 } from "./useGridWindow";
 
 const HEADER_SPACER = "p-0 border-b border-border bg-card";
+
+// The select column has a pixel width, which the label has to fit at every code size.
+const NEW_ROW_LABEL_STYLE: React.CSSProperties = { fontSize: 9 };
 
 const SKELETON_ROW_COUNT = 8;
 const SKELETON_BAR_WIDTHS = [
@@ -436,7 +440,6 @@ export const TableDataGrid: React.FC<TableDataGridProps> = ({
   const dataColSpan = visibleColumns.length + (readOnly ? 0 : 1);
   const leadingWidth = readOnly ? 0 : GRID_SELECT_COLUMN_WIDTH;
   const portRef = useRef<HTMLDivElement>(null);
-  const tableRef = useRef<HTMLTableElement>(null);
   const filterInputRef = useRef<FilterExpressionInputHandle>(null);
   const ownExportTriggerRef = useRef<(() => void) | null>(null);
   const exportRef = exportTriggerRef ?? ownExportTriggerRef;
@@ -533,15 +536,21 @@ export const TableDataGrid: React.FC<TableDataGridProps> = ({
 
   // Only rows and columns near the viewport are mounted, so column widths
   // are computed from the data instead of measured from a full table.
-  const charWidth = useMonoCharWidth(tableRef);
+  const codeSize = useAppearanceValue((preferences) => preferences.codeSize);
+  const codeFont = useAppearanceValue(codeFontStack);
+  const metrics = useMemo(() => gridMetrics(codeSize), [codeSize]);
+  const { rowHeight, headerHeight, typeCharWidth } = metrics;
+  const rowStyle = useMemo<React.CSSProperties>(() => ({ height: rowHeight }), [rowHeight]);
+  const charWidth = useMonoCharWidth(`${codeSize}px ${codeFont}`);
   const baseColumnWidths = useMemo(
     () =>
       estimateColumnWidths(visibleColumns, rows, {
         charWidth,
+        typeCharWidth,
         pending: pendingModifications.updates,
         codec: cellCodec,
       }),
-    [visibleColumns, rows, charWidth, pendingModifications.updates, cellCodec],
+    [visibleColumns, rows, charWidth, typeCharWidth, pendingModifications.updates, cellCodec],
   );
   const editingColumn = editingCell?.column;
   const editingText = editingCell?.value ?? "";
@@ -571,6 +580,8 @@ export const TableDataGrid: React.FC<TableDataGridProps> = ({
     rowCount: itemCount,
     offsets,
     leadingWidth,
+    rowHeight,
+    headerHeight,
   });
   const colStart = Math.min(range.colStart, visibleColumns.length);
   const colEnd = Math.min(range.colEnd, visibleColumns.length);
@@ -581,8 +592,8 @@ export const TableDataGrid: React.FC<TableDataGridProps> = ({
   const dataRowEnd = Math.min(range.rowEnd, filteredRows.length);
   const insertRowStart = Math.max(range.rowStart - filteredRows.length, 0);
   const insertRowEnd = Math.max(range.rowEnd - filteredRows.length, 0);
-  const topSpacerHeight = range.rowStart * GRID_ROW_HEIGHT;
-  const bottomSpacerHeight = Math.max(0, itemCount - range.rowEnd) * GRID_ROW_HEIGHT;
+  const topSpacerHeight = range.rowStart * rowHeight;
+  const bottomSpacerHeight = Math.max(0, itemCount - range.rowEnd) * rowHeight;
 
   const rangeStart = totalRows === 0 ? 0 : (safePage - 1) * pageSize + 1;
   const rangeEnd = Math.min(safePage * pageSize, totalRows);
@@ -1105,8 +1116,7 @@ export const TableDataGrid: React.FC<TableDataGridProps> = ({
         aria-live="polite"
       >
         <table
-          ref={tableRef}
-          className="text-left text-xs font-mono"
+          className="text-left text-data font-mono"
           style={{ tableLayout: "fixed", width: tableWidth }}
         >
           <colgroup>
@@ -1118,8 +1128,12 @@ export const TableDataGrid: React.FC<TableDataGridProps> = ({
           <thead>
             <tr>
               {!readOnly && (
-                <th className="w-10 px-3 py-2 text-center border-r border-b border-border bg-card">
+                <th
+                  style={{ height: headerHeight }}
+                  className="w-[40px] px-[12px] py-0 text-center border-r border-b border-border bg-card"
+                >
                   <Checkbox
+                    fixedSize
                     checked={allSelected}
                     onCheckedChange={handleToggleSelectAll}
                     aria-label={t("table.grid.selectAllRows")}
@@ -1134,26 +1148,27 @@ export const TableDataGrid: React.FC<TableDataGridProps> = ({
                 return (
                   <th
                     key={col.name}
+                    style={{ height: headerHeight }}
                     onClick={(event) => {
                       if (event.ctrlKey || event.metaKey || event.button !== 0)
                         return;
                       handleSortToggle(col.name);
                     }}
                     onContextMenu={(event) => openHeaderMenu(event, col)}
-                    className="px-3 py-2.5 border-r border-b border-border bg-card font-semibold text-foreground hover:bg-accent cursor-pointer transition-colors whitespace-nowrap"
+                    className="px-[12px] py-0 border-r border-b border-border bg-card font-semibold text-foreground hover:bg-accent cursor-pointer transition-colors whitespace-nowrap"
                   >
-                    <div className="flex items-center justify-between gap-2">
-                      <div className="flex items-center gap-1.5 min-w-0">
+                    <div className="flex items-center justify-between gap-[8px]">
+                      <div className="flex items-center gap-[6px] min-w-0">
                         {col.isPrimary && (
-                          <Key className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+                          <Key className="w-[14px] h-[14px] text-amber-400 shrink-0" />
                         )}
                         {col.foreignKey && (
-                          <Link className="w-3.5 h-3.5 text-primary shrink-0" />
+                          <Link className="w-[14px] h-[14px] text-primary shrink-0" />
                         )}
                         <span className="truncate">{col.name}</span>
                         {col.type !== "unknown" && (
                           <span
-                            className="text-[10px] text-muted-foreground font-normal font-sans"
+                            className="text-data-xs text-muted-foreground font-normal font-sans"
                             title={col.type}
                           >
                             ({shortColumnType(col.type)})
@@ -1164,9 +1179,9 @@ export const TableDataGrid: React.FC<TableDataGridProps> = ({
                       <div className="text-muted-foreground shrink-0">
                         {isSorted ? (
                           sort?.direction === "ASC" ? (
-                            <ArrowUp className="w-3.5 h-3.5 text-primary" />
+                            <ArrowUp className="w-[14px] h-[14px] text-primary" />
                           ) : (
-                            <ArrowDown className="w-3.5 h-3.5 text-primary" />
+                            <ArrowDown className="w-[14px] h-[14px] text-primary" />
                           )
                         ) : null}
                       </div>
@@ -1184,6 +1199,7 @@ export const TableDataGrid: React.FC<TableDataGridProps> = ({
           <tbody className="divide-y divide-border bg-background">
             {loading ? (
               <TableSkeletonRows
+                rowHeight={rowHeight}
                 columns={windowColumns}
                 selectable={!readOnly}
                 leftSpan={leftSpan}
@@ -1202,6 +1218,7 @@ export const TableDataGrid: React.FC<TableDataGridProps> = ({
                   const pkKey = rowKey(rowPkVal);
                   return (
                     <GridRow
+                      rowStyle={rowStyle}
                       key={rowPkVal == null ? dataRowStart + offset : pkKey}
                       row={row}
                       pkCol={pkCol}
@@ -1237,16 +1254,19 @@ export const TableDataGrid: React.FC<TableDataGridProps> = ({
                   .map((insert) => (
                   <tr
                     key={insert.tempId}
-                    style={ROW_STYLE}
+                    style={rowStyle}
                     className="bg-emerald-500/10"
                   >
                     {!readOnly && (
                       <td
-                        style={ROW_STYLE}
-                        className="px-3 py-0 text-center border-r border-border"
+                        style={rowStyle}
+                        className="px-[12px] py-0 text-center border-r border-border"
                       >
-                        <span className="inline-flex items-center gap-0.5 text-[9px] font-bold uppercase tracking-wider text-emerald-400">
-                          <Plus className="w-3 h-3" />
+                        <span
+                          style={NEW_ROW_LABEL_STYLE}
+                          className="inline-flex items-center gap-[2px] font-label font-bold uppercase tracking-wider text-emerald-400"
+                        >
+                          <Plus className="w-[12px] h-[12px]" />
                           {t("table.grid.newRow")}
                         </span>
                       </td>
@@ -1257,8 +1277,8 @@ export const TableDataGrid: React.FC<TableDataGridProps> = ({
                     {windowColumns.map((col) => (
                       <td
                         key={col.name}
-                        style={ROW_STYLE}
-                        className="px-3 py-0 border-r border-border whitespace-nowrap font-mono text-emerald-200"
+                        style={rowStyle}
+                        className="px-[12px] py-0 border-r border-border whitespace-nowrap font-mono text-emerald-200"
                       >
                         {insert.data[col.name] === null ||
                         insert.data[col.name] === undefined ? (
@@ -1287,7 +1307,7 @@ export const TableDataGrid: React.FC<TableDataGridProps> = ({
                     <tr>
                       <td
                         colSpan={dataColSpan}
-                        className="py-12 text-center text-muted-foreground font-sans"
+                        className="py-[48px] text-center text-muted-foreground font-sans"
                       >
                         {isQuery
                           ? t("table.grid.queryEmpty")
@@ -1329,7 +1349,7 @@ export const TableDataGrid: React.FC<TableDataGridProps> = ({
 
         <div className="flex items-center gap-3 shrink-0">
           <div className="flex items-center gap-1.5">
-            <span className="text-[11px] hidden sm:inline">{t("table.grid.rows")}</span>
+            <span className="text-[0.6875rem] font-label hidden sm:inline">{t("table.grid.rows")}</span>
             <Select
               size="sm"
               placement="top"
@@ -1363,7 +1383,7 @@ export const TableDataGrid: React.FC<TableDataGridProps> = ({
             >
               <ChevronLeft className="w-3.5 h-3.5" />
             </button>
-            <span className="px-1.5 text-[11px] text-foreground tabular-nums whitespace-nowrap">
+            <span className="px-1.5 text-[0.6875rem] text-foreground tabular-nums whitespace-nowrap">
               {safePage} / {pageCount}
             </span>
             <button
@@ -1498,11 +1518,13 @@ export const TableDataGrid: React.FC<TableDataGridProps> = ({
 };
 
 function TableSkeletonRows({
+  rowHeight,
   columns,
   selectable,
   leftSpan,
   rightSpan,
 }: {
+  rowHeight: number;
   columns: ColumnDefinition[];
   selectable: boolean;
   leftSpan: number;
@@ -1511,17 +1533,17 @@ function TableSkeletonRows({
   return (
     <>
       {Array.from({ length: SKELETON_ROW_COUNT }, (_, row) => (
-        <tr key={row} aria-hidden>
+        <tr key={row} aria-hidden style={{ height: rowHeight + 2 }}>
           {selectable && (
-            <td className="w-10 px-3 py-2.5 text-center border-r border-border">
-              <span className="table-skeleton-bar inline-block h-3.5 w-3.5 rounded" />
+            <td className="w-[40px] px-[12px] py-0 text-center border-r border-border">
+              <span className="table-skeleton-bar inline-block h-[14px] w-[14px] rounded-[4px]" />
             </td>
           )}
           {leftSpan > 0 && <td colSpan={leftSpan} className={SPACER_CELL} />}
           {columns.map((col, colIdx) => (
-            <td key={col.name} className="px-3 py-2.5 border-r border-border">
+            <td key={col.name} className="px-[12px] py-0 border-r border-border">
               <span
-                className={`table-skeleton-bar inline-block h-3 max-w-full ${
+                className={`table-skeleton-bar inline-block h-[12px] max-w-full ${
                   SKELETON_BAR_WIDTHS[
                     (row + colIdx) % SKELETON_BAR_WIDTHS.length
                   ]

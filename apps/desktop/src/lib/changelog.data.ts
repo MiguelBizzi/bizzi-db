@@ -2,9 +2,21 @@
 import type { ChangelogEntry, UpcomingEntry } from './changelog';
 
 export const UPCOMING: UpcomingEntry | null = {
-  "title": "Tab to complete SQL",
-  "summary": "",
+  "title": "Themes",
+  "summary": "Make Bizzi DB look the way you like.",
   "changes": [
+    {
+      "kind": "new",
+      "text": "Themes with light and dark mode, plus your own custom themes."
+    },
+    {
+      "kind": "new",
+      "text": "Choose the app's fonts and text size (⌘+ / ⌘-)."
+    },
+    {
+      "kind": "better",
+      "text": "Settings is now a full page."
+    },
     {
       "kind": "better",
       "text": "Tab accepts the SQL suggestion, with a preview of it as you type."

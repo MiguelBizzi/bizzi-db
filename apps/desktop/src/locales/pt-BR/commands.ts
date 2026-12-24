@@ -4,6 +4,7 @@ import type { commands as en } from '../en/commands';
 export const commands = {
   app: {
     settings: 'Configurações…',
+    themes: 'Temas…',
     checkUpdates: 'Verificar atualizações…',
     quit: 'Sair',
   },
@@ -16,6 +17,7 @@ export const commands = {
     newIndex: 'Novo índice…',
     newPolicy: 'Nova política',
     newBucket: 'Novo bucket de armazenamento…',
+    newTheme: 'Novo tema',
     saveQuery: 'Salvar consulta…',
     export: 'Exportar resultados…',
     closeTab: 'Fechar aba',
@@ -76,6 +78,11 @@ export const commands = {
     splitRight: 'Dividir painel à direita',
     splitDown: 'Dividir painel para baixo',
     toggleFieldExpansion: 'Expandir ou recolher campo',
+    toggleTheme: 'Alternar entre claro e escuro',
+    textLarger: 'Aumentar tamanho do texto',
+    textSmaller: 'Diminuir tamanho do texto',
+    textReset: 'Restaurar tamanho do texto',
+    resetAppearance: 'Restaurar aparência padrão',
     toggleFullscreen: 'Tela cheia',
   },
   help: {

@@ -4,7 +4,7 @@ import { getLocalContext, registerScope, type CommandScope } from './commandBus'
 import { EMPTY_CONTEXT, type CommandContext } from './context';
 import type { MenuApi, MenuHost } from './menuHost';
 import { menuState } from './registry';
-import { createMenuInstaller, createMenuSync, installKeyboard, installMenuKeyboard, mergeMenuContext } from './useAppMenu';
+import { createMenuInstaller, createMenuSync, installEarlyKeys, installKeyboard, installMenuKeyboard, mergeMenuContext } from './useAppMenu';
 
 type State = Parameters<MenuHost['applyState']>[0];
 
@@ -169,6 +169,26 @@ describe('createMenuSync', () => {
     scope.setContext({ modalOpen: false });
     sync.run('query.run');
     expect(calls).toBe(1);
+  });
+
+  test('scopes of a covered workspace are off, and commands allowed over a modal still run', () => {
+    const ran: string[] = [];
+    const scope = registerScope('grid', { 'edit.chooseReferencedRow': () => void ran.push('reference') });
+    scope.setContext({ foreignKeyTarget: true });
+    const app = registerScope('app', { 'view.palette': () => void ran.push('palette') });
+    scopes.push(scope, app);
+    let covered = false;
+    const sync = createMenuSync({
+      getT: () => tEn,
+      getContext: () =>
+        mergeMenuContext({ ...EMPTY_CONTEXT, modalOpen: covered, workspaceCovered: covered }, getLocalContext(), false),
+      onError: () => undefined,
+    });
+    sync.run('edit.chooseReferencedRow');
+    covered = true;
+    sync.run('edit.chooseReferencedRow');
+    sync.run('view.palette');
+    expect(ran).toEqual(['reference', 'palette']);
   });
 
   test('run reports sync and async handler errors through onError', async () => {
@@ -385,6 +405,39 @@ describe('installMenuKeyboard', () => {
     const k = setup();
     k.keys.dispose();
     expect(k.listeners.size).toBe(0);
+  });
+});
+
+describe('installEarlyKeys', () => {
+  const larger = { key: '+', code: 'NumpadAdd', metaKey: true };
+
+  test('runs text size keys before a focused input can stop them, and stops when removed', () => {
+    const t = fakeTarget();
+    const ran: string[] = [];
+    const dispose = installEarlyKeys({
+      platform: 'macos',
+      target: t.target,
+      run: (id) => {
+        ran.push(id);
+        return true;
+      },
+    });
+    expect(t.captures.get('keydown')).toBe(true);
+    expect(t.fire('keydown', larger)).toBe(true);
+    expect(t.fire('keydown', { key: 'k', code: 'KeyK', metaKey: true })).toBe(false);
+    dispose();
+    t.fire('keydown', larger);
+    expect(ran).toEqual(['view.textLarger']);
+  });
+
+  test.each([
+    ['theme', { key: 'd', code: 'KeyD', metaKey: true, shiftKey: true }],
+    ['New Theme', { key: 'Dead', code: 'KeyN', metaKey: true, altKey: true }],
+  ])('keeps a held %s shortcut from the menu', (_, keys) => {
+    const t = fakeTarget();
+    installEarlyKeys({ platform: 'macos', target: t.target, run: () => true });
+    expect(t.fire('keydown', keys)).toBe(false);
+    expect(t.fire('keydown', { ...keys, repeat: true })).toBe(true);
   });
 });
 
