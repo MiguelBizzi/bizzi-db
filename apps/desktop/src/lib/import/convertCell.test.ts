@@ -1,0 +1,262 @@
+import { describe, expect, test } from 'bun:test';
+import type { ImportCell } from '@db/shared';
+import type { ColumnDefinition } from '../../types';
+import { convertCell, type CellIssue, type InsertValue } from './convertCell';
+
+type Expected = InsertValue | CellIssue;
+type Case = [type: string, cell: ImportCell, expected: Expected];
+
+const text = (v: string): InsertValue => ({ k: 'text', v });
+const bool = (v: boolean): InsertValue => ({ k: 'bool', v });
+const hex = (v: string): InsertValue => ({ k: 'hex', v });
+const bits = (v: string): InsertValue => ({ k: 'bits', v });
+const nul: InsertValue = { k: 'null' };
+const fallback: InsertValue = { k: 'default' };
+const json = (source: string): ImportCell => ({ json: source });
+const missing: ImportCell = { missing: true };
+
+function column(type: string, extras: Partial<ColumnDefinition> = {}): ColumnDefinition {
+  return { name: 'c', type, ...extras };
+}
+
+function expectResult(
+  target: ColumnDefinition,
+  cell: ImportCell,
+  expected: Expected,
+  emptyAsNull = false
+) {
+  expect(convertCell(cell, target, { emptyAsNull })).toEqual(
+    typeof expected === 'string' ? { issue: expected } : { value: expected }
+  );
+}
+
+function table(name: string, cases: Case[]) {
+  describe(name, () => {
+    test.each(cases)('%s from %j', (type, cell, expected) => {
+      expectResult(column(type), cell, expected);
+    });
+  });
+}
+
+table('integers', [
+  ['bigint', '9007199254740993', text('9007199254740993')],
+  ['integer', ' 42 ', text('42')],
+  ['integer', '1.5', 'wholeNumber'],
+  ['integer', 'abc', 'wholeNumber'],
+  ['integer', '2147483648', 'outOfRange'],
+  ['integer', '-2147483648', text('-2147483648')],
+  ['integer', true, 'wholeNumber'],
+  ['int2', '32768', 'outOfRange'],
+  ['smallint', '-32768', text('-32768')],
+  ['mediumint', '8388608', 'outOfRange'],
+  ['mediumint unsigned', '16777215', text('16777215')],
+  ['int unsigned', '4294967295', text('4294967295')],
+  ['int unsigned', '-1', 'outOfRange'],
+  ['int(10) unsigned zerofill', '4294967296', 'outOfRange'],
+  ['bigint', '9223372036854775808', 'outOfRange'],
+  ['bigint unsigned', '18446744073709551615', text('18446744073709551615')],
+  ['bigserial', '-9223372036854775808', text('-9223372036854775808')],
+  ['tinyint', '-128', text('-128')],
+  ['tinyint', '255', text('255')],
+  ['tinyint', '256', 'outOfRange'],
+  ['tinyint unsigned', '-1', 'outOfRange'],
+  ['tinyint(1)', true, bool(true)],
+  ['tinyint(1)', '1', text('1')],
+]);
+
+table('exact numbers', [
+  ['numeric(10,2)', '1.10', text('1.10')],
+  ['numeric(10,2)', '1e3', text('1000')],
+  ['numeric(10,2)', '1.5e-1', text('0.15')],
+  ['numeric', '-12.5E+1', text('-125')],
+  ['numeric', '1.2345e2', text('123.45')],
+  ['numeric(10,2)', '1.234,56', 'number'],
+  ['numeric(10,2)', 'NaN', 'number'],
+  ['numeric', '1e999999999', 'outOfRange'],
+  ['numeric', '1e-999999999', 'outOfRange'],
+  ['numeric(10,2)', '99999999.999', text('99999999.999')],
+  ['numeric(10,2)', '100000000', 'outOfRange'],
+  ['numeric(10,2)', '1e8', 'outOfRange'],
+  ['numeric(10,2)', '000000001.5', text('000000001.5')],
+  ['decimal(2,2)', '0.5', text('0.5')],
+  ['decimal(5)', '100000', 'outOfRange'],
+  ['decimal(10,2) unsigned', '-1', 'outOfRange'],
+  ['money', '1e2', text('100')],
+  ['smallmoney', '-3.50', text('-3.50')],
+]);
+
+table('floating point numbers', [
+  ['double precision', '1e3', text('1e3')],
+  ['real', '-1.5E-7', text('-1.5E-7')],
+  ['float', 'NaN', text('NaN')],
+  ['double', '-Infinity', text('-Infinity')],
+  ['float(24)', 'inf', 'number'],
+  ['float', '1e999', 'outOfRange'],
+  ['float', '1,5', 'number'],
+  ['float unsigned', '-1', 'outOfRange'],
+]);
+
+table('booleans and bit strings', [
+  ['boolean', 'yes', bool(true)],
+  ['boolean', 'F', bool(false)],
+  ['bit', '0', bool(false)],
+  ['bit', 'maybe', 'boolean'],
+  ['boolean', false, bool(false)],
+  ['bit(3)', '101', bits('101')],
+  ['bit(3)', '2', 'binary'],
+  ['bit(3)', '1010', 'tooLong'],
+  ['bit(1)', true, bits('1')],
+  ['bit varying(5)', '10', bits('10')],
+]);
+
+table('date-times without a time zone', [
+  ['timestamp without time zone', '2026-01-31T10:00:00.000Z', text('2026-01-31T10:00:00.000')],
+  ['datetime', '2026-01-31T10:00:00.000Z', text('2026-01-31T10:00:00.000')],
+  ['datetime', '2026-01-31T10:00:00-03:00', 'timeZone'],
+  ['timestamp', '2026-01-31 10:00:00+00', 'timeZone'],
+  ['datetime', '2026-02-30', 'date'],
+  ['datetime', '31/01/2026', 'date'],
+  ['datetime', '2024-02-29', text('2024-02-29T00:00:00')],
+  ['timestamp(3) without time zone', '2026-01-31 10:00', text('2026-01-31T10:00:00')],
+  ['datetime', '2026-01-31T10:00:00.1234567', text('2026-01-31T10:00:00.123')],
+  ['smalldatetime', '2026-01-31 10:00:00.123456', text('2026-01-31T10:00:00.123')],
+  ['datetime(6)', '2026-01-31 10:00:00.123456', text('2026-01-31T10:00:00.123456')],
+  ['datetime2(7)', '2026-01-31T10:00:00.123456789', text('2026-01-31T10:00:00.1234567')],
+  ['datetime', '2026-01-31T25:00:00', 'date'],
+  ['datetime', '2026-01-31T10:60:00', 'date'],
+]);
+
+table('date-times with a time zone', [
+  ['timestamp with time zone', '2026-01-31T10:00:00-03:00', text('2026-01-31T10:00:00-03:00')],
+  ['datetimeoffset(7)', '2026-01-31T10:00:00-03:00', text('2026-01-31T10:00:00-03:00')],
+  ['timestamptz', '2026-01-31 10:00:00.5+00', text('2026-01-31 10:00:00.5+00')],
+  ['datetimeoffset', '2026-01-31 10:00:00+00', 'date'],
+  ['datetimeoffset', '2026-01-31T10:00-03:00', text('2026-01-31T10:00:00-03:00')],
+  ['datetimeoffset', '2026-01-31t10:00:00z', text('2026-01-31T10:00:00Z')],
+  ['datetimeoffset', '2026-01-31T10:00:00.123456789Z', text('2026-01-31T10:00:00.1234567Z')],
+  ['timestamp with time zone', '2026-01-31T10:00:00+99:00', 'date'],
+  ['timestamp with time zone', '2026-13-01T10:00:00Z', 'date'],
+]);
+
+table('dates and times', [
+  ['date', '2026-01-31', text('2026-01-31')],
+  ['date', '2026-01-31T00:00:00.000Z', text('2026-01-31')],
+  ['date', '2026-01-31 00:00', text('2026-01-31')],
+  ['date', '2026-01-31T10:00:00', 'date'],
+  ['date', '2026-01-31T00:00:00-03:00', 'date'],
+  ['date', '1900-02-29', 'date'],
+  ['time', '23:59', text('23:59')],
+  ['time(7)', '10:00:00.123', text('10:00:00.123')],
+  ['time without time zone', '24:00', 'date'],
+  ['time', '2026-01-31T10:00:00', 'date'],
+]);
+
+table('uuid and json', [
+  ['uuid', 'x', 'uuid'],
+  ['uniqueidentifier', 'x', 'uuid'],
+  ['uuid', ' 6F9619FF-8B86-D011-B42D-00C04FC964FF ', text('6F9619FF-8B86-D011-B42D-00C04FC964FF')],
+  ['jsonb', json('{"n":9007199254740993}'), text('{"n":9007199254740993}')],
+  ['jsonb', '{bad', 'json'],
+  ['json', true, text('true')],
+]);
+
+table('text', [
+  ['text', '007', text('007')],
+  ['text', '\\x41', text('\\x41')],
+  ['text', json('[1]'), text('[1]')],
+  ['text', true, text('true')],
+  ['nvarchar(max)', 'a'.repeat(9000), text('a'.repeat(9000))],
+  ['character varying', ' a ', text(' a ')],
+  ['character varying(3)', 'abcd', 'tooLong'],
+  ['character varying(3)', 'ação'.slice(0, 3), text('açã')],
+  ['nchar(2)', '😀😀', text('😀😀')],
+]);
+
+table('binary', [
+  ['bytea', '\\x00ff', hex('00ff')],
+  ['varbinary(8)', '0x00FF', hex('00FF')],
+  ['bytea', 'hello', 'binary'],
+  ['blob', '0x0', 'binary'],
+  ['binary(1)', '0x00ff', 'tooLong'],
+]);
+
+table('arrays', [
+  ['text[]', json('["a","b\\"c",null]'), text('{"a","b\\"c",NULL}')],
+  ['_text', json('["NULL","",",","{}","a\\\\b"]'), text('{"NULL","",",","{}","a\\\\b"}')],
+  ['bigint[]', json('[9007199254740993, -1.5]'), text('{9007199254740993,-1.5}')],
+  ['integer[]', json('[[1,2],[3,4]]'), text('{{1,2},{3,4}}')],
+  ['boolean[]', json('[true, false]'), text('{true,false}')],
+  ['text[]', json('[]'), text('{}')],
+  ['text[]', '{a,b}', text('{a,b}')],
+  ['text[]', json('[{"a":1}]'), 'array'],
+  ['jsonb[]', json('{"a":1}'), 'array'],
+  ['text[]', true, 'array'],
+]);
+
+table('enums, nested values and unknown types', [
+  ["enum('a','b')", 'a', text('a')],
+  ["enum('a','b')", 'c', 'enum'],
+  ['integer', json('[1]'), 'nested'],
+  ['date', json('{}'), 'nested'],
+  ['point', '(1,2)', text('(1,2)')],
+  ['time with time zone', '10:00+00', text('10:00+00')],
+]);
+
+describe('enum values listed on the column', () => {
+  test('a value outside the list is an issue', () => {
+    expectResult(column('mood', { enumValues: ['a', 'b'] }), 'c', 'enum');
+  });
+});
+
+describe('empty and missing values', () => {
+  const required = { isNullable: false };
+  const defaulted = { isNullable: false, defaultValue: '0' };
+
+  test('empty text is null on a nullable column when asked', () => {
+    expectResult(column('text'), '', nul, true);
+  });
+
+  test('empty text stays empty otherwise', () => {
+    expectResult(column('text'), '', text(''));
+  });
+
+  test('empty text stays empty on a NOT NULL text column', () => {
+    expectResult(column('text', required), '', text(''), true);
+  });
+
+  test('empty is null on an integer column either way', () => {
+    expectResult(column('integer'), '', nul);
+    expectResult(column('integer'), '  ', nul);
+  });
+
+  test('empty on a NOT NULL integer column follows the null rules', () => {
+    expectResult(column('integer', required), '', 'required');
+    expectResult(column('integer', defaulted), '', fallback);
+  });
+
+  test('a missing value takes the default', () => {
+    expectResult(column('integer', defaulted), missing, fallback);
+  });
+
+  test('a missing value without a default is null or required', () => {
+    expectResult(column('integer'), missing, nul);
+    expectResult(column('integer', required), missing, 'required');
+  });
+
+  test('a missing identity value is left to the database', () => {
+    const identity = { isNullable: false, identity: { seed: 1, increment: 1 } };
+    expectResult(column('int', identity), missing, fallback);
+  });
+
+  test('null on a nullable column with a default stays null', () => {
+    expectResult(column('integer', { defaultValue: '0' }), null, nul);
+  });
+
+  test('null on a NOT NULL column with a default takes the default', () => {
+    expectResult(column('integer', defaulted), null, fallback);
+  });
+
+  test('null on a NOT NULL column without a default is required', () => {
+    expectResult(column('text', required), null, 'required');
+  });
+});
