@@ -5,6 +5,7 @@ import type {
   QueryExecutionResult,
   QueryPageRequest,
   SqlRange,
+  StatementRisk,
   TablePreviewRequest,
 } from '@db/shared';
 
@@ -22,4 +23,8 @@ export function queryPage(input: QueryPageRequest): Promise<QueryExecutionResult
 
 export function sqlStatementRanges(sql: string, connectionId?: string): Promise<SqlRange[]> {
   return invoke('sql_statement_ranges', { sql, connectionId });
+}
+
+export function statementRisks(connectionId: string, text: string): Promise<StatementRisk[]> {
+  return invoke('statement_risks', { connectionId, text });
 }

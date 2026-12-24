@@ -32,7 +32,7 @@ pub use profiles::{
     MAX_POOL_SIZE, MIN_POOL_SIZE,
 };
 pub use query_error::*;
-pub use risk::{statement_risks, RiskKind, SqlFamily, StatementRisk};
+pub use risk::{push_risk, statement_risks, RiskKind, SqlFamily, StatementRisk};
 pub use sql::{
     clamp_preview_page, classify_sql, count_select_sql, paged_select_sql, split_sql_ranges,
     split_sql_statements, PostgresSql, QueryKind, SqlDialect, SqlRange, DEFAULT_PREVIEW_LIMIT,

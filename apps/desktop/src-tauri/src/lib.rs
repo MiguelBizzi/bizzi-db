@@ -20,8 +20,8 @@ use db_core::{
     Paradigm, PlatformGroup, PlatformOverview, PlatformSection, PostgresSql, QueryExecuteResponse,
     QueryExecutionResult, QueryPageRequest, RoutineSource, RoutineSourceRequest,
     SaveConnectionInput, SaveFolderInput, SavedQuery, SchemaSyncRequest, SchemaSyncResponse,
-    Session, SqlDialect, SqlRange, SshAuthMethod, TablePreviewRequest, TestConnectionResult,
-    WorkspaceState,
+    Session, SqlDialect, SqlRange, SshAuthMethod, StatementRisk, TablePreviewRequest,
+    TestConnectionResult, WorkspaceState,
 };
 use db_mongo::MongoAdapter;
 use db_mssql::MssqlAdapter;
@@ -684,6 +684,27 @@ fn sql_statement_ranges(
     Ok(sql_dialect_for(dialect)?.split_ranges(&sql))
 }
 
+/// Needs no session: it only reads the text.
+#[tauri::command]
+fn statement_risks(
+    state: State<'_, AppState>,
+    connection_id: String,
+    text: String,
+) -> Result<Vec<StatementRisk>, String> {
+    let dialect = state
+        .storage
+        .lock()
+        .map_err(map_err)?
+        .get_connection(&connection_id)
+        .map_err(map_err)?
+        .ok_or_else(|| "Connection not found".to_string())?
+        .dialect;
+    Ok(match engine_for(dialect)? {
+        EngineKind::Relational { sql, .. } => sql.risks(&text),
+        EngineKind::Document { adapter } => adapter.risks(&text),
+    })
+}
+
 fn record_history(
     state: &AppState,
     profile: &ConnectionProfile,
@@ -1052,6 +1073,7 @@ pub fn run() {
             query_execute,
             query_page,
             sql_statement_ranges,
+            statement_risks,
             history_list,
             saved_queries_list,
             saved_queries_save,

@@ -66,16 +66,39 @@ fn add_risks(risks: &mut Vec<StatementRisk>, sql: &str, family: SqlFamily) {
                 .collect(),
         };
         for ((kind, object), range) in found {
-            if risks.len() == MAX_RISKS {
+            if !push(risks, kind, &chars[range], object.as_deref()) {
                 return;
             }
-            risks.push(StatementRisk {
-                kind,
-                sql: clip(&chars[range]),
-                object: object.map(|name| clip(&name.chars().collect::<Vec<_>>())),
-            });
         }
     }
+}
+
+/// Adds a risk within the limits every engine shares. `false` once the list is full.
+pub fn push_risk(
+    risks: &mut Vec<StatementRisk>,
+    kind: RiskKind,
+    sql: &str,
+    object: Option<&str>,
+) -> bool {
+    let chars: Vec<char> = sql.chars().collect();
+    push(risks, kind, &chars, object)
+}
+
+fn push(
+    risks: &mut Vec<StatementRisk>,
+    kind: RiskKind,
+    sql: &[char],
+    object: Option<&str>,
+) -> bool {
+    if risks.len() >= MAX_RISKS {
+        return false;
+    }
+    risks.push(StatementRisk {
+        kind,
+        sql: clip(sql),
+        object: object.map(|name| clip(&name.chars().collect::<Vec<_>>())),
+    });
+    true
 }
 
 fn clip(chars: &[char]) -> String {

@@ -4,6 +4,7 @@ mod export;
 mod filter;
 mod json;
 mod objects;
+mod risk;
 mod run;
 mod sample;
 mod session;

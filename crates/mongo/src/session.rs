@@ -6,7 +6,7 @@ use db_core::{
     AdapterError, CollectionValidator, ConnectConfig, DatabaseSchema, DocValue, DocumentAdapter,
     DocumentCommandResult, DocumentExportRequest, DocumentOp, DocumentOpResult, DocumentPage,
     DocumentSession, FieldSample, FindRequest, HistoryQueryType, IndexDraft, Namespace, QueryError,
-    QueryErrorCategory, SqlRange, TableFilter, ValidatorKind,
+    QueryErrorCategory, SqlRange, StatementRisk, TableFilter, ValidatorKind,
 };
 use futures_util::TryStreamExt;
 use mongodb::bson::{doc, Bson, Document};
@@ -85,6 +85,10 @@ impl DocumentAdapter for MongoAdapter {
 
     fn classify(&self, text: &str) -> HistoryQueryType {
         crate::split::classify(text)
+    }
+
+    fn risks(&self, text: &str) -> Vec<StatementRisk> {
+        crate::risk::statement_risks(text)
     }
 }
 
