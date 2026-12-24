@@ -138,6 +138,7 @@ import { dashboardUrl } from "./lib/supabaseLinks";
 import {
   appliedSummary,
   rowStatementResults,
+  insertedRowResult,
   statementOutcome,
   type AppliedSummary,
 } from "./lib/statementOutcome";
@@ -1858,7 +1859,7 @@ export default function App() {
       await refreshTableRows(table);
       bumpDataRevisions([table.id]);
       await refreshHistory();
-      const inserted = res.results.at(-1);
+      const inserted = insertedRowResult(res.results);
       if (inserted) toast.success(statementOutcome(inserted, t).message);
       return {};
     } catch (e: unknown) {
