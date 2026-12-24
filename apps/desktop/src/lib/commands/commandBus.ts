@@ -72,9 +72,18 @@ export function registerScope(
   };
 }
 
+/**
+ * Later claims win per field, except `modalOpen`: focus inside a dialog reaches the view that
+ * rendered it and claims that view's scope, whose `false` must not hide the dialog.
+ */
 export function getLocalContext(): Partial<CommandContext> {
   const merged: Partial<CommandContext> = {};
-  for (const entry of stack) if (entry.active) Object.assign(merged, entry.patch);
+  for (const { active, patch } of stack) {
+    if (!active) continue;
+    const modalOpen = merged.modalOpen || patch.modalOpen;
+    Object.assign(merged, patch);
+    if (modalOpen) merged.modalOpen = true;
+  }
   return merged;
 }
 

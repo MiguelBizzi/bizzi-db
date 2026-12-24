@@ -33,6 +33,12 @@ describe('menu command handler wiring', () => {
     expect(HANDLER_FILES[0]).toMatch(/projectRef: dashboardRef\b/);
   });
 
+  test('every grid gates the menu while its drawer or JSON dialog is open, with or without a menu scope', () => {
+    const grid = HANDLER_FILES[2];
+    expect(grid).toMatch(/useMenuModalGate\(["']grid:["'] \+ scopeId, insertOpen \|\| jsonModalState\.isOpen\)/);
+    expect(grid).not.toMatch(/modalOpen:/);
+  });
+
   test('the generated Go to Tab commands have a handler generator', () => {
     expect(tabCommands).toHaveLength(9);
     const generated = HANDLER_FILES[0].includes('view.tab.${');
