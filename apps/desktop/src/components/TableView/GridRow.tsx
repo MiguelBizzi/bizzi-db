@@ -8,6 +8,7 @@ import { Checkbox } from "../ui/Checkbox";
 import { Select } from "../ui/Select";
 import type { CellCodec } from "../../lib/cellCodec";
 import { enumEditOptions } from "../../lib/insertRow";
+import { rowKeyOf } from "../../lib/rowKey";
 import { useI18n } from "../../i18n";
 
 export const SPACER_CELL = "p-0 border-0";
@@ -58,7 +59,8 @@ interface GridRowProps {
   /** The height of the row and its cells; one object per code size, so rows stay memoised. */
   rowStyle: React.CSSProperties;
   row: Record<string, unknown>;
-  pkCol: string;
+  /** One array per table, so rows stay memoised. */
+  keyColumns: readonly string[];
   columns: ColumnDefinition[];
   colStart: number;
   colEnd: number;
@@ -81,7 +83,7 @@ interface GridRowProps {
 function GridRowImpl({
   rowStyle,
   row,
-  pkCol,
+  keyColumns,
   columns,
   colStart,
   colEnd,
@@ -97,7 +99,7 @@ function GridRowImpl({
   codec,
 }: GridRowProps) {
   const { t } = useI18n();
-  const rowPkVal = row[pkCol];
+  const rowPkVal = rowKeyOf(keyColumns, row);
   const leftSpan = colStart;
   const rightSpan = columns.length - colEnd;
 

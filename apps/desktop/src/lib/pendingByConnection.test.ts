@@ -14,7 +14,7 @@ import {
 import { countPendingChanges, emptyPending, flattenPending, rowStatementsForAll, stageTableAction } from './pendingChanges';
 
 const ORDERS = 'public.orders';
-const orders = { id: ORDERS, schema: 'public', name: 'orders', columns: [] } as unknown as TableSchema;
+const orders = { id: ORDERS, schema: 'public', name: 'orders', columns: [{ name: 'id', type: 'int4', isPrimary: true }] } as unknown as TableSchema;
 
 const stageDrop = (pending: PendingByTable): PendingByTable => ({
   ...pending,

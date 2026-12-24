@@ -6,9 +6,11 @@ New entries go under `## [Unreleased]`; the release process moves them under a v
 
 ## [Unreleased] - Fixes
 
-Small fixes to the messages after a change.
+Safer row edits, and small fixes to the messages after a change.
 
 ### Fixed
+- Editing or deleting a row with a multi-column primary key no longer changes other rows.
+- Rows without a primary key, and rows in views, are now read-only in the table view.
 - Adding a SQL Server row with your own identity value now says 1 row inserted.
 
 ## [0.1.33] - 2026-12-24 - Themes

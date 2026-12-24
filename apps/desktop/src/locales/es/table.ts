@@ -68,6 +68,7 @@ export const table = {
     insertIntoView: 'No se puede insertar en una vista',
     storedFilesReadOnly: 'Eliminar o editar estas filas no cambia los archivos almacenados. Usa la Storage API o el panel de Supabase.',
     platformReadOnly: 'Supabase no permite cambios en esta tabla.',
+    noPrimaryKey: 'Esta tabla no tiene clave primaria, así que sus filas no se pueden editar ni eliminar. Aún puedes insertar filas.',
     loadingHint: 'No disponible mientras se cargan los datos de la tabla',
     filtersCount: 'Filtros ({count})',
     deleteCount: 'Eliminar ({count})',

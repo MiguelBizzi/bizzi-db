@@ -12,7 +12,6 @@ import {
   groupUpdateRows,
   hasPending,
   isSetColumnDefault,
-  primaryKeyColumn,
   removeChange,
   SET_COLUMN_DEFAULT,
   sqlForAll,
@@ -22,6 +21,9 @@ import {
   sqlForInsert,
   sqlForUpdateRow,
   pendingSummary,
+  stageCellUpdate,
+  stageRowDeletes,
+  unidentifiedRowTable,
   stageTableAction,
   type TablePendingBundle,
   tableActionCopy,
@@ -78,15 +80,6 @@ describe('changeKey', () => {
     expect(changeKey({ kind: 'delete', tableId: 'public.users', rowId: '9' })).toBe(
       'delete:public.users:9'
     );
-  });
-});
-
-describe('primaryKeyColumn', () => {
-  test('uses the primary column and falls back to id', () => {
-    expect(
-      primaryKeyColumn(table('users', { columns: [{ name: 'uuid', type: 'uuid', isPrimary: true }] }))
-    ).toBe('uuid');
-    expect(primaryKeyColumn(undefined)).toBe('id');
   });
 });
 
@@ -236,6 +229,107 @@ describe('sqlForUpdateRow / sqlForDelete', () => {
         ],
       }, 'PostgreSQL')
     ).toBe('UPDATE "public"."users" SET "role" = DEFAULT WHERE "id" = 1;');
+  });
+});
+
+describe('rows of a table with a composite key', () => {
+  const items = table('order_items', {
+    columns: [
+      { name: 'order_id', type: 'int4', isPrimary: true },
+      { name: 'product_id', type: 'int4', isPrimary: true },
+      { name: 'qty', type: 'int4' },
+    ],
+  });
+  const rows = [
+    { order_id: 1, product_id: 10, qty: 1 },
+    { order_id: 1, product_id: 11, qty: 1 },
+  ];
+  const keyOf = (row: (typeof rows)[number]) => ({ order_id: row.order_id, product_id: row.product_id });
+  const bundleOf = (pending: ReturnType<typeof emptyPending>) => flattenPending({ [items.id]: pending }, [items])[0];
+
+  test.each([
+    ['PostgreSQL', `UPDATE "public"."order_items" SET "qty" = '5' WHERE "order_id" = 1 AND "product_id" = 11;`],
+    ['MySQL', "UPDATE `public`.`order_items` SET `qty` = '5' WHERE `order_id` = 1 AND `product_id` = 11;"],
+    ['SQLServer', "UPDATE [public].[order_items] SET [qty] = N'5' WHERE [order_id] = 1 AND [product_id] = 11;"],
+  ] as const)('an edit targets one row on %s', (dialect, sql) => {
+    const pending = stageCellUpdate(emptyPending(), keyOf(rows[1]), 'qty', 1, '5');
+    expect(sqlForBundle(bundleOf(pending), dialect)).toBe(sql);
+  });
+
+  test.each([
+    ['PostgreSQL', 'DELETE FROM "public"."order_items" WHERE "order_id" = 1 AND "product_id" = 11;'],
+    ['MySQL', 'DELETE FROM `public`.`order_items` WHERE `order_id` = 1 AND `product_id` = 11;'],
+    ['SQLServer', 'DELETE FROM [public].[order_items] WHERE [order_id] = 1 AND [product_id] = 11;'],
+  ] as const)('a delete targets one row on %s', (dialect, sql) => {
+    const pending = stageRowDeletes(emptyPending(), items, [keyOf(rows[1])], rows);
+    expect(pending.deletes[0].rowData).toEqual(rows[1]);
+    expect(sqlForBundle(bundleOf(pending), dialect)).toBe(sql);
+  });
+
+  test('editing a key column finds the row by its original key', () => {
+    let pending = stageCellUpdate(emptyPending(), keyOf(rows[0]), 'product_id', 10, '99');
+    pending = stageCellUpdate(pending, keyOf(rows[0]), 'qty', 1, '5');
+    expect(sqlForBundle(bundleOf(pending), 'PostgreSQL')).toBe(
+      `UPDATE "public"."order_items" SET "product_id" = '99', "qty" = '5' WHERE "order_id" = 1 AND "product_id" = 10;`,
+    );
+  });
+
+  test('changes to rows that share a key column stay separate', () => {
+    let pending = stageCellUpdate(emptyPending(), keyOf(rows[0]), 'qty', 1, '5');
+    pending = stageCellUpdate(pending, keyOf(rows[1]), 'qty', 1, '6');
+    pending = stageCellUpdate(pending, keyOf(rows[1]), 'qty', 1, '7');
+    pending = stageRowDeletes(pending, items, rows.map(keyOf), rows);
+    pending = stageRowDeletes(pending, items, rows.map(keyOf), rows);
+    expect(pending.updates.map((cell) => cell.newValue)).toEqual(['5', '7']);
+    expect(pending.deletes).toHaveLength(2);
+
+    const bundle = bundleOf(pending);
+    expect(bundle.updateRows).toHaveLength(2);
+    const update = { kind: 'update', tableId: items.id, rowId: bundle.updateRows[1].rowId } as const;
+    const remove = { kind: 'delete', tableId: items.id, rowId: String(bundle.deletes[1].rowId) } as const;
+    expect(sqlForChange(bundle, update, 'PostgreSQL')).toContain('"product_id" = 11;');
+    expect(sqlForChange(bundle, remove, 'PostgreSQL')).toContain('"product_id" = 11;');
+
+    const sent = changePart(pending, update);
+    expect(sent.updates.map((cell) => cell.newValue)).toEqual(['7']);
+    expect(changePart(pending, remove).deletes).toEqual([pending.deletes[1]]);
+    expect(removeChange(pending, update).updates).toEqual([pending.updates[0]]);
+    expect(removeChange(pending, remove).deletes).toEqual([pending.deletes[0]]);
+
+    const left = withoutApplied(
+      { [items.id]: pending },
+      { [items.id]: { ...sent, deletes: [pending.deletes[1]] } },
+    )[items.id];
+    expect(left.updates).toEqual([pending.updates[0]]);
+    expect(left.deletes).toEqual([pending.deletes[0]]);
+  });
+});
+
+describe('rows that cannot be identified', () => {
+  const log = table('log', { columns: [{ name: 'id', type: 'int4' }, { name: 'note', type: 'text' }] });
+
+  test('no statement is written for a table without a primary key', () => {
+    const pending = stageRowDeletes(stageCellUpdate(emptyPending(), 1, 'note', 'a', 'b'), log, [1], [{ id: 1 }]);
+    const [bundle] = flattenPending({ [log.id]: pending }, [log]);
+    expect(sqlForUpdateRow(bundle, bundle.updateRows[0], 'PostgreSQL')).toBe('');
+    expect(sqlForDelete(bundle, bundle.deletes[0], 'PostgreSQL')).toBe('');
+    expect(sqlForAll([bundle], 'PostgreSQL')).toBe('');
+    expect(unidentifiedRowTable([bundle])).toBe('public.log');
+  });
+
+  test('a table that is gone from the schema is reported too', () => {
+    const [orphan] = flattenPending({ gone: stageCellUpdate(emptyPending(), 1, 'note', 'a', 'b') }, []);
+    expect(unidentifiedRowTable([orphan])).toBe('public.gone');
+  });
+
+  test('inserts and identified rows are fine', () => {
+    const users = table('users');
+    const [ok] = flattenPending(
+      { [users.id]: { ...stageCellUpdate(emptyPending(), 1, 'name', 'a', 'b'), inserts: [{ tempId: 't', data: {} }] } },
+      [users],
+    );
+    const [insert] = flattenPending({ [log.id]: { ...emptyPending(), inserts: [{ tempId: 't', data: {} }] } }, [log]);
+    expect(unidentifiedRowTable([ok, insert])).toBeNull();
   });
 });
 

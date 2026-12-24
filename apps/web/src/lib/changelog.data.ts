@@ -3,8 +3,16 @@ import type { ChangelogEntry, UpcomingEntry } from './changelog';
 
 export const UPCOMING: UpcomingEntry | null = {
   "title": "Fixes",
-  "summary": "Small fixes to the messages after a change.",
+  "summary": "Safer row edits, and small fixes to the messages after a change.",
   "changes": [
+    {
+      "kind": "fixed",
+      "text": "Editing or deleting a row with a multi-column primary key no longer changes other rows."
+    },
+    {
+      "kind": "fixed",
+      "text": "Rows without a primary key, and rows in views, are now read-only in the table view."
+    },
     {
       "kind": "fixed",
       "text": "Adding a SQL Server row with your own identity value now says 1 row inserted."
