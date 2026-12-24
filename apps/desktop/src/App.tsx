@@ -122,6 +122,7 @@ import {
 } from "@db/storage";
 import { Database, Loader2 } from "lucide-react";
 import { invokeErrorMessage } from "./lib/invokeError";
+import { createSettingsUpdater } from "./lib/appSettings";
 import { MessageError } from "./lib/messageError";
 import { SidebarResizeHandle } from "./components/ui/SidebarResizeHandle";
 import {
@@ -374,6 +375,8 @@ function safeLocalStorage(): Storage | undefined {
     return undefined;
   }
 }
+
+const updateSettings = createSettingsUpdater(settingsGet, settingsSave);
 
 export default function App() {
   const { t, rich } = useI18n();
@@ -2749,13 +2752,24 @@ export default function App() {
 
   const handleToggleKeychain = async (enabled: boolean) => {
     try {
-      const saved = await settingsSave({ keychainEnabled: enabled });
+      const saved = await updateSettings({ keychainEnabled: enabled });
       setAppSettings(saved);
     } catch (err) {
       toast.error(
         invokeErrorMessage(err, t("app.errors.keychainChangeFailed"), t),
       );
       setIsKeychainAvailable(await keychainAvailable().catch(() => false));
+    }
+  };
+
+  const handleToggleWarnDestructive = async (enabled: boolean) => {
+    try {
+      const saved = await updateSettings({ warnDestructive: enabled });
+      setAppSettings(saved);
+    } catch (err) {
+      toast.error(
+        invokeErrorMessage(err, t("app.errors.settingChangeFailed"), t),
+      );
     }
   };
 
@@ -3534,6 +3548,8 @@ export default function App() {
             keychainEnabled={appSettings.keychainEnabled}
             keychainAvailable={isKeychainAvailable}
             onToggleKeychain={handleToggleKeychain}
+            warnDestructive={appSettings.warnDestructive}
+            onToggleWarnDestructive={handleToggleWarnDestructive}
           />
         );
       case "updates":

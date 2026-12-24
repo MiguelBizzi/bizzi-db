@@ -101,6 +101,11 @@ describe('catalogIssues', () => {
     expect(catalogIssues(set)).toEqual([]);
   });
 
+  test('ignores the SQL keyword DELETE written in capitals', () => {
+    const set = catalogs({ a: 'DELETE without WHERE' }, { a: 'DELETE sem WHERE' }, { a: 'DELETE sin WHERE' });
+    expect(catalogIssues(set)).toEqual([]);
+  });
+
   test('applies each locale its own forbidden list', () => {
     const issues = issuesFor(catalogs({ a: 'Computer' }, { a: 'Computador' }, { a: 'Ordenador' }), 'es');
     expect(issues).toHaveLength(1);

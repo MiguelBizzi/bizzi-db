@@ -22,7 +22,7 @@ export const settings = {
     },
     security: {
       title: 'Segurança',
-      description: 'Onde as senhas e os segredos de SSH ficam salvos neste computador.',
+      description: 'Senhas neste computador e avisos em produção.',
     },
     updates: {
       title: 'Atualizações',
@@ -187,6 +187,10 @@ export const settings = {
       },
       macos: { short: 'chaves do sistema', long: 'chaves do sistema operacional' },
     },
+  },
+  warnDestructive: {
+    label: 'Avisar antes de comandos destrutivos',
+    description: 'Em conexões de produção, pergunta antes de DROP, TRUNCATE e UPDATE ou DELETE sem WHERE.',
   },
   motion: {
     label: 'Movimento',

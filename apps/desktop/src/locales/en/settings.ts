@@ -20,7 +20,7 @@ export const settings = {
     },
     security: {
       title: 'Security',
-      description: 'Where passwords and SSH secrets are kept on this computer.',
+      description: 'Passwords on this computer and warnings on production.',
     },
     updates: {
       title: 'Updates',
@@ -177,6 +177,10 @@ export const settings = {
       linux: { short: 'system keyring', long: 'Secret Service keyring (GNOME Keyring or KWallet)' },
       macos: { short: 'system keychain', long: 'operating system keychain' },
     },
+  },
+  warnDestructive: {
+    label: 'Warn before destructive commands',
+    description: 'On production connections, asks before DROP, TRUNCATE, and UPDATE or DELETE without WHERE.',
   },
   motion: {
     label: 'Motion',

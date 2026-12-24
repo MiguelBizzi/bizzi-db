@@ -38,6 +38,7 @@ export const app = {
     reconnect: 'Reconecte a um banco de dados para aplicar as alterações.',
     connectFailed: 'Não foi possível conectar',
     keychainChangeFailed: 'Não foi possível alterar a configuração das chaves do sistema',
+    settingChangeFailed: 'Não foi possível alterar a configuração',
     openLinkFailed: 'Não foi possível abrir o link',
     loadDefinitionFailed: 'Não foi possível carregar a definição',
     refreshSchemaFailed: 'Não foi possível atualizar o schema',

@@ -18,10 +18,12 @@ export type SshAuthMethod = 'password' | 'privateKey';
 
 export interface AppSettings {
   keychainEnabled: boolean;
+  warnDestructive: boolean;
 }
 
 export const DEFAULT_APP_SETTINGS: AppSettings = {
   keychainEnabled: false,
+  warnDestructive: true,
 };
 
 export interface SystemFont {
