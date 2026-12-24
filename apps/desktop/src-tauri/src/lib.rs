@@ -38,8 +38,8 @@ use db_supabase::SupabaseAdapter;
 use documents::{
     collection_create, collection_drop, collection_index_create, collection_index_drop,
     collection_set_validator, document_filter_text, document_statement_ranges,
-    document_value_parse, documents_apply, documents_delete, documents_export, documents_find,
-    documents_insert, documents_replace, documents_run, documents_sample_fields,
+    document_value_parse, documents_apply, documents_check, documents_delete, documents_export,
+    documents_find, documents_insert, documents_replace, documents_run, documents_sample_fields,
 };
 use fonts::system_fonts_list;
 use import::{import_parse, import_pick_file, import_release, import_rows, ImportStore};
@@ -1092,6 +1092,7 @@ pub fn run() {
             documents_insert,
             documents_replace,
             documents_apply,
+            documents_check,
             documents_delete,
             documents_export,
             document_statement_ranges,

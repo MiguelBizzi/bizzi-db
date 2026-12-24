@@ -201,6 +201,8 @@ export const document = {
     stagedConflict:
       'El documento cambió en el servidor después de que lo editaste. Descarta este cambio y edita el documento recargado.',
     collectionGone: '{id}: la colección ya no existe. Descarta sus cambios.',
+    maybeInserted:
+      'La inserción se detuvo sin indicar cuántos documentos se guardaron, así que es posible que algunos ya estén guardados. Revisa la colección antes de reintentar.',
   },
   complete: {
     snippet: 'fragmento',

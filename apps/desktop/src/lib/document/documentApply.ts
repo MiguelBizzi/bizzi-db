@@ -6,7 +6,7 @@ import type {
   PendingModifications,
 } from '@db/shared';
 import { tEn, type T } from '../../i18n';
-import { emptyPending, stageTableAction, type PendingChangeRef, type TablePendingBundle } from '../pendingChanges';
+import { changeKey, emptyPending, stageTableAction, type PendingChangeRef, type TablePendingBundle } from '../pendingChanges';
 import type { StagedSchemaChange } from '../schemaQueue';
 import { invokeErrorMessage } from '../invokeError';
 import { withoutCollectionSchemaOps } from './collectionStructure';
@@ -37,6 +37,13 @@ const nsOf = (collection: CollectionSchema): Namespace => ({
   database: collection.database,
   collection: collection.name,
 });
+
+/** An import is several ops with one ref, so changes are counted by ref. */
+const changesIn = (refs: PendingChangeRef[]) => new Set(refs.map(changeKey));
+
+/** Whether the op may have changed the collection: a failed insert can store part of its documents. */
+const mayHaveWritten = (ref: PendingChangeRef, result: DocumentOpResult) =>
+  result.ok || (ref.kind === 'import' && result.affected !== 0);
 
 export function missingCollectionFailure(tableId: string, t: T = tEn): string {
   return t('document.apply.collectionGone', { id: tableId });
@@ -75,11 +82,11 @@ export async function runDocumentApply(
         effects.pending(bundle.tableId).documentOriginals ?? {},
       ).filter((item) => !only || sameRef(item.ref, only));
       if (planned.length === 0) continue;
+      const refs = planned.map((item) => item.ref);
       if (!effects.canSend()) {
-        unsent += planned.length;
+        unsent += changesIn(refs).size;
         continue;
       }
-      const refs = planned.map((item) => item.ref);
       let results: DocumentOpResult[];
       try {
         results = await effects.documentsApply(
@@ -94,13 +101,15 @@ export async function runDocumentApply(
       const sent = effects.pending(bundle.tableId);
       effects.stage(bundle.tableId, (current) => remainingAfterApply(current, refs, results, t, sent).pending);
       const succeeded = results.filter((result) => result.ok).length;
-      applied += succeeded;
-      if (succeeded > 0) touched.push(bundle.tableId);
+      applied += changesIn(refs).size - changesIn(refs.slice(succeeded)).size;
+      if (results.some((result, i) => mayHaveWritten(refs[i], result))) touched.push(bundle.tableId);
       if (planned.some((item, i) => item.op.kind === 'drop' && results[i]?.ok)) {
         dropped.push(collection);
       }
       failure = remainingAfterApply(sent, refs, results, t).failure;
-      if (failure && !effects.canSend()) unsent += planned.length - results.length;
+      if (failure && !effects.canSend()) {
+        unsent += changesIn(refs).size - changesIn(refs.slice(0, results.length)).size;
+      }
     }
   } catch (error) {
     thrown = true;

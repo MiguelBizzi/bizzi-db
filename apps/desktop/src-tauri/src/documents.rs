@@ -91,6 +91,10 @@ fn op_description(ns: &Namespace, op: &DocumentOp) -> (HistoryQueryType, String)
             format!("deleteMany {} ({{}})", ns_label(ns)),
         ),
         DocumentOp::Drop => (HistoryQueryType::Ddl, format!("drop {}", ns_label(ns))),
+        DocumentOp::InsertMany { documents, .. } => (
+            HistoryQueryType::Insert,
+            format!("insertMany {} ({})", ns_label(ns), documents.len()),
+        ),
     }
 }
 
@@ -114,7 +118,7 @@ fn op_history_item(
     );
     if !result.ok {
         item.status = HistoryStatus::Error;
-        item.rows_affected = 0;
+        item.rows_affected = result.affected.unwrap_or(0);
         item.error_message = Some("Operation failed".to_string());
     }
     item
@@ -280,6 +284,20 @@ pub async fn documents_apply(
         let _ = insert_history(&state, &op_history_item(&profile, &ns, op, result, started));
     }
     Ok(results)
+}
+
+fn check_documents(documents: &[String]) -> Vec<Option<String>> {
+    documents
+        .iter()
+        .map(|text| db_mongo::values::parse_editable(text).err())
+        .collect()
+}
+
+#[tauri::command]
+pub async fn documents_check(documents: Vec<String>) -> Result<Vec<Option<String>>, String> {
+    tokio::task::spawn_blocking(move || check_documents(&documents))
+        .await
+        .map_err(map_err)
 }
 
 #[tauri::command]
@@ -551,6 +569,46 @@ mod tests {
             op_description(&ns, &DocumentOp::Drop),
             (HistoryQueryType::Ddl, "drop shop.users".to_string())
         );
+    }
+
+    #[test]
+    fn insert_many_description_has_only_the_count() {
+        let ns = Namespace {
+            database: "shop".into(),
+            collection: "users".into(),
+        };
+        let op = DocumentOp::InsertMany {
+            documents: vec![r#"{"password": "hunter2"}"#.into(); 1000],
+            first_id: Some("65a000000000000000000001".into()),
+        };
+        assert_eq!(
+            op_description(&ns, &op),
+            (
+                HistoryQueryType::Insert,
+                "insertMany shop.users (1000)".to_string()
+            )
+        );
+        let failed = DocumentOpResult {
+            ok: false,
+            affected: Some(499),
+            error: Some("E11000 dup key: { email: \"ada@example.com\" }".into()),
+        };
+        let item = op_history_item(&profile(), &ns, &op, &failed, Instant::now());
+        assert_eq!(item.status, HistoryStatus::Error);
+        assert_eq!(item.rows_affected, 499);
+        assert_eq!(item.error_message.as_deref(), Some("Operation failed"));
+    }
+
+    #[test]
+    fn check_reports_each_document_on_its_own() {
+        let messages = check_documents(&[
+            r#"{"_id": {"$oid": "65a000000000000000000001"}}"#.into(),
+            r#"{"_id": {"$oid": "nope"}}"#.into(),
+            "[1]".into(),
+        ]);
+        assert_eq!(messages.len(), 3);
+        assert_eq!(messages[0], None);
+        assert!(messages[1].is_some() && messages[2].is_some());
     }
 
     #[test]

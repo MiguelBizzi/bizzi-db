@@ -4,16 +4,21 @@ import type {
   DocumentOpResult,
   Namespace,
   PendingCellUpdate,
+  PendingImport,
   PendingModifications,
 } from '@db/shared';
 import { tEn, type T } from '../../i18n';
 import { localizeInvokeError } from '../rustMessages';
 import { changePart, removeChange, withoutAppliedChanges, type PendingChangeRef, type TablePendingBundle } from '../pendingChanges';
+import { moreFromFile, PREVIEW_CHARS, PREVIEW_ROWS, withoutInsertedDocuments } from '../pendingImport';
 import type { StagedSchemaChange } from '../schemaQueue';
 import { cellDocValue, MISSING_FIELD, REMOVE_FIELD } from './documentCellCodec';
 import { fieldPath } from './collectionTable';
 import { DocEditError } from './docEdit';
 import { formatEditable } from './docTree';
+import { firstImportId } from './importIds';
+
+export const DOCUMENTS_PER_OP = 1000;
 
 type Entries = [string, DocValue][];
 
@@ -58,13 +63,15 @@ export function applyCells(original: DocValue, cells: readonly PendingCellUpdate
   return { t: 'object', entries };
 }
 
-/** A collection bundle as the ordered ops `documentsApply` runs, each with the change it applies. */
-export function documentOpsForBundle(
-  bundle: TablePendingBundle,
-  originals: Record<string, DocValue>,
-): { ref: PendingChangeRef; op: DocumentOp }[] {
+interface PlannedOp {
+  ref: PendingChangeRef;
+  op: DocumentOp;
+}
+
+/** Every op but the imports, whose documents are too many to copy for a preview. */
+function changeOps(bundle: TablePendingBundle, originals: Record<string, DocValue>): PlannedOp[] {
   const { tableId } = bundle;
-  const out: { ref: PendingChangeRef; op: DocumentOp }[] = [];
+  const out: PlannedOp[] = [];
   for (const row of bundle.updateRows) {
     const original = originals[row.rowId];
     // Every staged document edit stores its snapshot; without one there is no guard to send.
@@ -90,6 +97,34 @@ export function documentOpsForBundle(
   return out;
 }
 
+function importOps(tableId: string, { id, payload }: PendingImport): PlannedOp[] {
+  if (payload.kind !== 'documents') return [];
+  const { documents, idPrefix } = payload;
+  const out: PlannedOp[] = [];
+  for (let at = 0; at < documents.length; at += DOCUMENTS_PER_OP) {
+    out.push({
+      ref: { kind: 'import', tableId, importId: id },
+      op: {
+        kind: 'insertMany',
+        documents: documents.slice(at, at + DOCUMENTS_PER_OP),
+        ...(idPrefix && { firstId: firstImportId(idPrefix, documents.length - at) }),
+      },
+    });
+  }
+  return out;
+}
+
+/**
+ * A collection bundle as the ordered ops `documentsApply` runs, each with the change it applies. An
+ * import is several ops with the same ref, after the empty that may come before it.
+ */
+export function documentOpsForBundle(bundle: TablePendingBundle, originals: Record<string, DocValue>): PlannedOp[] {
+  return [
+    ...changeOps(bundle, originals),
+    ...bundle.imports.flatMap((item) => importOps(bundle.tableId, item)),
+  ];
+}
+
 const SHELL_IDENTIFIER = /^[A-Za-z_][A-Za-z0-9_]*$/;
 
 export function collectionExpr(ns: Namespace): string {
@@ -113,6 +148,29 @@ function topLevelIdText(text: string): string | null {
   return end === -1 ? null : rest.slice(0, end);
 }
 
+/** The first documents, up to the preview limits; one that is too long on its own is cut. */
+function previewDocuments(documents: string[]): string[] {
+  const shown: string[] = [];
+  let room = PREVIEW_CHARS;
+  for (const text of documents.slice(0, PREVIEW_ROWS)) {
+    if (text.length > room) return shown.length > 0 ? shown : [`${text.slice(0, room)}…`];
+    shown.push(text);
+    room -= text.length;
+  }
+  return shown;
+}
+
+const insertManyPreview = (ns: Namespace, shown: string[]) =>
+  `${collectionExpr(ns)}.insertMany([\n${shown.join(',\n')}\n])`;
+
+function importPreview(ns: Namespace, { payload, fileName }: PendingImport): string | null {
+  if (payload.kind !== 'documents') return null;
+  const shown = previewDocuments(payload.documents);
+  const left = payload.documents.length - shown.length;
+  const preview = insertManyPreview(ns, shown);
+  return left > 0 ? `${preview}\n// ${moreFromFile(left, 'document', fileName)}` : preview;
+}
+
 export function documentOpPreview(ns: Namespace, op: DocumentOp): string {
   const coll = collectionExpr(ns);
   switch (op.kind) {
@@ -129,6 +187,8 @@ export function documentOpPreview(ns: Namespace, op: DocumentOp): string {
       return `${coll}.deleteMany({})`;
     case 'drop':
       return `${coll}.drop()`;
+    case 'insertMany':
+      return insertManyPreview(ns, previewDocuments(op.documents));
   }
 }
 
@@ -143,7 +203,11 @@ export function documentChangePreview(
   ref: PendingChangeRef,
   pendingByTable: Record<string, PendingModifications>,
 ): string | null {
-  const ops = documentOpsForBundle(bundle, pendingByTable[bundle.tableId]?.documentOriginals ?? {});
+  if (ref.kind === 'import') {
+    const item = bundle.imports.find((candidate) => candidate.id === ref.importId);
+    return item ? importPreview(namespaceOf(bundle), item) : null;
+  }
+  const ops = changeOps(bundle, pendingByTable[bundle.tableId]?.documentOriginals ?? {});
   const match = ops.find((item) => sameRef(item.ref, ref));
   return match ? documentOpPreview(namespaceOf(bundle), match.op) : null;
 }
@@ -155,11 +219,12 @@ export function documentScriptPreview(
   schemaChanges: readonly StagedSchemaChange[] = [],
 ): string {
   return [
-    ...bundles.flatMap((bundle) =>
-      documentOpsForBundle(bundle, pendingByTable[bundle.tableId]?.documentOriginals ?? {}).map(({ op }) =>
+    ...bundles.flatMap((bundle) => [
+      ...changeOps(bundle, pendingByTable[bundle.tableId]?.documentOriginals ?? {}).map(({ op }) =>
         documentOpPreview(namespaceOf(bundle), op),
       ),
-    ),
+      ...bundle.imports.flatMap((item) => importPreview(namespaceOf(bundle), item) ?? []),
+    ]),
     ...schemaChanges.filter((change) => change.document).map((change) => change.sql),
   ].join('\n');
 }
@@ -201,7 +266,8 @@ function rebasedOriginal(
 
 /**
  * Staging after `documentsApply`: each op that succeeded is removed, the
- * failed one and those never attempted stay. `results` is shorter than
+ * failed one and those never attempted stay. An import also loses what its
+ * failed op inserted, so that a retry does not insert it twice. `results` is shorter than
  * `refs` when apply stopped at a failure. `sent` is staging as apply read it,
  * so edits staged since then stay.
  */
@@ -214,17 +280,26 @@ export function remainingAfterApply(
 ): { pending: PendingModifications; failure: string | null } {
   let next = pending;
   let failure: string | null = null;
+  const inserted = new Map<string, number>();
   results.forEach((result, i) => {
+    const ref = refs[i];
+    if (ref.kind === 'import') {
+      const count = result.affected ?? (result.ok ? DOCUMENTS_PER_OP : 0);
+      inserted.set(ref.importId, (inserted.get(ref.importId) ?? 0) + count);
+    }
     if (!result.ok) {
-      failure ??= applyError(result.error, t);
+      const error = applyError(result.error, t);
+      const unknown = ref.kind === 'import' && result.affected == null;
+      failure ??= unknown ? `${t('document.apply.maybeInserted')} ${error}` : error;
       return;
     }
-    const ref = refs[i];
+    if (ref.kind === 'import') return;
     const part = changePart(sent, ref);
     next = withoutAppliedChanges(next, part);
     if (ref.kind === 'update') next = rebasedOriginal(next, ref, part.updates);
     // An edit of a deleted document can never match again.
     if (ref.kind === 'delete') next = removeChange(next, { ...ref, kind: 'update' });
   });
+  for (const [importId, count] of inserted) next = withoutInsertedDocuments(next, importId, count);
   return { pending: next, failure };
 }

@@ -765,6 +765,8 @@ function InsertVisual({
 }
 
 function ImportVisual({ item }: { item: PendingImport }) {
+  // The sampled documents were inserted before the import failed.
+  if (item.sample.length === 0) return null;
   return (
     <div className="overflow-x-auto">
       <table className="font-mono text-data-sm">

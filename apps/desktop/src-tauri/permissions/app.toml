@@ -43,6 +43,7 @@ commands.allow = [
   "documents_insert",
   "documents_replace",
   "documents_apply",
+  "documents_check",
   "documents_delete",
   "documents_export",
   "document_statement_ranges",

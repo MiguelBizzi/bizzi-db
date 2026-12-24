@@ -2,18 +2,44 @@ import { dialectModule } from '@db/database';
 import { tEn, type T } from '../i18n';
 import type { DatabaseDialect, PendingImport, PendingModifications, QueryExecutionResult } from '../types';
 import { moduleFor, qualify } from './dialectQuote';
+import { objectIdPrefix } from './document/importIds';
 import type { TablePendingBundle } from './pendingChanges';
 import { rowStatementResults } from './statementOutcome';
 
-const PREVIEW_ROWS = 20;
+export const PREVIEW_ROWS = 20;
 /** Twenty rows can hold megabytes of text, and the preview is drawn on screen. */
-const PREVIEW_CHARS = 20_000;
+export const PREVIEW_CHARS = 20_000;
 /** How much of each statement of an import comes back from the server and stays in history. */
 export const IMPORT_ECHO_LIMIT = 2000;
 
 export function stageImport(pending: PendingModifications, item: PendingImport): PendingModifications {
   if (pending.tableAction === 'drop') throw new Error('The table is staged to be dropped.');
-  return { ...pending, imports: [...(pending.imports ?? []), item] };
+  const { payload } = item;
+  const staged =
+    payload.kind === 'documents' && !payload.idPrefix
+      ? { ...item, payload: { ...payload, idPrefix: objectIdPrefix() } }
+      : item;
+  return { ...pending, imports: [...(pending.imports ?? []), staged] };
+}
+
+/** `pending` less the first `count` documents of an import, which leaves staging with its last one. */
+export function withoutInsertedDocuments(
+  pending: PendingModifications,
+  importId: string,
+  count: number,
+): PendingModifications {
+  if (count === 0 || !pending.imports) return pending;
+  return {
+    ...pending,
+    imports: pending.imports.flatMap((item) => {
+      const { payload } = item;
+      if (item.id !== importId || payload.kind !== 'documents') return [item];
+      const documents = payload.documents.slice(count);
+      if (documents.length === 0) return [];
+      const sample = item.sample.slice(count);
+      return [{ ...item, rowCount: documents.length, sample, payload: { ...payload, documents } }];
+    }),
+  };
 }
 
 function importScript(
@@ -72,6 +98,12 @@ function firstRows(statement: string): { sql: string; rows: number } {
   return { sql: `${statement.slice(0, end)};`, rows };
 }
 
+/** What a preview leaves out, as the text of a comment. */
+export function moreFromFile(left: number, noun: string, fileName: string): string {
+  const file = fileName.replace(/[\p{Cc}\p{Zl}\p{Zp}]+/gu, ' ');
+  return `${left.toLocaleString('en-US')} more ${noun}${left === 1 ? '' : 's'} from ${file}`;
+}
+
 /** The first rows of the import and how many follow. Never reads past the first statement. */
 export function importPreviewSql(bundle: TablePendingBundle, item: PendingImport, dialect: DatabaseDialect): string {
   const { payload } = item;
@@ -80,8 +112,7 @@ export function importPreviewSql(bundle: TablePendingBundle, item: PendingImport
   const script = importScript(bundle, [sql], payload.identityInsert, dialect);
   const left = item.rowCount - rows;
   if (left <= 0) return script;
-  const file = item.fileName.replace(/[\p{Cc}\p{Zl}\p{Zp}]+/gu, ' ');
-  return `${script}\n-- ${left.toLocaleString('en-US')} more ${left === 1 ? 'row' : 'rows'} from ${file}`;
+  return `${script}\n-- ${moreFromFile(left, 'row', item.fileName)}`;
 }
 
 const rowChangeCount = (bundle: TablePendingBundle) =>

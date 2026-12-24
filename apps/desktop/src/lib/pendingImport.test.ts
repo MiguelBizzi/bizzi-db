@@ -461,8 +461,8 @@ describe('on a document engine, which has no SQL module', () => {
     expect(countPendingChanges({ [t.id]: pending })).toBe(1);
     expect(previewForChange(bundle, ref, 'MongoDB')).toBe('');
     expect(previewForAll([bundle], 'MongoDB')).toBe('');
-    expect(documentChangePreview(bundle, ref, { [t.id]: pending })).toBeNull();
-    expect(documentScriptPreview([bundle], { [t.id]: pending })).toBe('');
+    expect(documentChangePreview(bundle, ref, { [t.id]: pending })).toContain('insertMany');
+    expect(documentScriptPreview([bundle], { [t.id]: pending })).toContain('insertMany');
     expect(hasPending(removeChange(pending, ref))).toBe(false);
   });
 });

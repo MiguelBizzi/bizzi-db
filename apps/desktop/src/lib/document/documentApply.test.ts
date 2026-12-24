@@ -7,6 +7,7 @@ import type {
   PendingModifications,
 } from '@db/shared';
 import { emptyPending, flattenPending, stageTableAction, type TablePendingBundle } from '../pendingChanges';
+import { stageImport } from '../pendingImport';
 import type { StagedSchemaChange } from '../schemaQueue';
 import { stagedIndexDrop } from './collectionStructure';
 import {
@@ -38,6 +39,16 @@ const deleting = (...ids: string[]): PendingModifications => ({
 });
 
 const dropping = (): PendingModifications => stageTableAction(emptyPending(), 'drop');
+
+const importing = (count: number, pending = emptyPending()): PendingModifications =>
+  stageImport(pending, {
+    id: 'i1',
+    fileName: 'users.json',
+    rowCount: count,
+    columns: [],
+    sample: [],
+    payload: { kind: 'documents', documents: Array.from({ length: count }, (_, n) => `{"n": ${n}}`) },
+  });
 
 function bundles(pending: Record<string, PendingModifications>): TablePendingBundle[] {
   return flattenPending(pending, [], 'shop');
@@ -212,6 +223,74 @@ describe('runDocumentApply', () => {
     const h = harness(pending, () => new Error('network down'));
     await expect(runDocumentApply(bundles(pending), null, h.effects)).rejects.toThrow('network down');
     expect(h.log).toEqual(['settle touched= dropped=']);
+  });
+});
+
+describe('applying an import', () => {
+  const inserted = (ops: DocumentOp[]) =>
+    ops.map((op) => ({ ok: true, affected: op.kind === 'insertMany' ? op.documents.length : 1 }));
+
+  test('applied counts one per import, not one per op', async () => {
+    const pending = { 'shop.users': importing(2500, deleting('1')) };
+    const h = harness(pending, (_ns, ops) => inserted(ops));
+    const result = await runDocumentApply(bundles(pending), null, h.effects);
+    expect(h.calls[0].ops).toHaveLength(4);
+    expect(result).toEqual({ applied: 2, failure: null, dropped: [], unsent: 0 });
+    expect(h.staged['shop.users'].imports).toEqual([]);
+  });
+
+  test('a partly inserted collection is refreshed', async () => {
+    const pending = { 'shop.users': importing(10) };
+    const h = harness(pending, () => [{ ok: false, affected: 4, error: 'boom' }]);
+    const result = await runDocumentApply(bundles(pending), null, h.effects);
+    expect(result).toEqual({ applied: 0, failure: 'boom', dropped: [], unsent: 0 });
+    expect(h.staged['shop.users'].imports?.[0].rowCount).toBe(6);
+    expect(h.log).toEqual(['settle touched=shop.users dropped=']);
+  });
+
+  test('an import that stops in its second op is not applied, but is refreshed', async () => {
+    const pending = { 'shop.users': importing(2500) };
+    const h = harness(pending, () => [{ ok: true, affected: 1000 }, { ok: false, affected: 0, error: 'boom' }]);
+    const result = await runDocumentApply(bundles(pending), null, h.effects);
+    expect(result.applied).toBe(0);
+    expect(h.log).toEqual(['settle touched=shop.users dropped=']);
+  });
+
+  test('refreshes when the number inserted is not known, and not when it is none', async () => {
+    const pending = { 'shop.users': importing(10) };
+    for (const [affected, touched] of [[null, 'shop.users'], [0, '']] as const) {
+      const h = harness(pending, () => [{ ok: false, affected, error: 'boom' }]);
+      await runDocumentApply(bundles(pending), null, h.effects);
+      expect(h.log).toEqual([`settle touched=${touched} dropped=`]);
+    }
+  });
+
+  test('an import never sent counts once', async () => {
+    const pending = { 'shop.users': deleting('1'), 'shop.orders': importing(2500) };
+    let here = true;
+    const h = harness(
+      pending,
+      (_ns, ops) => {
+        here = false;
+        return inserted(ops);
+      },
+      { canSend: () => here },
+    );
+    expect((await runDocumentApply(bundles(pending), null, h.effects)).unsent).toBe(1);
+  });
+
+  test('the rest of a failed import is not reported as unsent', async () => {
+    const pending = { 'shop.users': importing(2500) };
+    let here = true;
+    const h = harness(
+      pending,
+      () => {
+        here = false;
+        return [{ ok: false, affected: null, error: 'boom' }];
+      },
+      { canSend: () => here },
+    );
+    expect((await runDocumentApply(bundles(pending), null, h.effects)).unsent).toBe(0);
   });
 });
 

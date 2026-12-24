@@ -9,13 +9,13 @@ use db_core::{
     QueryErrorCategory, SqlRange, TableFilter, ValidatorKind,
 };
 use futures_util::TryStreamExt;
-use mongodb::bson::{doc, Bson, Document};
+use mongodb::bson::{doc, oid::ObjectId, Bson, Document};
 use mongodb::options::{Collation, FindOptions, IndexOptions};
 use mongodb::results::CollectionType;
 use mongodb::{Client, Collection, IndexModel};
 
 use crate::client::resolve_options;
-use crate::error::{query_error, shell_query_error};
+use crate::error::{inserted_before_failure, query_error, shell_query_error};
 use crate::export::Writer;
 use crate::filter::filter_document;
 use crate::objects;
@@ -259,11 +259,60 @@ fn unmatched_replace_error(stored: Option<Document>, original_text: &str) -> &'s
     }
 }
 
+/// Each text as a document. One without an `_id` gets the ObjectId `first_id`
+/// plus its position, first, as the driver would add its own.
+fn documents_to_insert(texts: &[String], first_id: Option<&str>) -> Result<Vec<Document>, String> {
+    let first_id = first_id
+        .map(|id| ObjectId::parse_str(id).map(|id| id.bytes()))
+        .transpose()
+        .map_err(|e| e.to_string())?;
+    let mut documents = Vec::with_capacity(texts.len());
+    for (i, text) in texts.iter().enumerate() {
+        let document = parse_editable(text)?;
+        let id = first_id.filter(|_| !document.contains_key("_id"));
+        documents.push(match id {
+            Some(mut bytes) => {
+                let counter = u32::from_be_bytes([0, bytes[9], bytes[10], bytes[11]]);
+                let counter = counter.wrapping_add(i as u32).to_be_bytes();
+                bytes[9..].copy_from_slice(&counter[1..]);
+                let mut with_id = doc! { "_id": ObjectId::from_bytes(bytes) };
+                with_id.extend(document);
+                with_id
+            }
+            None => document,
+        });
+    }
+    Ok(documents)
+}
+
 impl MongoSession {
     fn collection(&self, ns: &Namespace) -> Collection<Document> {
         self.client
             .database(&ns.database)
             .collection(&ns.collection)
+    }
+
+    /// Parses every document before it inserts any. The error comes with how many
+    /// were inserted before it, when that is known.
+    async fn insert_many(
+        &self,
+        ns: &Namespace,
+        documents: &[String],
+        first_id: Option<&str>,
+    ) -> Result<u64, (Option<u64>, AdapterError)> {
+        let documents = documents_to_insert(documents, first_id)
+            .map_err(|message| (Some(0), AdapterError::msg(message)))?;
+        self.collection(ns)
+            .insert_many(&documents)
+            .ordered(true)
+            .await
+            .map(|_| documents.len() as u64)
+            .map_err(|err| {
+                (
+                    inserted_before_failure(&err, &documents),
+                    adapter_error(err),
+                )
+            })
     }
 
     /// Unknown counts as a view, which only costs the slower exact count.
@@ -442,6 +491,7 @@ impl DocumentSession for MongoSession {
     ) -> Result<Vec<DocumentOpResult>, AdapterError> {
         let mut results = Vec::with_capacity(ops.len());
         for op in ops {
+            let mut affected_before_failure = None;
             let outcome = match op {
                 DocumentOp::Replace {
                     original,
@@ -455,6 +505,17 @@ impl DocumentSession for MongoSession {
                     .map(|result| Some(result.deleted_count))
                     .map_err(adapter_error),
                 DocumentOp::Drop => self.drop_collection(ns).await.map(|()| None),
+                DocumentOp::InsertMany {
+                    documents,
+                    first_id,
+                } => self
+                    .insert_many(ns, documents, first_id.as_deref())
+                    .await
+                    .map(Some)
+                    .map_err(|(inserted, err)| {
+                        affected_before_failure = inserted;
+                        err
+                    }),
             };
             let failed = outcome.is_err();
             results.push(match outcome {
@@ -465,7 +526,7 @@ impl DocumentSession for MongoSession {
                 },
                 Err(err) => DocumentOpResult {
                     ok: false,
-                    affected: None,
+                    affected: affected_before_failure,
                     error: Some(err.to_string()),
                 },
             });

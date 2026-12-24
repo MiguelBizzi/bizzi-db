@@ -195,6 +195,8 @@ export const document = {
     stagedConflict:
       'The document changed on the server after you edited it. Discard this change, then edit the reloaded document.',
     collectionGone: '{id}: Collection no longer exists. Discard its changes.',
+    maybeInserted:
+      'The insert stopped without saying how many documents were saved, so some may already be stored. Check the collection before retrying.',
   },
   complete: {
     snippet: 'snippet',

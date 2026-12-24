@@ -288,7 +288,8 @@ export interface PendingRowDelete {
 
 export type ImportPayload =
   | { kind: 'sql'; statements: string[]; identityInsert: boolean }
-  | { kind: 'documents'; documents: string[] };
+  /** `idPrefix` is an ObjectId without its counter, for the documents that have no `_id`. */
+  | { kind: 'documents'; documents: string[]; idPrefix?: string };
 
 /** A checked file waiting in Pending Changes. `payload` holds every row; `sample` only the first ones. */
 export interface PendingImport {
@@ -633,10 +634,13 @@ export type DocumentOp =
   | { kind: 'replace'; original: string; replacement: string }
   | { kind: 'delete'; ids: string[] }
   | { kind: 'deleteAll' }
-  | { kind: 'drop' };
+  | { kind: 'drop' }
+  /** Document i gets the ObjectId `firstId` + i when it has no `_id`; without `firstId` the driver picks one. */
+  | { kind: 'insertMany'; documents: string[]; firstId?: string };
 
 export interface DocumentOpResult {
   ok: boolean;
+  /** For a failed `insertMany`, the documents inserted before the failure; absent when that is not known. */
   affected?: number | null;
   error?: string | null;
 }

@@ -53,6 +53,13 @@ describe('PendingChangesDrawer', () => {
     );
   });
 
+  test('an import whose sampled rows were inserted shows no empty table', () => {
+    const pending = emptyAndImport({ kind: 'documents', documents: ['{}'] });
+    expect(render('MongoDB', pending)).toContain('<table');
+    pending['shop.users'].imports![0].sample = [];
+    expect(render('MongoDB', pending)).not.toContain('<table');
+  });
+
   test('an import beside a staged empty waits for Approve all', () => {
     const statements = ["INSERT INTO t (a) VALUES\n('x');"];
     const html = render('MySQL', emptyAndImport({ kind: 'sql', statements, identityInsert: false }));
