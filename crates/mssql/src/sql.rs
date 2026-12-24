@@ -109,7 +109,25 @@ impl SqlDialect for TSqlSql {
     }
 
     fn quote_literal(&self, value: &str) -> String {
-        format!("N'{}'", value.replace('\'', "''"))
+        // SQL Server drops a backslash that ends a line inside a literal, along with a following
+        // LF or CRLF but not a bare CR. Doubling what it drops leaves one of each.
+        let mut literal = String::from("N'");
+        let mut rest = value;
+        while let Some(at) = rest.find('\\') {
+            literal.push_str(&rest[..=at].replace('\'', "''"));
+            rest = &rest[at + 1..];
+            let eol = ["\r\n", "\n"].into_iter().find(|eol| rest.starts_with(eol));
+            if eol.is_some() || rest.starts_with('\r') {
+                let eol = eol.unwrap_or_default();
+                literal.push('\\');
+                literal.push_str(eol);
+                literal.push_str(eol);
+                rest = &rest[eol.len()..];
+            }
+        }
+        literal.push_str(&rest.replace('\'', "''"));
+        literal.push('\'');
+        literal
     }
 }
 
@@ -855,5 +873,15 @@ mod tests {
         assert_eq!(TSqlSql.quote_ident("a]b"), "[a]]b]");
         assert_eq!(TSqlSql.quote_ident("order"), "[order]");
         assert_eq!(TSqlSql.quote_literal("it's"), "N'it''s'");
+        for (value, literal) in [
+            ("C:\\temp", "N'C:\\temp'"),
+            ("a\\\nb", "N'a\\\\\n\nb'"),
+            ("a\\\r\nb", "N'a\\\\\r\n\r\nb'"),
+            ("a\\\rb", "N'a\\\\\rb'"),
+            ("a\\\r\r\n", "N'a\\\\\r\r\n'"),
+            ("a\\\\\n", "N'a\\\\\\\n\n'"),
+        ] {
+            assert_eq!(TSqlSql.quote_literal(value), literal, "{value:?}");
+        }
     }
 }

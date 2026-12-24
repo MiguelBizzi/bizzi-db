@@ -1,6 +1,6 @@
 use db_core::conformance::{assert_session, ConformanceSeed};
-use db_core::{Adapter, ConnectConfig, DatabaseDialect, Session, SslMode};
-use db_mssql::MssqlAdapter;
+use db_core::{Adapter, ConnectConfig, DatabaseDialect, Session, SqlDialect, SslMode};
+use db_mssql::{MssqlAdapter, TSqlSql};
 
 async fn schema_lock() -> tokio::sync::MutexGuard<'static, ()> {
     static LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
@@ -523,7 +523,7 @@ async fn import_script_round_trips() {
                 Some(r#"<0.001500>"#),
                 Some(r#"<1>"#),
                 Some(r#"<2026-03-04 05:06:07.123>"#),
-                Some("<O'Brien\\ said; \\\nGO\nnext \\\r\nlast\\>"),
+                Some("<O'Brien\\ said; \\\nGO\nnext \\\r\ncr \\\rtwo \\\\\rrun \\\r\r\nbare\\\r mid \\\r\r\nlast\\\r\n>"),
                 Some(r#"<\x41>"#),
                 Some(r#"<{"a": "O'Brien\\", "n": 9007199254740993}>"#),
                 Some(r#"<0xDEADBEEF>"#),
@@ -560,6 +560,46 @@ async fn import_script_round_trips() {
             for ((column, got), want) in columns.iter().zip(row).zip(expected) {
                 assert_eq!(got.as_deref(), *want, "{column} {setting}");
             }
+        }
+    }
+}
+
+#[tokio::test]
+#[ignore = "requires local SQL Server (bun run db:up)"]
+async fn quoted_literals_keep_every_backslash_and_line_break() {
+    let session = connect(None).await;
+    let mut values = vec![String::new()];
+    let mut longest = values.clone();
+    for _ in 0..5 {
+        longest = longest
+            .iter()
+            .flat_map(|value| ["\\", "\r", "\n", "a"].map(|next| format!("{value}{next}")))
+            .collect();
+        values.extend(longest.clone());
+    }
+    for batch in values.chunks(200) {
+        let columns: Vec<String> = batch
+            .iter()
+            .enumerate()
+            .map(|(i, value)| {
+                let literal = TSqlSql.quote_literal(value);
+                format!("CONVERT(varchar(max), CONVERT(varbinary(max), {literal}), 2) AS c{i}")
+            })
+            .collect();
+        let results = session
+            .execute(&format!("SELECT {}", columns.join(", ")), None)
+            .await
+            .expect("select");
+        assert!(results[0].error.is_none(), "{:?}", results[0].error);
+        let row = &results[0].rows.as_ref().expect("rows")[0];
+        for (i, value) in batch.iter().enumerate() {
+            let utf16: String = value
+                .encode_utf16()
+                .flat_map(u16::to_le_bytes)
+                .map(|byte| format!("{byte:02X}"))
+                .collect();
+            let stored = &row[format!("c{i}")];
+            assert_eq!(stored.to_string().trim_matches('"'), utf16, "{value:?}");
         }
     }
 }

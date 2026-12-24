@@ -5,14 +5,6 @@ import type { InsertValue } from './convertCell';
 export const ROWS_PER_INSERT = 500;
 export const CHARS_PER_INSERT = 1_000_000;
 
-/** Doubling a backslash and its line break leaves one of each on a dialect that reads them as a continuation. */
-function textLiteral(dialect: DatabaseDialect, text: string): string {
-  const { capabilities, quoteLiteral } = moduleFor(dialect);
-  return quoteLiteral(
-    capabilities.backslashContinuation ? text.replace(/\\(\r?\n)/g, '\\\\$1$1') : text
-  );
-}
-
 function literal(dialect: DatabaseDialect, value: InsertValue): string {
   switch (value.k) {
     case 'default':
@@ -22,7 +14,7 @@ function literal(dialect: DatabaseDialect, value: InsertValue): string {
     case 'bool':
       return moduleFor(dialect).booleanLiteral(value.v);
     case 'text':
-      return textLiteral(dialect, value.v);
+      return moduleFor(dialect).quoteLiteral(value.v);
     case 'hex':
       return moduleFor(dialect).byteaLiteral(value.v);
     case 'bits':

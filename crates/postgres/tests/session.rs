@@ -949,7 +949,7 @@ async fn import_script_round_trips() {
             Some(r#"<0.001500>"#),
             Some(r#"<true>"#),
             Some(r#"<2026-03-04 05:06:07.123>"#),
-            Some("<O'Brien\\ said; \\\nGO\nnext \\\r\nlast\\>"),
+            Some("<O'Brien\\ said; \\\nGO\nnext \\\r\ncr \\\rtwo \\\\\rrun \\\r\r\nbare\\\r mid \\\r\r\nlast\\\r\n>"),
             Some(r#"<\x41>"#),
             Some(r#"<{"a": "O'Brien\\", "n": 9007199254740993}>"#),
             Some(r#"<\xdeadbeef>"#),

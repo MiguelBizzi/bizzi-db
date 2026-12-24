@@ -23,7 +23,7 @@ export const UPCOMING: UpcomingEntry | null = {
     },
     {
       "kind": "fixed",
-      "text": "Adding a SQL Server row with your own identity value now says 1 row inserted."
+      "text": "SQL Server keeps backslashes at line ends and counts a row added with your own identity value."
     },
     {
       "kind": "fixed",

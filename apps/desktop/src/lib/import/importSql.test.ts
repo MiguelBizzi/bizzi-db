@@ -54,13 +54,6 @@ describe('InsertScriptBuilder', () => {
     expect(only('SQLServer', value)).toBe("(N'O''Brien\\');");
   });
 
-  // SQL Server drops a backslash that ends a line inside a literal, along with the line break.
-  test('keeps a backslash that ends a line', () => {
-    expect(only('SQLServer', text('a\\\nb\\\r\nc'))).toBe("(N'a\\\\\n\nb\\\\\r\n\r\nc');");
-    expect(only('PostgreSQL', text('a\\\nb'))).toBe("('a\\\nb');");
-    expect(only('MySQL', text('a\\\nb'))).toBe("('a\\\\\nb');");
-  });
-
   test('text that looks like hex stays text', () => {
     expect(only('PostgreSQL', text('\\x41'))).toBe("('\\x41');");
     expect(only('MySQL', text('\\x41'))).toBe("('\\\\x41');");
@@ -75,11 +68,12 @@ describe('InsertScriptBuilder', () => {
       { k: 'null' },
       { k: 'default' },
     ];
-    const values = (dialect: DatabaseDialect) =>
-      build(dialect, [row], ['a', 'b', 'c', 'd', 'e']).statements[0].split('VALUES\n')[1];
+    const values = (dialect: DatabaseDialect, cells = row) =>
+      build(dialect, [cells], cells.map((_, i) => `c${i}`)).statements[0].split('VALUES\n')[1];
     expect(values('PostgreSQL')).toBe("('\\xDEAD', B'101', TRUE, NULL, DEFAULT);");
     expect(values('MySQL')).toBe("(X'DEAD', B'101', TRUE, NULL, DEFAULT);");
-    expect(values('SQLServer')).toBe("(0xDEAD, B'101', 1, NULL, DEFAULT);");
+    // SQL Server has no bit strings: its `bit` is a boolean.
+    expect(values('SQLServer', row.filter((value) => value.k !== 'bits'))).toBe('(0xDEAD, 1, NULL, DEFAULT);');
   });
 
   test('1,001 rows make 3 statements', () => {
@@ -130,7 +124,8 @@ type Field = {
 
 const MISSING: ImportCell = { missing: true };
 const ODD = 'it\'s "odd" name';
-const NAME = 'O\'Brien\\ said; \\\nGO\nnext \\\r\nlast\\';
+const NAME =
+  'O\'Brien\\ said; \\\nGO\nnext \\\r\ncr \\\rtwo \\\\\rrun \\\r\r\nbare\\\r mid \\\r\r\nlast\\\r\n';
 const DOC = { json: '{"a": "O\'Brien\\\\", "n": 9007199254740993}' };
 
 const field = (name: string, type: string, first: ImportCell, rest: Partial<Field> = {}): Field => ({
