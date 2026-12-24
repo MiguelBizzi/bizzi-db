@@ -380,6 +380,7 @@ describe('Advanced', () => {
     // The Themes screen draws colors to preview them, which is no use to the rest of the app.
     const SKIPPED = /\.test(ing)?\.tsx?$|^lib\/appearance\/|^locales\/|^components\/Settings\/themes\//;
     const code = readdirSync(SRC, { recursive: true, encoding: 'utf8' })
+      .map((file) => file.replaceAll('\\', '/'))
       .filter((file) => /\.tsx?$/.test(file) && !SKIPPED.test(file))
       .map((file) => readFileSync(join(SRC, file), 'utf8'));
     // Without the lines that only declare a color or name it for Tailwind.
