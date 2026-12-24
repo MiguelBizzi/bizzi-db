@@ -13,7 +13,7 @@ import { useI18n } from '../../i18n';
 import { fade } from '../../lib/motion';
 import { escapeSteps, isSettingsDismissKey } from '../../lib/settings/dismiss';
 import { EscapeStepsContext } from '../../lib/settings/escapeStep';
-import { adjacentSection, groupedSections, sectionStep, type SettingsSectionId } from '../../lib/settings/sections';
+import { adjacentSection, groupedSections, sectionItemToFocus, sectionStep, type SettingsSectionId } from '../../lib/settings/sections';
 import { OverlayPresence } from '../ui/OverlayPresence';
 
 const ICONS: Record<SettingsSectionId, LucideIcon> = {
@@ -53,9 +53,14 @@ function SettingsPageBody({
   useLayoutEffect(() => {
     // The theme editor takes the focus itself when Settings opens on it.
     if (!overlayOpen && !page.current?.contains(document.activeElement)) itemRefs.current[section]?.focus({ preventScroll: true });
-    // Only when the page opens; later section changes come from an item that has the focus.
+    // Only when the page opens.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // A menu command can change the section while the focus is on the item of another one.
+  useLayoutEffect(() => {
+    sectionItemToFocus(itemRefs.current, section, document.activeElement)?.focus({ preventScroll: true });
+  }, [section]);
 
   useEffect(() => {
     if (!isPresent || overlayOpen) return;

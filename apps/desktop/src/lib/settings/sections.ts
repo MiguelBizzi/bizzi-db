@@ -34,3 +34,14 @@ export function sectionStep(key: string): 1 | -1 | null {
   if (key === 'ArrowUp') return -1;
   return null;
 }
+
+/** The current section's sidebar item, when the focus is on the item of another section. */
+export function sectionItemToFocus<T>(
+  items: Partial<Record<SettingsSectionId, T | null>>,
+  section: SettingsSectionId,
+  focused: unknown
+): T | null {
+  const item = items[section] ?? null;
+  const onAnotherItem = focused !== null && focused !== item && Object.values(items).includes(focused as T);
+  return onAnotherItem ? item : null;
+}

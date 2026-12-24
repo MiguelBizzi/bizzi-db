@@ -137,9 +137,9 @@ export function Select<T extends string>({
     scrollList(scrollTopToReveal(row, { scrollTop: listRef.current.scrollTop, viewportHeight, rowHeight }));
   };
 
+  const focusTarget = () => menuFocusTarget(buttonRef.current, inCell)?.focus({ preventScroll: true });
   const returnFocus = () => {
-    if (!menuRef.current?.contains(document.activeElement)) return;
-    menuFocusTarget(buttonRef.current, inCell)?.focus({ preventScroll: true });
+    if (menuRef.current?.contains(document.activeElement)) focusTarget();
   };
   // The focus moves first, so that a parent that moves it too has the last word.
   const close = () => {
@@ -311,6 +311,10 @@ export function Select<T extends string>({
               <input
                 ref={focusOnMount}
                 type="search"
+                autoComplete="off"
+                autoCorrect="off"
+                autoCapitalize="off"
+                spellCheck={false}
                 role="combobox"
                 aria-label={t('ui.select.searchPlaceholder')}
                 aria-autocomplete="list"
@@ -376,7 +380,8 @@ export function Select<T extends string>({
                     aria-posinset={windowed ? row.index + 1 : undefined}
                     title={option.fontFamily && option.label}
                     onClick={() => {
-                      if (longList || inCell) returnFocus();
+                      // WebKit does not focus a clicked button, so the focus may be outside the menu by now.
+                      if (longList || inCell) focusTarget();
                       choose(option);
                     }}
                     className={`w-full px-3 min-w-0 flex items-center gap-2 text-left text-xs transition-colors ${

@@ -1,5 +1,6 @@
 mod crash_log;
 mod documents;
+mod first_show;
 mod fonts;
 mod platform;
 mod ssh_tunnel;
@@ -41,7 +42,7 @@ use documents::{
 };
 use fonts::system_fonts_list;
 use ssh_tunnel::SshTunnel;
-use tauri::{AppHandle, Manager, State};
+use tauri::{webview::PageLoadEvent, AppHandle, Manager, State};
 use uuid::Uuid;
 
 type AppSecrets = DualSecretStore<KeychainSecrets, FileSecrets>;
@@ -1001,6 +1002,12 @@ pub fn run() {
         );
 
     builder
+        .manage(first_show::FirstShow::default())
+        .on_page_load(|webview, payload| {
+            if webview.label() == "main" && payload.event() == PageLoadEvent::Finished {
+                first_show::show_main_window(webview.app_handle());
+            }
+        })
         .setup(|app| {
             crash_log::install(app.handle());
             let path = db_path(app.handle())?;
@@ -1020,6 +1027,7 @@ pub fn run() {
             if let Some(window) = app.get_webview_window("main") {
                 macos::install(&window);
             }
+            first_show::show_main_window_after_delay(app.handle().clone());
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![

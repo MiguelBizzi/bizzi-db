@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { SETTINGS_SECTIONS, adjacentSection, groupedSections, sectionStep } from './sections';
+import { SETTINGS_SECTIONS, adjacentSection, groupedSections, sectionItemToFocus, sectionStep } from './sections';
 
 describe('settings sections', () => {
   test('ids are unique', () => {
@@ -38,5 +38,24 @@ describe('settings sections', () => {
     expect(sectionStep('ArrowUp')).toBe(-1);
     expect(sectionStep('ArrowRight')).toBeNull();
     expect(sectionStep('Enter')).toBeNull();
+  });
+});
+
+describe('sectionItemToFocus', () => {
+  const themes = { name: 'themes' };
+  const updates = { name: 'updates' };
+  const items = { themes, updates, language: null };
+
+  test('is the current item while the focus is on another one', () => {
+    expect(sectionItemToFocus(items, 'themes', updates)).toBe(themes);
+  });
+
+  test('is nothing when the current item has the focus', () => {
+    expect(sectionItemToFocus(items, 'themes', themes)).toBeNull();
+  });
+
+  test('is nothing when the focus is outside the sidebar items', () => {
+    expect(sectionItemToFocus(items, 'themes', { name: 'theme editor' })).toBeNull();
+    expect(sectionItemToFocus(items, 'themes', null)).toBeNull();
   });
 });
