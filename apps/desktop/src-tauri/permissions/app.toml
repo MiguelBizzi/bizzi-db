@@ -53,6 +53,10 @@ commands.allow = [
   "collection_drop",
   "collection_index_create",
   "collection_index_drop",
+  "import_pick_file",
+  "import_parse",
+  "import_rows",
+  "import_release",
   "log_client_error",
   "main_window_show"
 ]

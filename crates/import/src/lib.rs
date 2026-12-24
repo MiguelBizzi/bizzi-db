@@ -6,6 +6,7 @@ use serde::{Deserialize, Serialize};
 
 pub const MAX_IMPORT_BYTES: usize = 50 * 1024 * 1024;
 pub const MAX_IMPORT_ROWS: usize = 100_000;
+pub const MAX_IMPORT_COLUMNS: usize = 4096;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -53,6 +54,7 @@ pub enum ImportErrorCode {
     Empty,
     TooLarge,
     TooManyRows,
+    TooManyColumns,
     Unreadable,
     UnclosedQuote,
     Syntax,

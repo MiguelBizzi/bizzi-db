@@ -65,6 +65,7 @@ export const RUST_MESSAGES: Record<string, RustKey> = {
   'No database is selected. Run use <database> first.': 'errors.rust.noDatabaseSelected',
   'A filter needs a field name.': 'errors.rust.filterNeedsField',
   'This database has no project overview': 'errors.rust.noProjectOverview',
+  'The import file is no longer open': 'errors.rust.importFileClosed',
   'No user has exactly this email or phone, and looking for it inside longer ones took too long, so the search was stopped. Type the whole email, phone or ID.':
     'errors.rust.userSearchTooSlow',
   'Connected ({version})': 'errors.rust.connected',

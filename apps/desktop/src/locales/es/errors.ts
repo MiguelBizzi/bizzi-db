@@ -87,6 +87,7 @@ export const errors = {
     userSearchTooSlow:
       'Ningún usuario tiene exactamente este correo o teléfono, y buscarlo dentro de otros tardó demasiado, así que la búsqueda se detuvo. Escribe el correo, teléfono o ID completo.',
     noProjectOverview: 'Esta base de datos no tiene un resumen del proyecto',
+    importFileClosed: 'El archivo de importación ya no está abierto',
     ipv6Hint:
       'Es posible que este host solo sea accesible por IPv6. Si tu red no tiene IPv6, usa la cadena del pooler de sesión desde Connect en el panel de Supabase.',
   },

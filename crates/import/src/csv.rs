@@ -3,7 +3,10 @@ use std::{
     collections::{HashMap, HashSet},
 };
 
-use crate::{ImportCell, ImportError, ImportErrorCode, ImportOptions, ImportRow, MAX_IMPORT_ROWS};
+use crate::{
+    ImportCell, ImportError, ImportErrorCode, ImportOptions, ImportRow, MAX_IMPORT_COLUMNS,
+    MAX_IMPORT_ROWS,
+};
 
 const CANDIDATES: [u8; 4] = *b",;\t|";
 const DETECTION_RECORDS: usize = 20;
@@ -221,7 +224,14 @@ pub(crate) fn parse(
     let first = scanner
         .next()
         .ok_or(ImportError::from(ImportErrorCode::Empty))??;
-    let first_fields = fields(&text[first.start..first.end], delimiter);
+    let first_record = &text[first.start..first.end];
+    if fields(first_record, delimiter)
+        .nth(MAX_IMPORT_COLUMNS)
+        .is_some()
+    {
+        return Err(ImportErrorCode::TooManyColumns.into());
+    }
+    let first_fields = fields(first_record, delimiter);
     let mut records = Vec::new();
     let columns = if options.has_header {
         unique_names(first_fields.map(Cow::into_owned))
@@ -282,7 +292,7 @@ impl CsvRecords {
 mod tests {
     use crate::{
         ImportCell, ImportError, ImportErrorCode, ImportFormat, ImportOptions, ParsedImport,
-        MAX_IMPORT_BYTES, MAX_IMPORT_ROWS,
+        MAX_IMPORT_BYTES, MAX_IMPORT_COLUMNS, MAX_IMPORT_ROWS,
     };
 
     const HEADER: ImportOptions = ImportOptions {
@@ -451,6 +461,21 @@ mod tests {
             error(format!("{full}1\n").as_bytes()).code,
             ImportErrorCode::TooManyRows
         );
+    }
+
+    #[test]
+    fn column_limit() {
+        let header = |count: usize| vec!["a"; count].join(",");
+        let full = format!("{}\n1", header(MAX_IMPORT_COLUMNS));
+        assert_eq!(parse(&full).summary.columns.len(), MAX_IMPORT_COLUMNS);
+        let over = format!("{}\n1", header(MAX_IMPORT_COLUMNS + 1));
+        assert_eq!(error(over.as_bytes()).code, ImportErrorCode::TooManyColumns);
+        let options = ImportOptions {
+            has_header: false,
+            ..HEADER
+        };
+        let result = ParsedImport::parse("a.csv", over.as_bytes(), &options);
+        assert_eq!(result.err().unwrap().code, ImportErrorCode::TooManyColumns);
     }
 
     #[test]

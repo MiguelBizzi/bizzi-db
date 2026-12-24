@@ -6,7 +6,9 @@ use serde::{
 };
 use serde_json::value::RawValue;
 
-use crate::{ImportCell, ImportError, ImportErrorCode, ImportRow, MAX_IMPORT_ROWS};
+use crate::{
+    ImportCell, ImportError, ImportErrorCode, ImportRow, MAX_IMPORT_COLUMNS, MAX_IMPORT_ROWS,
+};
 
 struct Record {
     range: Range<usize>,
@@ -111,6 +113,9 @@ impl<'a> Collector<'a> {
                 serde_json::from_str::<String>(value.get()).map_err(invalid)?;
             }
             if !self.parsed.columns.contains_key(&name) {
+                if self.columns.len() == MAX_IMPORT_COLUMNS {
+                    return Err(ImportErrorCode::TooManyColumns.into());
+                }
                 self.parsed.columns.insert(name.clone(), self.columns.len());
                 self.columns.push(name);
             }
@@ -189,7 +194,7 @@ impl JsonRecords {
 mod tests {
     use crate::{
         ImportCell, ImportError, ImportErrorCode, ImportFormat, ImportOptions, ParsedImport,
-        MAX_IMPORT_ROWS,
+        MAX_IMPORT_COLUMNS, MAX_IMPORT_ROWS,
     };
 
     const DETECT: ImportOptions = ImportOptions {
@@ -386,6 +391,18 @@ mod tests {
         );
         let array = format!("[{}{{}}]", "{},".repeat(MAX_IMPORT_ROWS));
         assert_eq!(error(&array).code, ImportErrorCode::TooManyRows);
+    }
+
+    #[test]
+    fn column_limit_counts_the_union_of_keys() {
+        let lines =
+            |count: usize| -> String { (0..count).map(|n| format!("{{\"k{n}\":1}}\n")).collect() };
+        let parsed = parse(&lines(MAX_IMPORT_COLUMNS));
+        assert_eq!(parsed.summary.columns.len(), MAX_IMPORT_COLUMNS);
+        assert_eq!(
+            error(&lines(MAX_IMPORT_COLUMNS + 1)).code,
+            ImportErrorCode::TooManyColumns
+        );
     }
 
     #[test]

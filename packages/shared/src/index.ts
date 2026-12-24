@@ -699,3 +699,65 @@ export interface DocumentExportRequest {
   filters?: FilterClause[];
   filterTypes?: Record<string, string[]>;
 }
+
+export type ImportFormat = 'csv' | 'json';
+
+export type ImportEncoding = 'utf-8' | 'utf-16le' | 'utf-16be' | 'windows-1252';
+
+export interface ImportFileInfo {
+  id: string;
+  name: string;
+  sizeBytes: number;
+}
+
+/** `null` means detect from the file. */
+export interface ImportOptions {
+  format: ImportFormat | null;
+  encoding: ImportEncoding | null;
+  delimiter: string | null;
+  hasHeader: boolean;
+}
+
+export interface ImportSummary {
+  format: ImportFormat;
+  encoding: ImportEncoding;
+  delimiter: string | null;
+  columns: string[];
+  rowCount: number;
+  replacedCharacters: boolean;
+}
+
+export type ImportErrorCode =
+  | 'empty'
+  | 'tooLarge'
+  | 'tooManyRows'
+  | 'tooManyColumns'
+  | 'unreadable'
+  | 'unclosedQuote'
+  | 'syntax'
+  | 'notObject';
+
+export interface ImportParseResult {
+  summary?: ImportSummary;
+  error?: { code: ImportErrorCode; line?: number };
+}
+
+/** `missing` means the record has no value for that column, unlike `null`. */
+export type ImportCell = null | boolean | string | { json: string } | { missing: true };
+
+export interface ImportRow {
+  line: number;
+  cells: ImportCell[];
+  /** The record's own text, for JSON files. */
+  raw?: string;
+  extraCells: boolean;
+}
+
+/** `x` and `y` are CSS pixels. Only a `drop` has a `file` (the first one) and a `fileCount`. */
+export interface ImportDragEvent {
+  phase: 'over' | 'leave' | 'drop';
+  x: number;
+  y: number;
+  file?: ImportFileInfo;
+  fileCount: number;
+}

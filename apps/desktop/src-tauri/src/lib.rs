@@ -2,6 +2,7 @@ mod crash_log;
 mod documents;
 mod first_show;
 mod fonts;
+mod import;
 mod platform;
 mod ssh_tunnel;
 mod update_channel;
@@ -41,6 +42,7 @@ use documents::{
     documents_insert, documents_replace, documents_run, documents_sample_fields,
 };
 use fonts::system_fonts_list;
+use import::{import_parse, import_pick_file, import_release, import_rows, ImportStore};
 use ssh_tunnel::SshTunnel;
 use tauri::{AppHandle, Manager, State};
 use uuid::Uuid;
@@ -1008,6 +1010,8 @@ pub fn run() {
 
     builder
         .manage(first_show::FirstShow::default())
+        .manage(ImportStore::default())
+        .on_window_event(import::on_window_event)
         .setup(|app| {
             crash_log::install(app.handle());
             let path = db_path(app.handle())?;
@@ -1083,7 +1087,11 @@ pub fn run() {
             collection_set_validator,
             collection_drop,
             collection_index_create,
-            collection_index_drop
+            collection_index_drop,
+            import_pick_file,
+            import_parse,
+            import_rows,
+            import_release
         ])
         .build(tauri::generate_context!())
         .expect("error while building tauri application")
