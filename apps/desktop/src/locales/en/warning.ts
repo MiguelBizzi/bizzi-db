@@ -1,0 +1,16 @@
+export const warning = {
+  title: 'Run this on production?',
+  updateAll: 'UPDATE without WHERE can change every row.',
+  deleteAll: 'DELETE without WHERE can remove every row.',
+  updateAllDocuments: 'An empty filter changes every document.',
+  deleteAllDocuments: 'An empty filter removes every document.',
+  truncate: 'TRUNCATE removes every row.',
+  drop: 'DROP permanently deletes {name}.',
+  dropUnnamed: 'This DROP cannot be undone.',
+  destructiveAlter: 'This ALTER can lose data.',
+  mayHaveMore: 'Only the first {count} commands are listed. There may be more.',
+  code: 'Commands that need attention',
+  run: 'Run anyway',
+  turnOff: 'You can turn this warning off in <link>Settings > Security</link>.',
+  connectionChanged: 'The connection changed, so nothing was run.',
+} as const;

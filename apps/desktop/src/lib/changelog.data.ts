@@ -10,6 +10,10 @@ export const UPCOMING: UpcomingEntry | null = {
       "text": "Browse, search and edit JSON as a tree, on every database (⌘⇧J / Ctrl+Shift+J)."
     },
     {
+      "kind": "new",
+      "text": "Production connections warn before DROP, TRUNCATE, and UPDATE or DELETE without WHERE."
+    },
+    {
       "kind": "fixed",
       "text": "JSON columns on PostgreSQL and Supabase now open in the JSON editor."
     },
@@ -20,10 +24,6 @@ export const UPCOMING: UpcomingEntry | null = {
     {
       "kind": "fixed",
       "text": "Query columns that share a name now each show, copy and export their own value."
-    },
-    {
-      "kind": "fixed",
-      "text": "Adding a SQL Server row with your own identity value now says 1 row inserted."
     },
     {
       "kind": "fixed",

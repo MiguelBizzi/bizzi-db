@@ -65,7 +65,7 @@ pub fn plan<'a>(database: &str, script: &'a str) -> Vec<Statement<'a>> {
 }
 
 /// Maps increasing UTF-16 offsets to byte offsets in one pass.
-struct Utf16ToBytes<'a> {
+pub(crate) struct Utf16ToBytes<'a> {
     chars: std::str::CharIndices<'a>,
     len: usize,
     units: usize,
@@ -73,7 +73,7 @@ struct Utf16ToBytes<'a> {
 }
 
 impl<'a> Utf16ToBytes<'a> {
-    fn new(text: &'a str) -> Self {
+    pub(crate) fn new(text: &'a str) -> Self {
         Utf16ToBytes {
             chars: text.char_indices(),
             len: text.len(),
@@ -82,7 +82,7 @@ impl<'a> Utf16ToBytes<'a> {
         }
     }
 
-    fn at(&mut self, units: usize) -> usize {
+    pub(crate) fn at(&mut self, units: usize) -> usize {
         while self.units < units {
             match self.chars.next() {
                 Some((_, c)) => {

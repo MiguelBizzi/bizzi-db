@@ -101,6 +101,18 @@ describe('catalogIssues', () => {
     expect(catalogIssues(set)).toEqual([]);
   });
 
+  test('ignores the SQL keyword DELETE written in capitals', () => {
+    const set = catalogs({ a: 'DELETE without WHERE' }, { a: 'DELETE sem WHERE' }, { a: 'DELETE sin WHERE' });
+    expect(catalogIssues(set)).toEqual([]);
+  });
+
+  test('still flags deletar next to the DELETE keyword, in any case', () => {
+    for (const text of ['Deletar linha', 'DELETAR LINHA', 'DELETE vai DELETAR tudo']) {
+      const issues = issuesFor(catalogs({ a: 'Remove' }, { a: text }, { a: 'Eliminar' }), 'pt-BR');
+      expect(issues.map((issue) => issue.kind)).toEqual(['forbidden']);
+    }
+  });
+
   test('applies each locale its own forbidden list', () => {
     const issues = issuesFor(catalogs({ a: 'Computer' }, { a: 'Computador' }, { a: 'Ordenador' }), 'es');
     expect(issues).toHaveLength(1);

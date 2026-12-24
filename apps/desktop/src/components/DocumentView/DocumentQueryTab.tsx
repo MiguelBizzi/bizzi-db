@@ -23,6 +23,7 @@ import {
   readResultsFraction,
   writeResultsFraction,
 } from '../../lib/sqlEditorLayout';
+import { useConfirmRun, type ConfirmRun } from '../../lib/useConfirmRun';
 import { SaveQueryModal } from '../SqlEditor/SaveQueryModal';
 import { Select } from '../ui/Select';
 import { SplitHandle } from '../ui/SplitHandle';
@@ -47,6 +48,8 @@ interface DocumentQueryTabProps {
   profileDatabase: string;
   collections: CollectionSchema[];
   savedQueries: SavedQuery[];
+  /** Asked before text the user wrote runs; `false` means they cancelled. */
+  confirmRun: ConfirmRun;
   /** Results live in the app so they survive this component unmounting. */
   state: DocumentQueryState;
   onStateChange: (state: DocumentQueryState) => void;
@@ -64,6 +67,7 @@ export function DocumentQueryTab({
   profileDatabase,
   collections,
   savedQueries,
+  confirmRun,
   state,
   onStateChange,
   onExecuted,
@@ -128,6 +132,7 @@ export function DocumentQueryTab({
   // run may publish its result or clear `isRunning`.
   const runningRef = useRef(false);
   const runIdRef = useRef(0);
+  const confirm = useConfirmRun(confirmRun);
   const handleRunRequest = async ({ mode, doc, selection }: DocumentRunRequest) => {
     if (runningRef.current) return;
     runningRef.current = true;
@@ -152,7 +157,7 @@ export function DocumentQueryTab({
         }
       }
       const target = documentRunTarget({ doc, selection, ranges, mode });
-      if (!target) return;
+      if (!target || !(await confirm(target.text))) return;
       ran = true;
       try {
         const results = await documentsRun(connectionId, database, target.text, DEFAULT_DOCUMENT_PAGE_SIZE, true);

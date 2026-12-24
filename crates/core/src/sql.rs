@@ -1,3 +1,4 @@
+use crate::risk::{statement_risks, SqlFamily, StatementRisk};
 use crate::types::HistoryQueryType;
 use serde::{Deserialize, Serialize};
 
@@ -281,7 +282,7 @@ fn push_range(ranges: &mut Vec<(usize, usize)>, chars: &[char], start: usize, en
     }
 }
 
-fn dollar_tag_len(chars: &[char]) -> Option<usize> {
+pub(crate) fn dollar_tag_len(chars: &[char]) -> Option<usize> {
     if chars.first() != Some(&'$') {
         return None;
     }
@@ -304,6 +305,7 @@ fn dollar_tag_len(chars: &[char]) -> Option<usize> {
 /// The free functions in this module are the PostgreSQL implementation.
 /// `PostgresSql` forwards to them so existing callers stay source-compatible.
 pub trait SqlDialect: Send + Sync {
+    fn family(&self) -> SqlFamily;
     fn split_statements(&self, sql: &str) -> Vec<String>;
     fn split_ranges(&self, sql: &str) -> Vec<SqlRange>;
     fn classify(&self, sql: &str) -> QueryKind;
@@ -311,11 +313,17 @@ pub trait SqlDialect: Send + Sync {
     fn count_select(&self, stmt: &str) -> Option<String>;
     fn quote_ident(&self, name: &str) -> String;
     fn quote_literal(&self, value: &str) -> String;
+    fn risks(&self, sql: &str) -> Vec<StatementRisk> {
+        statement_risks(&self.split_statements(sql), self.family())
+    }
 }
 
 pub struct PostgresSql;
 
 impl SqlDialect for PostgresSql {
+    fn family(&self) -> SqlFamily {
+        SqlFamily::Postgres
+    }
     fn split_statements(&self, sql: &str) -> Vec<String> {
         split_sql_statements(sql)
     }

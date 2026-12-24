@@ -1,4 +1,4 @@
-use db_core::{QueryKind, SqlDialect, SqlRange};
+use db_core::{QueryKind, SqlDialect, SqlFamily, SqlRange};
 
 /// Statement splitting for the SQL Server client.
 ///
@@ -10,6 +10,10 @@ use db_core::{QueryKind, SqlDialect, SqlRange};
 pub struct TSqlSql;
 
 impl SqlDialect for TSqlSql {
+    fn family(&self) -> SqlFamily {
+        SqlFamily::TSql
+    }
+
     fn split_statements(&self, sql: &str) -> Vec<String> {
         let chars: Vec<char> = sql.chars().collect();
         scan(&chars)
@@ -650,6 +654,7 @@ fn is_ident_cont(c: char) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use db_core::RiskKind;
 
     fn statements(sql: &str) -> Vec<String> {
         TSqlSql.split_statements(sql)
@@ -855,5 +860,256 @@ mod tests {
         assert_eq!(TSqlSql.quote_ident("a]b"), "[a]]b]");
         assert_eq!(TSqlSql.quote_ident("order"), "[order]");
         assert_eq!(TSqlSql.quote_literal("it's"), "N'it''s'");
+    }
+
+    fn risks(sql: &str) -> Vec<(RiskKind, Option<String>)> {
+        TSqlSql
+            .risks(sql)
+            .into_iter()
+            .map(|risk| (risk.kind, risk.object))
+            .collect()
+    }
+
+    fn dropped(name: &str) -> (RiskKind, Option<String>) {
+        (RiskKind::Drop, Some(name.into()))
+    }
+
+    const DELETE_ALL: (RiskKind, Option<String>) = (RiskKind::DeleteAll, None);
+    const UPDATE_ALL: (RiskKind, Option<String>) = (RiskKind::UpdateAll, None);
+    const ALTER: (RiskKind, Option<String>) = (RiskKind::DestructiveAlter, None);
+
+    #[test]
+    fn risks_are_found_without_semicolons() {
+        for (sql, expected) in [
+            ("SELECT 1 DELETE FROM t", vec![DELETE_ALL]),
+            ("SELECT 1, 'x' DELETE FROM t", vec![DELETE_ALL]),
+            ("DELETE FROM a DELETE FROM b WHERE id = 1", vec![DELETE_ALL]),
+            (
+                "UPDATE t SET a = 1 SELECT * FROM t WHERE id = 1",
+                vec![UPDATE_ALL],
+            ),
+            (
+                "UPDATE t SET a = CASE WHEN b = 1 THEN 1 ELSE 2 END WHERE id = 1",
+                vec![],
+            ),
+            ("SET NOCOUNT ON\nDELETE FROM t", vec![DELETE_ALL]),
+            ("SET NOCOUNT ON\nUPDATE t SET a = 1", vec![UPDATE_ALL]),
+            ("DELETE FROM t OUTPUT deleted.id", vec![DELETE_ALL]),
+            ("IF 1 = 1 BEGIN DROP TABLE t END", vec![dropped("t")]),
+            (
+                "BEGIN DELETE FROM a WHERE id = 1; DELETE FROM b; END",
+                vec![DELETE_ALL],
+            ),
+            ("CREATE TABLE a (id int) DROP TABLE b", vec![dropped("b")]),
+            (
+                "INSERT INTO log SELECT id FROM (DELETE FROM t OUTPUT deleted.id) AS d WHERE id = 1",
+                vec![DELETE_ALL],
+            ),
+        ] {
+            assert_eq!(risks(sql), expected, "{sql}");
+        }
+    }
+
+    #[test]
+    fn keywords_that_do_not_start_a_statement_have_no_risk() {
+        for sql in [
+            "SELECT [delete] FROM t",
+            "UPDATE STATISTICS t",
+            "GRANT UPDATE, DELETE ON t TO u",
+            "DENY DELETE ON t TO u",
+            "REVOKE GRANT OPTION FOR UPDATE ON t FROM u",
+            "CREATE TABLE c (id int REFERENCES t ON DELETE NO ACTION ON UPDATE CASCADE)",
+            "ALTER TABLE c ADD FOREIGN KEY (id) REFERENCES t ON DELETE SET NULL",
+            "MERGE t USING s ON t.id = s.id WHEN MATCHED THEN UPDATE SET a = 1 WHEN NOT MATCHED BY SOURCE THEN DELETE;",
+            "DECLARE c CURSOR FOR SELECT a FROM t FOR UPDATE OF a",
+            "ALTER ROLE r DROP MEMBER m",
+        ] {
+            assert_eq!(risks(sql), vec![], "{sql}");
+        }
+    }
+
+    #[test]
+    fn module_definitions_have_no_risk() {
+        for sql in [
+            "CREATE PROCEDURE p AS DELETE FROM t",
+            "ALTER PROCEDURE p AS DELETE FROM t",
+            "CREATE OR ALTER PROC p AS BEGIN DELETE FROM a; DROP TABLE b; END",
+            "ALTER TRIGGER g ON t AFTER DELETE AS DELETE FROM u",
+        ] {
+            assert_eq!(risks(sql), vec![], "{sql}");
+        }
+        assert_eq!(
+            risks("CREATE PROCEDURE p AS DELETE FROM t\nGO\nDELETE FROM u"),
+            vec![DELETE_ALL]
+        );
+    }
+
+    #[test]
+    fn risks_read_tsql_drops_and_alters() {
+        assert_eq!(
+            risks("DROP TABLE [dbo].[my]]t], shop..b SELECT 1, 2"),
+            vec![dropped("my]t"), dropped("b")]
+        );
+        assert_eq!(
+            risks("DROP INDEX i ON t, j ON dbo.u"),
+            vec![dropped("i"), dropped("j")]
+        );
+        assert_eq!(risks("TRUNCATE TABLE t"), vec![(RiskKind::Truncate, None)]);
+        assert_eq!(risks("ALTER TABLE t ALTER COLUMN a int"), vec![ALTER]);
+        assert_eq!(risks("ALTER TABLE t DROP COLUMN a"), vec![ALTER]);
+        assert_eq!(risks("ALTER TABLE t DROP INDEX i"), vec![ALTER]);
+        assert_eq!(risks("ALTER TABLE t ALTER COLUMN a DROP MASKED"), vec![]);
+        assert_eq!(risks("ALTER TABLE t ADD a int, change int"), vec![]);
+        assert_eq!(
+            risks("ALTER TABLE t ADD a int DROP TABLE u"),
+            vec![dropped("u")]
+        );
+    }
+
+    #[test]
+    fn each_risk_shows_only_its_own_statement() {
+        for (sql, expected) in [
+            ("SELECT 1\nDELETE FROM a\nSELECT 2", vec!["DELETE FROM a"]),
+            (
+                "DELETE FROM a -- all\nPRINT 'x' DROP TABLE IF EXISTS b EXEC p",
+                vec!["DELETE FROM a", "DROP TABLE IF EXISTS b"],
+            ),
+            (
+                "WITH c AS (SELECT 1 AS n) DELETE FROM c SET NOCOUNT ON",
+                vec!["WITH c AS (SELECT 1 AS n) DELETE FROM c"],
+            ),
+            (
+                "IF 1 = 1 BEGIN UPDATE t SET a = CASE WHEN b = 1 THEN 1 ELSE 2 END END ELSE SELECT 1",
+                vec!["UPDATE t SET a = CASE WHEN b = 1 THEN 1 ELSE 2 END"],
+            ),
+            (
+                "UPDATE t SET a = 1 FROM t INNER MERGE JOIN u ON t.id = u.id SET NOCOUNT OFF",
+                vec!["UPDATE t SET a = 1 FROM t INNER MERGE JOIN u ON t.id = u.id"],
+            ),
+            (
+                "ALTER TABLE t ALTER COLUMN a int IF EXISTS (SELECT 1) TRUNCATE TABLE t",
+                vec!["ALTER TABLE t ALTER COLUMN a int", "TRUNCATE TABLE t"],
+            ),
+            (
+                "SELECT * FROM (DELETE FROM t OUTPUT deleted.id) AS d",
+                vec!["DELETE FROM t OUTPUT deleted.id"],
+            ),
+        ] {
+            let found: Vec<_> = TSqlSql.risks(sql).into_iter().map(|r| r.sql).collect();
+            assert_eq!(found, expected, "{sql}");
+        }
+    }
+
+    #[test]
+    fn temporary_tables_and_table_variables_have_no_risk() {
+        for sql in [
+            "IF OBJECT_ID('tempdb..#t') IS NOT NULL DROP TABLE #t",
+            "DROP TABLE IF EXISTS tempdb..#t, [##u]",
+            "DROP PROCEDURE #p",
+            "DROP INDEX i ON #t",
+            "UPDATE #t SET a = 1",
+            "UPDATE TOP (10) PERCENT #t SET a = 1",
+            "UPDATE @t SET a = 1",
+            "UPDATE #t SET a = o.a FROM #t JOIN orders o ON o.id = #t.id",
+            "DELETE FROM #t",
+            "DELETE FROM @t",
+            "DELETE @t",
+            "DELETE TOP (10) FROM #t",
+            "DELETE #t OUTPUT deleted.id",
+            "TRUNCATE TABLE #t",
+            "ALTER TABLE #t DROP COLUMN a",
+            "ALTER TABLE #t ALTER COLUMN a int",
+            "SELECT id INTO #t FROM orders UPDATE #t SET a = 1 DELETE FROM #t TRUNCATE TABLE #t DROP TABLE #t",
+        ] {
+            assert_eq!(risks(sql), vec![], "{sql}");
+        }
+    }
+
+    #[test]
+    fn an_alias_of_a_temporary_table_has_no_risk() {
+        for sql in [
+            "UPDATE x SET a = 1 FROM #t x",
+            "UPDATE x SET a = 1 FROM @t AS x",
+            "UPDATE [X] SET a = o.a FROM orders o JOIN tempdb..#t AS x ON o.id = x.id",
+            "DELETE x FROM orders o, #t x",
+        ] {
+            assert_eq!(risks(sql), vec![], "{sql}");
+        }
+    }
+
+    #[test]
+    fn real_tables_next_to_temporary_ones_are_still_risky() {
+        for (sql, expected) in [
+            ("DROP TABLE #t, dbo.orders", vec![dropped("orders")]),
+            ("DROP INDEX i ON #t, j ON orders", vec![dropped("j")]),
+            (
+                "DELETE o FROM orders o JOIN #t ON #t.id = o.id",
+                vec![DELETE_ALL],
+            ),
+            (
+                "DELETE #o FROM orders #o JOIN #t x ON x.id = #o.id",
+                vec![DELETE_ALL],
+            ),
+            (
+                "UPDATE dbo.x SET a = 1 FROM dbo.x JOIN #t x ON 1 = 1",
+                vec![UPDATE_ALL],
+            ),
+            (
+                "UPDATE x SET a = 1 FROM (SELECT * FROM orders) x, #t",
+                vec![UPDATE_ALL],
+            ),
+            (
+                "WITH x AS (SELECT * FROM orders) DELETE x",
+                vec![DELETE_ALL],
+            ),
+            ("DELETE FROM #t DELETE FROM orders", vec![DELETE_ALL]),
+            ("UPDATE x SET a = 1 SELECT * FROM #t x", vec![UPDATE_ALL]),
+            ("DELETE FROM [@t]", vec![DELETE_ALL]),
+            ("DROP LOGIN [##app##]", vec![dropped("##app##")]),
+            (
+                "TRUNCATE TABLE #t TRUNCATE TABLE t",
+                vec![(RiskKind::Truncate, None)],
+            ),
+        ] {
+            assert_eq!(risks(sql), expected, "{sql}");
+        }
+    }
+
+    #[test]
+    fn a_granted_create_is_not_a_definition() {
+        for sql in [
+            "GRANT CREATE VIEW TO u DROP TABLE t",
+            "GRANT CREATE TABLE, CREATE PROCEDURE TO u DROP TABLE t",
+            "DENY CREATE FUNCTION TO u DROP TABLE t",
+            "REVOKE GRANT OPTION FOR CREATE VIEW FROM u DROP TABLE t",
+        ] {
+            assert_eq!(risks(sql), vec![dropped("t")], "{sql}");
+        }
+    }
+
+    #[test]
+    fn any_drop_statement_is_found_but_alter_actions_are_not() {
+        for sql in [
+            "SELECT 1 DROP STATISTICS t.s",
+            "SELECT 1 DROP CERTIFICATE c",
+            "SELECT 1 DROP CREDENTIAL c",
+            "SELECT 1 DROP EVENT SESSION s ON SERVER",
+        ] {
+            assert_eq!(risks(sql), vec![(RiskKind::Drop, None)], "{sql}");
+        }
+        for sql in [
+            "ALTER SERVER ROLE r DROP MEMBER m",
+            "ALTER LOGIN l DROP CREDENTIAL c",
+            "ALTER FULLTEXT INDEX ON t DROP (a)",
+            "ALTER FULLTEXT STOPLIST s DROP 'en' LANGUAGE 'English'",
+            "ALTER SECURITY POLICY p DROP FILTER PREDICATE ON t, DROP BLOCK PREDICATE ON t",
+            "ALTER ASSEMBLY a DROP FILE ALL",
+            "ALTER EVENT SESSION s ON SERVER DROP EVENT sqlserver.x, DROP TARGET package0.y",
+            "ALTER SYMMETRIC KEY k DROP ENCRYPTION BY PASSWORD = 'x'",
+            "ALTER SERVICE s (ADD CONTRACT a, DROP CONTRACT b)",
+            "ALTER TABLE t ALTER COLUMN a DROP NOT FOR REPLICATION",
+        ] {
+            assert_eq!(risks(sql), vec![], "{sql}");
+        }
     }
 }
