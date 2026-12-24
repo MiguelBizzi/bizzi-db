@@ -31,7 +31,7 @@ import {
 } from "../../types";
 import { TableToolbar, type FilterDraftRequest } from "./TableToolbar";
 import { ReadOnlyNotice } from "../ui/ReadOnlyNotice";
-import { primaryKeyColumns, rowKeyOf, rowKeyText } from "../../lib/rowKey";
+import { keyStillIdentifies, primaryKeyColumns, rowKeyOf, rowKeyText } from "../../lib/rowKey";
 import { rowsLockedReason, rowsReadOnlyReason } from "../../lib/schemaScope";
 import type { FilterExpressionInputHandle } from "./FilterExpressionInput";
 import { registerScope, type CommandScope } from "../../lib/commands/commandBus";
@@ -388,8 +388,10 @@ export const TableDataGrid: React.FC<TableDataGridProps> = ({
     isOpen: boolean;
     columnName: string;
     rowPk: unknown;
+    /** The key columns `rowPk` was read with; a schema refresh can change them while the dialog is open. */
+    keyColumns: readonly string[];
     value: unknown;
-  }>({ isOpen: false, columnName: "", rowPk: null, value: null });
+  }>({ isOpen: false, columnName: "", rowPk: null, keyColumns: [], value: null });
   // Filters run in the database, so a rule edit refetches (debounced while typing).
   const completeFilters = useMemo(() => activeFilters(filters), [filters]);
   const appliedFilters = useDebouncedValue(completeFilters);
@@ -801,7 +803,7 @@ export const TableDataGrid: React.FC<TableDataGridProps> = ({
   };
 
   const openJson = (columnName: string, rowPk: unknown, value: unknown) =>
-    setJsonModalState({ isOpen: true, columnName, rowPk, value });
+    setJsonModalState({ isOpen: true, columnName, rowPk, keyColumns, value });
 
   // Only while the cell is on screen, and not while its inline editor holds text that is not staged yet.
   const gridHidden = body !== undefined;
@@ -1051,6 +1053,7 @@ export const TableDataGrid: React.FC<TableDataGridProps> = ({
 
   const jsonReadOnly =
     isCellLocked(jsonModalState.columnName) ||
+    !keyStillIdentifies(table, jsonModalState.keyColumns, jsonModalState.rowPk) ||
     pendingDeletePks.has(rowKey(jsonModalState.rowPk));
 
   // Rows are memoised, so they get stable callbacks that always call the

@@ -1,6 +1,6 @@
 import type { DocValue } from '@db/shared';
 import { treeKey, type TreePath, type TreeRow } from '../document/docTree';
-import { valueAt } from './treeEdit';
+import { sameTree, valueAt } from './treeEdit';
 
 function isWithin(path: TreePath, ancestor: TreePath): boolean {
   return ancestor.length <= path.length && ancestor.every((segment, i) => segment === path[i]);
@@ -62,6 +62,11 @@ export interface SearchToggles {
 /** What was toggled in one search does not apply to the next one. */
 export function togglesForQuery(current: SearchToggles, query: string): SearchToggles {
   return current.query === query ? current : { query, toggled: new Set() };
+}
+
+/** In a tree that was edited as text, a node closed before may hold a new match. */
+export function togglesForTree(current: SearchToggles, left: DocValue | null, back: DocValue | null): SearchToggles {
+  return left && back && sameTree(left, back) ? current : { ...current, toggled: new Set() };
 }
 
 /** Opens a node and its parents, outside a search: there only the root starts open. */

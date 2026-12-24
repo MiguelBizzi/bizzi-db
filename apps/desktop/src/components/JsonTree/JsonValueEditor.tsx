@@ -8,6 +8,7 @@ import { invokeErrorMessage } from '../../lib/invokeError';
 import { editText, editTree, settledDraft, showText, showTree, type TreeDraft } from '../../lib/jsonTree/draft';
 import type { TreeFormat } from '../../lib/jsonTree/format';
 import { searchTree } from '../../lib/jsonTree/treeSearch';
+import { togglesForTree } from '../../lib/jsonTree/treeView';
 import { useWorkspaceCovered } from '../../lib/settings/workspaceCovered';
 import { toast } from '../../lib/toast';
 import { useDebouncedValue } from '../../lib/useDebouncedValue';
@@ -107,7 +108,10 @@ export function JsonValueEditor({
       if (!mounted.current) return;
       const { draft: current, onDraftChange: change } = latest.current;
       const settled = settledDraft(current, asked, shown);
-      if (settled !== current) change(settled);
+      if (settled === current) return;
+      change(settled);
+      // In Text the draft still holds the tree that was left.
+      place.setSearchToggled((toggles) => togglesForTree(toggles, asked.tree, settled.tree));
     } catch (error) {
       toast.error(invokeErrorMessage(error, t('table.json.readFailed'), t));
     }

@@ -13,6 +13,7 @@ import {
   remapToggled,
   toggle,
   togglesForQuery,
+  togglesForTree,
 } from './treeView';
 
 const keys = (...paths: TreePath[]) => new Set(paths.map((path) => treeKey(0, path)));
@@ -79,6 +80,21 @@ test('toggles made in a search are gone once the query changes, even back to the
   const inAb = togglesForQuery(inA, 'ab');
   expect(inAb).toEqual({ query: 'ab', toggled: new Set() });
   expect(togglesForQuery(inAb, 'a').toggled).toEqual(new Set());
+});
+
+describe('search toggles after a trip through Text', () => {
+  const closed = { query: 'x', toggled: keys(['a']) };
+
+  test('stay when the same tree comes back, read again or not', () => {
+    expect(togglesForTree(closed, tree, tree)).toBe(closed);
+    expect(togglesForTree(closed, tree, parseJsonTree('{ "a": {"b": 1, "c": [1, 2, 3]}, "d": 2 }'))).toBe(closed);
+  });
+
+  test('are gone when another tree comes back, so they cannot hide a new match', () => {
+    const edited = parseJsonTree('{"a":{"b":1,"c":[1,2,3],"x":1},"d":2}');
+    expect(togglesForTree(closed, tree, edited)).toEqual({ query: 'x', toggled: new Set() });
+    expect(togglesForTree(closed, null, tree)).toEqual({ query: 'x', toggled: new Set() });
+  });
 });
 
 describe('rows', () => {

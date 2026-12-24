@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import type { ColumnDefinition } from '../types';
-import { primaryKeyColumns, rowKeyEntries, rowKeyLabel, rowKeyOf, rowKeyText } from './rowKey';
+import { keyStillIdentifies, primaryKeyColumns, rowKeyEntries, rowKeyLabel, rowKeyOf, rowKeyText } from './rowKey';
 
 const column = (name: string, isPrimary = false): ColumnDefinition => ({ name, type: 'int4', isPrimary });
 const single = { columns: [column('id', true), column('name')] };
@@ -82,5 +82,35 @@ describe('rowKeyLabel', () => {
 
   test('is the value alone when the table has no key', () => {
     expect(rowKeyLabel(keyless, 7, String)).toBe('7');
+  });
+});
+
+describe('keyStillIdentifies', () => {
+  const both = { order_id: 1, product_id: 2 };
+
+  test('while the table keeps the key the row was read with', () => {
+    expect(keyStillIdentifies(single, ['id'], 7)).toBe(true);
+    expect(keyStillIdentifies(composite, ['order_id', 'product_id'], both)).toBe(true);
+  });
+
+  test('a document id is an object under a one-column key', () => {
+    const collection = { columns: [column('_id', true)] };
+    expect(keyStillIdentifies(collection, ['_id'], { t: 'objectId', v: 'a' })).toBe(true);
+  });
+
+  test('not for a row read before the table had a key, or after it lost it', () => {
+    expect(keyStillIdentifies(single, [], undefined)).toBe(false);
+    expect(keyStillIdentifies(keyless, ['id'], 7)).toBe(false);
+  });
+
+  test('not for a null key', () => {
+    expect(keyStillIdentifies(single, ['id'], null)).toBe(false);
+    expect(keyStillIdentifies(composite, ['order_id', 'product_id'], { order_id: 1, product_id: null })).toBe(false);
+  });
+
+  test('not once the key is made of other columns', () => {
+    expect(keyStillIdentifies(composite, ['order_id'], 1)).toBe(false);
+    expect(keyStillIdentifies({ columns: [column('order_id', true)] }, ['order_id', 'product_id'], both)).toBe(false);
+    expect(keyStillIdentifies({ columns: [column('id'), column('code', true)] }, ['id'], 7)).toBe(false);
   });
 });
