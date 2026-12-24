@@ -1,5 +1,6 @@
 mod csv;
 mod decode;
+mod json;
 
 use serde::{Deserialize, Serialize};
 
@@ -106,6 +107,46 @@ pub struct ParsedImport {
 
 enum Records {
     Csv(csv::CsvRecords),
+    Json(json::JsonRecords),
+}
+
+type Parsed = (Vec<String>, Records);
+
+fn parse_csv(file_name: &str, text: &str, options: &ImportOptions) -> Result<Parsed, ImportError> {
+    let (columns, records) = csv::parse(file_name, text, options)?;
+    Ok((columns, Records::Csv(records)))
+}
+
+fn parse_json(text: &str) -> Result<Parsed, ImportError> {
+    let (columns, records) = json::parse(text)?;
+    Ok((columns, Records::Json(records)))
+}
+
+fn format_from_extension(file_name: &str) -> Option<ImportFormat> {
+    let extension = std::path::Path::new(file_name).extension()?.to_str()?;
+    match extension.to_ascii_lowercase().as_str() {
+        "csv" | "tsv" => Some(ImportFormat::Csv),
+        "json" | "ndjson" | "jsonl" => Some(ImportFormat::Json),
+        _ => None,
+    }
+}
+
+/// CSV may also start with `{` or `[`, so those are JSON only when they parse as records.
+fn parse_by_content(
+    file_name: &str,
+    text: &str,
+    options: &ImportOptions,
+) -> Result<Parsed, ImportError> {
+    if text.trim_start().starts_with(['{', '[']) {
+        match parse_json(text) {
+            Err(ImportError {
+                code: ImportErrorCode::Syntax | ImportErrorCode::NotObject,
+                ..
+            }) => {}
+            result => return result,
+        }
+    }
+    parse_csv(file_name, text, options)
 }
 
 impl ParsedImport {
@@ -118,16 +159,15 @@ impl ParsedImport {
             return Err(ImportErrorCode::TooLarge.into());
         }
         let decoded = decode::decode(bytes, options.encoding);
-        let format = options.format.unwrap_or(ImportFormat::Csv);
+        let format = options.format.or_else(|| format_from_extension(file_name));
         let (columns, records) = match format {
-            ImportFormat::Csv => {
-                let (columns, records) = csv::parse(file_name, &decoded.text, options)?;
-                (columns, Records::Csv(records))
-            }
-            ImportFormat::Json => return Err(ImportErrorCode::Syntax.into()),
+            Some(ImportFormat::Csv) => parse_csv(file_name, &decoded.text, options)?,
+            Some(ImportFormat::Json) => parse_json(&decoded.text)?,
+            None => parse_by_content(file_name, &decoded.text, options)?,
         };
-        let (row_count, delimiter) = match &records {
-            Records::Csv(records) => (records.len(), Some(records.delimiter())),
+        let (format, row_count, delimiter) = match &records {
+            Records::Csv(records) => (ImportFormat::Csv, records.len(), Some(records.delimiter())),
+            Records::Json(records) => (ImportFormat::Json, records.len(), None),
         };
         if row_count == 0 {
             return Err(ImportErrorCode::Empty.into());
@@ -151,6 +191,7 @@ impl ParsedImport {
             Records::Csv(records) => {
                 records.rows(&self.text, self.summary.columns.len(), offset, limit)
             }
+            Records::Json(records) => records.rows(&self.text, offset, limit),
         }
     }
 }
