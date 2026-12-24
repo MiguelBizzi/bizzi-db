@@ -4,11 +4,15 @@ All notable changes to Bizzi DB are recorded here. The format follows [Keep a Ch
 
 New entries go under `## [Unreleased]`; the release process moves them under a version heading. Write for people who use the app, not for people who read commits. Keep entries short and high level: see the [changelog rules](.claude/rules/changelog.md) and [RELEASING.md](RELEASING.md).
 
-## [Unreleased] - Fixes
+## [Unreleased] - JSON tree editor
 
-Safer row edits, and small fixes to the messages after a change.
+Work with JSON as a tree, and edit rows more safely.
+
+### New
+- Browse, search and edit JSON as a tree, on every database (⌘⇧J / Ctrl+Shift+J).
 
 ### Fixed
+- JSON columns on PostgreSQL and Supabase now open in the JSON editor.
 - Editing or deleting a row with a multi-column primary key no longer changes other rows.
 - Rows without a primary key, and rows in views, are now read-only in the table view.
 - Adding a SQL Server row with your own identity value now says 1 row inserted.

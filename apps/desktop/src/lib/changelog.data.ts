@@ -2,9 +2,17 @@
 import type { ChangelogEntry, UpcomingEntry } from './changelog';
 
 export const UPCOMING: UpcomingEntry | null = {
-  "title": "Fixes",
-  "summary": "Safer row edits, and small fixes to the messages after a change.",
+  "title": "JSON tree editor",
+  "summary": "Work with JSON as a tree, and edit rows more safely.",
   "changes": [
+    {
+      "kind": "new",
+      "text": "Browse, search and edit JSON as a tree, on every database (⌘⇧J / Ctrl+Shift+J)."
+    },
+    {
+      "kind": "fixed",
+      "text": "JSON columns on PostgreSQL and Supabase now open in the JSON editor."
+    },
     {
       "kind": "fixed",
       "text": "Editing or deleting a row with a multi-column primary key no longer changes other rows."
