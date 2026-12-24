@@ -1,32 +1,29 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
-import CodeMirror from '@uiw/react-codemirror';
-import { javascript } from '@codemirror/lang-javascript';
-import { Prec } from '@codemirror/state';
-import { EditorView, keymap } from '@codemirror/view';
-import { syntaxHighlighting } from '@codemirror/language';
+import { useEffect, useRef, useState } from 'react';
+import type { PathExpression } from '@db/database';
 import { Check, FileJson, Loader2, X } from 'lucide-react';
-import { sqlHighlightStyle } from '../../lib/sqlSyntaxTheme';
+import { bsonFormat } from '../../lib/document/bsonFormat';
 import { EMPTY_INSERT_TEMPLATE } from '../../lib/document/documentInsert';
-import { BASIC_SETUP_WITHOUT_KEYMAPS, EDITOR_KEYMAP } from '../../lib/editorKeymap';
+import {
+  documentDraftText,
+  isDocumentPathLocked,
+  openDocumentDraft,
+  type DocumentEditorRequest,
+} from '../../lib/document/documentEditor';
+import { documentId, previewText, type TreePath } from '../../lib/document/docTree';
+import type { TreeDraft } from '../../lib/jsonTree/draft';
 import { formatAccelerator } from '../../lib/commands/accelerator';
 import { currentPlatform } from '../../lib/commands/shortcutLabel';
-import { sqlEditorTheme } from '../SqlEditor/editorTheme';
-import { useWithCodeText } from '../SqlEditor/useWithCodeText';
 import { useI18n } from '../../i18n';
+import { JsonValueEditor } from '../JsonTree/JsonValueEditor';
 import { Drawer, DrawerPanel } from '../ui/Drawer';
 import { ErrorNotice } from '../ui/ErrorNotice';
 import { OverlayPresence } from '../ui/OverlayPresence';
 import { useWorkspaceCovered } from '../../lib/settings/workspaceCovered';
 
-export interface DocumentEditorRequest {
-  text: string;
-  /** `insert` writes a new document; omitted edits the loaded one. */
-  mode?: 'edit' | 'insert';
-}
-
 interface DocumentEditorDrawerProps {
   request: DocumentEditorRequest | null;
   namespace: string;
+  pathExpressions: (path: TreePath, container: boolean) => PathExpression[];
   /** Resolves to the error to show, or `null` once the document is staged or inserted. */
   onSave: (text: string) => Promise<string | null>;
   onClose: () => void;
@@ -34,71 +31,56 @@ interface DocumentEditorDrawerProps {
 
 const SAVE_KEY = 'CmdOrCtrl+Enter';
 
-const placeCaretInside = (view: EditorView) => {
-  view.dispatch({ selection: { anchor: view.state.doc.line(2).to } });
-};
-
-function Body({ request, namespace, onSave, onClose }: DocumentEditorDrawerProps & { request: DocumentEditorRequest }) {
+function Body({
+  request,
+  namespace,
+  pathExpressions,
+  onSave,
+  onClose,
+}: DocumentEditorDrawerProps & { request: DocumentEditorRequest }) {
   const { t } = useI18n();
   const isInsert = request.mode === 'insert';
-  const [text, setText] = useState(request.text);
-  const [error, setError] = useState<string | null>(null);
+  const [draft, setDraft] = useState(() => openDocumentDraft(request));
+  const [saveError, setSaveError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const textRef = useRef(text);
-  textRef.current = text;
+  const [pendingInvalid, setPendingInvalid] = useState(false);
+  const error = draft.error?.text(t) ?? saveError;
 
-  useEffect(() => {
-    setText(request.text);
-    setError(null);
-  }, [request.text]);
+  // The editor commits an edit and asks to save in one event, before a render.
+  const draftRef = useRef(draft);
+  const changeDraft = (next: TreeDraft) => {
+    // Another mode, or a newer error, answers what the last save said.
+    if (next.mode !== draftRef.current.mode || next.error) setSaveError(null);
+    draftRef.current = next;
+    setDraft(next);
+  };
 
   const covered = useWorkspaceCovered();
   useEffect(() => {
     if (covered) return;
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape' && !busy) onClose();
+      if (event.key === 'Escape' && !event.defaultPrevented && !busy) onClose();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [covered, onClose, busy]);
 
+  const saving = useRef(false);
   const save = async () => {
-    if (busy) return;
+    if (saving.current || pendingInvalid) return;
+    saving.current = true;
     setBusy(true);
-    setError(null);
+    setSaveError(null);
+    if (draftRef.current.error) changeDraft({ ...draftRef.current, error: null });
     try {
-      setError(await onSave(textRef.current));
+      setSaveError(await onSave(documentDraftText(draftRef.current)));
     } finally {
+      saving.current = false;
       setBusy(false);
     }
   };
-  const saveRef = useRef(save);
-  saveRef.current = save;
 
-  const baseExtensions = useMemo(
-    () => [
-      javascript(),
-      syntaxHighlighting(sqlHighlightStyle),
-      sqlEditorTheme,
-      EditorView.lineWrapping,
-      EditorView.contentAttributes.of({ 'aria-label': t('common.terms.document') }),
-      // The page sees Mod-Enter before the native menu, and the default keymap would insert a line.
-      Prec.highest(
-        keymap.of([
-          {
-            key: 'Mod-Enter',
-            run: () => {
-              void saveRef.current();
-              return true;
-            },
-          },
-        ]),
-      ),
-      keymap.of(EDITOR_KEYMAP),
-    ],
-    [t],
-  );
-  const extensions = useWithCodeText(baseExtensions);
+  const id = isInsert ? undefined : documentId(request.document);
 
   return (
     <Drawer onScrimClick={busy ? undefined : onClose}>
@@ -135,22 +117,18 @@ function Body({ request, namespace, onSave, onClose }: DocumentEditorDrawerProps
         )}
 
         <div className="flex-1 min-h-0">
-          <CodeMirror
-            value={text}
-            theme="none"
-            height="100%"
-            autoFocus
-            basicSetup={{
-              lineNumbers: true,
-              foldGutter: true,
-              highlightActiveLine: false,
-              autocompletion: false,
-              ...BASIC_SETUP_WITHOUT_KEYMAPS,
-            }}
-            extensions={extensions}
-            onCreateEditor={request.text === EMPTY_INSERT_TEMPLATE ? placeCaretInside : undefined}
-            onChange={setText}
-            className="h-full text-data"
+          <JsonValueEditor
+            draft={draft}
+            onDraftChange={changeDraft}
+            format={bsonFormat}
+            rootLabel={id ? previewText(id, 60, t) : t('common.terms.document')}
+            // What is typed while a save runs would be in neither the save nor the closed drawer.
+            readOnly={busy}
+            isLocked={(path) => isDocumentPathLocked(request.mode, path)}
+            pathExpressions={pathExpressions}
+            placeCaretInside={isInsert && request.text === EMPTY_INSERT_TEMPLATE}
+            onPendingInvalid={setPendingInvalid}
+            onSaveKey={() => void save()}
           />
         </div>
 
@@ -169,7 +147,7 @@ function Body({ request, namespace, onSave, onClose }: DocumentEditorDrawerProps
             <button
               type="button"
               onClick={() => void save()}
-              disabled={busy}
+              disabled={busy || pendingInvalid}
               title={formatAccelerator(SAVE_KEY, currentPlatform())}
               className="pressable flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold shadow-md transition-colors disabled:opacity-50 bg-emerald-600 hover:bg-emerald-500 text-white"
             >
@@ -183,7 +161,7 @@ function Body({ request, namespace, onSave, onClose }: DocumentEditorDrawerProps
   );
 }
 
-/** Edits or inserts a whole document as text; a refused save stays inline and the drawer stays open. */
+/** Edits or inserts a whole document; a refused save stays inline and the drawer stays open. */
 export function DocumentEditorDrawer(props: DocumentEditorDrawerProps) {
   return (
     <OverlayPresence isOpen={props.request !== null}>

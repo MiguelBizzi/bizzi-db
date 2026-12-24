@@ -27,6 +27,8 @@ export interface JsonValueEditorProps {
   isLocked?: (path: TreePath) => boolean;
   pathExpressions: (path: TreePath, container: boolean) => PathExpression[];
   mayBeRounded?: boolean;
+  /** For a draft that opens in Text on an empty template: the caret starts on its second line. */
+  placeCaretInside?: boolean;
   /** True while an inline edit holds text that is not valid. */
   onPendingInvalid: (invalid: boolean) => void;
   /** Mod-Enter in either mode, once an open edit is in the draft. */
@@ -42,6 +44,7 @@ export function JsonValueEditor({
   isLocked,
   pathExpressions,
   mayBeRounded = false,
+  placeCaretInside = false,
   onPendingInvalid,
   onSaveKey,
 }: JsonValueEditorProps) {
@@ -225,6 +228,7 @@ export function JsonValueEditor({
             error={draft.error}
             readOnly={readOnly}
             autoFocus={!switched}
+            placeCaretInside={placeCaretInside && !switched}
             onChange={(text) => onDraftChange(editText(latest.current.draft, text))}
             onSaveKey={save}
           />

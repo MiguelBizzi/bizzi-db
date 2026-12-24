@@ -17,6 +17,8 @@ interface JsonTextEditorProps {
   error: MessageError | null;
   readOnly: boolean;
   autoFocus: boolean;
+  /** Starts on the second line, inside the braces of an empty template. */
+  placeCaretInside?: boolean;
   onChange: (text: string) => void;
   onSaveKey: () => void;
 }
@@ -28,7 +30,15 @@ function showErrorLine(view: EditorView, error: MessageError | null) {
   view.focus();
 }
 
-export function JsonTextEditor({ value, error, readOnly, autoFocus, onChange, onSaveKey }: JsonTextEditorProps) {
+export function JsonTextEditor({
+  value,
+  error,
+  readOnly,
+  autoFocus,
+  placeCaretInside = false,
+  onChange,
+  onSaveKey,
+}: JsonTextEditorProps) {
   const { t } = useI18n();
   const viewRef = useRef<EditorView | null>(null);
   const onSaveKeyRef = useRef(onSaveKey);
@@ -80,6 +90,7 @@ export function JsonTextEditor({ value, error, readOnly, autoFocus, onChange, on
       extensions={extensions}
       onCreateEditor={(view) => {
         viewRef.current = view;
+        if (placeCaretInside) view.dispatch({ selection: { anchor: view.state.doc.line(2).to } });
         showErrorLine(view, error);
       }}
       onChange={onChange}
