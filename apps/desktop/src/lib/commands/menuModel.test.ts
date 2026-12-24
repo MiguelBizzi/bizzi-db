@@ -117,6 +117,7 @@ describe('buildMenuModel', () => {
       { kind: 'item', commandId: 'edit.copyQuery' },
       { kind: 'item', commandId: 'edit.deleteRows' },
       { kind: 'item', commandId: 'edit.chooseReferencedRow' },
+      { kind: 'item', commandId: 'edit.openJson' },
       { kind: 'separator' },
       { kind: 'item', commandId: 'edit.toggleComment' },
       { kind: 'item', commandId: 'edit.formatSql' },

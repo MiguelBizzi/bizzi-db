@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import type { ColumnDefinition } from '../types';
-import { CellParseError, resolveCellEdit, sqlCellCodec, type CellCodec } from './cellCodec';
+import { canOpenJson, CellParseError, resolveCellEdit, sqlCellCodec, type CellCodec } from './cellCodec';
 import { formatCellValue, SET_COLUMN_DEFAULT } from './pendingChanges';
 import { cellClipboardText, cellFilterHint, filterFromCell, numericFilterOps } from './tableCellActions';
 
@@ -31,11 +31,11 @@ describe('sqlCellCodec matches legacy grid behaviour', () => {
     {
       name: '{a:1}',
       value: { a: 1 },
-      display: { kind: 'json', text: '{"a":1}...' },
+      display: { kind: 'json', text: '{"a":1}' },
       editText: '[object Object]',
       isJson: true,
     },
-    { name: '[1]', value: [1], display: { kind: 'json', text: '[1]...' }, editText: '1', isJson: true },
+    { name: '[1]', value: [1], display: { kind: 'json', text: '[1]' }, editText: '1', isJson: true },
     {
       name: 'long object',
       value: { key: long },
@@ -107,6 +107,67 @@ describe('sqlCellCodec matches legacy grid behaviour', () => {
     const error = new CellParseError('Not a number');
     expect(error).toBeInstanceOf(Error);
     expect(error.message).toBe('Not a number');
+  });
+});
+
+describe('JSON columns that arrive as text', () => {
+  const typed = (type: string): ColumnDefinition => ({ name: 'meta', type });
+  const jsonb = typed('jsonb');
+  const long = `{"k": "${'x'.repeat(50)}"}`;
+
+  test.each([
+    ['jsonb', '{"a": 1}', true],
+    ['JSON', ' [1]', true],
+    ['json', '\n{"a": 1}', true],
+    ['jsonb', 'null', false],
+    ['jsonb', '"{}"', false],
+    ['jsonb', '', false],
+    ['jsonb', null, false],
+    ['jsonb', SET_COLUMN_DEFAULT, false],
+    ['jsonb[]', '{"{\\"a\\": 1}"}', false],
+    ['json[]', '{"{\\"a\\": 1}"}', false],
+    ['text', '{"a": 1}', false],
+  ])('%s holding %j is a JSON cell: %p', (type, value, expected) => {
+    expect(sqlCellCodec.isJson(value, typed(type))).toBe(expected);
+  });
+
+  test('the cell previews its start', () => {
+    expect(sqlCellCodec.display('{"a": 1}', jsonb)).toEqual({ kind: 'json', text: '{"a": 1}' });
+    expect(sqlCellCodec.display(' \n[1]', jsonb)).toEqual({ kind: 'json', text: '[1]' });
+    expect(sqlCellCodec.display(long, jsonb)).toEqual({ kind: 'json', text: `${long.slice(0, 24)}...` });
+    expect(sqlCellCodec.display('{"a": 1}', typed('text'))).toEqual({ kind: 'text', text: '{"a": 1}' });
+  });
+
+  test('copying, filtering, searching and sorting use the whole text, never the preview', () => {
+    expect(sqlCellCodec.clipboardText(long)).toBe(long);
+    expect(filterFromCell('meta', 'equals', long, 'f', sqlCellCodec).value).toBe(long);
+    expect(sqlCellCodec.searchText(long)).toBe(long);
+    expect(sqlCellCodec.sortKey(long)).toBe(long);
+    expect(sqlCellCodec.editText(long, jsonb)).toBe(long);
+  });
+});
+
+describe('canOpenJson', () => {
+  const notes: ColumnDefinition = { name: 'notes', type: 'nvarchar(max)' };
+
+  test.each([
+    ['{"a": 1}', true],
+    [' [1, 2]\n', true],
+    ['{not json}', true],
+    ['hello', false],
+    ['{"a": 1', false],
+    ['[1}', false],
+    ['{', false],
+    ['', false],
+    [null, false],
+    [5, false],
+  ])('%j in a text column can be opened: %p', (value, expected) => {
+    expect(canOpenJson(value, notes, sqlCellCodec)).toBe(expected);
+  });
+
+  test('a JSON cell can be opened even when its text is cut short', () => {
+    expect(canOpenJson('{"a": 1', { name: 'meta', type: 'jsonb' }, sqlCellCodec)).toBe(true);
+    expect(canOpenJson({ a: 1 }, notes, sqlCellCodec)).toBe(true);
   });
 });
 

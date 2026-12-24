@@ -1,5 +1,7 @@
 import type { ColumnDefinition } from '../types';
 import { tEn, type T } from '../i18n';
+import { isJsonType } from './insertRow';
+import { jsonFormat, type TreeFormat } from './jsonTree/format';
 import type { MessageError } from './messageError';
 import { formatCellValue, isSetColumnDefault } from './pendingChanges';
 import { cellClipboardText, isNumericColumn, stringifyFilterValue } from './tableCellActions';
@@ -45,8 +47,8 @@ export interface CellCodec {
   isNumeric(value: unknown, column: ColumnDefinition): boolean;
   /** A primary key value as a stable string, for selection, pending-change and React keys; `String` when absent. */
   rowKey?(value: unknown): string;
-  /** The nested-value editor's text and its parser; the JSON editor's own when absent. */
-  json?: { text(value: unknown): string; parse(text: string): Promise<unknown> };
+  /** How the JSON editor reads and writes this engine's values. */
+  json: TreeFormat;
 }
 
 export class CellParseError extends Error {
@@ -68,16 +70,37 @@ function isJsonValue(value: unknown): boolean {
   return typeof value === 'object' && value !== null && !isSetColumnDefault(value);
 }
 
+/** An array of JSON values (`jsonb[]`) is written as a PostgreSQL array, not as JSON. */
+export function isJsonColumn(column: ColumnDefinition): boolean {
+  return isJsonType(column.type) && !column.type.trim().endsWith('[]');
+}
+
+// Runs for every cell drawn, so it never parses.
+function isJsonText(value: unknown, column: ColumnDefinition): value is string {
+  return typeof value === 'string' && isJsonColumn(column) && /^\s*[{[]/.test(value);
+}
+
+function jsonPreview(text: string): string {
+  return text.length > 24 ? `${text.slice(0, 24)}...` : text;
+}
+
+/** Whether the JSON editor can open this cell: a JSON cell, or text that looks like an object or array. */
+export function canOpenJson(value: unknown, column: ColumnDefinition, codec: Pick<CellCodec, 'isJson'>): boolean {
+  if (codec.isJson(value, column)) return true;
+  if (typeof value !== 'string') return false;
+  const text = value.trim();
+  return (text.startsWith('{') && text.endsWith('}')) || (text.startsWith('[') && text.endsWith(']'));
+}
+
 /**
  * The grid's behaviour before engines had codecs. Edited text is staged as
  * typed (the database casts it), and search/compare use `String()`, so a JSON
  * cell searches as "[object Object]". Kept as is: changing it changes SQL.
  */
 export const sqlCellCodec: CellCodec = {
-  display(value) {
-    if (isJsonValue(value)) {
-      return { kind: 'json', text: `${JSON.stringify(value).slice(0, 24)}...` };
-    }
+  display(value, column) {
+    if (isJsonValue(value)) return { kind: 'json', text: jsonPreview(JSON.stringify(value)) };
+    if (isJsonText(value, column)) return { kind: 'json', text: jsonPreview(value.trimStart()) };
     if (value === null || value === undefined) return { kind: 'null', text: 'NULL' };
     if (isSetColumnDefault(value)) return { kind: 'default', text: 'DEFAULT' };
     if (typeof value === 'boolean') return { kind: 'bool', text: value ? 'TRUE' : 'FALSE' };
@@ -95,9 +118,10 @@ export const sqlCellCodec: CellCodec = {
     if (isJsonValue(a) && isJsonValue(b)) return a === b;
     return String(a) === String(b);
   },
-  isJson(value) {
-    return isJsonValue(value);
+  isJson(value, column) {
+    return isJsonValue(value) || isJsonText(value, column);
   },
+  json: jsonFormat,
   searchText(value) {
     return String(value ?? '');
   },

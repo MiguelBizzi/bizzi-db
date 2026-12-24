@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import type { ColumnDefinition, DocValue } from '@db/shared';
 import { translatorFor } from '../../i18n';
-import { CellParseError } from '../cellCodec';
+import { canOpenJson, CellParseError } from '../cellCodec';
 import { filterFromCell } from '../tableCellActions';
 import {
   cellDocValue,
@@ -198,7 +198,14 @@ describe('scalarTypeForColumn', () => {
 describe('nested value editor', () => {
   test('shows the document, never the wire shape', () => {
     const address: DocValue = { t: 'object', entries: [['t', { t: 'string', v: 'x' }], ['a.b', { t: 'int64', v: '2' }]] };
-    expect(codec.json!.text(address)).toBe('{\n  "t": "x",\n  "a.b": NumberLong("2")\n}');
+    expect(codec.json.formatText(codec.json.toTree(address))).toBe('{\n  "t": "x",\n  "a.b": NumberLong("2")\n}');
+  });
+
+  test('only objects and arrays open; a field the document lacks does not', () => {
+    expect(canOpenJson(obj, col('o'), codec)).toBe(true);
+    expect(canOpenJson(str('{"a": 1}'), col('s'), codec)).toBe(false);
+    expect(canOpenJson(MISSING_FIELD, col('o'), codec)).toBe(false);
+    expect(canOpenJson(REMOVE_FIELD, col('o'), codec)).toBe(false);
   });
 
   test('a plain object is never turned into "[object Object]"', () => {

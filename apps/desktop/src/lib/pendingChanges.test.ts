@@ -196,6 +196,13 @@ describe('sqlForUpdateRow / sqlForDelete', () => {
     ).toBe('DELETE FROM "public"."users" WHERE "id" = 1;');
   });
 
+  test('JSON staged as text keeps every digit', () => {
+    const cell = { rowId: 1, primaryKeyValue: 1, columnName: 'meta', oldValue: '{}', newValue: '{"id":9007199254740993}' };
+    expect(sqlForUpdateRow(bundle(), { rowId: '1', primaryKeyValue: 1, cells: [cell] }, 'PostgreSQL')).toBe(
+      `UPDATE "public"."users" SET "meta" = '{"id":9007199254740993}' WHERE "id" = 1;`,
+    );
+  });
+
   test('quotes an object value as a national literal on SQL Server', () => {
     const users = bundle({ schema: 'dbo', tableName: 'users' });
     expect(

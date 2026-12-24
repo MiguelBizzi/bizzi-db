@@ -4,7 +4,7 @@ import type { DocValue } from '@db/shared';
 import { translatorFor } from '../../i18n';
 import { TreeParseError } from '../jsonTree/parseJson';
 import { bsonFormat } from './bsonFormat';
-import { MISSING_FIELD } from './documentCell';
+import { MISSING_FIELD, REMOVE_FIELD } from './documentCell';
 
 const document: DocValue = {
   t: 'object',
@@ -58,6 +58,8 @@ describe('bsonFormat', () => {
     expect(() => bsonFormat.toTree(MISSING_FIELD)).toThrow(TreeParseError);
     expect(bsonFormat.rawText({ city: 'Porto' })).toBe('{\n  "city": "Porto"\n}');
     expect(bsonFormat.rawText('x')).toBe('x');
+    expect(bsonFormat.rawText(MISSING_FIELD)).toBe('');
+    expect(bsonFormat.rawText(REMOVE_FIELD)).toBe('');
   });
 
   test('types without an inline editor have no kind', () => {

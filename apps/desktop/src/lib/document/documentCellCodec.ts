@@ -1,11 +1,11 @@
-import { documentValueParse } from '@db/core';
 import type { ColumnDefinition, DocValue } from '@db/shared';
 import { tEn, type T } from '../../i18n';
 import { CellParseError, type CellCodec } from '../cellCodec';
 import { MessageError } from '../messageError';
+import { bsonFormat } from './bsonFormat';
 import { cellDocValue, isAbsent, MISSING_FIELD, REMOVE_FIELD, type DocumentCell } from './documentCell';
 import { convertScalar, DocEditError, scalarText, scalarTypeOf, type ScalarType } from './docEdit';
-import { formatEditable, collapsedPrefix, formatShell, inlinePreview, previewText, typeLabel } from './docTree';
+import { formatEditable, collapsedPrefix, inlinePreview, previewText, typeLabel } from './docTree';
 
 export { cellDocValue, MISSING_FIELD, REMOVE_FIELD, type DocumentCell };
 
@@ -95,13 +95,7 @@ export const documentCellCodec: CellCodec = {
     const cell = cellDocValue(value);
     return !isAbsent(cell) && (cell.t === 'object' || cell.t === 'array');
   },
-  json: {
-    text(value) {
-      const cell = cellDocValue(value);
-      return isAbsent(cell) ? '' : formatShell(cell);
-    },
-    parse: documentValueParse,
-  },
+  json: bsonFormat,
   searchText: (value) => plainText(cellDocValue(value)),
   // Numbers become `Number` only to order the page; the stored value keeps its text.
   sortKey(value) {

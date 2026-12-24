@@ -99,6 +99,7 @@ export function buildMenuModel(t: T): MenuNode[] {
         item('edit.copyQuery'),
         item('edit.deleteRows'),
         item('edit.chooseReferencedRow'),
+        item('edit.openJson'),
         separator(),
         item('edit.toggleComment'),
         item('edit.formatSql'),

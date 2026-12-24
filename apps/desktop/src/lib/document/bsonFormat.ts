@@ -5,7 +5,7 @@ import { CONTAINER_KINDS, rawText, type TreeFormat } from '../jsonTree/format';
 import { TreeParseError } from '../jsonTree/parseJson';
 import { convertScalar, SCALAR_TYPES, scalarTypeOf } from './docEdit';
 import { formatShell, typeLabel } from './docTree';
-import { cellDocValue, isAbsent } from './documentCell';
+import { cellDocValue, isAbsent, type DocumentCell } from './documentCell';
 
 /** The server's parser words its own error, so it is shown as sent rather than from the catalog. */
 class ServerParseError extends TreeParseError {
@@ -35,7 +35,7 @@ export const bsonFormat: TreeFormat = {
       throw error;
     }
   },
-  rawText,
+  rawText: (value) => (isAbsent(value as DocumentCell) ? '' : rawText(value)),
   fromTree: (tree) => tree,
   formatText: (tree) => formatShell(tree),
   async parseText(text) {

@@ -9,6 +9,7 @@ import React, {
   type RefObject,
 } from "react";
 import { AnimatePresence } from 'motion/react';
+import { engineMeta } from "@db/database";
 import {
   Key,
   Link,
@@ -43,6 +44,8 @@ import {
   SET_COLUMN_DEFAULT,
 } from "../../lib/pendingChanges";
 import {
+  canOpenJson,
+  isJsonColumn,
   resolveCellEdit,
   sqlCellCodec,
   type CellCodec,
@@ -374,8 +377,8 @@ export const TableDataGrid: React.FC<TableDataGridProps> = ({
   const [jsonModalState, setJsonModalState] = useState<{
     isOpen: boolean;
     columnName: string;
-    rowPk: any;
-    value: any;
+    rowPk: unknown;
+    value: unknown;
   }>({ isOpen: false, columnName: "", rowPk: null, value: null });
   // Filters run in the database, so a rule edit refetches (debounced while typing).
   const completeFilters = useMemo(() => activeFilters(filters), [filters]);
@@ -665,6 +668,7 @@ export const TableDataGrid: React.FC<TableDataGridProps> = ({
     deleteRows: () => {},
     exportCsv: () => {},
     chooseReferencedRow: () => {},
+    openJson: () => {},
   });
   menuActions.current = {
     refresh: () => void handleRefresh(),
@@ -687,6 +691,9 @@ export const TableDataGrid: React.FC<TableDataGridProps> = ({
     exportCsv: () => exportRef.current?.(),
     chooseReferencedRow: () => {
       if (activeCell) openCellEditor(activeCell.rowPk, activeCell.column);
+    },
+    openJson: () => {
+      if (activeCell && activeJson) openJson(activeCell.column, activeCell.rowPk, activeJson.value);
     },
   };
 
@@ -738,6 +745,7 @@ export const TableDataGrid: React.FC<TableDataGridProps> = ({
       "edit.deleteRows": () => menuActions.current.deleteRows(),
       "file.export": () => menuActions.current.exportCsv(),
       "edit.chooseReferencedRow": () => menuActions.current.chooseReferencedRow(),
+      "edit.openJson": () => menuActions.current.openJson(),
     });
     // Only the focused pane's grid is active, whatever order the panes mount in.
     scope.setActive(isFocusedPaneRef.current);
@@ -783,6 +791,25 @@ export const TableDataGrid: React.FC<TableDataGridProps> = ({
     return pending ? pending.newValue : row[column];
   };
 
+  const openJson = (columnName: string, rowPk: unknown, value: unknown) =>
+    setJsonModalState({ isOpen: true, columnName, rowPk, value });
+
+  // Only while the cell is on screen, and not while its inline editor holds text that is not staged yet.
+  const gridHidden = body !== undefined;
+  const activeJson = useMemo(() => {
+    if (!activeCell || !activeColumnDef || editingCell || gridHidden) return null;
+    const key = rowKey(activeCell.rowPk);
+    const row = filteredRows.find((r) => rowKey(r[pkCol]) === key);
+    if (!row) return null;
+    const pending = pendingByRow.get(key)?.[activeColumnDef.name];
+    const value = pending ? pending.newValue : row[activeColumnDef.name];
+    return canOpenJson(value, activeColumnDef, cellCodec) ? { value } : null;
+  }, [activeCell, activeColumnDef, editingCell, gridHidden, filteredRows, pendingByRow, pkCol, rowKey, cellCodec]);
+  const jsonCell = activeJson !== null;
+  useEffect(() => {
+    scopeRef.current?.setContext({ jsonCell });
+  }, [jsonCell]);
+
   /** Opens the editor a double-click would: the referenced-row sheet for a foreign key. */
   const openCellEditor = (rowPk: unknown, columnName: string) => {
     const column = visibleColumns.find((c) => c.name === columnName);
@@ -792,7 +819,7 @@ export const TableDataGrid: React.FC<TableDataGridProps> = ({
     if (pendingDeletePks.has(key)) return;
     const display = cellDisplayValue(row, columnName);
     if (cellCodec.isJson(display, column)) {
-      setJsonModalState({ isOpen: true, columnName, rowPk, value: display });
+      openJson(columnName, rowPk, display);
       return;
     }
     const text = cellCodec.editText(display, column);
@@ -918,6 +945,12 @@ export const TableDataGrid: React.FC<TableDataGridProps> = ({
                   openCellEditor(contextMenu.rowPk, contextMenu.column.name);
                 }
               : undefined,
+          onOpenJson: canOpenJson(contextMenu.displayValue, contextMenu.column, cellCodec)
+            ? () => {
+                setActiveCell({ rowPk: contextMenu.rowPk, column: contextMenu.column.name });
+                openJson(contextMenu.column.name, contextMenu.rowPk, contextMenu.displayValue);
+              }
+            : undefined,
           onClone:
             cloneRowFields && contextMenu.row
               ? () => openInsert(cloneRowFields(contextMenu.row ?? {}), contextMenu.row)
@@ -1004,6 +1037,9 @@ export const TableDataGrid: React.FC<TableDataGridProps> = ({
     }
   };
 
+  const jsonReadOnly =
+    isCellLocked(jsonModalState.columnName) || pendingDeletePks.has(rowKey(jsonModalState.rowPk));
+
   // Rows are memoised, so they get stable callbacks that always call the
   // latest handlers instead of closures that change on every render.
   const latestActions = useRef<GridRowActions>(null as never);
@@ -1011,8 +1047,7 @@ export const TableDataGrid: React.FC<TableDataGridProps> = ({
     toggleSelect: handleToggleRowSelect,
     activateCell: (rowPk, column) => setActiveCell({ rowPk, column }),
     openCellMenu,
-    openJson: (columnName, rowPk, value) =>
-      setJsonModalState({ isOpen: true, columnName, rowPk, value }),
+    openJson,
     startEdit: (rowPk, column, value) => {
       if (visibleColumns.find((c) => c.name === column)?.foreignKey) {
         openCellEditor(rowPk, column);
@@ -1499,10 +1534,20 @@ export const TableDataGrid: React.FC<TableDataGridProps> = ({
         isOpen={jsonModalState.isOpen}
         columnName={jsonModalState.columnName}
         initialValue={jsonModalState.value}
-        readOnly={isCellLocked(jsonModalState.columnName)}
-        codec={cellCodec.json}
+        readOnly={jsonReadOnly}
+        format={cellCodec.json}
+        pathExpressions={(path, container) =>
+          engineMeta(dialect)?.pathExpressions({
+            column: jsonModalState.columnName,
+            path,
+            container,
+            jsonColumn: table.columns.some(
+              (column) => column.name === jsonModalState.columnName && isJsonColumn(column),
+            ),
+          }) ?? []
+        }
         onSave={(updatedJson) => {
-          if (isCellLocked(jsonModalState.columnName)) return;
+          if (jsonReadOnly) return;
           if (cellCodec.equal(jsonModalState.value, updatedJson)) return;
           onUpdateCell(
             jsonModalState.rowPk,
@@ -1511,7 +1556,7 @@ export const TableDataGrid: React.FC<TableDataGridProps> = ({
             updatedJson,
           );
         }}
-        onClose={() => setJsonModalState({ ...jsonModalState, isOpen: false })}
+        onClose={() => setJsonModalState((prev) => ({ ...prev, isOpen: false }))}
       />
     </div>
   );
@@ -1618,6 +1663,8 @@ function cellMenuItems(opts: {
   onSetValue: (value: unknown) => void;
   /** Set when the cell is an editable foreign key. */
   onChooseReferenced?: () => void;
+  /** Set when the cell's value can be opened as JSON. */
+  onOpenJson?: () => void;
   onClone?: () => void;
   cloneDisabled: boolean;
 }): ContextMenuItem[] {
@@ -1701,6 +1748,16 @@ function cellMenuItems(opts: {
             label: opts.t("table.grid.menu.chooseReferenced"),
             hint: shortcutLabel("edit.chooseReferencedRow"),
             onSelect: opts.onChooseReferenced,
+          },
+        ]
+      : []),
+    ...(opts.onOpenJson
+      ? [
+          {
+            id: "open-json",
+            label: opts.t("commands.edit.openJson"),
+            hint: shortcutLabel("edit.openJson"),
+            onSelect: opts.onOpenJson,
           },
         ]
       : []),
