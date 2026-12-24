@@ -12,17 +12,17 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 use db_core::{
-    connect_config_from_profile, dialect_label, history_item_from_result,
-    new_connection_requires_password, overlay_schema, paradigm_of, profile_from_save_input,
-    resolve_connection_password, resolve_stored_password, schema_cache_is_fresh, ssh_secret_key,
-    ssh_tunnel_from_profile, ssh_tunnel_from_save, validate_folder_name, validate_save_input,
-    ActivityLogItem, Adapter, AppSettings, ConnectionFolder, ConnectionProfile, ConnectionStatus,
-    DatabaseDialect, DatabaseSchema, DocumentAdapter, DocumentSession, ExecuteQueryRequest,
-    Paradigm, PlatformGroup, PlatformOverview, PlatformSection, PostgresSql, QueryExecuteResponse,
-    QueryExecutionResult, QueryPageRequest, RoutineSource, RoutineSourceRequest,
-    SaveConnectionInput, SaveFolderInput, SavedQuery, SchemaSyncRequest, SchemaSyncResponse,
-    Session, SqlDialect, SqlRange, SshAuthMethod, TablePreviewRequest, TestConnectionResult,
-    WorkspaceState,
+    clip_message, clip_result_echo, connect_config_from_profile, dialect_label,
+    history_item_from_result, new_connection_requires_password, overlay_schema, paradigm_of,
+    profile_from_save_input, resolve_connection_password, resolve_stored_password,
+    schema_cache_is_fresh, ssh_secret_key, ssh_tunnel_from_profile, ssh_tunnel_from_save,
+    validate_folder_name, validate_save_input, ActivityLogItem, Adapter, AppSettings,
+    ConnectionFolder, ConnectionProfile, ConnectionStatus, DatabaseDialect, DatabaseSchema,
+    DocumentAdapter, DocumentSession, ExecuteQueryRequest, Paradigm, PlatformGroup,
+    PlatformOverview, PlatformSection, PostgresSql, QueryExecuteResponse, QueryExecutionResult,
+    QueryPageRequest, RoutineSource, RoutineSourceRequest, SaveConnectionInput, SaveFolderInput,
+    SavedQuery, SchemaSyncRequest, SchemaSyncResponse, Session, SqlDialect, SqlRange,
+    SshAuthMethod, TablePreviewRequest, TestConnectionResult, WorkspaceState,
 };
 use db_mongo::MongoAdapter;
 use db_mssql::MssqlAdapter;
@@ -718,10 +718,19 @@ async fn query_execute(
         .map_err(map_err)?
         .ok_or_else(|| "Connection not found".to_string())?;
     let session = session_for(&state, &input.connection_id).await?;
-    let results = session
-        .execute(&input.sql, input.page_size)
-        .await
-        .map_err(map_err)?;
+    let mut results =
+        session
+            .execute(&input.sql, input.page_size)
+            .await
+            .map_err(|err| match input.echo_limit {
+                Some(limit) => clip_message(&err.to_string(), limit),
+                None => map_err(err),
+            })?;
+    if let Some(limit) = input.echo_limit {
+        for result in &mut results {
+            clip_result_echo(result, limit);
+        }
+    }
     if input.record_history {
         for result in &results {
             record_history(&state, &profile, result)?;

@@ -982,3 +982,23 @@ async fn import_script_round_trips() {
         }
     }
 }
+
+#[tokio::test]
+#[ignore = "requires local Postgres (bun run db:up / TEST_PG=1)"]
+async fn a_value_refused_in_a_transaction_reports_its_own_error() {
+    let session = connect().await;
+    let results = session
+        .execute("BEGIN;\nSELECT 'abc'::int;\nCOMMIT;", None)
+        .await
+        .expect("execute");
+    assert_eq!(results.len(), 2);
+    assert_eq!(
+        results[1].error.as_deref(),
+        Some("invalid input syntax for type integer: \"abc\"")
+    );
+    let info = results[1].error_info.as_ref().expect("error info");
+    assert_eq!(
+        info.position.as_ref().map(|position| position.offset),
+        Some(8)
+    );
+}

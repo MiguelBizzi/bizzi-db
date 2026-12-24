@@ -286,6 +286,20 @@ export interface PendingRowDelete {
   rowData: Record<string, unknown>;
 }
 
+export type ImportPayload =
+  | { kind: 'sql'; statements: string[]; identityInsert: boolean }
+  | { kind: 'documents'; documents: string[] };
+
+/** A checked file waiting in Pending Changes. `payload` holds every row; `sample` only the first ones. */
+export interface PendingImport {
+  id: string;
+  fileName: string;
+  rowCount: number;
+  columns: string[];
+  sample: Record<string, string | null>[];
+  payload: ImportPayload;
+}
+
 export interface PendingModifications {
   updates: PendingCellUpdate[];
   inserts: PendingRowInsert[];
@@ -297,6 +311,7 @@ export interface PendingModifications {
    * never refreshed while the edit is staged.
    */
   documentOriginals?: Record<string, DocValue>;
+  imports?: PendingImport[];
 }
 
 export interface FilterClause {
@@ -508,6 +523,8 @@ export interface ExecuteQueryRequest {
   recordHistory?: boolean;
   /** Pages single read-only statements; omitted, every row is returned. */
   pageSize?: number;
+  /** Cuts the statement and error text in the response and in history to this many characters. */
+  echoLimit?: number;
 }
 
 export interface QueryPageRequest {

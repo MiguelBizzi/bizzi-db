@@ -211,6 +211,11 @@ import {
   type TablePendingBundle,
 } from "./lib/pendingChanges";
 import {
+  IMPORT_ECHO_LIMIT,
+  echoLimitFor,
+  rowStatementCount,
+} from "./lib/pendingImport";
+import {
   dropConnectionsPending,
   hasAnyPending,
   pendingForConnection,
@@ -2052,7 +2057,11 @@ export default function App() {
     setApplyingChangeKey(changeKey(ref));
     setPendingError(null);
     try {
-      const res = await queryExecute({ connectionId: currentDatabase.id, sql });
+      const res = await queryExecute({
+        connectionId: currentDatabase.id,
+        sql,
+        echoLimit: ref.kind === "import" ? IMPORT_ECHO_LIMIT : undefined,
+      });
       const error = firstExecutionError(res.results);
       if (error) {
         report.failed(error);
@@ -2184,12 +2193,13 @@ export default function App() {
     const applied: StagedSchemaChange[] = [];
     let rowsApplied = false;
     let results: QueryExecutionResult[] = [];
-    const execute = (sql: string) =>
+    const execute = (sql: string, echoLimit?: number) =>
       report.attempt(
         async () => {
           const res = await queryExecute({
             connectionId: currentDatabase.id,
             sql,
+            echoLimit,
           });
           results = res.results;
           return firstExecutionError(res.results) ?? null;
@@ -2212,7 +2222,7 @@ export default function App() {
     try {
       let next = 0;
       if (hasTransaction) {
-        const error = await execute(scripts[next++]);
+        const error = await execute(scripts[next++], echoLimitFor(bundles));
         if (error) {
           report.failed(error);
           if (!hold.canSend())
@@ -2222,7 +2232,7 @@ export default function App() {
         rowsApplied = true;
         rowResults = rowStatementResults(
           results,
-          countPendingChanges(pendingByTable),
+          rowStatementCount(bundles, currentDatabase.dialect),
         );
         counts.applied = countPendingChanges(pendingByTable) + transactional.length;
         reloadOverview();

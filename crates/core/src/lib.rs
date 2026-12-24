@@ -34,7 +34,8 @@ pub use profiles::{
 };
 pub use query_error::*;
 pub use sql::{
-    clamp_preview_page, classify_sql, count_select_sql, paged_select_sql, split_sql_ranges,
-    split_sql_statements, PostgresSql, QueryKind, SqlDialect, SqlRange, DEFAULT_PREVIEW_LIMIT,
+    clamp_preview_page, classify_sql, clip_message, clip_result_echo, count_select_sql,
+    paged_select_sql, split_sql_ranges, split_sql_statements, PostgresSql, QueryKind, SqlDialect,
+    SqlRange, DEFAULT_PREVIEW_LIMIT,
 };
 pub use types::*;

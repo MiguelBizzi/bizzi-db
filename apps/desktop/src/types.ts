@@ -20,6 +20,7 @@ export type {
   IndexStorageParam,
   ParameterMode,
   PendingCellUpdate,
+  PendingImport,
   PendingModifications,
   PendingRowDelete,
   PendingRowInsert,

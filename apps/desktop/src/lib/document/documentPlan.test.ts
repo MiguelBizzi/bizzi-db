@@ -6,7 +6,7 @@ import { DocEditError } from './docEdit';
 import { formatEditable } from './docTree';
 import { translatorFor } from '../../i18n';
 import { emptyPending } from '../pendingChanges';
-import { applyCells, documentOpPreview, documentOpsForBundle, documentScriptPreview, remainingAfterApply } from './documentPlan';
+import { applyCells, documentOpPreview, documentOpsForBundle, documentScriptPreview, remainingAfterApply, sameRef } from './documentPlan';
 
 const oid = (n: number): DocValue => ({ t: 'objectId', v: String(n).padStart(24, '0') });
 const doc = (...entries: [string, DocValue][]): DocValue => ({ t: 'object', entries });
@@ -338,4 +338,10 @@ describe('remainingAfterApply localized', () => {
     );
     expect(remainingAfterApply(pending, refs, [{ ok: false, error: 'Host is required' }], pt).failure).toBe('Informe o host');
   });
+});
+
+test('sameRef tells two imports into one collection apart', () => {
+  const ref: PendingChangeRef = { kind: 'import', tableId: 'shop.users', importId: 'a' };
+  expect(sameRef(ref, { ...ref })).toBe(true);
+  expect(sameRef(ref, { ...ref, importId: 'b' })).toBe(false);
 });

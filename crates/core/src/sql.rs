@@ -1,4 +1,4 @@
-use crate::types::HistoryQueryType;
+use crate::types::{HistoryQueryType, QueryExecutionResult};
 use serde::{Deserialize, Serialize};
 
 pub const DEFAULT_PREVIEW_LIMIT: i64 = 100;
@@ -145,6 +145,38 @@ pub fn classify_sql(sql: &str) -> QueryKind {
         "EXPLAIN" | "ANALYZE" => QueryKind::Explain,
         "CREATE" | "ALTER" | "DROP" | "TRUNCATE" | "COMMENT" | "GRANT" | "REVOKE" => QueryKind::Ddl,
         _ => QueryKind::System,
+    }
+}
+
+fn clip(text: &str, limit: usize, mark: &str) -> Option<String> {
+    let (end, _) = text.char_indices().nth(limit)?;
+    Some(format!("{}{mark}", &text[..end]))
+}
+
+/// `sql` cut to `limit` characters.
+pub fn clip_echo(sql: &str, limit: usize) -> String {
+    clip(sql, limit, " /* … */").unwrap_or_else(|| sql.to_string())
+}
+
+/// Error text cut to `limit` characters. A server can quote a whole value in it.
+pub fn clip_message(text: &str, limit: usize) -> String {
+    clip(text, limit, "…").unwrap_or_else(|| text.to_string())
+}
+
+/// Cuts every text of `result` that repeats what was sent.
+pub fn clip_result_echo(result: &mut QueryExecutionResult, limit: usize) {
+    result.query = clip_echo(&result.query, limit);
+    if let Some(error) = &mut result.error {
+        *error = clip_message(error, limit);
+    }
+    if let Some(info) = &mut result.error_info {
+        info.message = clip_message(&info.message, limit);
+        for text in [&mut info.detail, &mut info.hint].into_iter().flatten() {
+            *text = clip_message(text, limit);
+        }
+        // The text it points at is no longer in `query`.
+        info.position
+            .take_if(|position| position.offset as usize > limit);
     }
 }
 
@@ -366,6 +398,64 @@ fn strip_leading_comments(sql: &str) -> &str {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::query_error::{QueryError, QueryErrorCategory, QueryErrorPosition};
+
+    #[test]
+    fn clip_echo_keeps_short_text_and_cuts_on_a_char_boundary() {
+        assert_eq!(clip_echo("SELECT 'é'", 10), "SELECT 'é'");
+        assert_eq!(clip_echo("SELECT 'éé'", 9), "SELECT 'é /* … */");
+        assert_eq!(clip_echo("", 0), "");
+    }
+
+    fn failed(query: &str, message: &str, offset: u32) -> QueryExecutionResult {
+        let mut info = QueryError::new(QueryErrorCategory::Other, message);
+        info.detail = Some("d".repeat(50));
+        info.hint = Some("short".into());
+        info.position = Some(QueryErrorPosition {
+            offset,
+            line: 1,
+            column: Some(offset),
+        });
+        QueryExecutionResult {
+            id: "r".into(),
+            query: query.into(),
+            timestamp: String::new(),
+            execution_time_ms: 1,
+            affected_rows: None,
+            matched_rows: None,
+            columns: None,
+            column_keys: None,
+            rows: None,
+            error: Some(message.into()),
+            error_info: Some(info),
+            page_size: None,
+            page_offset: None,
+            total_rows: None,
+        }
+    }
+
+    #[test]
+    fn clip_result_echo_covers_the_error_of_a_failed_statement() {
+        let long = "x".repeat(50);
+        let mut result = failed(&long, &long, 40);
+        clip_result_echo(&mut result, 20);
+        let cut = format!("{}…", "x".repeat(20));
+        assert_eq!(result.query, format!("{} /* … */", "x".repeat(20)));
+        assert_eq!(result.error.as_deref(), Some(cut.as_str()));
+        let info = result.error_info.expect("error info");
+        assert_eq!(info.message, cut);
+        assert_eq!(info.detail, Some(format!("{}…", "d".repeat(20))));
+        assert_eq!(info.hint.as_deref(), Some("short"));
+        assert_eq!(info.position, None);
+    }
+
+    #[test]
+    fn clip_result_echo_keeps_a_position_inside_the_text_it_returns() {
+        let mut result = failed(&"x".repeat(50), "boom", 20);
+        clip_result_echo(&mut result, 20);
+        assert_eq!(result.error.as_deref(), Some("boom"));
+        assert!(result.error_info.expect("error info").position.is_some());
+    }
 
     #[test]
     fn classifies_select_and_cte() {

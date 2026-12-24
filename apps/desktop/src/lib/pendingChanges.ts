@@ -1,5 +1,6 @@
 import type {
   PendingCellUpdate,
+  PendingImport,
   PendingModifications,
   PendingRowDelete,
   PendingRowInsert,
@@ -9,16 +10,18 @@ import type { DatabaseDialect } from '../types';
 import { tEn, type T } from '../i18n';
 import { tableDdlFor } from './ddl/registry';
 import { ident, moduleFor, qualify, stringLiteral, wrapTransaction } from './dialectQuote';
+import { importPreviewSql, reopensTransaction, sqlForImport } from './pendingImport';
 import { primaryKeyColumns, rowKeyEntries, rowKeyOf, rowKeyText } from './rowKey';
 
-export type PendingChangeKind = 'insert' | 'update' | 'delete' | 'truncate' | 'drop';
+export type PendingChangeKind = 'insert' | 'update' | 'delete' | 'truncate' | 'drop' | 'import';
 
 export type PendingChangeRef =
   | { kind: 'insert'; tableId: string; tempId: string }
   | { kind: 'update'; tableId: string; rowId: string }
   | { kind: 'delete'; tableId: string; rowId: string }
   | { kind: 'truncate'; tableId: string }
-  | { kind: 'drop'; tableId: string };
+  | { kind: 'drop'; tableId: string }
+  | { kind: 'import'; tableId: string; importId: string };
 
 export interface UpdateRowChange {
   rowId: string;
@@ -35,6 +38,7 @@ export interface TablePendingBundle {
   updateRows: UpdateRowChange[];
   deletes: PendingRowDelete[];
   tableAction?: 'truncate' | 'drop' | null;
+  imports: PendingImport[];
 }
 
 export const emptyPending = (): PendingModifications => ({
@@ -81,6 +85,7 @@ export function pendingSummary(total: number, t: T = tEn): string {
 export function changeKey(ref: PendingChangeRef): string {
   if (ref.kind === 'insert') return `insert:${ref.tableId}:${ref.tempId}`;
   if (ref.kind === 'truncate' || ref.kind === 'drop') return `${ref.kind}:${ref.tableId}`;
+  if (ref.kind === 'import') return `import:${ref.tableId}:${ref.importId}`;
   return `${ref.kind}:${ref.tableId}:${ref.rowId}`;
 }
 
@@ -149,7 +154,7 @@ export function unidentifiedRowTable(bundles: TablePendingBundle[]): string | nu
 
 export function hasPending(mods: PendingModifications): boolean {
   return (
-    mods.updates.length + mods.inserts.length + mods.deletes.length > 0 ||
+    mods.updates.length + mods.inserts.length + mods.deletes.length + (mods.imports?.length ?? 0) > 0 ||
     Boolean(mods.tableAction)
   );
 }
@@ -190,6 +195,7 @@ export function flattenPending(
       updateRows: groupUpdateRows(mods.updates),
       deletes: mods.deletes,
       tableAction: mods.tableAction ?? null,
+      imports: mods.imports ?? [],
     });
   }
   return bundles;
@@ -204,6 +210,7 @@ export function countPendingChanges(
       groupUpdateRows(mods.updates).length +
       mods.inserts.length +
       mods.deletes.length +
+      (mods.imports?.length ?? 0) +
       (mods.tableAction ? 1 : 0)
     );
   }, 0);
@@ -334,30 +341,68 @@ export function sqlForChange(
     if (bundle.tableAction !== ref.kind) return null;
     return tableActionSql(dialect, bundle, ref.kind);
   }
+  if (ref.kind === 'import') {
+    const item = bundle.imports.find((candidate) => candidate.id === ref.importId);
+    const sql = item && sqlForImport(bundle, item, dialect);
+    return sql ? wrapTransaction(dialect, sql) : null;
+  }
   const row = bundle.deletes.find((candidate) => rowKeyText(candidate.primaryKeyValue) === ref.rowId);
   return row ? sqlForDelete(bundle, row, dialect) : null;
+}
+
+/** A change as Query mode shows it: an import is cut to its first rows, because its SQL can be about 50 MB. */
+export function previewForChange(
+  bundle: TablePendingBundle,
+  ref: PendingChangeRef,
+  dialect: DatabaseDialect,
+): string | null {
+  if (ref.kind !== 'import') return sqlForChange(bundle, ref, dialect);
+  const item = bundle.imports.find((candidate) => candidate.id === ref.importId);
+  return item ? importPreviewSql(bundle, item, dialect) : null;
+}
+
+function rowScript(
+  bundles: TablePendingBundle[],
+  dialect: DatabaseDialect,
+  importSql: typeof sqlForImport,
+): string {
+  const rows = (bundle: TablePendingBundle) => [
+    ...bundle.inserts.map((row) => sqlForInsert(bundle, row, dialect)),
+    ...bundle.updateRows.map((row) => sqlForUpdateRow(bundle, row, dialect)),
+    ...bundle.deletes.map((row) => sqlForDelete(bundle, row, dialect)),
+  ];
+  const action = (bundle: TablePendingBundle) =>
+    bundle.tableAction ? tableActionSql(dialect, bundle, bundle.tableAction) : '';
+  const imports = (bundle: TablePendingBundle) => bundle.imports.map((item) => importSql(bundle, item, dialect));
+  // Emptying a table midway would commit the changes before it, and retrying a failed apply would run
+  // those again. So every table is emptied first, and the rest shares one new transaction.
+  const statements = reopensTransaction(bundles, dialect)
+    ? [
+        ...bundles.filter((bundle) => bundle.tableAction).flatMap((bundle) => [...rows(bundle), action(bundle)]),
+        moduleFor(dialect).transaction.begin,
+        ...bundles.flatMap((bundle) => [...(bundle.tableAction ? [] : rows(bundle)), ...imports(bundle)]),
+      ]
+    : bundles.flatMap((bundle) => [...rows(bundle), action(bundle), ...imports(bundle)]);
+  return statements.filter(Boolean).join('\n');
 }
 
 export function sqlForBundle(
   bundle: TablePendingBundle,
   dialect: DatabaseDialect,
 ): string {
-  const statements = [
-    ...bundle.inserts.map((row) => sqlForInsert(bundle, row, dialect)),
-    ...bundle.updateRows.map((row) => sqlForUpdateRow(bundle, row, dialect)),
-    ...bundle.deletes.map((row) => sqlForDelete(bundle, row, dialect)),
-  ];
-  if (bundle.tableAction === 'truncate' || bundle.tableAction === 'drop') {
-    statements.push(tableActionSql(dialect, bundle, bundle.tableAction));
-  }
-  return statements.filter(Boolean).join('\n');
+  return rowScript([bundle], dialect, sqlForImport);
 }
 
 export function rowStatementsForAll(
   bundles: TablePendingBundle[],
   dialect: DatabaseDialect,
 ): string {
-  return bundles.map((bundle) => sqlForBundle(bundle, dialect)).filter(Boolean).join('\n');
+  return rowScript(bundles, dialect, sqlForImport);
+}
+
+/** `rowStatementsForAll` for the screen and the clipboard, with imports cut to their first rows. */
+export function previewForAll(bundles: TablePendingBundle[], dialect: DatabaseDialect): string {
+  return rowScript(bundles, dialect, importPreviewSql);
 }
 
 export function sqlForAll(
@@ -389,6 +434,9 @@ export function removeChange(
   if (ref.kind === 'truncate' || ref.kind === 'drop') {
     return { ...pending, tableAction: null };
   }
+  if (ref.kind === 'import') {
+    return { ...pending, imports: pending.imports?.filter((item) => item.id !== ref.importId) };
+  }
   return {
     ...pending,
     deletes: pending.deletes.filter((row) => rowKeyText(row.primaryKeyValue) !== ref.rowId),
@@ -410,6 +458,8 @@ export function changePart(pending: PendingModifications, ref: PendingChangeRef)
         ...emptyPending(),
         deletes: pending.deletes.filter((row) => rowKeyText(row.primaryKeyValue) === ref.rowId),
       };
+    case 'import':
+      return { ...emptyPending(), imports: pending.imports?.filter((item) => item.id === ref.importId) };
     default:
       return stageTableAction(pending, ref.kind);
   }
@@ -423,6 +473,7 @@ export function withoutAppliedChanges(
   // Later edits to a dropped table have nothing left to run against.
   if (applied.tableAction === 'drop') return emptyPending();
   const inserts = new Set(applied.inserts.map((row) => row.tempId));
+  const imports = new Set(applied.imports?.map((item) => item.id));
   const deletes = new Set(applied.deletes.map((row) => rowKeyText(row.primaryKeyValue)));
   return {
     ...current,
@@ -438,6 +489,7 @@ export function withoutAppliedChanges(
     inserts: current.inserts.filter((row) => !inserts.has(row.tempId)),
     deletes: current.deletes.filter((row) => !deletes.has(rowKeyText(row.primaryKeyValue))),
     tableAction: current.tableAction === applied.tableAction ? null : current.tableAction,
+    ...(current.imports && { imports: current.imports.filter((item) => !imports.has(item.id)) }),
   };
 }
 

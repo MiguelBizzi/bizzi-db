@@ -729,6 +729,10 @@ pub struct ExecuteQueryRequest {
     /// Page the rows of single read-only statements; omitted returns every row.
     #[serde(default)]
     pub page_size: Option<i64>,
+    /// Cut the statement and error text in the response and in history to this
+    /// many characters; omitted keeps all of it.
+    #[serde(default)]
+    pub echo_limit: Option<usize>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -907,7 +911,12 @@ mod tests {
             serde_json::from_str(r#"{"connectionId":"c1","sql":"SELECT 1"}"#).unwrap();
         assert!(req.record_history);
         assert_eq!(req.page_size, None);
+        assert_eq!(req.echo_limit, None);
         assert_eq!(req.connection_id, "c1");
+        let req: ExecuteQueryRequest =
+            serde_json::from_str(r#"{"connectionId":"c1","sql":"SELECT 1","echoLimit":2000}"#)
+                .unwrap();
+        assert_eq!(req.echo_limit, Some(2000));
 
         let sync: SchemaSyncRequest =
             serde_json::from_str(r#"{"connectionId":"c1","lastFingerprint":"abc"}"#).unwrap();

@@ -167,6 +167,7 @@ export function documentScriptPreview(
 export function sameRef(a: PendingChangeRef, b: PendingChangeRef): boolean {
   if (a.kind !== b.kind || a.tableId !== b.tableId) return false;
   if (a.kind === 'insert' && b.kind === 'insert') return a.tempId === b.tempId;
+  if (a.kind === 'import' && b.kind === 'import') return a.importId === b.importId;
   if ((a.kind === 'update' || a.kind === 'delete') && (b.kind === 'update' || b.kind === 'delete')) {
     return a.rowId === b.rowId;
   }
