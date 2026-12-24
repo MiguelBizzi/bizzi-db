@@ -5,8 +5,8 @@ use std::time::Instant;
 use db_core::{
     ActivityLogItem, CollectionValidator, ConnectionProfile, DocValue, DocumentAdapter,
     DocumentCommandResult, DocumentExportFormat, DocumentExportRequest, DocumentOp,
-    DocumentOpResult, DocumentPage, DocumentSession, FieldSample, FindRequest, HistoryQueryType,
-    HistoryStatus, IndexDraft, Namespace, SqlRange, TableFilter,
+    DocumentOpResult, DocumentPage, DocumentProblem, DocumentSession, FieldSample, FindRequest,
+    HistoryQueryType, HistoryStatus, IndexDraft, Namespace, SqlRange, TableFilter,
 };
 use tauri::State;
 use uuid::Uuid;
@@ -286,15 +286,17 @@ pub async fn documents_apply(
     Ok(results)
 }
 
-fn check_documents(documents: &[String]) -> Vec<Option<String>> {
+fn check_documents(documents: &[String]) -> Vec<Option<DocumentProblem>> {
     documents
         .iter()
-        .map(|text| db_mongo::values::parse_editable(text).err())
+        .map(|text| db_mongo::values::document_problem(text))
         .collect()
 }
 
 #[tauri::command]
-pub async fn documents_check(documents: Vec<String>) -> Result<Vec<Option<String>>, String> {
+pub async fn documents_check(
+    documents: Vec<String>,
+) -> Result<Vec<Option<DocumentProblem>>, String> {
     tokio::task::spawn_blocking(move || check_documents(&documents))
         .await
         .map_err(map_err)
@@ -601,14 +603,17 @@ mod tests {
 
     #[test]
     fn check_reports_each_document_on_its_own() {
-        let messages = check_documents(&[
+        let problems = check_documents(&[
             r#"{"_id": {"$oid": "65a000000000000000000001"}}"#.into(),
-            r#"{"_id": {"$oid": "nope"}}"#.into(),
+            "{\n  \"n\": 1,\n  \"_id\": {\"$oid\": \"nope\"}\n}".into(),
             "[1]".into(),
         ]);
-        assert_eq!(messages.len(), 3);
-        assert_eq!(messages[0], None);
-        assert!(messages[1].is_some() && messages[2].is_some());
+        assert_eq!(problems.len(), 3);
+        assert_eq!(problems[0], None);
+        let bad_id = problems[1].as_ref().unwrap();
+        assert_eq!(bad_id.line, Some(3));
+        assert!(!bad_id.message.contains("at line"), "{}", bad_id.message);
+        assert_eq!(problems[2].as_ref().unwrap().line, None);
     }
 
     #[test]

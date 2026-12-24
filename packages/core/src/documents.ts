@@ -7,6 +7,7 @@ import type {
   DocumentOp,
   DocumentOpResult,
   DocumentPage,
+  DocumentProblem,
   FieldSample,
   FilterClause,
   FindRequest,
@@ -52,8 +53,8 @@ export function documentsApply(connectionId: string, ns: Namespace, ops: Documen
   return invoke('documents_apply', { connectionId, ns, ops });
 }
 
-/** Whether each text can be inserted as a document: one message or `null` each, in order. */
-export function documentsCheck(documents: string[]): Promise<(string | null)[]> {
+/** Whether each text can be inserted as a document: one problem or `null` each, in order. */
+export function documentsCheck(documents: string[]): Promise<(DocumentProblem | null)[]> {
   return invoke('documents_check', { documents });
 }
 

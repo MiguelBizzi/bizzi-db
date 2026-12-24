@@ -44,6 +44,7 @@ export const document = {
     range: '{label} debe estar entre {min} y {max}.',
     date: 'La fecha debe estar en ISO 8601, como 2024-01-31 o 2024-01-31T12:00:00Z.',
     double: 'Double debe ser un número finito, NaN, Infinity o -Infinity.',
+    doubleChanges: 'Este número cambiaría si se guardara como Double.',
     decimal: 'Decimal128 debe ser un número, como 12.50 o 1.5E+3.',
     bool: 'Boolean debe ser true o false.',
     objectId: 'ObjectId debe tener 24 caracteres hexadecimales.',

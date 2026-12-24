@@ -1,4 +1,4 @@
-import type { ImportFormat, ImportPayload, ImportRow } from '@db/shared';
+import type { DocumentProblem, ImportFormat, ImportPayload, ImportRow } from '@db/shared';
 import { tEn, type T } from '../../i18n';
 import type { DatabaseDialect, TableSchema } from '../../types';
 import { moduleFor } from '../dialectQuote';
@@ -21,7 +21,7 @@ export type ScanTarget =
   | { kind: 'jsonDocuments' }
   | { kind: 'csvDocuments'; fields: DocumentField[] };
 
-/** `column` is the file's name for it. `value` is only the start of a long value. */
+/** `line` and `column` are the file's own. `value` is only the start of a long value. */
 export interface RowIssue {
   line: number;
   column?: string;
@@ -54,8 +54,8 @@ export interface ScanInput {
 
 export interface ScanIo {
   rows(offset: number, limit: number): Promise<ImportRow[]>;
-  /** One message or `null` per document, in order. */
-  check(documents: string[]): Promise<(string | null)[]>;
+  /** One problem or `null` per document, in order. */
+  check(documents: string[]): Promise<(DocumentProblem | null)[]>;
   onProgress(done: number): void;
   signal: AbortSignal;
   /** Milliseconds, for deciding when to pause. */
@@ -103,10 +103,9 @@ function sampleText(value: InsertValue): string | null {
 const incomplete = () => new MessageError('lib.import.incomplete');
 
 interface CheckedRow {
-  line: number;
   issues: RowIssue[];
-  /** Goes through `io.check` before the row counts as valid. */
-  document?: { text: string; fromFile: boolean };
+  /** Goes through `io.check` before the row counts as valid. `issueAt` takes a 1-based line of `text`. */
+  document?: { text: string; issueAt(line: number | undefined, issue: { message: string }): RowIssue };
   addToPayload(): void;
   sample(): SampleRow;
 }
@@ -150,7 +149,6 @@ function sqlTarget(target: ScanTarget & { kind: 'sql' }, input: ScanInput): RowT
         values.push(value);
       }
       return {
-        line: row.line,
         issues,
         addToPayload: () => builder.add(values),
         sample: () => Object.fromEntries(mapped.map(({ column }, i) => [column.name, sampleText(values[i])])),
@@ -167,9 +165,11 @@ function jsonTarget({ columns }: ScanInput): RowTarget {
       const { line, raw } = row;
       if (raw === undefined) throw incomplete();
       return {
-        line,
         issues: [],
-        document: { text: raw, fromFile: true },
+        document: {
+          text: raw,
+          issueAt: (at = 1, issue) => ({ line: line + at - 1, value: shorten(raw), issue }),
+        },
         addToPayload: () => documents.push(raw),
         sample: () =>
           Object.fromEntries(
@@ -190,13 +190,19 @@ function csvTarget(fields: DocumentField[], input: ScanInput, t: T): RowTarget {
   const read = documentReader(fields, input);
   return {
     check(row) {
-      const { text, sample, errors } = read(row.cells);
+      const { text, sample, errors, sourceAt } = read(row.cells);
       return {
-        line: row.line,
-        issues: errors.map(({ source, error }) =>
-          cellIssue(row, source, input.columns, { message: error.text(t) })
-        ),
-        document: { text, fromFile: false },
+        issues: errors.map(({ source, error }) => {
+          const changes = error.key === 'document.edit.doubleChanges';
+          return cellIssue(row, source, input.columns, changes ? 'tooPrecise' : { message: error.text(t) });
+        }),
+        document: {
+          text,
+          issueAt(at, issue) {
+            const source = at === undefined ? undefined : sourceAt(at);
+            return source === undefined ? { line: row.line, issue } : cellIssue(row, source, input.columns, issue);
+          },
+        },
         addToPayload: () => documents.push(text),
         sample: () => sample,
       };
@@ -215,11 +221,6 @@ function rowTarget(input: ScanInput, t: T): RowTarget {
     case 'csvDocuments':
       return csvTarget(target.fields, input, t);
   }
-}
-
-function documentIssue({ line, document }: CheckedRow, failure: string, t: T): RowIssue {
-  const message = shortenQuoted(localizeInvokeError(failure, t));
-  return { line, ...(document?.fromFile && { value: shorten(document.text) }), issue: { message } };
 }
 
 async function scanRows(input: ScanInput, io: ScanIo, t: T): Promise<ScanResult | null> {
@@ -275,14 +276,17 @@ async function scanRows(input: ScanInput, io: ScanIo, t: T): Promise<ScanResult 
     const texts = unsettled.flatMap(({ issues: found, document }) =>
       document && found.length === 0 ? [document.text] : []
     );
-    const failures = texts.length > 0 ? await io.check(texts) : [];
+    const problems = texts.length > 0 ? await io.check(texts) : [];
     if (signal.aborted) return null;
-    if (failures.length !== texts.length) throw incomplete();
+    if (problems.length !== texts.length) throw incomplete();
     let answered = 0;
     await inSlices(unsettled.length, (i) => {
       const row = unsettled[i];
-      const failure = row.issues.length === 0 ? failures[answered++] : null;
-      if (failure !== null) row.issues.push(documentIssue(row, failure, t));
+      const problem = row.issues.length === 0 ? problems[answered++] : null;
+      if (problem && row.document) {
+        const message = shortenQuoted(localizeInvokeError(problem.message, t));
+        row.issues.push(row.document.issueAt(problem.line, { message }));
+      }
       settle(row);
     });
     if (signal.aborted) return null;

@@ -259,7 +259,7 @@ describe('documents', () => {
   test('JSON documents pass through unchanged and check failures become issues', async () => {
     const documents = ['{"a" : 1.10}', '{"a": {"$oid": "x"}}', '{ "a":\n 9007199254740993 }'];
     const run = setup(documentRows(...documents), { kind: 'jsonDocuments' }, {
-      check: async (texts) => texts.map((text) => (text.includes('$oid') ? 'bad id' : null)),
+      check: async (texts) => texts.map((text) => (text.includes('$oid') ? { message: 'bad id', line: 1 } : null)),
     });
     const result = (await run.result)!;
     expect(result.payload).toEqual({ kind: 'documents', documents: [documents[0], documents[2]] });
@@ -289,14 +289,60 @@ describe('documents', () => {
     const run = setup(rows, csvFields('ejson'), {
       check: async (texts) => {
         expect(texts).toHaveLength(2);
-        return texts.map((text) => (text.includes('$oid') ? 'bad id' : null));
+        return texts.map((text) => (text.includes('$oid') ? { message: 'bad id', line: 2 } : null));
       },
     });
     const result = (await run.result)!;
     expect(result.issues.map(({ line }) => line)).toEqual([2, 3, 5]);
-    expect(result.issues[1]).toEqual({ line: 3, issue: { message: 'bad id' } });
+    expect(result.issues[1]).toEqual({ line: 3, column: 'a', value: '{"$oid": "zz"}', issue: { message: 'bad id' } });
     expect(result).toMatchObject({ errorRows: 3, issueCount: 3, sample: [{ a: '{"b": 1}' }] });
     expect(documentsOf(result)).toEqual(['{\n  "a": {"b": 1}\n}']);
+  });
+
+  test('a JSON document names the line of the file', async () => {
+    const rows = [
+      row([{ missing: true }], 500, { raw: '{"a": 1e999}' }),
+      row([{ missing: true }], 501, { raw: '{\n  "a": 1,\n  "b": {"$oid": "zz"}\n}' }),
+      row([{ missing: true }], 505, { raw: '[1]' }),
+    ];
+    const answers = [
+      { message: '1e999 is out of range for a double; use {"$numberDouble": "Infinity"}', line: 1 },
+      { message: '$oid: invalid ObjectId', line: 3 },
+      { message: 'expected a document such as { "field": value }' },
+    ];
+    const result = await scan(rows, { kind: 'jsonDocuments' }, { check: async () => answers });
+    expect(result.issues).toEqual(
+      [500, 503, 505].map((line, i) => ({ line, value: rows[i].raw, issue: { message: answers[i].message } }))
+    );
+  });
+
+  test('a refused CSV document names the column that wrote the refused line', async () => {
+    const fields = [
+      { source: 2, path: 'x.id', type: 'ejson' as const },
+      { source: 0, path: 'x.gone.deep', type: 'auto' as const },
+      { source: 1, path: 'tags', type: 'ejson' as const },
+    ];
+    const tags = '[\n1,\n{"$date": "zz"}]';
+    const at = async (line?: number) => {
+      const target: ScanTarget = { kind: 'csvDocuments', fields };
+      const result = await scan([row(['', tags, '{"b": 1}'], 40)], target, {
+        columns: ['Gone', 'Tags', 'Id'],
+        check: async ([text]) => {
+          expect(text.split('\n')).toHaveLength(8);
+          return [{ message: 'refused', line }];
+        },
+      });
+      return result.issues[0];
+    };
+    const issue = { message: 'refused' };
+    expect(await at(3)).toEqual({ line: 40, column: 'Id', value: '{"b": 1}', issue });
+    for (const line of [5, 6, 7]) expect(await at(line)).toEqual({ line: 40, column: 'Tags', value: tags, issue });
+    for (const line of [1, 2, 4, 8, undefined]) expect(await at(line)).toEqual({ line: 40, issue });
+  });
+
+  test('a number a double field would change is tooPrecise', async () => {
+    const result = await scan([row(['9007199254740993'], 2)], csvFields('double'));
+    expect(result.issues).toEqual([{ line: 2, column: 'a', value: '9007199254740993', issue: 'tooPrecise' }]);
   });
 
   test('a page with no valid document is not sent to the check', async () => {
@@ -318,12 +364,14 @@ describe('documents', () => {
   test('a check message never repeats a whole long value', async () => {
     const digits = '9'.repeat(500);
     const long = `it says ${'so '.repeat(100)}`;
-    const messages = [`${digits} is out of range at line 1, column 7`, `not an id: "${long}" at line 1`];
-    const result = await scan(documentRows('{}', '{}'), { kind: 'jsonDocuments' }, { check: async () => messages });
+    const messages = [`${digits} is out of range for a double`, `not an id: "${long}" was given`];
+    const result = await scan(documentRows('{}', '{}'), { kind: 'jsonDocuments' }, {
+      check: async () => messages.map((message) => ({ message, line: 1 })),
+    });
     const [number, quoted] = result.issues.map(({ issue }) => (issue as { message: string }).message);
-    expect(number).toBe(`${'9'.repeat(80)} is out of range at line 1, column 7`);
+    expect(number).toBe(`${'9'.repeat(80)} is out of range for a double`);
     expect(quoted.length).toBeLessThan(120);
-    expect(quoted).toEndWith(' at line 1');
+    expect(quoted).toEndWith(' was given');
   });
 
   test('a JSON row without its text rejects the scan', async () => {

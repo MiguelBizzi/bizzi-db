@@ -1,6 +1,6 @@
 use std::fmt::Write as _;
 
-use db_core::DocValue;
+use db_core::{DocValue, DocumentProblem};
 use mongodb::bson::{Bson, Document, JavaScriptCodeWithScope};
 
 use crate::shell;
@@ -93,10 +93,27 @@ pub fn format_editable(v: &DocValue) -> String {
     out
 }
 
+const NOT_A_DOCUMENT: &str = "expected a document such as { \"field\": value }";
+
 pub fn parse_editable(text: &str) -> Result<Document, String> {
     match parse_editable_value(text)? {
         Bson::Document(doc) => Ok(doc),
-        _ => Err("expected a document such as { \"field\": value }".into()),
+        _ => Err(NOT_A_DOCUMENT.into()),
+    }
+}
+
+/// `None` when `parse_editable` accepts the text.
+pub fn document_problem(text: &str) -> Option<DocumentProblem> {
+    match shell::parse_value(text) {
+        Ok(Bson::Document(_)) => None,
+        Ok(_) => Some(DocumentProblem {
+            message: NOT_A_DOCUMENT.into(),
+            line: None,
+        }),
+        Err(error) => Some(DocumentProblem {
+            line: Some(error.position(text).0),
+            message: error.message,
+        }),
     }
 }
 

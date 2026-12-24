@@ -17,8 +17,8 @@ pub use column_keys::column_keys;
 pub use document::{
     CollectionKind, CollectionSchema, CollectionValidator, DocValue, DocumentAdapter,
     DocumentCommandResult, DocumentExportFormat, DocumentExportRequest, DocumentIndex, DocumentOp,
-    DocumentOpResult, DocumentPage, DocumentSession, ExtJsonMode, FieldSample, FieldSummary,
-    FindRequest, IndexDraft, Namespace, ValidatorKind,
+    DocumentOpResult, DocumentPage, DocumentProblem, DocumentSession, ExtJsonMode, FieldSample,
+    FieldSummary, FindRequest, IndexDraft, Namespace, ValidatorKind,
 };
 pub use engines::{
     dialect_from_label, engine_specs, paradigm_of, validate_params, EngineSpec, Paradigm,

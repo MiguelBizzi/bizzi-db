@@ -188,15 +188,57 @@ function exactValue(raw: Scalar, type: ParsedType): Result {
     : textValue(plain);
 }
 
+/** The digits that carry the value: no sign, point, exponent or outer zeros. */
+export const significantDigits = (number: string) =>
+  number
+    .replace(/[eE].*$/, '')
+    .replace(/[-+.]/g, '')
+    .replace(/^0+/, '')
+    .replace(/0+$/, '');
+
+function isWholeNumber(number: string): boolean {
+  const [mantissa, exponent = '0'] = number.toLowerCase().split('e');
+  const [integer, fraction = ''] = mantissa.split('.');
+  const decimals = fraction.replace(/0+$/, '').length;
+  const zeros = decimals > 0 ? 0 : integer.length - integer.replace(/0+$/, '').length;
+  return Number(exponent) + zeros - decimals >= 0;
+}
+
+/** `toPrecision` accepts no more. */
+const MAX_PRECISION = 100;
+
+/**
+ * Whether a float would store another whole number than `number`, or 0 for one that is not 0.
+ * Extra decimal digits are rounded by any float, so they do not count.
+ */
+export function floatChangesNumber(number: string, bits: 32 | 64): boolean {
+  const digits = significantDigits(number);
+  if (digits === '') return false;
+  const stored = bits === 32 ? Math.fround(Number(number)) : Number(number);
+  if (stored === 0) return true;
+  if (!isWholeNumber(number)) return false;
+  if (digits.length > MAX_PRECISION) return true;
+  return significantDigits(stored.toPrecision(digits.length)) !== digits;
+}
+
+/** A bare `float` is 32-bit on MySQL and 64-bit on SQL Server; the type does not say which, so it counts as 64. */
+function floatBits({ base, args }: ParsedType): 32 | 64 {
+  if (base === 'real' || base === 'float4') return 32;
+  if (base !== 'float' || args.length === 0) return 64;
+  // MySQL's `float(M,D)` is 32-bit whatever its numbers are.
+  return args.length > 1 || Number(args[0]) <= 24 ? 32 : 64;
+}
+
 function floatValue(raw: Scalar, type: ParsedType): Result {
   if (typeof raw !== 'string') return issue('number');
   const written = raw.trim();
-  const special = written === 'NaN' || written === 'Infinity' || written === '-Infinity';
-  if (!special) {
-    if (!NUMBER.test(written)) return issue('number');
-    if (!Number.isFinite(Number(written))) return issue('outOfRange');
-  }
-  return type.unsigned && written.startsWith('-') ? issue('outOfRange') : textValue(written);
+  if (type.unsigned && written.startsWith('-')) return issue('outOfRange');
+  if (written === 'NaN' || written === 'Infinity' || written === '-Infinity') return textValue(written);
+  if (!NUMBER.test(written)) return issue('number');
+  const bits = floatBits(type);
+  const value = Number(written);
+  if (!Number.isFinite(bits === 32 ? Math.fround(value) : value)) return issue('outOfRange');
+  return floatChangesNumber(written, bits) ? issue('tooPrecise') : textValue(written);
 }
 
 function bitStringValue(raw: Scalar, type: ParsedType): Result {
@@ -274,7 +316,7 @@ function binaryValue(raw: Scalar, type: ParsedType): Result {
     : { value: { k: 'hex', v: match[1] } };
 }
 
-function isValidJson(source: string): boolean {
+export function isValidJson(source: string): boolean {
   try {
     JSON.parse(source);
     return true;

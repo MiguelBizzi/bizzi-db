@@ -109,6 +109,32 @@ table('floating point numbers', [
   ['float unsigned', '-1', 'outOfRange'],
 ]);
 
+table('whole numbers a floating point column would change', [
+  ['double precision', '9007199254740993', 'tooPrecise'],
+  ['float', num('9007199254740993'), 'tooPrecise'],
+  ['float(53)', '-9007199254740993.00', 'tooPrecise'],
+  ['double', '9007199254740.993e3', 'tooPrecise'],
+  ['double', '9007199254740992', text('9007199254740992')],
+  ['double', '1152921504606846976', text('1152921504606846976')],
+  ['double', '1e23', text('1e23')],
+  ['double', '0.1234567890123456789', text('0.1234567890123456789')],
+  ['double', '1234567.1234567890123', text('1234567.1234567890123')],
+  ['double', '1e-400', 'tooPrecise'],
+  ['double', '0e-400', text('0e-400')],
+  ['double', '1e-99999999999999999999', 'tooPrecise'],
+  ['double', `1${'0'.repeat(200)}1`, 'tooPrecise'],
+  ['real', '16777217', 'tooPrecise'],
+  ['float4', '16777216', text('16777216')],
+  ['float(24)', '16777217', 'tooPrecise'],
+  ['float(25)', '16777217', text('16777217')],
+  ['float(20,2)', '16777217', 'tooPrecise'],
+  ['real', '1e23', text('1e23')],
+  ['real', '0.123456789', text('0.123456789')],
+  ['real', '1e-60', 'tooPrecise'],
+  ['real', '1e39', 'outOfRange'],
+  ['real[]', json('[1.5,16777217]'), 'tooPrecise'],
+]);
+
 table('booleans and bit strings', [
   ['boolean', 'yes', bool(true)],
   ['boolean', 'F', bool(false)],

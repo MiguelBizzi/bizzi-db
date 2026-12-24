@@ -645,6 +645,12 @@ export interface DocumentOpResult {
   error?: string | null;
 }
 
+/** Why a text cannot be inserted as a document. `line` is 1-based, within the document's own text. */
+export interface DocumentProblem {
+  message: string;
+  line?: number;
+}
+
 export interface IndexDraft {
   name?: string | null;
   keys: [string, string][];

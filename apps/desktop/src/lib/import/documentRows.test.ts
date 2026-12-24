@@ -113,6 +113,15 @@ describe('fields with a type', () => {
     expect(refusal(() => read(['x'], [field('a', 'int32')])).key).toBe('document.edit.wholeNumber');
   });
 
+  test('a double refuses a whole number it would change and a number it would turn into 0', () => {
+    for (const text of ['9007199254740993', '-9007199254740993.0', '900719925474099.3e1', '1e-400']) {
+      expect(refusal(() => read([text], [field('a', 'double')])).key).toBe('document.edit.doubleChanges');
+    }
+    for (const text of ['0.1234567890123456789', '1e23', '9007199254740993e2', '1152921504606846976', '+5', '0e-400', '.5', 'NaN']) {
+      csvRowDocument([text], [field('a', 'double')], { emptyAsNull: true });
+    }
+  });
+
   test('JSON keeps its digits and cannot add fields', () => {
     const numbers = csvRowDocument(['{"n": 12345678901234567890.10}'], [field('a', 'ejson')], { emptyAsNull: true });
     expect(numbers).toContain('12345678901234567890.10');
@@ -174,6 +183,13 @@ describe('empty cells', () => {
   test('are left out, or empty text when emptyAsNull is off', () => {
     expect(read(['', 'x'], fieldsOf('a', 'b'))).toEqual({ b: 'x' });
     expect(read(['', 'x'], fieldsOf('a', 'b'), false)).toEqual({ a: '', b: 'x' });
+  });
+
+  test('of _id are left out either way, so the server can assign one', () => {
+    for (const type of ['auto', 'string'] as const) {
+      expect(read(['', 'x'], [field('_id', type, 0), field('a', 'auto', 1)], false)).toEqual({ a: 'x' });
+      expect(read([' '], [field('_id', type)], false)).toEqual({});
+    }
   });
 
   test('leave no empty object behind', () => {

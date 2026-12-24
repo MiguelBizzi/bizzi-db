@@ -152,6 +152,16 @@ pub struct DocumentOpResult {
     pub error: Option<String>,
 }
 
+/// Why a text cannot be inserted as a document.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct DocumentProblem {
+    pub message: String,
+    /// 1-based, within the document's own text.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub line: Option<usize>,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct DocumentIndex {

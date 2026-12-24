@@ -3,9 +3,10 @@ import type { ColumnDefinition } from '../../types';
 import { convertScalar, DocEditError, scalarText, type ScalarType } from '../document/docEdit';
 import { formatEditable } from '../document/docTree';
 import { valueTypeForColumn, type InsertValueType } from '../document/documentInsert';
+import { floatChangesNumber, isValidJson, significantDigits } from './convertCell';
 
-/** `auto` reads each value on its own, by how it is written. */
-export type FieldType = 'auto' | InsertValueType;
+/** `auto` reads each value on its own, by how it is written. `null` would discard the file's values. */
+export type FieldType = 'auto' | Exclude<InsertValueType, 'null'>;
 
 /** `source` is the index of the file column; dots in `path` nest the field inside objects. */
 export interface DocumentField {
@@ -20,7 +21,8 @@ export function defaultFields(columns: string[], known: ColumnDefinition[]): Doc
     const column = byName.get(path);
     const type = column ? valueTypeForColumn(column) : 'auto';
     // `string` is also the fallback for types with no editor of their own, such as `mixed`.
-    return { source, path, type: type === 'string' && column?.type !== 'string' ? 'auto' : type };
+    const untyped = type === 'null' || (type === 'string' && column?.type !== 'string');
+    return { source, path, type: untyped ? 'auto' : type };
   });
 }
 
@@ -74,14 +76,6 @@ const PLAIN_NUMBER = /^-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?$/;
 const INT32_LIMIT = 2n ** 31n;
 const INT64_LIMIT = 2n ** 63n;
 
-/** The digits that carry the value: no sign, point, exponent or outer zeros. */
-const significantDigits = (number: string) =>
-  number
-    .replace(/[eE].*$/, '')
-    .replace(/[-.]/g, '')
-    .replace(/^0+/, '')
-    .replace(/0+$/, '');
-
 function isExactDouble(text: string): boolean {
   const value = Number(text);
   return Number.isFinite(value) && significantDigits(value.toExponential()) === significantDigits(text);
@@ -108,40 +102,35 @@ export function cellText(cell: ImportCell): string | null {
   return 'json' in cell ? cell.json : null;
 }
 
-function isValidJson(text: string): boolean {
-  try {
-    JSON.parse(text);
-    return true;
-  } catch {
-    return false;
-  }
-}
-
 /** `shown` is the value for a preview; the result is `null` when the document leaves the field out. */
 function fieldValue(
   cell: ImportCell,
   { path, type: fieldType }: DocumentField,
   emptyAsNull: boolean
-): { text: string; shown: string | null } | null {
+): { text: string; shown: string } | null {
   const raw = cellText(cell);
   if (raw === null || (raw === '' && emptyAsNull)) return null;
   const type = fieldType === 'auto' ? autoType(raw, path) : fieldType;
   const trimmed = raw.trim();
-  if (trimmed === '' && type !== 'string') return null;
+  // Rows that share a blank `_id` would collide; without one, each gets its own.
+  if (trimmed === '' && (type !== 'string' || path === '_id')) return null;
   if (type === 'ejson') {
     // The text goes into the document as written, so anything but one JSON value could add fields.
     if (!isValidJson(trimmed)) throw new DocEditError('document.edit.enterJson');
     return { text: trimmed, shown: trimmed };
   }
   const value = convertScalar(raw, type);
-  return { text: formatEditable(value), shown: value.t === 'null' ? null : scalarText(value) };
+  if (type === 'double' && floatChangesNumber(trimmed, 64)) throw new DocEditError('document.edit.doubleChanges');
+  return { text: formatEditable(value), shown: scalarText(value) };
 }
 
 export interface DocumentRow {
   text: string;
   /** Values by field path, without the fields the document leaves out. */
-  sample: Record<string, string | null>;
+  sample: Record<string, string>;
   errors: { source: number; error: DocEditError }[];
+  /** The file column whose value is on a 1-based line of `text`, if one is. */
+  sourceAt(line: number): number | undefined;
 }
 
 /** Reads rows into documents. Throws `DocEditError` when the fields cannot be in one document. */
@@ -152,12 +141,17 @@ export function documentReader(
   const tree = fieldTree(fields);
   return (cells) => {
     const errors: DocumentRow['errors'] = [];
-    const shown: [string, string | null][] = [];
+    const shown: [string, string][] = [];
+    const written: { source: number; first: number; last: number }[] = [];
+    let line = 1;
     const leaf = (field: DocumentField): string | null => {
       try {
         const value = fieldValue(cells[field.source], field, emptyAsNull);
         if (!value) return null;
         shown.push([field.path, value.shown]);
+        const first = line;
+        line += value.text.split('\n').length - 1;
+        written.push({ source: field.source, first, last: line });
         return value.text;
       } catch (error) {
         if (!(error instanceof DocEditError)) throw error;
@@ -168,13 +162,23 @@ export function documentReader(
     const object = (branch: FieldTree, indent: string): string | null => {
       const lines: string[] = [];
       for (const [key, node] of branch) {
+        const before = line;
+        line += 1;
         const text = node instanceof Map ? object(node, `${indent}  `) : leaf(node);
-        if (text !== null) lines.push(`${indent}  ${JSON.stringify(key)}: ${text}`);
+        if (text === null) line = before;
+        else lines.push(`${indent}  ${JSON.stringify(key)}: ${text}`);
       }
-      return lines.length === 0 ? null : `{\n${lines.join(',\n')}\n${indent}}`;
+      if (lines.length === 0) return null;
+      line += 1;
+      return `{\n${lines.join(',\n')}\n${indent}}`;
     };
     const text = object(tree, '') ?? '{}';
-    return { text, sample: Object.fromEntries(shown), errors };
+    return {
+      text,
+      sample: Object.fromEntries(shown),
+      errors,
+      sourceAt: (at) => written.find(({ first, last }) => first <= at && at <= last)?.source,
+    };
   };
 }
 
