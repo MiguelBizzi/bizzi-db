@@ -1,21 +1,22 @@
 import { describe, expect, test } from 'bun:test';
 import type { ColumnDefinition } from '../types';
-import { activeCellValue, type ActiveCell } from './activeCell';
+import { activeCellValue, enterAction, keepPickedRow, type ActiveCell } from './activeCell';
 import { sqlCellCodec } from './cellCodec';
+import { documentCellCodec } from './document/documentCellCodec';
 
 const id: ColumnDefinition = { name: 'id', type: 'integer', isPrimary: true };
 const org: ColumnDefinition = { name: 'org', type: 'integer', isPrimary: true };
 const meta: ColumnDefinition = { name: 'meta', type: 'jsonb' };
 type Row = Record<string, unknown>;
 
-function valueOf(cell: ActiveCell, rows: Row[], columns: ColumnDefinition[], pending: Record<string, Record<string, unknown>> = {}) {
+function valueOf(cell: ActiveCell, rows: Row[], columns: ColumnDefinition[], pending: Record<string, Record<string, unknown>> = {}, loading = false) {
   const pendingByRow = new Map(
     Object.entries(pending).map(([key, cells]) => [
       key,
       Object.fromEntries(Object.entries(cells).map(([name, newValue]) => [name, { newValue }])),
     ]),
   );
-  return activeCellValue({ cell, rows, columns, rowKey: sqlCellCodec.rowKey!, pendingByRow });
+  return activeCellValue({ cell, rows, columns, rowKey: sqlCellCodec.rowKey!, pendingByRow, loading });
 }
 
 describe('activeCellValue', () => {
@@ -51,11 +52,52 @@ describe('activeCellValue', () => {
     expect(valueOf({ rowPk: 1, column: 'meta', row: { id: 1, meta: 'old' } }, rows, [id, meta])).toBeNull();
   });
 
+  test('nothing has a value while rows load, as those of the old page are still held', () => {
+    const rows = [{ id: 1, meta: 'old page' }];
+    expect(valueOf({ rowPk: 1, column: 'meta', row: rows[0]! }, rows, [id, meta], {}, true)).toBeNull();
+  });
+
   test('a pending value wins, NULL included', () => {
     const rows = [{ id: 1, meta: 'stored' }];
     const cell = { rowPk: 1, column: 'meta', row: rows[0]! };
     expect(valueOf(cell, rows, [id, meta], { 1: { meta: 'staged' } })).toEqual({ value: 'staged' });
     expect(valueOf(cell, rows, [id, meta], { 1: { meta: null } })).toEqual({ value: null });
     expect(valueOf(cell, rows, [id, meta], { 1: { other: 'x' } })).toEqual({ value: 'stored' });
+  });
+});
+
+describe('enterAction', () => {
+  const text: ColumnDefinition = { name: 'notes', type: 'text' };
+
+  test('a JSON cell opens as JSON', () => {
+    expect(enterAction({ value: '{"a": 1}' }, meta, sqlCellCodec)).toBe('json');
+    expect(enterAction({ value: { a: 1 } }, text, sqlCellCodec)).toBe('json');
+    expect(enterAction({ value: { t: 'array', items: [] } }, { name: 'tags', type: 'array' }, documentCellCodec)).toBe('json');
+  });
+
+  test('any other cell opens its editor, JSON-looking text included', () => {
+    expect(enterAction({ value: '5' }, meta, sqlCellCodec)).toBe('editor');
+    expect(enterAction({ value: null }, meta, sqlCellCodec)).toBe('editor');
+    expect(enterAction({ value: '{"a": 1}' }, text, sqlCellCodec)).toBe('editor');
+    expect(enterAction(null, text, sqlCellCodec)).toBe('editor');
+  });
+
+  test('a JSON column whose row is not known opens nothing', () => {
+    expect(enterAction(null, meta, sqlCellCodec)).toBe('none');
+  });
+});
+
+describe('keepPickedRow', () => {
+  const picked: ActiveCell = { rowPk: 1, column: 'meta', row: { org: 1, id: 2 } };
+  const firstMatch: ActiveCell = { rowPk: 1, column: 'meta', row: { org: 1, id: 1 } };
+
+  test('a row found by key does not replace the one that was picked', () => {
+    expect(keepPickedRow(picked, firstMatch, String)).toBe(picked);
+  });
+
+  test('another cell becomes the active one', () => {
+    expect(keepPickedRow(null, firstMatch, String)).toBe(firstMatch);
+    expect(keepPickedRow({ ...picked, column: 'org' }, firstMatch, String)).toBe(firstMatch);
+    expect(keepPickedRow({ ...picked, rowPk: 9 }, firstMatch, String)).toBe(firstMatch);
   });
 });

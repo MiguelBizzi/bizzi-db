@@ -1,4 +1,5 @@
 import type { ColumnDefinition } from '../types';
+import { isJsonColumn, type CellCodec } from './cellCodec';
 
 type Row = Record<string, unknown>;
 
@@ -19,7 +20,7 @@ function activeRow({ rowPk, row }: ActiveCell, rows: Row[], columns: ColumnDefin
   return matches.length === 1 ? matches[0] : undefined;
 }
 
-/** What the active cell shows, staged edit included; `null` when its row is not among `rows`. */
+/** What the active cell shows, staged edit included; `null` when its row is not among `rows` or rows are loading. */
 export function activeCellValue(opts: {
   cell: ActiveCell;
   /** The rows on screen. */
@@ -27,10 +28,28 @@ export function activeCellValue(opts: {
   columns: ColumnDefinition[];
   rowKey: (value: unknown) => string;
   pendingByRow: ReadonlyMap<string, Record<string, { newValue: unknown }>>;
+  /** `rows` still holds the previous page. */
+  loading: boolean;
 }): { value: unknown } | null {
-  const { cell, rows, columns, rowKey, pendingByRow } = opts;
+  const { cell, rows, columns, rowKey, pendingByRow, loading } = opts;
+  if (loading) return null;
   const row = activeRow(cell, rows, columns, rowKey);
   if (!row) return null;
   const pending = pendingByRow.get(rowKey(cell.rowPk))?.[cell.column];
   return { value: pending ? pending.newValue : row[cell.column] };
+}
+
+/** What Enter opens on the active cell; `shown` comes from `activeCellValue`. */
+export function enterAction(
+  shown: { value: unknown } | null,
+  column: ColumnDefinition,
+  codec: Pick<CellCodec, 'isJson'>,
+): 'json' | 'editor' | 'none' {
+  if (!shown) return isJsonColumn(column) ? 'none' : 'editor';
+  return codec.isJson(shown.value, column) ? 'json' : 'editor';
+}
+
+/** `next` found its row by key, which rows can share, so the same cell keeps the row it was picked in. */
+export function keepPickedRow(prev: ActiveCell | null, next: ActiveCell, rowKey: (value: unknown) => string): ActiveCell {
+  return prev && prev.column === next.column && rowKey(prev.rowPk) === rowKey(next.rowPk) ? prev : next;
 }

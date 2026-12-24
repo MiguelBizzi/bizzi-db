@@ -43,7 +43,7 @@ import {
   isSetColumnDefault,
   SET_COLUMN_DEFAULT,
 } from "../../lib/pendingChanges";
-import { activeCellValue, type ActiveCell } from "../../lib/activeCell";
+import { activeCellValue, enterAction, keepPickedRow, type ActiveCell } from "../../lib/activeCell";
 import {
   canOpenJson,
   isJsonColumn,
@@ -797,17 +797,19 @@ export const TableDataGrid: React.FC<TableDataGridProps> = ({
 
   // Only while the cell is on screen, and not while its inline editor holds text that is not staged yet.
   const gridHidden = body !== undefined;
-  const activeJson = useMemo(() => {
+  const activeShown = useMemo(() => {
     if (!activeCell || !activeColumnDef || editingCell || gridHidden) return null;
-    const shown = activeCellValue({
+    return activeCellValue({
       cell: activeCell,
       rows: filteredRows,
       columns: table.columns,
       rowKey,
       pendingByRow,
+      loading,
     });
-    return shown && canOpenJson(shown.value, activeColumnDef, cellCodec) ? shown : null;
-  }, [activeCell, activeColumnDef, editingCell, gridHidden, filteredRows, table.columns, pendingByRow, rowKey, cellCodec]);
+  }, [activeCell, activeColumnDef, editingCell, gridHidden, filteredRows, table.columns, pendingByRow, rowKey, loading]);
+  const activeJson =
+    activeShown && activeColumnDef && canOpenJson(activeShown.value, activeColumnDef, cellCodec) ? activeShown : null;
   const jsonCell = activeJson !== null;
   useEffect(() => {
     scopeRef.current?.setContext({ jsonCell });
@@ -821,17 +823,15 @@ export const TableDataGrid: React.FC<TableDataGridProps> = ({
     if (!column || !row || isCellLocked(columnName)) return;
     if (pendingDeletePks.has(key)) return;
     const display = cellDisplayValue(row, columnName);
-    if (cellCodec.isJson(display, column)) {
-      openJson(columnName, rowPk, display);
-      return;
-    }
+    // JSON opens from the row that was picked; this one is only the first with its key.
+    if (cellCodec.isJson(display, column)) return;
     const text = cellCodec.editText(display, column);
     const target = column.foreignKey
       ? resolveReferencedTable(tables, table, column.foreignKey, dialect)
       : undefined;
     if (column.foreignKey && target) {
       setEditingCell(null);
-      setActiveCell({ rowPk, column: columnName, row });
+      setActiveCell((prev) => keepPickedRow(prev, { rowPk, column: columnName, row }, rowKey));
       setFkSheet({
         rowPk,
         column,
@@ -1147,7 +1147,9 @@ export const TableDataGrid: React.FC<TableDataGridProps> = ({
           if (!activeCell || editingCell || event.target !== event.currentTarget) return;
           if (event.key === "Enter") {
             event.preventDefault();
-            openCellEditor(activeCell.rowPk, activeCell.column);
+            const action = activeColumnDef ? enterAction(activeShown, activeColumnDef, cellCodec) : "none";
+            if (action === "json") menuActions.current.openJson();
+            else if (action === "editor") openCellEditor(activeCell.rowPk, activeCell.column);
           } else if (event.key === "Escape") {
             setActiveCell(null);
           }
