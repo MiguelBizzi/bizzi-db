@@ -52,6 +52,7 @@ export const document = {
     fieldTaken: '{name} ya es un campo.',
     notAnObject: '{parent} no es un objeto en este documento, así que no se puede definir {column}.',
     emptyPathPart: 'La ruta del campo "{path}" tiene una parte vacía.',
+    dollarPathPart: 'La ruta del campo "{path}" tiene una parte que empieza con $, reservado por MongoDB.',
     notADocument: 'El valor cargado no es un documento.',
     mustBeObject: 'Un documento debe ser un objeto, como { name: "Ada" }.',
     dottedKey:

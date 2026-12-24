@@ -152,6 +152,18 @@ describe('paths', () => {
     for (const message of messages) expect(message).toContain('a..b');
   });
 
+  test('a part that starts with $ is refused in the reader’s language', () => {
+    for (const path of ['$date', 'born.$date', '$set.a']) {
+      expect(fieldPathIssue(fieldsOf(path))?.key).toBe('document.edit.dollarPathPart');
+    }
+    expect(fieldPathIssue(fieldsOf('price$', 'us$.total'))).toBeNull();
+    const messages = (['en', 'pt-BR', 'es'] as const).map((locale) =>
+      fieldPathIssue(fieldsOf('born.$date'))!.text(translatorFor(locale).t)
+    );
+    expect(new Set(messages).size).toBe(3);
+    for (const message of messages) expect(message).toContain('born.$date');
+  });
+
   test('names from the file are only ever names', () => {
     const text = csvRowDocument(['1', '2'], fieldsOf('__proto__', 'say "hi"'), { emptyAsNull: true });
     expect(text).toBe('{\n  "__proto__": 1,\n  "say \\"hi\\"": 2\n}');

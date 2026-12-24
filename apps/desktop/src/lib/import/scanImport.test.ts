@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import type { ImportCell, ImportRow } from '@db/shared';
 import type { ColumnDefinition, DatabaseDialect, TableSchema } from '../../types';
 import { MessageError } from '../messageError';
+import type { FieldType } from './documentRows';
 import { MAX_LISTED_ISSUES, SCAN_PAGE, scanImport, type ScanInput, type ScanIo, type ScanTarget } from './scanImport';
 
 const COLUMNS: ColumnDefinition[] = [
@@ -36,6 +37,7 @@ const row = (cells: ImportCell[], line: number, extra: Partial<ImportRow> = {}):
 });
 const rowsOf = (count: number, cells: (i: number) => ImportCell[]) =>
   Array.from({ length: count }, (_, i) => row(cells(i), i + 2));
+const csvFields = (type: FieldType): ScanTarget => ({ kind: 'csvDocuments', fields: [{ source: 0, path: 'a', type }] });
 const documentRows = (...documents: string[]) =>
   documents.map((raw, i) => row([{ missing: true }], i + 1, { raw }));
 
@@ -91,7 +93,7 @@ describe('paging', () => {
     const result = await run.result;
     expect(run.pages).toEqual([[0, SCAN_PAGE], [1000, SCAN_PAGE], [2000, 500]]);
     expect(run.progress).toEqual([1000, 2000, 2500]);
-    expect(result).toMatchObject({ rowCount: 2500, errorRows: 0, issues: [] });
+    expect(result).toMatchObject({ rowCount: 2500, errorRows: 0, issueCount: 0, issues: [] });
     expect(statementsOf(result!).join('').match(/, 'x'\)/g)).toHaveLength(2500);
   });
 
@@ -175,6 +177,7 @@ describe('issues', () => {
     const both = [...COLUMNS, { name: 'n', type: 'integer' }];
     const result = await scan([row(['x', 'bad', 'y'], 2), row(['1', 'good', '2'], 3)], sql(both));
     expect(result.errorRows).toBe(1);
+    expect(result.issueCount).toBe(2);
     expect(result.issues).toHaveLength(2);
     expect(statementsOf(result)).toEqual([`INSERT INTO "public"."t" ("id", "name", "n") VALUES\n('1', 'good', '2');`]);
   });
@@ -183,6 +186,7 @@ describe('issues', () => {
     const result = await scan(rowsOf(1300, () => ['x', 'y']), sql());
     expect(result.issues).toHaveLength(MAX_LISTED_ISSUES);
     expect(result.errorRows).toBe(1300);
+    expect(result.issueCount).toBe(1300);
     expect(result.payload).toEqual({ kind: 'sql', statements: [], identityInsert: false });
   });
 
@@ -263,14 +267,47 @@ describe('documents', () => {
     expect(result.sample).toHaveLength(2);
   });
 
-  test('checks the documents of each page, and only those of JSON files', async () => {
+  test('checks the documents of each page', async () => {
     const documents = Array.from({ length: 1001 }, (_, i) => `{"a": ${i}}`);
     const json = setup(documentRows(...documents), { kind: 'jsonDocuments' });
     await json.result;
     expect(json.checked.map((page) => page.length)).toEqual([1000, 1]);
-    const csv = setup([row(['1'], 2)], { kind: 'csvDocuments', fields: [{ source: 0, path: 'a', type: 'auto' }] });
-    await csv.result;
-    expect(csv.checked).toEqual([]);
+    const csv = setup(rowsOf(1001, (i) => [String(i)]), csvFields('int32'));
+    const result = (await csv.result)!;
+    expect(csv.checked.map((page) => page.length)).toEqual([1000, 1]);
+    expect(csv.checked.flat()).toEqual(documentsOf(result));
+  });
+
+  test('SQL rows are not checked as documents', async () => {
+    const run = setup(rowsOf(1, () => ['1', 'x']), sql());
+    await run.result;
+    expect(run.checked).toEqual([]);
+  });
+
+  test('a CSV row whose document is refused is an issue with its line', async () => {
+    const rows = [row(['x'], 2), row(['{"$oid": "zz"}'], 3), row(['{"b": 1}'], 4), row(['y'], 5)];
+    const run = setup(rows, csvFields('ejson'), {
+      check: async (texts) => {
+        expect(texts).toHaveLength(2);
+        return texts.map((text) => (text.includes('$oid') ? 'bad id' : null));
+      },
+    });
+    const result = (await run.result)!;
+    expect(result.issues.map(({ line }) => line)).toEqual([2, 3, 5]);
+    expect(result.issues[1]).toEqual({ line: 3, issue: { message: 'bad id' } });
+    expect(result).toMatchObject({ errorRows: 3, issueCount: 3, sample: [{ a: '{"b": 1}' }] });
+    expect(documentsOf(result)).toEqual(['{\n  "a": {"b": 1}\n}']);
+  });
+
+  test('a page with no valid document is not sent to the check', async () => {
+    const run = setup(rowsOf(3, () => ['x']), csvFields('int32'));
+    expect((await run.result)!.errorRows).toBe(3);
+    expect(run.checked).toEqual([]);
+  });
+
+  test('a CSV check with a different number of answers rejects the scan', async () => {
+    const run = setup(rowsOf(2, () => ['1']), csvFields('int32'), { check: async () => [null] });
+    await expect(run.result).rejects.toBeInstanceOf(MessageError);
   });
 
   test('a check with a different number of answers rejects the scan', async () => {

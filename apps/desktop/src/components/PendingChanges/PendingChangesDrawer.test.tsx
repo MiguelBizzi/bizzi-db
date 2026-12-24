@@ -60,6 +60,15 @@ describe('PendingChangesDrawer', () => {
     expect(render('MongoDB', pending)).not.toContain('<table');
   });
 
+  test('a field a sampled document does not have is an empty cell, not NULL', () => {
+    const pending = emptyAndImport({ kind: 'documents', documents: ['{}'] });
+    const [item] = pending['shop.users'].imports!;
+    item.columns = ['a', 'constructor'];
+    item.sample = [{ a: null }, {}];
+    const cells = [...render('MongoDB', pending).matchAll(/<td[^>]*>(.*?)<\/td>/g)].map(([, text]) => text);
+    expect(cells).toEqual(['NULL', '', '', '']);
+  });
+
   test('an import beside a staged empty waits for Approve all', () => {
     const statements = ["INSERT INTO t (a) VALUES\n('x');"];
     const html = render('MySQL', emptyAndImport({ kind: 'sql', statements, identityInsert: false }));

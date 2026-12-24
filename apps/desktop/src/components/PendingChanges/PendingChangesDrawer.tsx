@@ -784,7 +784,7 @@ function ImportVisual({ item }: { item: PendingImport }) {
             <tr key={index}>
               {item.columns.map((column) => (
                 <td key={column} className="pr-3 text-emerald-300 whitespace-nowrap">
-                  {formatCellValue(row[column])}
+                  {Object.hasOwn(row, column) && formatCellValue(row[column])}
                 </td>
               ))}
             </tr>

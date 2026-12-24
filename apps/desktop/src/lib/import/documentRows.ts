@@ -32,6 +32,10 @@ function fieldTree(fields: DocumentField[]): FieldTree {
   for (const field of fields) {
     const parts = field.path.split('.');
     if (parts.includes('')) throw new DocEditError('document.edit.emptyPathPart', { path: field.path });
+    // `{ "$date": … }` would be read as Extended JSON and change the value's type.
+    if (parts.some((part) => part.startsWith('$'))) {
+      throw new DocEditError('document.edit.dollarPathPart', { path: field.path });
+    }
     const key = parts.pop()!;
     let branch = root;
     for (const part of parts) {

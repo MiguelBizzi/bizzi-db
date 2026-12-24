@@ -49,6 +49,7 @@ export const document = {
     fieldTaken: '{name} is already a field.',
     notAnObject: '{parent} is not an object in this document, so {column} cannot be set.',
     emptyPathPart: 'The field path "{path}" has an empty part.',
+    dollarPathPart: 'The field path "{path}" has a part that starts with $, which MongoDB reserves.',
     notADocument: 'The loaded value is not a document.',
     mustBeObject: 'A document must be an object, such as { name: "Ada" }.',
     dottedKey:

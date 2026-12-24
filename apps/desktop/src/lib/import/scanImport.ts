@@ -35,7 +35,9 @@ type SampleRow = Record<string, string | null>;
 export interface ScanResult {
   rowCount: number;
   errorRows: number;
-  /** The first `MAX_LISTED_ISSUES`; a row can have several. */
+  /** All of them, listed or not; a row can have several. */
+  issueCount: number;
+  /** The first `MAX_LISTED_ISSUES`. */
   issues: RowIssue[];
   /** The first rows of `payload`, in the same order. */
   sample: SampleRow[];
@@ -52,6 +54,7 @@ export interface ScanInput {
 
 export interface ScanIo {
   rows(offset: number, limit: number): Promise<ImportRow[]>;
+  /** One message or `null` per document, in order. */
   check(documents: string[]): Promise<(string | null)[]>;
   onProgress(done: number): void;
   signal: AbortSignal;
@@ -97,15 +100,19 @@ function sampleText(value: InsertValue): string | null {
   }
 }
 
+const incomplete = () => new MessageError('lib.import.incomplete');
+
 interface CheckedRow {
+  line: number;
   issues: RowIssue[];
+  /** Goes through `io.check` before the row counts as valid. */
+  document?: { text: string; fromFile: boolean };
   addToPayload(): void;
   sample(): SampleRow;
 }
 
 interface RowTarget {
-  /** `failure` is what `io.check` said about the row's document. */
-  check(row: ImportRow, failure: string | null): CheckedRow;
+  check(row: ImportRow): CheckedRow;
   payload(): ImportPayload;
 }
 
@@ -143,6 +150,7 @@ function sqlTarget(target: ScanTarget & { kind: 'sql' }, input: ScanInput): RowT
         values.push(value);
       }
       return {
+        line: row.line,
         issues,
         addToPayload: () => builder.add(values),
         sample: () => Object.fromEntries(mapped.map(({ column }, i) => [column.name, sampleText(values[i])])),
@@ -152,14 +160,16 @@ function sqlTarget(target: ScanTarget & { kind: 'sql' }, input: ScanInput): RowT
   };
 }
 
-function jsonTarget({ columns }: ScanInput, t: T): RowTarget {
+function jsonTarget({ columns }: ScanInput): RowTarget {
   const documents: string[] = [];
   return {
-    check(row, failure) {
-      const raw = row.raw!;
-      const message = failure === null ? null : shortenQuoted(localizeInvokeError(failure, t));
+    check(row) {
+      const { line, raw } = row;
+      if (raw === undefined) throw incomplete();
       return {
-        issues: message === null ? [] : [{ line: row.line, value: shorten(raw), issue: { message } }],
+        line,
+        issues: [],
+        document: { text: raw, fromFile: true },
         addToPayload: () => documents.push(raw),
         sample: () =>
           Object.fromEntries(
@@ -182,9 +192,11 @@ function csvTarget(fields: DocumentField[], input: ScanInput, t: T): RowTarget {
     check(row) {
       const { text, sample, errors } = read(row.cells);
       return {
+        line: row.line,
         issues: errors.map(({ source, error }) =>
           cellIssue(row, source, input.columns, { message: error.text(t) })
         ),
+        document: { text, fromFile: false },
         addToPayload: () => documents.push(text),
         sample: () => sample,
       };
@@ -199,22 +211,49 @@ function rowTarget(input: ScanInput, t: T): RowTarget {
     case 'sql':
       return sqlTarget(target, input);
     case 'jsonDocuments':
-      return jsonTarget(input, t);
+      return jsonTarget(input);
     case 'csvDocuments':
       return csvTarget(target.fields, input, t);
   }
 }
 
-const incomplete = () => new MessageError('lib.import.incomplete');
+function documentIssue({ line, document }: CheckedRow, failure: string, t: T): RowIssue {
+  const message = shortenQuoted(localizeInvokeError(failure, t));
+  return { line, ...(document?.fromFile && { value: shorten(document.text) }), issue: { message } };
+}
 
 async function scanRows(input: ScanInput, io: ScanIo, t: T): Promise<ScanResult | null> {
   const { signal, now = () => performance.now(), pause = nextTask } = io;
   const { rowCount, columns } = input;
   const target = rowTarget(input, t);
-  const checksDocuments = input.target.kind === 'jsonDocuments';
   const issues: RowIssue[] = [];
   const sample: SampleRow[] = [];
+  let issueCount = 0;
   let errorRows = 0;
+
+  const settle = (row: CheckedRow) => {
+    if (row.issues.length > 0) {
+      errorRows += 1;
+      issueCount += row.issues.length;
+      issues.push(...row.issues.slice(0, MAX_LISTED_ISSUES - issues.length));
+      return;
+    }
+    row.addToPayload();
+    if (sample.length < SAMPLE_ROWS) sample.push(row.sample());
+  };
+
+  /** Runs `step` for each row of a page, pausing between rows once the work has taken a slice. */
+  const inSlices = async (count: number, step: (index: number) => void) => {
+    let sliceStart = now();
+    for (let i = 0; i < count; i += 1) {
+      if (now() - sliceStart > SLICE_MS) {
+        await pause();
+        if (signal.aborted) return;
+        sliceStart = now();
+      }
+      step(i);
+    }
+  };
 
   for (let offset = 0; offset < rowCount; offset += SCAN_PAGE) {
     if (signal.aborted) return null;
@@ -223,35 +262,34 @@ async function scanRows(input: ScanInput, io: ScanIo, t: T): Promise<ScanResult 
     if (signal.aborted) return null;
     if (rows.length !== limit || rows.some((row) => row.cells.length !== columns.length)) throw incomplete();
 
-    let failures: (string | null)[] = [];
-    if (checksDocuments) {
-      const documents = rows.flatMap((row) => row.raw ?? []);
-      if (documents.length !== limit) throw incomplete();
-      failures = await io.check(documents);
-      if (signal.aborted) return null;
-      if (failures.length !== limit) throw incomplete();
-    }
-
-    let sliceStart = now();
-    for (const [i, row] of rows.entries()) {
-      if (now() - sliceStart > SLICE_MS) {
-        await pause();
-        if (signal.aborted) return null;
-        sliceStart = now();
-      }
-      const checked = target.check(row, failures[i] ?? null);
+    const unsettled: CheckedRow[] = [];
+    await inSlices(rows.length, (i) => {
+      const row = rows[i];
+      const checked = target.check(row);
       if (row.extraCells) checked.issues.unshift({ line: row.line, issue: 'extraCells' });
-      if (checked.issues.length > 0) {
-        errorRows += 1;
-        issues.push(...checked.issues.slice(0, MAX_LISTED_ISSUES - issues.length));
-        continue;
-      }
-      checked.addToPayload();
-      if (sample.length < SAMPLE_ROWS) sample.push(checked.sample());
-    }
+      if (checked.document) unsettled.push(checked);
+      else settle(checked);
+    });
+    if (signal.aborted) return null;
+
+    const texts = unsettled.flatMap(({ issues: found, document }) =>
+      document && found.length === 0 ? [document.text] : []
+    );
+    const failures = texts.length > 0 ? await io.check(texts) : [];
+    if (signal.aborted) return null;
+    if (failures.length !== texts.length) throw incomplete();
+    let answered = 0;
+    await inSlices(unsettled.length, (i) => {
+      const row = unsettled[i];
+      const failure = row.issues.length === 0 ? failures[answered++] : null;
+      if (failure !== null) row.issues.push(documentIssue(row, failure, t));
+      settle(row);
+    });
+    if (signal.aborted) return null;
     io.onProgress(offset + limit);
   }
-  return signal.aborted ? null : { rowCount, errorRows, issues, sample, payload: target.payload() };
+  if (signal.aborted) return null;
+  return { rowCount, errorRows, issueCount, issues, sample, payload: target.payload() };
 }
 
 /**
