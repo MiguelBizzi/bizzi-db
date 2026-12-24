@@ -21,6 +21,8 @@ export const dataExport = {
   copyFailed: 'Could not copy to the clipboard: {reason}',
   exportFailed: 'Could not export the rows: {reason}',
   exportCollectionFailed: 'Could not export the collection: {reason}',
+  repeatedColumn: 'The column "{column}" appears more than once. Give each column its own name with AS to use SQL.',
+  unnamedColumn: 'Column {position} has no name. Name it with AS to use SQL.',
   jsonArray: 'JSON array',
   extJson: {
     label: 'Extended JSON mode',

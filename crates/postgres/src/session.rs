@@ -75,6 +75,7 @@ impl PostgresAdapter {
                 affected_rows: None,
                 matched_rows: None,
                 columns: None,
+                column_keys: None,
                 rows: None,
                 error: Some("empty result".into()),
                 error_info: None,
@@ -469,6 +470,7 @@ fn success_result(
         } else {
             Some(collected.columns)
         },
+        column_keys: collected.column_keys,
         rows: Some(collected.rows),
         error: None,
         error_info: None,
@@ -492,6 +494,7 @@ fn error_result(
         affected_rows: None,
         matched_rows: None,
         columns: None,
+        column_keys: None,
         rows: None,
         error: Some(error.message.clone()),
         error_info: Some(error),
