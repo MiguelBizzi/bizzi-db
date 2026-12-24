@@ -5,6 +5,7 @@
 
 use crate::sql::dollar_tag_len;
 use serde::Serialize;
+use std::ops::Range;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -32,32 +33,64 @@ pub enum SqlFamily {
     TSql,
 }
 
+/// The result crosses IPC, and a pasted script can be megabytes long.
+const MAX_RISKS: usize = 100;
+const MAX_TEXT_CHARS: usize = 2000;
+
 pub fn statement_risks(statements: &[String], family: SqlFamily) -> Vec<StatementRisk> {
     let mut risks = Vec::new();
-    let mut carried = String::new();
-    for (index, statement) in statements.iter().enumerate() {
-        let text = std::mem::take(&mut carried) + statement;
-        let chars: Vec<char> = text.chars().collect();
-        let (tokens, closed) = lex(&chars, family);
-        // The PostgreSQL splitter ends `E'a\'; b'` too early. The rest of that
-        // string is in the next statement and must not be read as SQL.
-        if !closed && index + 1 < statements.len() {
-            carried = text + ";";
-            continue;
+    if family == SqlFamily::Postgres {
+        // The PostgreSQL splitter ends `E'a\'; b'` too early, so read the script
+        // whole and cut it here. The newline ends a trailing `--` comment.
+        add_risks(&mut risks, &statements.join("\n;"), family);
+        return risks;
+    }
+    for statement in statements {
+        if risks.len() == MAX_RISKS {
+            break;
         }
-        for (piece, sql) in pieces(&tokens, &chars, family) {
-            risks.extend(
-                piece_risks(piece, family)
-                    .into_iter()
-                    .map(|(kind, object)| StatementRisk {
-                        kind,
-                        sql: sql.clone(),
-                        object,
-                    }),
-            );
-        }
+        add_risks(&mut risks, statement, family);
     }
     risks
+}
+
+fn add_risks(risks: &mut Vec<StatementRisk>, sql: &str, family: SqlFamily) {
+    let chars: Vec<char> = sql.chars().collect();
+    let tokens = lex(&chars, family);
+    for (piece, range) in pieces(&tokens, chars.len(), family) {
+        let found = match family {
+            SqlFamily::TSql => batch_risks(piece),
+            SqlFamily::Postgres | SqlFamily::MySql => single_statement_risks(piece, family)
+                .into_iter()
+                .map(|risk| (risk, range.clone()))
+                .collect(),
+        };
+        for ((kind, object), range) in found {
+            if risks.len() == MAX_RISKS {
+                return;
+            }
+            risks.push(StatementRisk {
+                kind,
+                sql: clip(&chars[range]),
+                object: object.map(|name| clip(&name.chars().collect::<Vec<_>>())),
+            });
+        }
+    }
+}
+
+fn clip(chars: &[char]) -> String {
+    let Some(from) = chars.iter().position(|c| !c.is_whitespace()) else {
+        return String::new();
+    };
+    let to = chars
+        .iter()
+        .rposition(|c| !c.is_whitespace())
+        .map_or(from, |last| last + 1);
+    let text = &chars[from..to];
+    if text.len() <= MAX_TEXT_CHARS {
+        return text.iter().collect();
+    }
+    text[..MAX_TEXT_CHARS - 1].iter().chain(&['…']).collect()
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -72,14 +105,13 @@ struct Token {
     kind: TokenKind,
     text: String,
     start: usize,
+    end: usize,
     /// Parentheses around the token. `(` and `)` have the depth outside them.
     depth: usize,
 }
 
-/// The tokens, and whether every string, quoted name and comment was closed.
-fn lex(chars: &[char], family: SqlFamily) -> (Vec<Token>, bool) {
+fn lex(chars: &[char], family: SqlFamily) -> Vec<Token> {
     let mut tokens = Vec::new();
-    let mut closed = true;
     let mut depth = 0usize;
     let mut in_versioned_comment = false;
     let mut i = 0;
@@ -109,7 +141,6 @@ fn lex(chars: &[char], family: SqlFamily) -> (Vec<Token>, bool) {
                 continue;
             }
             let end = comment_end(chars, i, family != SqlFamily::MySql);
-            closed &= end.is_some();
             i = end.unwrap_or(chars.len());
             continue;
         }
@@ -125,12 +156,12 @@ fn lex(chars: &[char], family: SqlFamily) -> (Vec<Token>, bool) {
             let open = if escape_string { i + 1 } else { i };
             let backslash = escape_string || family == SqlFamily::MySql;
             let end = quoted_end(chars, open, chars[open], backslash);
-            closed &= end.is_some();
             i = end.unwrap_or(chars.len());
             tokens.push(Token {
                 kind: TokenKind::Literal,
                 text: String::new(),
                 start,
+                end: i,
                 depth,
             });
             continue;
@@ -143,12 +174,12 @@ fn lex(chars: &[char], family: SqlFamily) -> (Vec<Token>, bool) {
                     .windows(tag_len)
                     .position(|window| window == tag)
                     .map(|at| body + at + tag_len);
-                closed &= end.is_some();
                 i = end.unwrap_or(chars.len());
                 tokens.push(Token {
                     kind: TokenKind::Literal,
                     text: String::new(),
                     start,
+                    end: i,
                     depth,
                 });
                 continue;
@@ -156,7 +187,6 @@ fn lex(chars: &[char], family: SqlFamily) -> (Vec<Token>, bool) {
         }
         if let Some(close) = name_quote(c, family) {
             let end = quoted_end(chars, i, close, false);
-            closed &= end.is_some();
             i = end.unwrap_or(chars.len());
             let inner = &chars[start + 1..end.map_or(i, |end| end - 1)];
             let doubled: String = [close, close].iter().collect();
@@ -167,6 +197,7 @@ fn lex(chars: &[char], family: SqlFamily) -> (Vec<Token>, bool) {
                     .collect::<String>()
                     .replace(&doubled, &close.to_string()),
                 start,
+                end: i,
                 depth,
             });
             continue;
@@ -179,6 +210,7 @@ fn lex(chars: &[char], family: SqlFamily) -> (Vec<Token>, bool) {
                 kind: TokenKind::Word,
                 text: chars[start..i].iter().collect(),
                 start,
+                end: i,
                 depth,
             });
             continue;
@@ -191,6 +223,7 @@ fn lex(chars: &[char], family: SqlFamily) -> (Vec<Token>, bool) {
             kind: TokenKind::Symbol,
             text: c.to_string(),
             start,
+            end: i + 1,
             depth,
         });
         if c == '(' {
@@ -198,7 +231,7 @@ fn lex(chars: &[char], family: SqlFamily) -> (Vec<Token>, bool) {
         }
         i += 1;
     }
-    (tokens, closed)
+    tokens
 }
 
 fn starts_line_comment(rest: &[char], family: SqlFamily) -> bool {
@@ -283,32 +316,51 @@ fn is_symbol(tokens: &[Token], i: usize, symbol: &str) -> bool {
         .is_some_and(|token| token.kind == TokenKind::Symbol && token.text == symbol)
 }
 
-/// Cuts at `;`, with the trimmed text of each piece. A definition stays whole,
-/// because its body may hold statements that do not run now.
-fn pieces<'a>(
-    tokens: &'a [Token],
-    chars: &[char],
-    family: SqlFamily,
-) -> Vec<(&'a [Token], String)> {
-    let mut cuts = Vec::new();
-    if !is_definition(tokens, 0, family) {
-        cuts.extend((0..tokens.len()).filter(|&i| is_symbol(tokens, i, ";")));
+/// Cuts at `;`, with the characters of each piece.
+fn pieces(tokens: &[Token], len: usize, family: SqlFamily) -> Vec<(&[Token], Range<usize>)> {
+    // A MySQL or T-SQL body holds statements that do not run now.
+    if family != SqlFamily::Postgres && is_definition(tokens, 0, family) {
+        return vec![(tokens, 0..len)];
     }
-    let mut pieces = Vec::with_capacity(cuts.len() + 1);
+    let mut pieces = Vec::new();
     let (mut from, mut from_char) = (0, 0);
-    for cut in cuts {
-        pieces.push((&tokens[from..cut], from_char..tokens[cut].start));
-        from = cut + 1;
-        from_char = tokens[cut].start + 1;
+    let mut i = 0;
+    while i < tokens.len() {
+        if is_symbol(tokens, i, ";") {
+            pieces.push((&tokens[from..i], from_char..tokens[i].start));
+            from = i + 1;
+            from_char = tokens[i].end;
+        } else if is_word(tokens, from, &["CREATE"]) && are_words(tokens, i, &["BEGIN", "ATOMIC"]) {
+            i = atomic_body_end(tokens, i).unwrap_or(i);
+        }
+        i += 1;
     }
-    pieces.push((&tokens[from..], from_char..chars.len()));
+    pieces.push((&tokens[from..], from_char..len));
     pieces
-        .into_iter()
-        .map(|(piece, range)| {
-            let text: String = chars[range].iter().collect();
-            (piece, text.trim().to_string())
-        })
-        .collect()
+}
+
+/// The `END` of a PostgreSQL `BEGIN ATOMIC` body, or `None` when it is not closed.
+fn atomic_body_end(tokens: &[Token], begin: usize) -> Option<usize> {
+    let mut open = 1;
+    for i in begin + 2..tokens.len() {
+        // Bodies do not nest, so another one means this one has no `END`.
+        if are_words(tokens, i, &["BEGIN", "ATOMIC"]) {
+            return None;
+        }
+        // `AS end` and `t.end` are names.
+        if is_word(tokens, i - 1, &["AS"]) || is_symbol(tokens, i - 1, ".") {
+            continue;
+        }
+        if is_word(tokens, i, &["CASE"]) {
+            open += 1;
+        } else if is_word(tokens, i, &["END"]) {
+            open -= 1;
+            if open == 0 {
+                return Some(i);
+            }
+        }
+    }
+    None
 }
 
 /// In T-SQL only a module runs to the end of its batch. Another statement can
@@ -316,6 +368,9 @@ fn pieces<'a>(
 fn is_definition(tokens: &[Token], i: usize, family: SqlFamily) -> bool {
     if family != SqlFamily::TSql {
         return is_word(tokens, i, &["CREATE"]);
+    }
+    if is_permission(tokens, i) {
+        return false;
     }
     let object = if are_words(tokens, i, &["CREATE", "OR", "ALTER"]) {
         i + 3
@@ -331,14 +386,14 @@ fn is_definition(tokens: &[Token], i: usize, family: SqlFamily) -> bool {
     )
 }
 
-type Risk = (RiskKind, Option<String>);
-
-fn piece_risks(tokens: &[Token], family: SqlFamily) -> Vec<Risk> {
-    match family {
-        SqlFamily::TSql => batch_risks(tokens),
-        SqlFamily::Postgres | SqlFamily::MySql => single_statement_risks(tokens, family),
-    }
+/// `GRANT CREATE VIEW, DELETE ...` or `REVOKE GRANT OPTION FOR UPDATE ...`.
+fn is_permission(tokens: &[Token], i: usize) -> bool {
+    i > 0
+        && (is_symbol(tokens, i - 1, ",")
+            || is_word(tokens, i - 1, &["GRANT", "REVOKE", "DENY", "FOR"]))
 }
+
+type Risk = (RiskKind, Option<String>);
 
 fn single_statement_risks(tokens: &[Token], family: SqlFamily) -> Vec<Risk> {
     if is_definition(tokens, 0, family) {
@@ -350,6 +405,9 @@ fn single_statement_risks(tokens: &[Token], family: SqlFamily) -> Vec<Risk> {
     let mut risks = object_risks(tokens, start, family);
     for i in start..tokens.len() {
         let nested = i != start;
+        if risks.len() >= MAX_RISKS {
+            break;
+        }
         if nested && !is_symbol(tokens, i - 1, "(") {
             continue;
         }
@@ -362,27 +420,123 @@ fn single_statement_risks(tokens: &[Token], family: SqlFamily) -> Vec<Risk> {
 }
 
 /// SQL Server needs no `;` between statements, so any keyword may start one.
-fn batch_risks(tokens: &[Token]) -> Vec<Risk> {
+/// Each risk has the characters of its own statement.
+fn batch_risks(tokens: &[Token]) -> Vec<(Risk, Range<usize>)> {
     let family = SqlFamily::TSql;
     let mut risks = Vec::new();
+    let mut cte = None;
     let mut i = 0;
-    while i < tokens.len() && !is_definition(tokens, i, family) {
-        if let Some(action) = destructive_action(tokens, i, family) {
-            risks.push((RiskKind::DestructiveAlter, None));
-            // Past the action, or its `DROP INDEX` would count again.
-            i = action + 1;
-            continue;
+    while i < tokens.len() && risks.len() < MAX_RISKS && !is_definition(tokens, i, family) {
+        if is_word(tokens, i, &["WITH"]) {
+            cte = Some((i, main_verb(tokens, i)));
         }
-        if is_word(tokens, i, &["UPDATE", "DELETE"]) {
-            if starts_batch_change(tokens, i) {
-                risks.extend(change_risk(tokens, i, family));
-            }
+        let action = destructive_action(tokens, i, family);
+        let found = if action.is_some() {
+            vec![(RiskKind::DestructiveAlter, None)]
+        } else if !is_word(tokens, i, &["UPDATE", "DELETE"]) {
+            object_risks(tokens, i, family)
+        } else if starts_batch_change(tokens, i) {
+            change_risk(tokens, i, family).into_iter().collect()
         } else {
-            risks.extend(object_risks(tokens, i, family));
+            Vec::new()
+        };
+        // Past the action, or its `DROP INDEX` would count again.
+        let verb = action.unwrap_or(i);
+        if !found.is_empty() {
+            let from = match cte {
+                Some((with, main)) if main == i => with,
+                _ => i,
+            };
+            let last = statement_end(tokens, verb, family) - 1;
+            let range = tokens[from].start..tokens[last].end;
+            risks.extend(found.into_iter().map(|risk| (risk, range.clone())));
         }
-        i += 1;
+        i = verb + 1;
     }
     risks
+}
+
+/// Index after the last token of the statement whose verb is at `verb`.
+fn statement_end(tokens: &[Token], verb: usize, family: SqlFamily) -> usize {
+    let depth = tokens[verb].depth;
+    let mut awaits_set = is_word(tokens, verb, &["UPDATE"]);
+    let mut open_cases = 0;
+    for (i, token) in tokens.iter().enumerate().skip(verb + 1) {
+        if token.depth < depth {
+            return i;
+        }
+        if family != SqlFamily::TSql || token.depth > depth {
+            continue;
+        }
+        if is_word(tokens, i, &["CASE"]) {
+            open_cases += 1;
+        } else if open_cases > 0 {
+            if is_word(tokens, i, &["END"]) {
+                open_cases -= 1;
+            }
+        } else if awaits_set && is_word(tokens, i, &["SET"]) {
+            awaits_set = false;
+        } else if starts_batch_statement(tokens, i) {
+            return i;
+        }
+    }
+    tokens.len()
+}
+
+/// Reserved T-SQL words that begin a statement, or end the block around one.
+const BATCH_KEYWORDS: &[&str] = &[
+    "ALTER",
+    "BACKUP",
+    "BEGIN",
+    "BREAK",
+    "CLOSE",
+    "COMMIT",
+    "CONTINUE",
+    "DBCC",
+    "DEALLOCATE",
+    "DECLARE",
+    "DENY",
+    "DROP",
+    "ELSE",
+    "END",
+    "EXEC",
+    "EXECUTE",
+    "FETCH",
+    "GOTO",
+    "GRANT",
+    "INSERT",
+    "KILL",
+    "OPEN",
+    "PRINT",
+    "RAISERROR",
+    "RESTORE",
+    "RETURN",
+    "REVOKE",
+    "ROLLBACK",
+    "SAVE",
+    "SELECT",
+    "SET",
+    "TRUNCATE",
+    "USE",
+    "WAITFOR",
+    "WHILE",
+];
+
+fn starts_batch_statement(tokens: &[Token], i: usize) -> bool {
+    if is_word(tokens, i, &["UPDATE", "DELETE"]) {
+        return are_words(tokens, i, &["UPDATE", "STATISTICS"]) || starts_batch_change(tokens, i);
+    }
+    if is_word(tokens, i, &["IF"]) {
+        // Not the `IF EXISTS` of `DROP TABLE IF EXISTS t`.
+        return !is_word(tokens, i + 1, &["EXISTS"]) || is_symbol(tokens, i + 2, "(");
+    }
+    if is_word(tokens, i, &["MERGE"]) {
+        return !is_word(tokens, i + 1, &["JOIN"]);
+    }
+    if is_word(tokens, i, &["CREATE"]) {
+        return !is_permission(tokens, i);
+    }
+    is_word(tokens, i, BATCH_KEYWORDS)
 }
 
 fn starts_batch_change(tokens: &[Token], i: usize) -> bool {
@@ -400,15 +554,9 @@ fn starts_batch_change(tokens: &[Token], i: usize) -> bool {
         return !(is_word(tokens, i + 1, &["CASCADE", "SET"])
             || are_words(tokens, i + 1, &["NO", "ACTION"]));
     }
-    !(is_symbol(tokens, before, ",")
+    !(is_permission(tokens, i)
         || is_symbol(tokens, before, ".")
-        || is_word(
-            tokens,
-            before,
-            &[
-                "THEN", "FOR", "AFTER", "BEFORE", "OF", "GRANT", "REVOKE", "DENY",
-            ],
-        ))
+        || is_word(tokens, before, &["THEN", "AFTER", "BEFORE", "OF"]))
 }
 
 /// Where the statement that runs begins, or `None` for an `EXPLAIN` that only
@@ -420,7 +568,8 @@ fn executed_start(tokens: &[Token]) -> Option<usize> {
     let mut analyze = false;
     let mut i = 1;
     if is_symbol(tokens, i, "(") {
-        while i < tokens.len() && !(is_symbol(tokens, i, ")") && tokens[i].depth == 0) {
+        while i < tokens.len() && !(is_symbol(tokens, i, ")") && tokens[i].depth == tokens[0].depth)
+        {
             if is_word(tokens, i, &["ANALYZE", "ANALYSE"]) {
                 analyze = !is_word(tokens, i + 1, &["FALSE", "OFF", "0"]);
             }
@@ -449,16 +598,51 @@ fn main_verb(tokens: &[Token], i: usize) -> usize {
     if !is_word(tokens, i, &["WITH"]) {
         return i;
     }
+    let mut next = i + 1;
+    if is_word(tokens, next, &["RECURSIVE"]) {
+        next += 1;
+    }
+    loop {
+        // One token for the name, which may be a word such as `update`.
+        next = skip_parentheses(tokens, next + 1);
+        if !is_word(tokens, next, &["AS"]) {
+            return i;
+        }
+        next += 1;
+        while is_word(tokens, next, &["NOT", "MATERIALIZED"]) {
+            next += 1;
+        }
+        if !is_symbol(tokens, next, "(") {
+            return i;
+        }
+        next = skip_parentheses(tokens, next);
+        // `SEARCH ... SET name`, then `CYCLE ... USING name`.
+        for (clause, last) in [("SEARCH", "SET"), ("CYCLE", "USING")] {
+            if is_word(tokens, next, &[clause]) {
+                while next < tokens.len() && !is_word(tokens, next, &[last]) {
+                    next += 1;
+                }
+                next += 2;
+            }
+        }
+        if !is_symbol(tokens, next, ",") {
+            return next;
+        }
+        next += 1;
+    }
+}
+
+/// Index after the group that opens at `i`, or `i` when none does.
+fn skip_parentheses(tokens: &[Token], i: usize) -> usize {
+    if !is_symbol(tokens, i, "(") {
+        return i;
+    }
     let depth = tokens[i].depth;
-    (i + 1..tokens.len())
-        .take_while(|&j| tokens[j].depth >= depth)
-        .find(|&j| {
-            tokens[j].depth == depth
-                && tokens[j].kind == TokenKind::Word
-                && is_symbol(tokens, j - 1, ")")
-                && !is_word(tokens, j, &["AS"])
-        })
-        .unwrap_or(i)
+    let mut end = i + 1;
+    while end < tokens.len() && tokens[end].depth > depth {
+        end += 1;
+    }
+    end + 1
 }
 
 /// `update` and `delete` can be column names in parentheses.
@@ -481,18 +665,11 @@ fn change_risk(tokens: &[Token], i: usize, family: SqlFamily) -> Option<Risk> {
     (!has_clause(tokens, i, "WHERE", family)).then_some((kind, None))
 }
 
-/// Whether the statement at `start` has `keyword` outside its subqueries.
-fn has_clause(tokens: &[Token], start: usize, keyword: &str, family: SqlFamily) -> bool {
-    let depth = tokens[start].depth;
-    (start + 1..tokens.len())
-        .take_while(|&i| tokens[i].depth >= depth)
-        .filter(|&i| tokens[i].depth == depth)
-        // The statements that could bring a `WHERE` of their own.
-        .take_while(|&i| {
-            family != SqlFamily::TSql
-                || !is_word(tokens, i, &["SELECT", "UPDATE", "DELETE", "CREATE"])
-        })
-        .any(|i| is_word(tokens, i, &[keyword]))
+/// Whether the statement at `verb` has `keyword` outside its subqueries.
+fn has_clause(tokens: &[Token], verb: usize, keyword: &str, family: SqlFamily) -> bool {
+    let depth = tokens[verb].depth;
+    (verb + 1..statement_end(tokens, verb, family))
+        .any(|i| tokens[i].depth == depth && is_word(tokens, i, &[keyword]))
 }
 
 fn object_risks(tokens: &[Token], i: usize, family: SqlFamily) -> Vec<Risk> {
@@ -543,6 +720,9 @@ const NAMED_OBJECTS: &[&[&str]] = &[
 ];
 
 fn drop_risks(tokens: &[Token], i: usize, family: SqlFamily) -> Vec<Risk> {
+    if family == SqlFamily::TSql && is_alter_action(tokens, i) {
+        return Vec::new();
+    }
     // `DROP PREPARE` only forgets a prepared statement of this session.
     if is_word(tokens, i + 1, &["PREPARE"]) {
         return Vec::new();
@@ -553,8 +733,6 @@ fn drop_risks(tokens: &[Token], i: usize, family: SqlFamily) -> Vec<Risk> {
         .filter(|_| !are_words(tokens, i + 1, &["USER", "MAPPING"]));
     let names = match named {
         Some(words) => dropped_names(tokens, i + 1 + words.len()),
-        // Mid-batch, an unknown `DROP` may belong to `ALTER ROLE r DROP MEMBER`.
-        None if family == SqlFamily::TSql && i > 0 => return Vec::new(),
         None => Vec::new(),
     };
     if names.is_empty() {
@@ -564,6 +742,45 @@ fn drop_risks(tokens: &[Token], i: usize, family: SqlFamily) -> Vec<Risk> {
         .into_iter()
         .map(|name| (RiskKind::Drop, Some(name)))
         .collect()
+}
+
+/// Whether the `DROP` at `i` is part of a T-SQL `ALTER`, as in
+/// `ALTER ROLE r DROP MEMBER m`. `ALTER TABLE` is read by `destructive_action`.
+fn is_alter_action(tokens: &[Token], i: usize) -> bool {
+    let target = i + 1;
+    let names_object = tokens
+        .get(target)
+        .is_some_and(|token| token.kind == TokenKind::Word);
+    if !names_object || (i > 0 && (is_symbol(tokens, i - 1, "(") || is_symbol(tokens, i - 1, ",")))
+    {
+        return true;
+    }
+    if is_word(tokens, target, &["EVENT"]) {
+        return !is_word(tokens, target + 1, &["SESSION", "NOTIFICATION"]);
+    }
+    if is_word(tokens, target, &["CREDENTIAL"]) {
+        return i >= 3 && are_words(tokens, i - 3, &["ALTER", "LOGIN"]);
+    }
+    is_word(
+        tokens,
+        target,
+        &[
+            "ALL",
+            "BLOCK",
+            "ENCRYPTION",
+            "FILE",
+            "FILTER",
+            "HIDDEN",
+            "MASKED",
+            "MEMBER",
+            "NOT",
+            "PERSISTED",
+            "PLATFORM",
+            "ROWGUIDCOL",
+            "SPARSE",
+            "TARGET",
+        ],
+    )
 }
 
 fn dropped_names(tokens: &[Token], mut i: usize) -> Vec<String> {
@@ -583,14 +800,7 @@ fn dropped_names(tokens: &[Token], mut i: usize) -> Vec<String> {
         if is_symbol(tokens, i, "@") {
             i += 2;
         }
-        if is_symbol(tokens, i, "(") {
-            let depth = tokens[i].depth;
-            i += 1;
-            while i < tokens.len() && tokens[i].depth > depth {
-                i += 1;
-            }
-            i += 1;
-        }
+        i = skip_parentheses(tokens, i);
         if is_word(tokens, i, &["ON"]) {
             i = read_name(tokens, i + 1).map_or(i, |(_, after)| after);
         }
@@ -800,6 +1010,7 @@ mod tests {
             ("EXPLAIN ANALYZE DELETE FROM t", &[DeleteAll]),
             ("EXPLAIN ANALYZE VERBOSE DELETE FROM t", &[DeleteAll]),
             ("EXPLAIN (ANALYZE) DELETE FROM t", &[DeleteAll]),
+            ("SELECT (1; EXPLAIN (ANALYZE) DELETE FROM t", &[DeleteAll]),
             (
                 "EXPLAIN (COSTS off, ANALYZE true) DELETE FROM t",
                 &[DeleteAll],
@@ -903,5 +1114,95 @@ mod tests {
             json,
             serde_json::json!({ "kind": "deleteAll", "sql": "DELETE FROM t", "object": null })
         );
+    }
+
+    fn assert_bounded(risks: &[StatementRisk]) {
+        assert_eq!(risks.len(), 100);
+        for risk in risks {
+            assert!(risk.sql.chars().count() <= 2000);
+        }
+    }
+
+    #[test]
+    fn output_is_bounded() {
+        let lines = "DROP TABLE x\n".repeat(3000);
+        assert_bounded(&statement_risks(
+            std::slice::from_ref(&lines),
+            SqlFamily::TSql,
+        ));
+        assert_bounded(&PostgresSql.risks(&"DROP TABLE x;".repeat(3000)));
+
+        let names = vec!["tabela_ção"; 3000].join(", ");
+        for family in [SqlFamily::Postgres, SqlFamily::MySql, SqlFamily::TSql] {
+            let risks = statement_risks(&[format!("DROP TABLE {names}")], family);
+            assert_bounded(&risks);
+            assert_eq!(risks[0].sql.chars().count(), 2000);
+            assert!(risks[0].sql.ends_with('…'));
+        }
+    }
+
+    #[test]
+    fn long_text_is_cut_between_characters() {
+        let fits = format!("DELETE FROM t{}", "é".repeat(1987));
+        assert_eq!(PostgresSql.risks(&fits)[0].sql, fits);
+        let long = format!("DELETE FROM t{}", "😀".repeat(1988));
+        let expected = format!("DELETE FROM t{}…", "😀".repeat(1986));
+        assert_eq!(PostgresSql.risks(&long)[0].sql, expected);
+        let name = PostgresSql.risks(&format!("DROP TABLE {}", "ç".repeat(5000)));
+        assert_eq!(name[0].object.as_ref().unwrap().chars().count(), 2000);
+    }
+
+    #[test]
+    fn an_unclosed_string_is_read_in_linear_time() {
+        let inserts = "INSERT INTO t VALUES (1);\n".repeat(20_000);
+        let sql = format!("SELECT E'C:\\';\n{inserts}SELECT 'x'; DELETE FROM t");
+        let statements = PostgresSql.split_statements(&sql);
+        assert!(statements.len() > 20_000);
+        let started = std::time::Instant::now();
+        let risks = statement_risks(&statements, SqlFamily::Postgres);
+        assert!(started.elapsed() < std::time::Duration::from_secs(5));
+        // The string closes at the quote before `x` and `'; DELETE` opens another.
+        assert_eq!(risks, vec![]);
+
+        let closed = format!("SELECT E'C:\\'; {inserts}'; DELETE FROM t");
+        assert_eq!(kinds(&closed), vec![DeleteAll]);
+    }
+
+    #[test]
+    fn statements_after_a_create_are_found() {
+        assert_kinds(&[
+            (
+                r"CREATE TABLE a (b text DEFAULT E'\''); DELETE FROM t;",
+                &[DeleteAll],
+            ),
+            (
+                "CREATE FUNCTION f() RETURNS void BEGIN ATOMIC DELETE FROM a; SELECT CASE WHEN true THEN 1 END AS end; DELETE FROM b; END; TRUNCATE t",
+                &[Truncate],
+            ),
+            (
+                "CREATE FUNCTION f() RETURNS void BEGIN ATOMIC SELECT 1; DELETE FROM a",
+                &[DeleteAll],
+            ),
+            ("SELECT 1 -- note\n; DELETE FROM t", &[DeleteAll]),
+        ]);
+    }
+
+    #[test]
+    fn the_verb_after_search_and_cycle_clauses_is_found() {
+        assert_kinds(&[
+            (
+                "WITH RECURSIVE a AS (SELECT 1 AS x) SEARCH DEPTH FIRST BY x SET o DELETE FROM t",
+                &[DeleteAll],
+            ),
+            (
+                "WITH RECURSIVE a AS (SELECT 1 AS x) CYCLE x SET c USING p UPDATE t SET b = 1",
+                &[UpdateAll],
+            ),
+            (
+                "WITH RECURSIVE a AS (SELECT 1) SEARCH BREADTH FIRST BY x, y SET o CYCLE x SET c TO 1 DEFAULT 0 USING p, b AS (SELECT 2) DELETE FROM t",
+                &[DeleteAll],
+            ),
+            ("WITH update AS (SELECT 1) SELECT * FROM update", &[]),
+        ]);
     }
 }

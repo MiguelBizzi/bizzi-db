@@ -965,4 +965,76 @@ mod tests {
             vec![dropped("u")]
         );
     }
+
+    #[test]
+    fn each_risk_shows_only_its_own_statement() {
+        for (sql, expected) in [
+            ("SELECT 1\nDELETE FROM a\nSELECT 2", vec!["DELETE FROM a"]),
+            (
+                "DELETE FROM a -- all\nPRINT 'x' DROP TABLE IF EXISTS b EXEC p",
+                vec!["DELETE FROM a", "DROP TABLE IF EXISTS b"],
+            ),
+            (
+                "WITH c AS (SELECT 1 AS n) DELETE FROM c SET NOCOUNT ON",
+                vec!["WITH c AS (SELECT 1 AS n) DELETE FROM c"],
+            ),
+            (
+                "IF 1 = 1 BEGIN UPDATE t SET a = CASE WHEN b = 1 THEN 1 ELSE 2 END END ELSE SELECT 1",
+                vec!["UPDATE t SET a = CASE WHEN b = 1 THEN 1 ELSE 2 END"],
+            ),
+            (
+                "UPDATE t SET a = 1 FROM t INNER MERGE JOIN u ON t.id = u.id SET NOCOUNT OFF",
+                vec!["UPDATE t SET a = 1 FROM t INNER MERGE JOIN u ON t.id = u.id"],
+            ),
+            (
+                "ALTER TABLE t ALTER COLUMN a int IF EXISTS (SELECT 1) TRUNCATE TABLE t",
+                vec!["ALTER TABLE t ALTER COLUMN a int", "TRUNCATE TABLE t"],
+            ),
+            (
+                "SELECT * FROM (DELETE FROM t OUTPUT deleted.id) AS d",
+                vec!["DELETE FROM t OUTPUT deleted.id"],
+            ),
+        ] {
+            let found: Vec<_> = TSqlSql.risks(sql).into_iter().map(|r| r.sql).collect();
+            assert_eq!(found, expected, "{sql}");
+        }
+    }
+
+    #[test]
+    fn a_granted_create_is_not_a_definition() {
+        for sql in [
+            "GRANT CREATE VIEW TO u DROP TABLE t",
+            "GRANT CREATE TABLE, CREATE PROCEDURE TO u DROP TABLE t",
+            "DENY CREATE FUNCTION TO u DROP TABLE t",
+            "REVOKE GRANT OPTION FOR CREATE VIEW FROM u DROP TABLE t",
+        ] {
+            assert_eq!(risks(sql), vec![dropped("t")], "{sql}");
+        }
+    }
+
+    #[test]
+    fn any_drop_statement_is_found_but_alter_actions_are_not() {
+        for sql in [
+            "SELECT 1 DROP STATISTICS t.s",
+            "SELECT 1 DROP CERTIFICATE c",
+            "SELECT 1 DROP CREDENTIAL c",
+            "SELECT 1 DROP EVENT SESSION s ON SERVER",
+        ] {
+            assert_eq!(risks(sql), vec![(RiskKind::Drop, None)], "{sql}");
+        }
+        for sql in [
+            "ALTER SERVER ROLE r DROP MEMBER m",
+            "ALTER LOGIN l DROP CREDENTIAL c",
+            "ALTER FULLTEXT INDEX ON t DROP (a)",
+            "ALTER FULLTEXT STOPLIST s DROP 'en' LANGUAGE 'English'",
+            "ALTER SECURITY POLICY p DROP FILTER PREDICATE ON t, DROP BLOCK PREDICATE ON t",
+            "ALTER ASSEMBLY a DROP FILE ALL",
+            "ALTER EVENT SESSION s ON SERVER DROP EVENT sqlserver.x, DROP TARGET package0.y",
+            "ALTER SYMMETRIC KEY k DROP ENCRYPTION BY PASSWORD = 'x'",
+            "ALTER SERVICE s (ADD CONTRACT a, DROP CONTRACT b)",
+            "ALTER TABLE t ALTER COLUMN a DROP NOT FOR REPLICATION",
+        ] {
+            assert_eq!(risks(sql), vec![], "{sql}");
+        }
+    }
 }
