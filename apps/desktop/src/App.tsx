@@ -317,6 +317,7 @@ import {
 import { useAppMenu } from "./lib/commands/useAppMenu";
 import { useI18n } from "./i18n";
 import { buildMenuModel } from "./lib/commands/menuModel";
+import { isCommandAvailable } from "./lib/commands/registry";
 import { adaptMenuModel } from "./lib/commands/platformAdapter";
 import { currentPlatform } from "./lib/commands/shortcutLabel";
 import { cheatSheetRows } from "./lib/commands/shortcutsCheatSheet";
@@ -3418,6 +3419,8 @@ export default function App() {
     ],
   );
 
+  const pendingChangesAvailable = isCommandAvailable("query.review", commandContext);
+
   const openNewTableDesigner = () => {
     if (!currentDatabase) return;
     openTabInPane(activePaneId, {
@@ -3658,7 +3661,7 @@ export default function App() {
           }}
           onOpenCommandPalette={() => setIsCommandPaletteOpen(true)}
           onOpenActivityLog={openActivityLog}
-          onOpenPendingChanges={relationalConnection ? openPendingChanges : undefined}
+          onOpenPendingChanges={pendingChangesAvailable ? openPendingChanges : undefined}
           onOpenNewConnection={() => openNewConnection()}
           onOpenMetrics={relationalConnection ? openMetrics : undefined}
           onOpenSettings={openSettings}
@@ -3910,7 +3913,7 @@ export default function App() {
           onOpenDashboard={dashboardRef ? openDashboard : undefined}
           onOpenMetrics={relationalConnection ? openMetrics : undefined}
           onOpenActivityLog={openActivityLog}
-          onOpenPendingChanges={relationalConnection ? openPendingChanges : undefined}
+          onOpenPendingChanges={pendingChangesAvailable ? openPendingChanges : undefined}
           onOpenNewQuery={() => handleOpenNewQueryTab()}
           onSelectRoutine={(routine) => handleOpenRoutine(routine)}
           onNewRoutine={relationalConnection ? openNewRoutineDesigner : undefined}

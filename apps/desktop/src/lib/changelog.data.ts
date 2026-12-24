@@ -16,6 +16,10 @@ export const UPCOMING: UpcomingEntry | null = {
     {
       "kind": "fixed",
       "text": "Adding a SQL Server row with your own identity value now says 1 row inserted."
+    },
+    {
+      "kind": "fixed",
+      "text": "The Pending Changes button now shows on MongoDB connections."
     }
   ]
 };

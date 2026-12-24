@@ -47,7 +47,7 @@ interface NavbarProps {
   onSelectDatabase: (dbId: string) => void;
   onOpenCommandPalette: () => void;
   onOpenActivityLog: () => void;
-  /** Omitted where the paradigm has no Pending Changes (the button is hidden). */
+  /** Omitted when no connection is open (the button is hidden). */
   onOpenPendingChanges?: () => void;
   onOpenNewConnection: () => void;
   /** Omitted where the paradigm has no metrics (the button is hidden). */
