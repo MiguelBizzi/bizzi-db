@@ -16,6 +16,10 @@ export const UPCOMING: UpcomingEntry | null = {
     {
       "kind": "better",
       "text": "Settings is now a full page."
+    },
+    {
+      "kind": "better",
+      "text": "Tab accepts the SQL suggestion, with a preview of it as you type."
     }
   ]
 };

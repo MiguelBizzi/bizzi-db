@@ -14,6 +14,7 @@ Make Bizzi DB look the way you like.
 
 ### Better
 - Settings is now a full page.
+- Tab accepts the SQL suggestion, with a preview of it as you type.
 
 ## [0.1.32] - 2026-12-22 - Supabase
 

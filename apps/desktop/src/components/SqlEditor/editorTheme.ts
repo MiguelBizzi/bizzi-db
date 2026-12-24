@@ -44,6 +44,13 @@ export const sqlEditorTheme = EditorView.theme(
     },
     '.cm-completionMatchedText': { textDecoration: 'none', color: 'var(--primary)' },
 
+    '.cm-completionGhost': {
+      color: 'var(--muted-foreground)',
+      opacity: '0.7',
+      pointerEvents: 'none',
+      userSelect: 'none',
+    },
+
     '.cm-searchMatch': {
       backgroundColor: 'color-mix(in oklch, var(--primary) 18%, transparent)',
       outline: '1px solid color-mix(in oklch, var(--primary) 40%, transparent)',
