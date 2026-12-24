@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import type { DocValue } from '@db/shared';
 import { MessageError } from '../messageError';
-import { draftToSave, editText, editTree, openDraft, openTextDraft, showText, showTree, type TreeDraft } from './draft';
+import { draftToSave, editText, editTree, openDraft, openTextDraft, settledDraft, showText, showTree, type TreeDraft } from './draft';
 import { jsonFormat, type TreeFormat } from './format';
 import { parseJsonTree, TreeParseError } from './parseJson';
 import { setAt } from './treeEdit';
@@ -95,6 +95,41 @@ describe.each(formats)('switching with %s', (_, format) => {
     const edited = set(await showTree(typed, format), 'a', '3');
     expect(showText(edited, format).text).toBe('{\n  "a": 3\n}');
   });
+
+  test('a tree edit that is undone keeps the typed layout', async () => {
+    const typed = editText(showText(openDraft(format, '{"a":1}'), format), '{"a":   2}');
+    const undone = set(set(await showTree(typed, format), 'a', '3'), 'a', '2');
+    expect(showText(undone, format).text).toBe('{"a":   2}');
+  });
+
+  test('text that already stands for a tree is not parsed again', async () => {
+    let parses = 0;
+    const counting: TreeFormat = {
+      ...format,
+      parseText: (text) => {
+        parses++;
+        return format.parseText(text);
+      },
+    };
+    const text = showText(openDraft(counting, '{"a":1}'), counting);
+    expect((await showTree(text, counting)).tree).toBe(text.tree);
+    expect(parses).toBe(0);
+    await showTree(editText(text, '{}'), counting);
+    expect(parses).toBe(1);
+  });
+
+  test('a result is dropped when the draft changed while it was parsed', async () => {
+    const asked = editText(showText(openDraft(format, '{"a":1}'), format), '{"a":2}');
+    const parsed = await showTree(asked, format);
+    expect(settledDraft(asked, asked, parsed)).toBe(parsed);
+    const typed = editText(asked, '{"a":23}');
+    expect(settledDraft(typed, asked, parsed)).toBe(typed);
+  });
+});
+
+test('editing the tree of a draft in Text throws instead of losing the edit', () => {
+  const draft = showText(openDraft(jsonFormat, '{"a":1}'), jsonFormat);
+  expect(() => set(draft, 'a', '2')).toThrow('Text mode');
 });
 
 describe.each(formats)('saving with %s', (_, format) => {

@@ -35,7 +35,9 @@ export function openTextDraft(text: string): TreeDraft {
   return { mode: 'text', initial: null, tree: null, text, textTree: null, error: null };
 }
 
+/** Throws in Text mode, where the text is what gets saved and the edit would be lost. */
 export function editTree(draft: TreeDraft, tree: DocValue): TreeDraft {
+  if (draft.mode === 'text') throw new Error('The tree cannot be edited in Text mode');
   return { ...draft, tree, error: null };
 }
 
@@ -58,6 +60,11 @@ export async function showTree(draft: TreeDraft, format: TreeFormat): Promise<Tr
   } catch (error) {
     return { ...draft, error: parseError(error) };
   }
+}
+
+/** The draft to keep once `result`, asked for from `asked`, arrives: typing since then wins. */
+export function settledDraft(current: TreeDraft, asked: TreeDraft, result: TreeDraft): TreeDraft {
+  return current === asked ? result : current;
 }
 
 export async function draftToSave(draft: TreeDraft, format: TreeFormat): Promise<SaveResult> {
