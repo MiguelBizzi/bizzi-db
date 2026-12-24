@@ -349,6 +349,8 @@ describe('formatShell shell forms', () => {
       '{"$regularExpression": {"pattern": "a/b", "options": ""}}',
     );
     expect(formatShell({ t: 'regex', pattern: 'a\nb', options: '' })).toContain('$regularExpression');
+    // Not in the shared fixture: the driver sorts options, so no loaded document has these.
+    expect(formatShell({ t: 'regex', pattern: 'a', options: 'mi' })).toContain('"options": "mi"');
   });
 
   test('forms the parser cannot read stay wrappers in the editor text', () => {

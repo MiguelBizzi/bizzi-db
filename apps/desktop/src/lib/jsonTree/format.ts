@@ -2,7 +2,7 @@ import type { DocValue } from '@db/shared';
 import { convertScalar, type ScalarType } from '../document/docEdit';
 import { formatEditable, typeLabel } from '../document/docTree';
 import { MessageError } from '../messageError';
-import { compactJson, parseJsonTree } from './parseJson';
+import { compactJson, isJsonNumber, parseJsonTree } from './parseJson';
 
 export type NodeKind = ScalarType | 'number' | 'object' | 'array';
 
@@ -31,7 +31,6 @@ export function rawText(value: unknown): string {
   return typeof value === 'string' ? value : (JSON.stringify(value, null, 2) ?? '');
 }
 
-const NUMBER = /^-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?$/;
 const PARTS = /^(-?)(\d+)(?:\.(\d+))?(?:[eE]([+-]?\d+))?$/;
 
 /** A number's digits and exponent without padding zeros, so `1.10` and `1.1` compare equal. */
@@ -106,7 +105,7 @@ export const jsonFormat: TreeFormat = {
     if (kind === 'array') return { t: 'array', items: [] };
     if (kind !== 'number') return convertScalar(text, kind);
     const number = text.trim();
-    if (!NUMBER.test(number)) throw new MessageError('table.json.errors.number');
+    if (!isJsonNumber(number)) throw new MessageError('table.json.errors.number');
     return { t: 'double', v: number };
   },
   mayBeRounded: (value, tree) => typeof value !== 'string' && hasUnsafeInteger(tree),

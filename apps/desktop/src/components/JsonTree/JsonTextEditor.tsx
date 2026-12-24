@@ -4,7 +4,6 @@ import { javascript } from '@codemirror/lang-javascript';
 import { syntaxHighlighting } from '@codemirror/language';
 import { Prec } from '@codemirror/state';
 import { EditorView, keymap } from '@codemirror/view';
-import { useI18n } from '../../i18n';
 import { BASIC_SETUP_WITHOUT_KEYMAPS, EDITOR_KEYMAP } from '../../lib/editorKeymap';
 import { TreeParseError } from '../../lib/jsonTree/parseJson';
 import type { MessageError } from '../../lib/messageError';
@@ -13,6 +12,7 @@ import { sqlEditorTheme } from '../SqlEditor/editorTheme';
 import { useWithCodeText } from '../SqlEditor/useWithCodeText';
 
 interface JsonTextEditorProps {
+  label: string;
   value: string;
   error: MessageError | null;
   readOnly: boolean;
@@ -31,6 +31,7 @@ function showErrorLine(view: EditorView, error: MessageError | null) {
 }
 
 export function JsonTextEditor({
+  label,
   value,
   error,
   readOnly,
@@ -39,7 +40,6 @@ export function JsonTextEditor({
   onChange,
   onSaveKey,
 }: JsonTextEditorProps) {
-  const { t } = useI18n();
   const viewRef = useRef<EditorView | null>(null);
   const onSaveKeyRef = useRef(onSaveKey);
   onSaveKeyRef.current = onSaveKey;
@@ -54,7 +54,7 @@ export function JsonTextEditor({
       syntaxHighlighting(documentHighlightStyle),
       sqlEditorTheme,
       EditorView.lineWrapping,
-      EditorView.contentAttributes.of({ 'aria-label': t('table.json.text') }),
+      EditorView.contentAttributes.of({ 'aria-label': label }),
       // The page sees Mod-Enter before the native menu, and the default keymap would insert a line.
       Prec.highest(
         keymap.of([
@@ -69,7 +69,7 @@ export function JsonTextEditor({
       ),
       keymap.of(EDITOR_KEYMAP),
     ],
-    [t],
+    [label],
   );
   const extensions = useWithCodeText(baseExtensions);
 

@@ -1,6 +1,9 @@
 import type { DocValue } from '@db/shared';
 import { formatEditable } from '../document/docTree';
+import type { DesktopMessages } from '../../locales';
 import { MessageError } from '../messageError';
+
+type ParseErrorName = keyof DesktopMessages['table']['json']['errors'];
 
 export class TreeParseError extends MessageError {
   constructor(
@@ -26,13 +29,18 @@ const LITERALS: [string, DocValue][] = [
   ['null', { t: 'null' }],
 ];
 
+export function isJsonNumber(text: string): boolean {
+  NUMBER.lastIndex = 0;
+  return NUMBER.exec(text)?.[0] === text;
+}
+
 export function parseJsonTree(text: string): DocValue {
   let at = 0;
 
-  const fail = (name: string, params: MessageError['params'] = {}, where = at): never => {
+  const fail = (name: ParseErrorName, params: MessageError['params'] = {}, where = at): never => {
     const line = text.slice(0, where).split('\n').length;
     const key = where >= text.length ? 'unexpectedEnd' : name;
-    throw new TreeParseError(`table.json.errors.${key}` as MessageError['key'], { ...params, line }, line);
+    throw new TreeParseError(`table.json.errors.${key}`, { ...params, line }, line);
   };
 
   const match = (pattern: RegExp): string | undefined => {

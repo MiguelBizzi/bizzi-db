@@ -82,6 +82,13 @@ export function stageDocumentDeletes(
   return { ...pending, deletes };
 }
 
+export function deleteStaged(doc: DocValue, pending: PendingModifications): boolean {
+  const id = documentId(doc);
+  if (!id) return false;
+  const rowId = formatEditable(id);
+  return pending.deletes.some((row) => String(row.primaryKeyValue) === rowId);
+}
+
 /**
  * Stages Edit Document… as cell edits: one per top-level field changed or
  * added, and a removal per field left out. `original` is the document the

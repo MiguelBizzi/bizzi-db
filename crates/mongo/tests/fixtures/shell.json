@@ -301,6 +301,86 @@
     "paste": "/^a\\.b$/im"
   },
   {
+    "name": "regex slash in a class with every flag",
+    "value": {
+      "t": "regex",
+      "pattern": "a[/]\\/",
+      "options": "ilmsux"
+    },
+    "editor": "/a[/]\\//ilmsux",
+    "paste": "/a[/]\\//ilmsux"
+  },
+  {
+    "name": "regex starting with * would open a comment",
+    "value": {
+      "t": "regex",
+      "pattern": "*.txt",
+      "options": ""
+    },
+    "editor": "{\"$regularExpression\": {\"pattern\": \"*.txt\", \"options\": \"\"}}",
+    "paste": "{\"$regularExpression\": {\"pattern\": \"*.txt\", \"options\": \"\"}}"
+  },
+  {
+    "name": "regex empty would open a comment",
+    "value": {
+      "t": "regex",
+      "pattern": "",
+      "options": ""
+    },
+    "editor": "{\"$regularExpression\": {\"pattern\": \"\", \"options\": \"\"}}",
+    "paste": "{\"$regularExpression\": {\"pattern\": \"\", \"options\": \"\"}}"
+  },
+  {
+    "name": "regex unclosed class",
+    "value": {
+      "t": "regex",
+      "pattern": "[ab",
+      "options": ""
+    },
+    "editor": "{\"$regularExpression\": {\"pattern\": \"[ab\", \"options\": \"\"}}",
+    "paste": "{\"$regularExpression\": {\"pattern\": \"[ab\", \"options\": \"\"}}"
+  },
+  {
+    "name": "regex class closed by an escaped bracket only",
+    "value": {
+      "t": "regex",
+      "pattern": "[a\\]",
+      "options": ""
+    },
+    "editor": "{\"$regularExpression\": {\"pattern\": \"[a\\\\]\", \"options\": \"\"}}",
+    "paste": "{\"$regularExpression\": {\"pattern\": \"[a\\\\]\", \"options\": \"\"}}"
+  },
+  {
+    "name": "regex trailing backslash",
+    "value": {
+      "t": "regex",
+      "pattern": "a\\",
+      "options": ""
+    },
+    "editor": "{\"$regularExpression\": {\"pattern\": \"a\\\\\", \"options\": \"\"}}",
+    "paste": "{\"$regularExpression\": {\"pattern\": \"a\\\\\", \"options\": \"\"}}"
+  },
+  {
+    "name": "regex unknown flag",
+    "value": {
+      "t": "regex",
+      "pattern": "a",
+      "options": "g"
+    },
+    "editor": "{\"$regularExpression\": {\"pattern\": \"a\", \"options\": \"g\"}}",
+    "paste": "{\"$regularExpression\": {\"pattern\": \"a\", \"options\": \"g\"}}"
+  },
+  {
+    "name": "regex repeated flag",
+    "value": {
+      "t": "regex",
+      "pattern": "a",
+      "options": "ii"
+    },
+    "editor": "{\"$regularExpression\": {\"pattern\": \"a\", \"options\": \"ii\"}}",
+    "paste": "{\"$regularExpression\": {\"pattern\": \"a\", \"options\": \"ii\"}}"
+  },
+  {
     "name": "minKey",
     "value": {
       "t": "minKey"

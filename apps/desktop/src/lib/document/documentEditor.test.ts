@@ -21,7 +21,7 @@ const document: DocValue = {
     ['visits', { t: 'int64', v: '5' }],
   ],
 };
-const edit: DocumentEditorRequest = { mode: 'edit', document };
+const edit: DocumentEditorRequest = { mode: 'edit', document, readOnly: false };
 const insert: DocumentEditorRequest = { mode: 'insert', text: '{\n  \n}' };
 
 let spies: { mockRestore(): void }[] = [];
@@ -111,6 +111,13 @@ describe('saving', () => {
     const { state, save } = host(edit);
     expect(await save('text')).toBeNull();
     expect([state.staged, state.closed]).toEqual([[[document, edited]], 1]);
+  });
+
+  test('a read-only document stages nothing, whatever asked for it', async () => {
+    parsesTo(Promise.resolve(document));
+    const { state, save } = host({ mode: 'edit', document, readOnly: true });
+    expect(await save('text')).toBeNull();
+    expect([state.staged, state.closed]).toEqual([[], 0]);
   });
 
   test('a refused document stays open', async () => {

@@ -10,6 +10,7 @@ import { DocEditError } from './docEdit';
 import { MISSING_FIELD, REMOVE_FIELD } from './documentCellCodec';
 import { formatEditable } from './docTree';
 import {
+  deleteStaged,
   documentCopyText,
   documentValueLabel,
   replacedEditsNotice,
@@ -88,6 +89,24 @@ describe('stageDocumentDeletes', () => {
     const twice = stageDocumentDeletes(once, rows.slice(0, 1));
     expect(twice.deletes.map((d) => d.primaryKeyValue)).toEqual([formatEditable(oid(1)), '"k"']);
     expect(twice.deletes[0].rowData).toEqual({ _id: oid(1), name: str('Ada') });
+  });
+});
+
+describe('deleteStaged', () => {
+  test('is true for the documents staged for deletion only', () => {
+    const [ada, other] = [doc(['_id', oid(1)], ['name', str('Ada')]), doc(['_id', str('k')])];
+    const pending = stageDocumentDeletes(emptyPending(), rowsOf(ada));
+    expect(deleteStaged(ada, pending)).toBe(true);
+    expect(deleteStaged(other, pending)).toBe(false);
+    expect(deleteStaged(ada, emptyPending())).toBe(false);
+    expect(deleteStaged(doc(['name', str('Ada')]), pending)).toBe(false);
+  });
+
+  test('an edit staged before the deletion does not hide it', () => {
+    const [row] = rowsOf(doc(['_id', oid(1)], ['name', str('Ada')]));
+    const edited = stageDocumentCell(emptyPending(), row, 'name', str('Ada'), str('Grace'));
+    const pending = stageDocumentDeletes(edited, [row]);
+    expect(deleteStaged(shownRowDocument(row, pending), pending)).toBe(true);
   });
 });
 

@@ -13,7 +13,7 @@ import { toast } from '../../lib/toast';
 import { useDebouncedValue } from '../../lib/useDebouncedValue';
 import { SegmentedControl } from '../ui/SegmentedControl';
 import { JsonTextEditor } from './JsonTextEditor';
-import { JsonTreeView, type JsonTreeHandle, type TreeEditState } from './JsonTreeView';
+import { JsonTreeView, useTreePlace, type JsonTreeHandle, type TreeEditState } from './JsonTreeView';
 
 export interface JsonValueEditorProps {
   /** `draft.error` is for the host to show, in the style of its own dialog. */
@@ -22,6 +22,8 @@ export interface JsonValueEditorProps {
   onDraftChange: (next: TreeDraft) => void;
   format: TreeFormat;
   rootLabel: string;
+  /** Accessible name of the text editor, when "Text" does not say enough. */
+  textLabel?: string;
   readOnly: boolean;
   /** Paths that cannot be edited, renamed or removed (a document's `_id`). */
   isLocked?: (path: TreePath) => boolean;
@@ -40,6 +42,7 @@ export function JsonValueEditor({
   onDraftChange,
   format,
   rootLabel,
+  textLabel,
   readOnly,
   isLocked,
   pathExpressions,
@@ -64,6 +67,7 @@ export function JsonValueEditor({
   const heldQuery = useRef(wantedQuery);
   if (editState === 'closed') heldQuery.current = wantedQuery;
   const appliedQuery = heldQuery.current;
+  const place = useTreePlace(appliedQuery);
 
   const tree = draft.mode === 'tree' ? draft.tree : null;
   const search = useMemo(() => (tree ? searchTree(tree, appliedQuery) : null), [tree, appliedQuery]);
@@ -209,6 +213,7 @@ export function JsonValueEditor({
         {tree ? (
           <JsonTreeView
             ref={treeRef}
+            place={place}
             tree={tree}
             format={format}
             rootLabel={rootLabel}
@@ -224,6 +229,7 @@ export function JsonValueEditor({
           />
         ) : (
           <JsonTextEditor
+            label={textLabel ?? t('table.json.text')}
             value={draft.text}
             error={draft.error}
             readOnly={readOnly}

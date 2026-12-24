@@ -93,29 +93,37 @@ function uuidText(base64: string): string | null {
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
 }
 
-/** A `/` outside a class that is not already escaped would end the literal early. */
-function escapeRegexSlashes(pattern: string): string {
+/**
+ * The pattern with the `/`s that would end the literal early escaped. `null` when the closing `/`
+ * would not end it: inside an open class, or after a trailing backslash.
+ */
+function regexBody(pattern: string): string | null {
   let out = '';
   let inClass = false;
   for (let i = 0; i < pattern.length; i++) {
     const c = pattern[i];
     if (c === '\\') {
-      out += c + (pattern[++i] ?? '');
+      if (++i === pattern.length) return null;
+      out += c + pattern[i];
       continue;
     }
     if (c === '[') inClass = true;
     else if (c === ']') inClass = false;
     out += c === '/' && !inClass ? '\\/' : c;
   }
-  return out;
+  return inClass ? null : out;
 }
 
 const hasLineBreak = (s: string) => /[\n\r\u2028\u2029]/.test(s);
 
+/** The parser refuses other flags, and drops repeated ones. */
+const REGEX_FLAGS = /^i?l?m?s?u?x?$/;
+
 function regexLiteral(pattern: string, options: string, escape: boolean): string | null {
-  if (hasLineBreak(pattern) || pattern === '') return null;
-  const body = escapeRegexSlashes(pattern);
-  if (!escape && body !== pattern) return null;
+  // `//` and `/*` open a comment.
+  if (pattern === '' || pattern.startsWith('*') || hasLineBreak(pattern) || !REGEX_FLAGS.test(options)) return null;
+  const body = regexBody(pattern);
+  if (body === null || (!escape && body !== pattern)) return null;
   return `/${body}/${options}`;
 }
 

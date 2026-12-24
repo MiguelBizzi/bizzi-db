@@ -40,6 +40,7 @@ function Body({
 }: DocumentEditorDrawerProps & { request: DocumentEditorRequest }) {
   const { t } = useI18n();
   const isInsert = request.mode === 'insert';
+  const readOnly = !isInsert && request.readOnly;
   const [draft, setDraft] = useState(() => openDocumentDraft(request));
   const [saveError, setSaveError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -122,8 +123,9 @@ function Body({
             onDraftChange={changeDraft}
             format={bsonFormat}
             rootLabel={id ? previewText(id, 60, t) : t('common.terms.document')}
+            textLabel={t('common.terms.document')}
             // What is typed while a save runs would be in neither the save nor the closed drawer.
-            readOnly={busy}
+            readOnly={readOnly || busy}
             isLocked={(path) => isDocumentPathLocked(request.mode, path)}
             pathExpressions={pathExpressions}
             placeCaretInside={isInsert && request.text === EMPTY_INSERT_TEMPLATE}
@@ -134,7 +136,7 @@ function Body({
 
         <footer className="px-4 py-3 border-t border-border bg-background/60 flex items-center justify-between gap-2 shrink-0">
           <span className="text-[0.625rem] text-muted-foreground font-label">
-            {t('document.editor.hint')}
+            {!readOnly && t('document.editor.hint')}
           </span>
           <div className="flex items-center gap-2">
             <button
@@ -142,18 +144,20 @@ function Body({
               onClick={onClose}
               className="px-2.5 py-1.5 rounded-lg bg-background hover:bg-accent text-foreground border border-border text-xs font-medium transition-colors"
             >
-              {t('common.actions.cancel')}
+              {t(readOnly ? 'common.actions.close' : 'common.actions.cancel')}
             </button>
-            <button
-              type="button"
-              onClick={() => void save()}
-              disabled={busy || pendingInvalid}
-              title={formatAccelerator(SAVE_KEY, currentPlatform())}
-              className="pressable flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold shadow-md transition-colors disabled:opacity-50 bg-emerald-600 hover:bg-emerald-500 text-white"
-            >
-              {busy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Check className="w-3.5 h-3.5" />}
-              <span>{t(isInsert ? 'document.editor.insert' : 'document.editor.stage')}</span>
-            </button>
+            {!readOnly && (
+              <button
+                type="button"
+                onClick={() => void save()}
+                disabled={busy || pendingInvalid}
+                title={formatAccelerator(SAVE_KEY, currentPlatform())}
+                className="pressable flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold shadow-md transition-colors disabled:opacity-50 bg-emerald-600 hover:bg-emerald-500 text-white"
+              >
+                {busy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Check className="w-3.5 h-3.5" />}
+                <span>{t(isInsert ? 'document.editor.insert' : 'document.editor.stage')}</span>
+              </button>
+            )}
           </div>
         </footer>
       </DrawerPanel>

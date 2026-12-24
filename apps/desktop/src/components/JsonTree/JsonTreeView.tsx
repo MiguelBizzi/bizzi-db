@@ -66,8 +66,20 @@ export interface JsonTreeHandle {
   cancelEdit: () => boolean;
 }
 
+/** What is expanded and active. The caller holds it, because Text takes the tree off the screen. */
+export function useTreePlace(query: string) {
+  const [toggled, setToggled] = useState<ReadonlySet<string>>(NO_TOGGLES);
+  const [searchToggled, setSearchToggled] = useState<SearchToggles>({ query: '', toggled: NO_TOGGLES });
+  // `reveal` scrolls to the row. Not for a click: a scroll closes the menu that the click may open.
+  const [active, setActive] = useState<{ path: TreePath; reveal: boolean }>({ path: [], reveal: false });
+  const queryToggles = togglesForQuery(searchToggled, query);
+  if (queryToggles !== searchToggled) setSearchToggled(queryToggles);
+  return { toggled, setToggled, searchToggled: queryToggles.toggled, setSearchToggled, active, setActive };
+}
+
 interface JsonTreeViewProps {
   ref?: Ref<JsonTreeHandle>;
+  place: ReturnType<typeof useTreePlace>;
   tree: DocValue;
   format: TreeFormat;
   rootLabel: string;
@@ -100,6 +112,7 @@ function copy(text: string, t: T) {
 
 export function JsonTreeView({
   ref,
+  place,
   tree,
   format,
   rootLabel,
@@ -116,10 +129,7 @@ export function JsonTreeView({
   const { t } = useI18n();
   const treeId = useId();
   const portRef = useRef<HTMLDivElement>(null);
-  const [toggled, setToggled] = useState<ReadonlySet<string>>(NO_TOGGLES);
-  const [searchToggled, setSearchToggled] = useState<SearchToggles>({ query: '', toggled: NO_TOGGLES });
-  // `reveal` scrolls to the row. Not for a click: a scroll closes the menu that the click may open.
-  const [active, setActive] = useState<{ path: TreePath; reveal: boolean }>({ path: [], reveal: false });
+  const { toggled, setToggled, searchToggled, setSearchToggled, active, setActive } = place;
   const [open, setOpen] = useState<{ edit: RowEdit; tree: DocValue } | null>(null);
   const [menu, setMenu] = useState<{ path: TreePath; x: number; y: number } | null>(null);
 
@@ -129,9 +139,7 @@ export function JsonTreeView({
   const editState: TreeEditState = !edit ? 'closed' : error ? 'invalid' : 'valid';
 
   const inSearch = search !== null;
-  const queryToggles = togglesForQuery(searchToggled, query);
-  if (queryToggles !== searchToggled) setSearchToggled(queryToggles);
-  const shownToggles = inSearch ? queryToggles.toggled : toggled;
+  const shownToggles = inSearch ? searchToggled : toggled;
   const noMatches = inSearch && search.matches.size === 0;
   const rows = useMemo(
     () => (noMatches ? [] : flattenTree([tree], shownToggles, t, { rootLabel, search })),
@@ -160,17 +168,29 @@ export function JsonTreeView({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  useLayoutEffect(() => {
+  const revealFocus = () => {
     const port = portRef.current;
-    if (!port || !active.reveal || focusIndex < 0) return;
+    if (!port || focusIndex < 0) return;
     port.scrollTop = scrollTopToReveal(focusIndex, {
       scrollTop: port.scrollTop,
       viewportHeight: port.clientHeight,
       rowHeight,
     });
+  };
+
+  useLayoutEffect(() => {
+    if (active.reveal) revealFocus();
     // Once per move: rows that change later must not scroll the tree again.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [active]);
+
+  const wasInSearch = useRef<boolean | null>(null);
+  useLayoutEffect(() => {
+    // As the tree appears, which is also on the way back from Text, and as a search ends.
+    if (wasInSearch.current === null || (wasInSearch.current && !inSearch)) revealFocus();
+    wasInSearch.current = inSearch;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [inSearch]);
 
   useLayoutEffect(() => {
     onEditState(editState);

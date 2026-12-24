@@ -58,6 +58,7 @@ import {
 import { saveDocument, type DocumentEditorRequest } from '../../lib/document/documentEditor';
 import { documentId, formatShell, type ShellOptions } from '../../lib/document/docTree';
 import {
+  deleteStaged,
   documentCopyText,
   replacedEditsNotice,
   shownDocument,
@@ -377,12 +378,16 @@ export function CollectionView({
     cloneInsertFields(insertTable.columns, shownRowDocument(row, pendingModifications));
 
   const openEdit = () => {
-    if (!writable || selected.length !== 1) return;
+    if (!writable || selected.length !== 1 || editorRef.current) return;
     const key = pkText(selected[0]);
     const doc = loaded?.page.documents.find((candidate) => documentSelectionKey(candidate) === key);
     const id = doc && documentId(doc);
     if (!doc || !id) return;
-    showEditor({ mode: 'edit', document: shownDocument(doc, pendingModifications) });
+    showEditor({
+      mode: 'edit',
+      document: shownDocument(doc, pendingModifications),
+      readOnly: deleteStaged(doc, pendingModifications),
+    });
   };
 
   const openInsertJson = async (form?: InsertFormPreview, cloneOf?: Record<string, unknown>) => {

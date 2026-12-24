@@ -5,7 +5,9 @@ import { bsonFormat } from './bsonFormat';
 import type { TreePath } from './docTree';
 
 /** What Edit Document… (staged edits included) or Insert as JSON opens. */
-export type DocumentEditorRequest = { mode: 'edit'; document: DocValue } | { mode: 'insert'; text: string };
+export type DocumentEditorRequest =
+  | { mode: 'edit'; document: DocValue; readOnly: boolean }
+  | { mode: 'insert'; text: string };
 
 export function openDocumentDraft(request: DocumentEditorRequest): TreeDraft {
   return request.mode === 'edit' ? openDraft(bsonFormat, request.document) : openTextDraft(request.text);
@@ -43,6 +45,7 @@ export async function saveDocument(
     if (current() === request) close();
     return null;
   }
+  if (request.readOnly) return null;
   const edited = await documentValueParse(text);
   if (current() !== request) return null;
   stage(request.document, edited);
