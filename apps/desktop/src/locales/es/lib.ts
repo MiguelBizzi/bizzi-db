@@ -146,6 +146,7 @@ export const lib = {
     invalidType: 'Tipo de dato no válido',
   },
   pending: {
+    unidentifiedRows: '{table} no tiene una clave primaria que identifique estas filas, así que no se aplicó nada. Descarta sus cambios para continuar.',
     relational: {
       dropGroup: 'Eliminar tabla',
       dropTitle: 'Eliminar tabla',

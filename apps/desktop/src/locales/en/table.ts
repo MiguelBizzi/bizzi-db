@@ -95,6 +95,7 @@ export const table = {
     insertIntoView: 'Cannot insert into a view',
     storedFilesReadOnly: 'Deleting or editing these rows does not change the stored files. Use the Storage API or the Supabase dashboard.',
     platformReadOnly: 'Supabase does not allow changes to this table.',
+    noPrimaryKey: 'This table has no primary key, so its rows cannot be edited or deleted. You can still insert rows.',
     loadingHint: 'Unavailable while table data is loading',
     filtersCount: 'Filters ({count})',
     deleteCount: 'Delete ({count})',

@@ -4,6 +4,7 @@ import { isJsonType } from './insertRow';
 import { jsonFormat, type TreeFormat } from './jsonTree/format';
 import type { MessageError } from './messageError';
 import { formatCellValue, isSetColumnDefault } from './pendingChanges';
+import { rowKeyText } from './rowKey';
 import { cellClipboardText, isNumericColumn, stringifyFilterValue } from './tableCellActions';
 
 export type CellKind = 'text' | 'null' | 'missing' | 'default' | 'bool' | 'json';
@@ -45,7 +46,7 @@ export interface CellCodec {
   boolValue(value: unknown): boolean | null;
   /** Whether the cell menu offers Greater than / Less than. */
   isNumeric(value: unknown, column: ColumnDefinition): boolean;
-  /** A primary key value as a stable string, for selection, pending-change and React keys; `String` when absent. */
+  /** A row's key (see `rowKeyOf`) as a stable string, for selection, pending-change and React keys; `rowKeyText` when absent. */
   rowKey?(value: unknown): string;
   /** How the JSON editor reads and writes this engine's values. */
   json: TreeFormat;
@@ -151,9 +152,7 @@ export const sqlCellCodec: CellCodec = {
   isNumeric(value, column) {
     return value !== null && value !== undefined && isNumericColumn(column);
   },
-  rowKey(value) {
-    return String(value);
-  },
+  rowKey: rowKeyText,
 };
 
 export type CellEditOutcome =

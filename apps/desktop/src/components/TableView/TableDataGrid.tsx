@@ -31,7 +31,8 @@ import {
 } from "../../types";
 import { TableToolbar, type FilterDraftRequest } from "./TableToolbar";
 import { ReadOnlyNotice } from "../ui/ReadOnlyNotice";
-import { rowsReadOnlyReason } from "../../lib/schemaScope";
+import { primaryKeyColumns, rowKeyOf, rowKeyText } from "../../lib/rowKey";
+import { rowsLockedReason, rowsReadOnlyReason } from "../../lib/schemaScope";
 import type { FilterExpressionInputHandle } from "./FilterExpressionInput";
 import { registerScope, type CommandScope } from "../../lib/commands/commandBus";
 import { Checkbox } from "../ui/Checkbox";
@@ -339,7 +340,15 @@ export const TableDataGrid: React.FC<TableDataGridProps> = ({
     [format],
   );
   const isQuery = variant === "query";
-  const lockedRowsReason = rowsReadOnlyReason(table, t);
+  const lockedRowsReason = isQuery
+    ? rowsReadOnlyReason(table, t)
+    : rowsLockedReason(table, t);
+  const keyColumns = useMemo(
+    () => primaryKeyColumns({ columns: table.columns }),
+    [table.columns],
+  );
+  // Without a key a row cannot be told from the others, but inserting is still safe.
+  const rowsLocked = readOnly || keyColumns.length === 0;
   const paged = !isQuery || pagination !== undefined;
   const [searchInput, setSearchInput] = useState("");
   const searchTerm = useDebouncedValue(searchInput);
@@ -440,9 +449,9 @@ export const TableDataGrid: React.FC<TableDataGridProps> = ({
     return names;
   }, [readOnlyColumns, table.columns]);
   const isCellLocked = (columnName: string) =>
-    readOnly || lockedColumns.has(columnName);
-  const dataColSpan = visibleColumns.length + (readOnly ? 0 : 1);
-  const leadingWidth = readOnly ? 0 : GRID_SELECT_COLUMN_WIDTH;
+    rowsLocked || lockedColumns.has(columnName);
+  const dataColSpan = visibleColumns.length + (rowsLocked ? 0 : 1);
+  const leadingWidth = rowsLocked ? 0 : GRID_SELECT_COLUMN_WIDTH;
   const portRef = useRef<HTMLDivElement>(null);
   const filterInputRef = useRef<FilterExpressionInputHandle>(null);
   const ownExportTriggerRef = useRef<(() => void) | null>(null);
@@ -454,7 +463,6 @@ export const TableDataGrid: React.FC<TableDataGridProps> = ({
   const onLoadRowsRef = useRef(onLoadRows);
   onLoadRowsRef.current = onLoadRows;
 
-  const pkCol = table.columns.find((c) => c.isPrimary)?.name || "id";
   const totalRows =
     appliedFilters.length > 0 && matchCount !== undefined
       ? matchCount
@@ -506,7 +514,7 @@ export const TableDataGrid: React.FC<TableDataGridProps> = ({
     [rows, searchTerm, sort, cellCodec],
   );
 
-  const rowKey = cellCodec.rowKey ?? String;
+  const rowKey = cellCodec.rowKey ?? rowKeyText;
   const selectedPkSet = useMemo(
     () => new Set(selectedRowPks.map(rowKey)),
     [selectedRowPks, rowKey],
@@ -533,9 +541,9 @@ export const TableDataGrid: React.FC<TableDataGridProps> = ({
   const exportRows = useMemo(
     () =>
       selectedPkSet.size > 0
-        ? filteredRows.filter((row) => selectedPkSet.has(rowKey(row[pkCol])))
+        ? filteredRows.filter((row) => selectedPkSet.has(rowKey(rowKeyOf(keyColumns, row))))
         : filteredRows,
-    [filteredRows, selectedPkSet, pkCol, rowKey],
+    [filteredRows, selectedPkSet, keyColumns, rowKey],
   );
 
   // Only rows and columns near the viewport are mounted, so column widths
@@ -627,14 +635,14 @@ export const TableDataGrid: React.FC<TableDataGridProps> = ({
 
   const allSelected =
     filteredRows.length > 0 &&
-    filteredRows.every((r) => selectedPkSet.has(rowKey(r[pkCol])));
+    filteredRows.every((r) => selectedPkSet.has(rowKey(rowKeyOf(keyColumns, r))));
 
   const handleToggleSelectAll = () => {
     if (loading) return;
     if (allSelected) {
       setSelectedRowPks([]);
     } else {
-      setSelectedRowPks(filteredRows.map((r) => r[pkCol]));
+      setSelectedRowPks(filteredRows.map((r) => rowKeyOf(keyColumns, r)));
     }
   };
 
@@ -649,7 +657,7 @@ export const TableDataGrid: React.FC<TableDataGridProps> = ({
 
   // Stages the deletes; nothing is applied until the pending changes are committed.
   const handleDeleteSelected = () => {
-    if (selectedRowPks.length === 0) return;
+    if (rowsLocked || selectedRowPks.length === 0) return;
     onDeleteSelectedRows(selectedRowPks);
     setSelectedRowPks([]);
   };
@@ -788,7 +796,7 @@ export const TableDataGrid: React.FC<TableDataGridProps> = ({
   }, [activeCellIsForeignKey]);
 
   const cellDisplayValue = (row: Record<string, unknown>, column: string) => {
-    const pending = pendingByRow.get(rowKey(row[pkCol]))?.[column];
+    const pending = pendingByRow.get(rowKey(rowKeyOf(keyColumns, row)))?.[column];
     return pending ? pending.newValue : row[column];
   };
 
@@ -819,7 +827,7 @@ export const TableDataGrid: React.FC<TableDataGridProps> = ({
   const openCellEditor = (rowPk: unknown, columnName: string) => {
     const column = visibleColumns.find((c) => c.name === columnName);
     const key = rowKey(rowPk);
-    const row = filteredRows.find((r) => rowKey(r[pkCol]) === key);
+    const row = filteredRows.find((r) => rowKey(rowKeyOf(keyColumns, r)) === key);
     if (!column || !row || isCellLocked(columnName)) return;
     if (pendingDeletePks.has(key)) return;
     const display = cellDisplayValue(row, columnName);
@@ -1163,14 +1171,14 @@ export const TableDataGrid: React.FC<TableDataGridProps> = ({
           style={{ tableLayout: "fixed", width: tableWidth }}
         >
           <colgroup>
-            {!readOnly && <col style={{ width: GRID_SELECT_COLUMN_WIDTH }} />}
+            {!rowsLocked && <col style={{ width: GRID_SELECT_COLUMN_WIDTH }} />}
             {visibleColumns.map((col, i) => (
               <col key={col.name} style={{ width: columnWidths[i] }} />
             ))}
           </colgroup>
           <thead>
             <tr>
-              {!readOnly && (
+              {!rowsLocked && (
                 <th
                   style={{ height: headerHeight }}
                   className="w-[40px] px-[12px] py-0 text-center border-r border-b border-border bg-card"
@@ -1244,7 +1252,7 @@ export const TableDataGrid: React.FC<TableDataGridProps> = ({
               <TableSkeletonRows
                 rowHeight={rowHeight}
                 columns={windowColumns}
-                selectable={!readOnly}
+                selectable={!rowsLocked}
                 leftSpan={leftSpan}
                 rightSpan={rightSpan}
               />
@@ -1257,18 +1265,18 @@ export const TableDataGrid: React.FC<TableDataGridProps> = ({
                 )}
 
                 {filteredRows.slice(dataRowStart, dataRowEnd).map((row, offset) => {
-                  const rowPkVal = row[pkCol];
+                  const rowPkVal = rowKeyOf(keyColumns, row);
                   const pkKey = rowKey(rowPkVal);
                   return (
                     <GridRow
                       rowStyle={rowStyle}
                       key={rowPkVal == null ? dataRowStart + offset : pkKey}
                       row={row}
-                      pkCol={pkCol}
+                      keyColumns={keyColumns}
                       columns={visibleColumns}
                       colStart={colStart}
                       colEnd={colEnd}
-                      readOnly={readOnly}
+                      readOnly={rowsLocked}
                       readOnlyColumns={lockedColumns}
                       isSelected={selectedPkSet.has(pkKey)}
                       isPendingDelete={pendingDeletePks.has(pkKey)}
@@ -1279,7 +1287,7 @@ export const TableDataGrid: React.FC<TableDataGridProps> = ({
                           : null
                       }
                       activeColumn={
-                        activeCell && rowKey(activeCell.rowPk) === pkKey
+                        activeCell && rowPkVal !== undefined && rowKey(activeCell.rowPk) === pkKey
                           ? activeCell.column
                           : null
                       }
@@ -1300,7 +1308,7 @@ export const TableDataGrid: React.FC<TableDataGridProps> = ({
                     style={rowStyle}
                     className="bg-emerald-500/10"
                   >
-                    {!readOnly && (
+                    {!rowsLocked && (
                       <td
                         style={rowStyle}
                         className="px-[12px] py-0 text-center border-r border-border"
@@ -1619,7 +1627,7 @@ function overlayPendingRow(
   codec: CellCodec,
 ): Record<string, unknown> {
   const next = { ...row };
-  const rowKey = codec.rowKey ?? String;
+  const rowKey = codec.rowKey ?? rowKeyText;
   const key = rowKey(rowPk);
   for (const cell of pending.updates) {
     if (rowKey(cell.primaryKeyValue) !== key) continue;

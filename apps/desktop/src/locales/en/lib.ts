@@ -141,6 +141,7 @@ export const lib = {
     invalidType: 'Invalid data type',
   },
   pending: {
+    unidentifiedRows: '{table} has no primary key that identifies these rows, so nothing was applied. Discard its changes to continue.',
     relational: {
       dropGroup: 'Drop table',
       dropTitle: 'Delete table',

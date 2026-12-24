@@ -138,6 +138,7 @@ import { dashboardUrl } from "./lib/supabaseLinks";
 import {
   appliedSummary,
   rowStatementResults,
+  insertedRowResult,
   statementOutcome,
   type AppliedSummary,
 } from "./lib/statementOutcome";
@@ -197,11 +198,13 @@ import {
   flattenPending,
   hasPending,
   pendingConfirmForCommand,
-  primaryKeyColumn,
   removeChange,
   rowStatementsForAll,
   sqlForChange,
+  stageCellUpdate,
+  stageRowDeletes,
   stageTableAction,
+  unidentifiedRowTable,
   withoutApplied,
   type PendingChangeRef,
   type PendingConfirm,
@@ -1793,39 +1796,15 @@ export default function App() {
     });
   };
 
-  const stageRowDeletes = (
+  const handleDeleteRows = (
     table: TableSchema,
     pks: unknown[],
     rows: Record<string, unknown>[],
   ) => {
-    const pkCol = primaryKeyColumn(table);
-    setPendingByTable((prev) => {
-      const pendingNow = prev[table.id]
-        ? { ...prev[table.id] }
-        : emptyPending();
-      const existing = new Set(
-        pendingNow.deletes.map((row) => String(row.primaryKeyValue)),
-      );
-      const additions = pks
-        .filter((pk) => !existing.has(String(pk)))
-        .map((pk) => {
-          const row = rows.find(
-            (candidate) => String(candidate[pkCol]) === String(pk),
-          );
-          return {
-            rowId: pk as string | number,
-            primaryKeyValue: pk,
-            rowData: row ? { ...row } : {},
-          };
-        });
-      return {
-        ...prev,
-        [table.id]: {
-          ...pendingNow,
-          deletes: [...pendingNow.deletes, ...additions],
-        },
-      };
-    });
+    setPendingByTable((prev) => ({
+      ...prev,
+      [table.id]: stageRowDeletes(prev[table.id] ?? emptyPending(), table, pks, rows),
+    }));
   };
 
   const runLookup = async (sql: string) => {
@@ -1858,7 +1837,7 @@ export default function App() {
       await refreshTableRows(table);
       bumpDataRevisions([table.id]);
       await refreshHistory();
-      const inserted = res.results.at(-1);
+      const inserted = insertedRowResult(res.results);
       if (inserted) toast.success(statementOutcome(inserted, t).message);
       return {};
     } catch (e: unknown) {
@@ -1901,27 +1880,10 @@ export default function App() {
     oldVal: unknown,
     newVal: unknown,
   ) => {
-    setPendingByTable((prev) => {
-      const pending = prev[tableId] ? { ...prev[tableId] } : emptyPending();
-      const updates = [...pending.updates];
-      const existing = updates.findIndex(
-        (u) =>
-          String(u.primaryKeyValue) === String(pkValue) &&
-          u.columnName === colName,
-      );
-      if (existing !== -1)
-        updates[existing] = { ...updates[existing], newValue: newVal };
-      else {
-        updates.push({
-          rowId: String(pkValue),
-          primaryKeyValue: pkValue,
-          columnName: colName,
-          oldValue: oldVal,
-          newValue: newVal,
-        });
-      }
-      return { ...prev, [tableId]: { ...pending, updates } };
-    });
+    setPendingByTable((prev) => ({
+      ...prev,
+      [tableId]: stageCellUpdate(prev[tableId] ?? emptyPending(), pkValue, colName, oldVal, newVal),
+    }));
   };
 
   const handleCancelChange = (ref: PendingChangeRef) => {
@@ -2072,6 +2034,12 @@ export default function App() {
       return;
     }
     const sql = sqlForChange(bundle, ref, currentDatabase.dialect);
+    if ((ref.kind === "update" || ref.kind === "delete") && !sql) {
+      setPendingError(
+        t("lib.pending.unidentifiedRows", { table: `${bundle.schema}.${bundle.tableName}` }),
+      );
+      return;
+    }
     if (!sql) return;
     const counts = { applied: 0, unsent: 0 };
     /** Ends an apply whose connection is no longer the one on screen. */
@@ -2191,6 +2159,11 @@ export default function App() {
       } finally {
         setApplyingAllChanges(false);
       }
+      return;
+    }
+    const unidentified = unidentifiedRowTable(bundles);
+    if (unidentified) {
+      setPendingError(t("lib.pending.unidentifiedRows", { table: unidentified }));
       return;
     }
     const rowSql = rowStatementsForAll(bundles, currentDatabase.dialect);
@@ -3022,7 +2995,7 @@ export default function App() {
             }
             onInsertRow={(sql) => insertTableRow(table, sql)}
             onDeleteSelectedRows={(pks) =>
-              stageRowDeletes(table, pks, tableRows[table.id] || [])
+              handleDeleteRows(table, pks, tableRows[table.id] || [])
             }
           />
         );
@@ -3045,7 +3018,7 @@ export default function App() {
             grid={{
               getPending,
               onUpdateCell: handleUpdateCell,
-              onDeleteRows: stageRowDeletes,
+              onDeleteRows: handleDeleteRows,
               onInsertRow: insertTableRow,
               onLookup: runLookup,
               onOpenTable: handleSelectTableData,

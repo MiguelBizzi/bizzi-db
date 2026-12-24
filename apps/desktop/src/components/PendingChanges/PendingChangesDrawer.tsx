@@ -33,12 +33,12 @@ import {
   flattenPending,
   formatCellValue,
   pendingSummary,
-  primaryKeyColumn,
   rowStatementsForAll,
   sqlForChange,
   tableActionCopy,
   type PendingConfirm,
 } from '../../lib/pendingChanges';
+import { rowKeyEntries, rowKeyLabel, rowKeyText } from '../../lib/rowKey';
 import {
   applyAllScripts,
   schemaChangeScript,
@@ -329,12 +329,11 @@ const PendingChangesDrawerBody: React.FC<PendingChangesDrawerProps> = ({
                       tableId: bundle.tableId,
                       rowId: row.rowId,
                     };
-                    const pk = primaryKeyColumn(bundle.table);
                     return (
                       <ChangeCard
                         key={changeKey(ref)}
                         kind="update"
-                        title={<span className="font-mono">{`${pk} = ${formatCellValue(row.primaryKeyValue)}`}</span>}
+                        title={<span className="font-mono">{rowKeyLabel(bundle.table, row.primaryKeyValue, formatCellValue)}</span>}
                         sql={preview(bundle, ref)}
                         mode={mode}
                         busy={busy}
@@ -361,14 +360,13 @@ const PendingChangesDrawerBody: React.FC<PendingChangesDrawerProps> = ({
                     const ref: PendingChangeRef = {
                       kind: 'delete',
                       tableId: bundle.tableId,
-                      rowId: String(row.primaryKeyValue),
+                      rowId: rowKeyText(row.primaryKeyValue),
                     };
-                    const pk = primaryKeyColumn(bundle.table);
                     return (
                       <ChangeCard
                         key={changeKey(ref)}
                         kind="delete"
-                        title={<span className="font-mono">{`${pk} = ${formatCellValue(row.primaryKeyValue)}`}</span>}
+                        title={<span className="font-mono">{rowKeyLabel(bundle.table, row.primaryKeyValue, formatCellValue)}</span>}
                         sql={preview(bundle, ref)}
                         mode={mode}
                         busy={busy}
@@ -381,8 +379,7 @@ const PendingChangesDrawerBody: React.FC<PendingChangesDrawerProps> = ({
                       >
                         <DeleteVisual
                           data={row.rowData}
-                          fallbackPk={pk}
-                          fallbackValue={row.primaryKeyValue}
+                          rowKey={rowKeyEntries(bundle.table, row.primaryKeyValue) ?? []}
                           formatValue={formatValue}
                         />
                       </ChangeCard>
@@ -730,17 +727,16 @@ function UpdateVisual({
 
 function DeleteVisual({
   data,
-  fallbackPk,
-  fallbackValue,
+  rowKey,
   formatValue,
 }: {
   data: Record<string, unknown>;
-  fallbackPk: string;
-  fallbackValue: unknown;
+  /** Shown when the row itself was not loaded. */
+  rowKey: [string, unknown][];
   formatValue: (value: unknown) => string;
 }) {
   const entries = Object.entries(data);
-  const rows = entries.length > 0 ? entries : [[fallbackPk, fallbackValue] as const];
+  const rows = entries.length > 0 ? entries : rowKey;
   return (
     <div className="space-y-0.5">
       {rows.map(([column, value]) => (
