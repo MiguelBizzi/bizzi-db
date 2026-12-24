@@ -3,6 +3,7 @@ import { translatorFor } from '../i18n';
 import type { QueryExecutionResult } from '../types';
 import {
   appliedSummary,
+  insertedRowResult,
   loggedRowsText,
   resultTabLabel,
   rowStatementResults,
@@ -128,6 +129,30 @@ describe('resultTabLabel', () => {
     expect(resultTabLabel(result('UPDATE t SET a = 1', { error: 'boom' }))).toBe('UPDATE · failed');
     expect(resultTabLabel(result('', { error: 'boom' }))).toBe('Statement · failed');
   });
+
+  test('counts matched rows, as the outcome panel does', () => {
+    expect(
+      resultTabLabel(result('UPDATE t SET a = 1', { affectedRows: 0, matchedRows: 2 })),
+    ).toBe('UPDATE · 2 rows');
+  });
+});
+
+describe('insertedRowResult', () => {
+  const insert = result('INSERT INTO t VALUES (9999)', { affectedRows: 1 });
+
+  test('is the INSERT when SQL Server needs IDENTITY_INSERT around it', () => {
+    const script = [
+      result('SET IDENTITY_INSERT [dbo].[users] ON'),
+      insert,
+      result('SET IDENTITY_INSERT [dbo].[users] OFF'),
+    ];
+    expect(insertedRowResult(script)).toEqual(insert);
+  });
+
+  test('is the only statement otherwise', () => {
+    expect(insertedRowResult([insert])).toEqual(insert);
+    expect(insertedRowResult([])).toBeUndefined();
+  });
 });
 
 describe('loggedRowsText', () => {
@@ -183,6 +208,22 @@ describe('rowStatementResults', () => {
     ];
     expect(rowStatementResults(script, 1)).toEqual([update]);
     expect(rowStatementResults(script, 0)).toEqual([]);
+  });
+
+  test('does not count IDENTITY_INSERT as a row statement', () => {
+    const insert = result('INSERT INTO t VALUES (7)', { affectedRows: 1 });
+    const update = result('UPDATE t SET a = 1', { affectedRows: 1 });
+    const script = [
+      result('SET XACT_ABORT ON'),
+      result('BEGIN TRANSACTION'),
+      result('SET IDENTITY_INSERT [dbo].[t] ON'),
+      insert,
+      result('SET IDENTITY_INSERT [dbo].[t] OFF'),
+      update,
+      result('DROP TABLE u'),
+      result('COMMIT TRANSACTION'),
+    ];
+    expect(rowStatementResults(script, 2)).toEqual([insert, update]);
   });
 });
 

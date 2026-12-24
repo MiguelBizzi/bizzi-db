@@ -179,7 +179,10 @@ export function resultTabLabel(result: QueryExecutionResult, t: T = tEn): string
   const words = statementWords(result.query);
   const name = statementName(words, t);
   if (result.error) return t('outcome.failed', { statement: name });
-  if (rowVerb(words)) return `${name} · ${t('outcome.rows', { count: result.affectedRows ?? 0 })}`;
+  if (rowVerb(words)) {
+    const count = result.matchedRows ?? result.affectedRows ?? 0;
+    return `${name} · ${t('outcome.rows', { count })}`;
+  }
   if (!statementOutcome(result, t).returnsRows) return name;
   const count = result.totalRows ?? result.rows?.length ?? 0;
   return `${name} · ${t('outcome.rows', { count })}`;
@@ -225,13 +228,28 @@ export interface AppliedSummary {
   tone: 'success' | 'warning';
 }
 
+/** SQL Server needs `SET IDENTITY_INSERT` around an INSERT that gives the identity a value. */
+function withoutIdentityToggles(results: QueryExecutionResult[]): QueryExecutionResult[] {
+  return results.filter((result) => {
+    const words = statementWords(result.query);
+    return words[0] !== 'SET' || words[1] !== 'IDENTITY_INSERT';
+  });
+}
+
+/** The INSERT among the results of a script that adds one row. */
+export function insertedRowResult(
+  results: QueryExecutionResult[],
+): QueryExecutionResult | undefined {
+  return withoutIdentityToggles(results).at(-1);
+}
+
 /** The `count` results after the transaction opened; schema changes come after them. */
 export function rowStatementResults(
   results: QueryExecutionResult[],
   count: number,
 ): QueryExecutionResult[] {
   const begin = results.findIndex((result) => isTransactionStart(statementWords(result.query)));
-  return results.slice(begin + 1, begin + 1 + count);
+  return withoutIdentityToggles(results.slice(begin + 1)).slice(0, count);
 }
 
 /** Sums up an apply from Pending Changes, where each statement targets one row. */
