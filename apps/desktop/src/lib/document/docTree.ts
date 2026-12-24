@@ -1,5 +1,6 @@
 import type { DocValue } from '@db/shared';
 import { tEn, type T } from '../../i18n';
+import type { TreeSearch } from '../jsonTree/treeSearch';
 
 /**
  * The editable text of a value. Must equal `format_editable` in `crates/mongo/src/values.rs`
@@ -330,28 +331,50 @@ function isExpandable(v: DocValue): boolean {
   return (v.t === 'object' && v.entries.length > 0) || (v.t === 'array' && v.items.length > 0);
 }
 
+export interface FlattenOptions {
+  rootLabel?: string;
+  search?: TreeSearch | null;
+}
+
 /**
  * The visible rows of a page of documents. A key in `toggled` flips its node from the default:
- * documents start open, nested values start closed.
+ * documents start open, nested values start closed. A search opens the ancestors of its matches
+ * and hides the rest, except below a match that leads to no other match.
  */
-export function flattenTree(docs: DocValue[], toggled: ReadonlySet<string>, t: T = tEn): TreeRow[] {
+export function flattenTree(
+  docs: DocValue[],
+  toggled: ReadonlySet<string>,
+  t: T = tEn,
+  { rootLabel, search }: FlattenOptions = {},
+): TreeRow[] {
   const rows: TreeRow[] = [];
-  const visit = (docIndex: number, path: TreePath, key: string, value: DocValue) => {
+  const visit = (docIndex: number, path: TreePath, key: string, value: DocValue, showAll: boolean) => {
     const depth = path.length;
+    const id = treeKey(docIndex, path);
     const expandable = isExpandable(value);
-    const flipped = toggled.has(treeKey(docIndex, path));
-    const open = expandable && (depth === 0 ? !flipped : flipped);
+    const ancestor = search?.ancestors.has(id) ?? false;
+    const open = expandable && (depth === 0 || ancestor) !== toggled.has(id);
     rows.push({ docIndex, path, depth, key, value, expandable, expanded: open });
     if (!open) return;
+    const unfiltered = showAll || (!ancestor && (search?.matches.has(id) ?? false));
+    const child = (segment: string | number, item: DocValue) => {
+      const childPath = [...path, segment];
+      if (!unfiltered) {
+        const childId = treeKey(docIndex, childPath);
+        if (!search?.matches.has(childId) && !search?.ancestors.has(childId)) return;
+      }
+      visit(docIndex, childPath, String(segment), item, unfiltered);
+    };
     if (value.t === 'object') {
-      for (const [k, child] of value.entries) visit(docIndex, [...path, k], k, child);
+      for (const [k, item] of value.entries) child(k, item);
     } else if (value.t === 'array') {
-      value.items.forEach((child, i) => visit(docIndex, [...path, i], String(i), child));
+      value.items.forEach((item, i) => child(i, item));
     }
   };
   docs.forEach((doc, i) => {
     const id = documentId(doc);
-    visit(i, [], id ? previewText(id, 60) : t('document.tree.documentNumber', { number: String(i + 1) }), doc);
+    const label = rootLabel ?? (id ? previewText(id, 60) : t('document.tree.documentNumber', { number: String(i + 1) }));
+    visit(i, [], label, doc, !search);
   });
   return rows;
 }
