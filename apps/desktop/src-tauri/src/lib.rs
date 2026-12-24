@@ -42,7 +42,7 @@ use documents::{
 };
 use fonts::system_fonts_list;
 use ssh_tunnel::SshTunnel;
-use tauri::{webview::PageLoadEvent, AppHandle, Manager, State};
+use tauri::{AppHandle, Manager, State};
 use uuid::Uuid;
 
 type AppSecrets = DualSecretStore<KeychainSecrets, FileSecrets>;
@@ -902,6 +902,11 @@ fn log_client_error(source: String, details: String) -> Result<(), String> {
     crash_log::record(&source, &details)
 }
 
+#[tauri::command(async)]
+fn main_window_show(app: AppHandle) {
+    first_show::show_main_window(&app);
+}
+
 #[tauri::command]
 async fn export_save_file(
     file_name: String,
@@ -1003,11 +1008,6 @@ pub fn run() {
 
     builder
         .manage(first_show::FirstShow::default())
-        .on_page_load(|webview, payload| {
-            if webview.label() == "main" && payload.event() == PageLoadEvent::Finished {
-                first_show::show_main_window(webview.app_handle());
-            }
-        })
         .setup(|app| {
             crash_log::install(app.handle());
             let path = db_path(app.handle())?;
@@ -1032,6 +1032,7 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             log_client_error,
+            main_window_show,
             connections_list,
             connections_save,
             connections_delete,
@@ -1125,6 +1126,12 @@ mod tests {
     #[test]
     fn settings_save_runs_off_the_main_thread() {
         assert!(include_str!("lib.rs").contains("#[tauri::command(async)]\nfn settings_save("));
+    }
+
+    // On the main thread it would run ahead of the theme change the page has just queued.
+    #[test]
+    fn main_window_show_runs_off_the_main_thread() {
+        assert!(include_str!("lib.rs").contains("#[tauri::command(async)]\nfn main_window_show("));
     }
 
     #[test]

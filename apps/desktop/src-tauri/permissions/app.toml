@@ -53,5 +53,6 @@ commands.allow = [
   "collection_drop",
   "collection_index_create",
   "collection_index_drop",
-  "log_client_error"
+  "log_client_error",
+  "main_window_show"
 ]

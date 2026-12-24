@@ -221,6 +221,41 @@ describe('createAppearance', () => {
   });
 });
 
+describe('what start returns', () => {
+  const starting = (mode: ModePreference, setNativeTheme: () => unknown) => {
+    let settled = false;
+    const done = createAppearance({
+      root: fakeRoot(),
+      storage: fakeStorage({ [APPEARANCE_KEY]: JSON.stringify({ mode }) }),
+      systemDark: fakeMedia(true),
+      setNativeTheme,
+      nextFrame: () => {},
+    })
+      .start()
+      .then(() => {
+        settled = true;
+      });
+    return { done, isSettled: () => settled };
+  };
+
+  test('waits for the native theme', async () => {
+    const native = Promise.withResolvers<void>();
+    const { done, isSettled } = starting('light', () => native.promise);
+    await Bun.sleep(0);
+    expect(isSettled()).toBe(false);
+    native.resolve();
+    await done;
+  });
+
+  test('also resolves when the native theme fails', async () => {
+    await starting('light', () => Promise.reject(new Error('denied'))).done;
+  });
+
+  test('waits for nothing under Match system', async () => {
+    await starting('system', () => new Promise(() => {})).done;
+  });
+});
+
 describe('toggleMode', () => {
   test('sets the opposite of the mode that shows, and stores it', () => {
     const { appearance, storage } = setup();

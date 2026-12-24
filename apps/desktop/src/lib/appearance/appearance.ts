@@ -24,7 +24,7 @@ interface AppearanceEnvironment {
   storage: Pick<Storage, 'getItem' | 'setItem'> | undefined;
   systemDark: { readonly matches: boolean; addEventListener(type: 'change', listener: () => void): void };
   // null hands the window back to the system theme.
-  setNativeTheme: (theme: Mode | null) => void;
+  setNativeTheme: (theme: Mode | null) => unknown;
   nextFrame?: (callback: () => void) => void;
   page?: { addEventListener(type: 'pagehide', listener: () => void): void };
   // Returns what cancels it.
@@ -83,6 +83,7 @@ export function createAppearance({
   let applied = 0;
   // A new window already follows the system. Sending null at the start would turn a dark GTK desktop light.
   let nativeTheme: Mode | null = null;
+  let nativeThemeSettled: Promise<unknown> = Promise.resolve();
   let cancelSave: (() => void) | null = null;
   const listeners = new Set<() => void>();
 
@@ -129,7 +130,11 @@ export function createAppearance({
     );
 
     const native = preview ?? (preferences.mode === 'system' ? null : preferences.mode);
-    if (native !== nativeTheme) setNativeTheme(native);
+    if (native !== nativeTheme) {
+      nativeThemeSettled = Promise.resolve(setNativeTheme(native)).catch(() => {
+        // The window keeps its theme, or there is none in the browser preview. The page is themed.
+      });
+    }
     nativeTheme = native;
     listeners.forEach((listener) => listener());
   }
@@ -165,13 +170,15 @@ export function createAppearance({
       apply();
       save();
     },
-    start(): void {
+    /** Resolves once the window has been told its theme, or could not be. */
+    start(): Promise<unknown> {
       systemDark.addEventListener('change', () => {
         if (preview === null && preferences.mode === 'system') apply();
       });
       page?.addEventListener('pagehide', flush);
       apply();
       writeBoot();
+      return nativeThemeSettled;
     },
   };
 }
@@ -184,16 +191,9 @@ function browserStorage(): Storage | undefined {
   }
 }
 
-function setWindowTheme(theme: Mode | null): void {
-  try {
-    void getCurrentWindow()
-      .setTheme(theme)
-      .catch(() => {
-        // The window keeps its current theme; the page is already themed.
-      });
-  } catch {
-    // getCurrentWindow() throws in the browser preview.
-  }
+// Async, as getCurrentWindow() throws in the browser preview.
+async function setWindowTheme(theme: Mode | null): Promise<void> {
+  await getCurrentWindow().setTheme(theme);
 }
 
 let instance: ReturnType<typeof createAppearance> | undefined;
@@ -233,8 +233,8 @@ export function toggleMode(): void {
   appearance().toggleMode();
 }
 
-export function startAppearance(): void {
-  appearance().start();
+export function startAppearance(): Promise<unknown> {
+  return appearance().start();
 }
 
 function subscribe(listener: () => void): () => void {
