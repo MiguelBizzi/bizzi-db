@@ -9,6 +9,7 @@ import type { DatabaseDialect } from '../types';
 import { tEn, type T } from '../i18n';
 import { tableDdlFor } from './ddl/registry';
 import { ident, moduleFor, qualify, stringLiteral, wrapTransaction } from './dialectQuote';
+import { primaryKeyColumns, rowKeyEntries, rowKeyOf, rowKeyText } from './rowKey';
 
 export type PendingChangeKind = 'insert' | 'update' | 'delete' | 'truncate' | 'drop';
 
@@ -100,8 +101,50 @@ export function armedKeyForConfirm(confirm: PendingConfirm | null | undefined): 
   return null;
 }
 
-export function primaryKeyColumn(table?: TableSchema): string {
-  return table?.columns.find((column) => column.isPrimary)?.name || 'id';
+export function stageCellUpdate(
+  pending: PendingModifications,
+  key: unknown,
+  columnName: string,
+  oldValue: unknown,
+  newValue: unknown,
+): PendingModifications {
+  const rowId = rowKeyText(key);
+  const updates = [...pending.updates];
+  const existing = updates.findIndex(
+    (cell) => rowKeyText(cell.primaryKeyValue) === rowId && cell.columnName === columnName,
+  );
+  if (existing === -1) updates.push({ rowId, primaryKeyValue: key, columnName, oldValue, newValue });
+  else updates[existing] = { ...updates[existing], newValue };
+  return { ...pending, updates };
+}
+
+export function stageRowDeletes(
+  pending: PendingModifications,
+  table: TableSchema,
+  keys: unknown[],
+  rows: Record<string, unknown>[],
+): PendingModifications {
+  const keyColumns = primaryKeyColumns(table);
+  const staged = new Set(pending.deletes.map((row) => rowKeyText(row.primaryKeyValue)));
+  const additions = keys
+    .filter((key) => !staged.has(rowKeyText(key)))
+    .map((key) => {
+      const rowId = rowKeyText(key);
+      const row = rows.find((candidate) => rowKeyText(rowKeyOf(keyColumns, candidate)) === rowId);
+      return { rowId, primaryKeyValue: key, rowData: { ...row } };
+    });
+  return { ...pending, deletes: [...pending.deletes, ...additions] };
+}
+
+/**
+ * The first table with a staged edit or delete whose row its primary key no longer identifies, such as
+ * after the key was dropped elsewhere. The SQL below leaves those changes out, so applying must stop.
+ */
+export function unidentifiedRowTable(bundles: TablePendingBundle[]): string | null {
+  const bundle = bundles.find(({ table, updateRows, deletes }) =>
+    [...updateRows, ...deletes].some((row) => !rowKeyEntries(table, row.primaryKeyValue)),
+  );
+  return bundle ? `${bundle.schema}.${bundle.tableName}` : null;
 }
 
 export function hasPending(mods: PendingModifications): boolean {
@@ -114,7 +157,7 @@ export function hasPending(mods: PendingModifications): boolean {
 export function groupUpdateRows(updates: PendingCellUpdate[]): UpdateRowChange[] {
   const byRow = new Map<string, UpdateRowChange>();
   for (const cell of updates) {
-    const rowId = String(cell.primaryKeyValue);
+    const rowId = rowKeyText(cell.primaryKeyValue);
     const existing = byRow.get(rowId);
     if (existing) {
       existing.cells.push(cell);
@@ -227,16 +270,30 @@ export function sqlForInsert(
   return `SET IDENTITY_INSERT ${qualified} ON;\n${sql}\nSET IDENTITY_INSERT ${qualified} OFF;`;
 }
 
+/** `null` when the row cannot be identified; a statement without its whole key would hit other rows. */
+function whereRow(
+  bundle: TablePendingBundle,
+  key: unknown,
+  dialect: DatabaseDialect,
+): string | null {
+  const entries = rowKeyEntries(bundle.table, key);
+  if (!entries) return null;
+  return entries
+    .map(([column, value]) => `${ident(dialect, column)} = ${sqlLiteral(dialect, value)}`)
+    .join(' AND ');
+}
+
 export function sqlForUpdateRow(
   bundle: TablePendingBundle,
   row: UpdateRowChange,
   dialect: DatabaseDialect,
 ): string {
-  const pk = primaryKeyColumn(bundle.table);
+  const where = whereRow(bundle, row.primaryKeyValue, dialect);
+  if (!where) return '';
   const sets = row.cells
     .map((cell) => `${ident(dialect, cell.columnName)} = ${sqlLiteral(dialect, cell.newValue)}`)
     .join(', ');
-  return `UPDATE ${qualifiedName(dialect, bundle)} SET ${sets} WHERE ${ident(dialect, pk)} = ${sqlLiteral(dialect, row.primaryKeyValue)};`;
+  return `UPDATE ${qualifiedName(dialect, bundle)} SET ${sets} WHERE ${where};`;
 }
 
 export function sqlForDelete(
@@ -244,8 +301,9 @@ export function sqlForDelete(
   row: PendingRowDelete,
   dialect: DatabaseDialect,
 ): string {
-  const pk = primaryKeyColumn(bundle.table);
-  return `DELETE FROM ${qualifiedName(dialect, bundle)} WHERE ${ident(dialect, pk)} = ${sqlLiteral(dialect, row.primaryKeyValue)};`;
+  const where = whereRow(bundle, row.primaryKeyValue, dialect);
+  if (!where) return '';
+  return `DELETE FROM ${qualifiedName(dialect, bundle)} WHERE ${where};`;
 }
 
 function tableActionSql(
@@ -276,7 +334,7 @@ export function sqlForChange(
     if (bundle.tableAction !== ref.kind) return null;
     return tableActionSql(dialect, bundle, ref.kind);
   }
-  const row = bundle.deletes.find((candidate) => String(candidate.primaryKeyValue) === ref.rowId);
+  const row = bundle.deletes.find((candidate) => rowKeyText(candidate.primaryKeyValue) === ref.rowId);
   return row ? sqlForDelete(bundle, row, dialect) : null;
 }
 
@@ -292,7 +350,7 @@ export function sqlForBundle(
   if (bundle.tableAction === 'truncate' || bundle.tableAction === 'drop') {
     statements.push(tableActionSql(dialect, bundle, bundle.tableAction));
   }
-  return statements.join('\n');
+  return statements.filter(Boolean).join('\n');
 }
 
 export function rowStatementsForAll(
@@ -321,7 +379,7 @@ export function removeChange(
   if (ref.kind === 'update') {
     const next = {
       ...pending,
-      updates: pending.updates.filter((cell) => String(cell.primaryKeyValue) !== ref.rowId),
+      updates: pending.updates.filter((cell) => rowKeyText(cell.primaryKeyValue) !== ref.rowId),
     };
     if (!pending.documentOriginals) return next;
     // A later edit of this document must snapshot it afresh.
@@ -333,7 +391,7 @@ export function removeChange(
   }
   return {
     ...pending,
-    deletes: pending.deletes.filter((row) => String(row.primaryKeyValue) !== ref.rowId),
+    deletes: pending.deletes.filter((row) => rowKeyText(row.primaryKeyValue) !== ref.rowId),
   };
 }
 
@@ -345,12 +403,12 @@ export function changePart(pending: PendingModifications, ref: PendingChangeRef)
     case 'update':
       return {
         ...emptyPending(),
-        updates: pending.updates.filter((cell) => String(cell.primaryKeyValue) === ref.rowId),
+        updates: pending.updates.filter((cell) => rowKeyText(cell.primaryKeyValue) === ref.rowId),
       };
     case 'delete':
       return {
         ...emptyPending(),
-        deletes: pending.deletes.filter((row) => String(row.primaryKeyValue) === ref.rowId),
+        deletes: pending.deletes.filter((row) => rowKeyText(row.primaryKeyValue) === ref.rowId),
       };
     default:
       return stageTableAction(pending, ref.kind);
@@ -365,7 +423,7 @@ export function withoutAppliedChanges(
   // Later edits to a dropped table have nothing left to run against.
   if (applied.tableAction === 'drop') return emptyPending();
   const inserts = new Set(applied.inserts.map((row) => row.tempId));
-  const deletes = new Set(applied.deletes.map((row) => String(row.primaryKeyValue)));
+  const deletes = new Set(applied.deletes.map((row) => rowKeyText(row.primaryKeyValue)));
   return {
     ...current,
     updates: current.updates.filter(
@@ -373,12 +431,12 @@ export function withoutAppliedChanges(
         !applied.updates.some(
           (sent) =>
             sent.columnName === cell.columnName &&
-            String(sent.primaryKeyValue) === String(cell.primaryKeyValue) &&
+            rowKeyText(sent.primaryKeyValue) === rowKeyText(cell.primaryKeyValue) &&
             Object.is(sent.newValue, cell.newValue),
         ),
     ),
     inserts: current.inserts.filter((row) => !inserts.has(row.tempId)),
-    deletes: current.deletes.filter((row) => !deletes.has(String(row.primaryKeyValue))),
+    deletes: current.deletes.filter((row) => !deletes.has(rowKeyText(row.primaryKeyValue))),
     tableAction: current.tableAction === applied.tableAction ? null : current.tableAction,
   };
 }

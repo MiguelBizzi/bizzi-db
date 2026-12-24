@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import type { ColumnDefinition } from '../types';
 import { CellParseError, resolveCellEdit, sqlCellCodec, type CellCodec } from './cellCodec';
 import { formatCellValue, SET_COLUMN_DEFAULT } from './pendingChanges';
+import { rowKeyText } from './rowKey';
 import { cellClipboardText, cellFilterHint, filterFromCell, numericFilterOps } from './tableCellActions';
 
 const column: ColumnDefinition = { name: 'c', type: 'text' };
@@ -60,7 +61,7 @@ describe('sqlCellCodec matches legacy grid behaviour', () => {
       expect(sqlCellCodec.searchText(c.value)).toBe(String(c.value ?? ''));
       expect(sqlCellCodec.isNull(c.value)).toBe(c.value === null || c.value === undefined);
       expect(sqlCellCodec.boolValue(c.value)).toBe(typeof c.value === 'boolean' ? c.value : null);
-      expect(sqlCellCodec.rowKey?.(c.value)).toBe(String(c.value));
+      expect(sqlCellCodec.rowKey?.(c.value)).toBe(rowKeyText(c.value));
       for (const type of ['int4', 'numeric', 'text']) {
         const typed = { ...column, type };
         expect(sqlCellCodec.isNumeric(c.value, typed)).toBe(

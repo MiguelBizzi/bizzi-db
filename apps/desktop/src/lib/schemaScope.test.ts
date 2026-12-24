@@ -10,6 +10,7 @@ import {
   managedByMessage,
   resolveSchemaScope,
   rowSecurityBadge,
+  rowsLockedReason,
   rowsReadOnlyReason,
   schemaFromSelectValue,
   schemaScopeOptions,
@@ -119,6 +120,32 @@ describe('rowsReadOnlyReason', () => {
       'Supabase does not allow changes to this table.',
     );
     expect(rowsReadOnlyReason(rows('storage', 'migrations'), translatorFor('es').t)).toBeTruthy();
+  });
+});
+
+describe('rowsLockedReason', () => {
+  const table = (isPrimary: boolean, extras = {}) => ({
+    schema: 'public',
+    name: 'log',
+    columns: [{ name: 'id', type: 'int4', isPrimary }],
+    ...extras,
+  });
+
+  test('is absent for a table with a primary key', () => {
+    expect(rowsLockedReason(table(true), tEn)).toBeUndefined();
+  });
+
+  test('says why rows without a primary key cannot change', () => {
+    expect(rowsLockedReason(table(false), tEn)).toBe(
+      'This table has no primary key, so its rows cannot be edited or deleted. You can still insert rows.',
+    );
+    expect(rowsLockedReason(table(false, { isView: true }), tEn)).toBe('Views cannot be edited.');
+  });
+
+  test('gives the platform reason first', () => {
+    expect(rowsLockedReason(table(false, { rowsReadOnly: true }), tEn)).toBe(
+      'Supabase does not allow changes to this table.',
+    );
   });
 });
 

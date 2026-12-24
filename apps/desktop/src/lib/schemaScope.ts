@@ -2,6 +2,7 @@ import { engineMeta } from '@db/database';
 import type { DatabaseDialect, TableSchema } from '@db/shared';
 import type { SelectOption } from '../components/ui/Select';
 import type { T } from '../i18n';
+import { primaryKeyColumns } from './rowKey';
 
 /** `USER` is every schema the platform does not own. */
 export type SchemaScope = 'ALL' | 'USER' | { schema: string };
@@ -81,6 +82,17 @@ export function isStructureLocked(
   tableId: string | undefined,
 ): boolean {
   return Boolean(tables?.find((table) => table.id === tableId)?.managed);
+}
+
+/** Why existing rows cannot be edited or deleted. Unlike `rowsReadOnly`, a missing key still allows inserts. */
+export function rowsLockedReason(
+  table: Parameters<typeof rowsReadOnlyReason>[0] & Pick<TableSchema, 'columns' | 'isView'>,
+  t: T,
+): string | undefined {
+  const readOnly = rowsReadOnlyReason(table, t);
+  if (readOnly) return readOnly;
+  if (primaryKeyColumns(table).length > 0) return undefined;
+  return t(table.isView ? 'lib.queryResult.view' : 'table.toolbar.noPrimaryKey');
 }
 
 export function rowsReadOnlyReason(

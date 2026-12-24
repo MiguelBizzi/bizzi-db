@@ -146,6 +146,7 @@ export const lib = {
     invalidType: 'Tipo de dado inválido',
   },
   pending: {
+    unidentifiedRows: '{table} não tem uma chave primária que identifique estas linhas, então nada foi aplicado. Descarte as alterações dela para continuar.',
     relational: {
       dropGroup: 'Excluir tabela',
       dropTitle: 'Excluir tabela',
