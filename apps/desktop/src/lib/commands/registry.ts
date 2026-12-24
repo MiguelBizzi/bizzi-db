@@ -90,6 +90,11 @@ export const COMMANDS: readonly Command[] = [
   { id: 'file.newTheme', accelerator: 'CmdOrCtrl+Alt+N', enabled: () => true, allowInModal: true },
   { id: 'file.saveQuery', accelerator: 'CmdOrCtrl+S', enabled: queryEditorActive },
   {
+    id: 'file.import',
+    accelerator: 'CmdOrCtrl+O',
+    enabled: (ctx) => (tableDataActive(ctx) && !ctx.tableReadOnly) || writableCollectionActive(ctx),
+  },
+  {
     id: 'file.export',
     accelerator: 'CmdOrCtrl+E',
     enabled: (ctx) =>

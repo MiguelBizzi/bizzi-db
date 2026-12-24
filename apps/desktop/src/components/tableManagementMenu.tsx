@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { Code, Copy, Edit3, Eraser, FilePlus2, ListTree, Table, Trash2 } from 'lucide-react';
+import { Code, Copy, Edit3, Eraser, FileInput, FilePlus2, ListTree, Table, Trash2 } from 'lucide-react';
 import type { T } from '../i18n';
 import type { CollectionSchema, TableSchema } from '../types';
 import { shortcutLabel } from '../lib/commands/shortcutLabel';
@@ -15,6 +15,7 @@ const ICONS: Record<TableActionId, ReactNode> = {
   openSql: <Code className="w-3.5 h-3.5" />,
   edit: <Edit3 className="w-3.5 h-3.5" />,
   newIndex: <ListTree className="w-3.5 h-3.5" />,
+  import: <FileInput className="w-3.5 h-3.5" />,
   copySchema: <Copy className="w-3.5 h-3.5" />,
   empty: <Eraser className="w-3.5 h-3.5" />,
   delete: <Trash2 className="w-3.5 h-3.5" />,
@@ -25,6 +26,7 @@ export interface TableManagementHandlers {
   onOpenSql: (table: TableSchema) => void;
   onEdit?: (table: TableSchema) => void;
   onNewIndex?: (table: TableSchema) => void;
+  onImport?: (table: TableSchema) => void;
   onCopySchema: (table: TableSchema) => void;
   onEmpty: (table: TableSchema) => void;
   onDelete: (table: TableSchema) => void;
@@ -41,6 +43,7 @@ export function tableManagementMenuItems(
     isView: table.isView,
     hideEdit: opts?.hideEdit,
     managed: table.managed,
+    rowsReadOnly: table.rowsReadOnly,
   }).map((item) => {
     if (item.separator) {
       return { id: item.id, label: '', separator: true };
@@ -51,6 +54,7 @@ export function tableManagementMenuItems(
       openSql: handlers.onOpenSql,
       edit: handlers.onEdit,
       newIndex: handlers.onNewIndex,
+      import: handlers.onImport,
       copySchema: handlers.onCopySchema,
       empty: handlers.onEmpty,
       delete: handlers.onDelete,
@@ -58,6 +62,7 @@ export function tableManagementMenuItems(
     return {
       id,
       label: item.label ?? '',
+      hint: id === 'import' ? shortcutLabel('file.import') : undefined,
       danger: item.danger,
       disabled: item.disabled || !run,
       icon: ICONS[id],
@@ -71,6 +76,7 @@ export interface CollectionMenuHandlers {
   onEdit: (collection: CollectionSchema) => void;
   onInsertDocument: (collection: CollectionSchema) => void;
   onNewIndex: (collection: CollectionSchema) => void;
+  onImport: (collection: CollectionSchema) => void;
   onEmpty: (collection: CollectionSchema) => void;
   onDrop: (collection: CollectionSchema) => void;
 }
@@ -111,6 +117,14 @@ export function collectionMenuItems(
       icon: <ListTree className="w-3.5 h-3.5" />,
       disabled: !indexable,
       onSelect: () => handlers.onNewIndex(collection),
+    },
+    {
+      id: 'import',
+      label: t('menu.context.import'),
+      hint: shortcutLabel('file.import'),
+      icon: <FileInput className="w-3.5 h-3.5" />,
+      disabled: !writable,
+      onSelect: () => handlers.onImport(collection),
     },
     { id: 'sep-drop', label: '', separator: true },
     {

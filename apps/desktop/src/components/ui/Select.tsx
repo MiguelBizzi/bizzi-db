@@ -284,7 +284,8 @@ export function Select<T extends string>({
           } ${open ? 'rotate-180' : ''}`}
         />
       </button>
-      {createPortal(
+      {/* A server render, as in the tests, has nowhere to mount the menu. */}
+      {typeof document !== 'undefined' && createPortal(
         <AnimatePresence>
         {open && menuBox && (
         <Popover

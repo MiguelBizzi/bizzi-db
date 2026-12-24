@@ -23,6 +23,7 @@ const handlers = (calls: string[]): CollectionMenuHandlers => ({
   onEdit: () => calls.push('edit'),
   onInsertDocument: () => calls.push('insert'),
   onNewIndex: () => calls.push('index'),
+  onImport: () => calls.push('import'),
   onEmpty: () => calls.push('empty'),
   onDrop: () => calls.push('drop'),
 });
@@ -36,12 +37,13 @@ describe('collectionMenuItems', () => {
   test('a collection offers every entry with its shortcut', () => {
     const calls: string[] = [];
     const items = collectionMenuItems(tEn, collection('collection'), handlers(calls));
-    expect(items.map((item) => item.id)).toEqual(['open', 'edit', 'insertDocument', 'newIndex', 'sep-drop', 'empty', 'drop']);
+    expect(items.map((item) => item.id)).toEqual(['open', 'edit', 'insertDocument', 'newIndex', 'import', 'sep-drop', 'empty', 'drop']);
     expect(disabledIds('collection')).toEqual([]);
     expect(items.find((item) => item.id === 'insertDocument')?.hint).toBe(shortcutLabel('edit.insertRow'));
     expect(items.find((item) => item.id === 'newIndex')?.hint).toBe(shortcutLabel('file.newIndex'));
+    expect(items.find((item) => item.id === 'import')?.hint).toBe(shortcutLabel('file.import'));
     for (const item of items) item.onSelect?.();
-    expect(calls).toEqual(['open', 'edit', 'insert', 'index', 'empty', 'drop']);
+    expect(calls).toEqual(['open', 'edit', 'insert', 'index', 'import', 'empty', 'drop']);
   });
 
   test('edit collection item opens structure', () => {
@@ -60,15 +62,15 @@ describe('collectionMenuItems', () => {
   });
 
   test('a view takes no documents and no indexes', () => {
-    expect(disabledIds('view')).toEqual(['insertDocument', 'newIndex', 'empty']);
+    expect(disabledIds('view')).toEqual(['insertDocument', 'newIndex', 'import', 'empty']);
   });
 
   test('a time-series collection takes no documents here but does take secondary indexes', () => {
-    expect(disabledIds('timeseries')).toEqual(['insertDocument', 'empty']);
+    expect(disabledIds('timeseries')).toEqual(['insertDocument', 'import', 'empty']);
   });
 
   test('a disabled menu (connection busy) leaves only Open', () => {
-    expect(disabledIds('collection', { disabled: true })).toEqual(['insertDocument', 'newIndex', 'empty', 'drop']);
+    expect(disabledIds('collection', { disabled: true })).toEqual(['insertDocument', 'newIndex', 'import', 'empty', 'drop']);
   });
 });
 
@@ -92,6 +94,7 @@ describe('tableManagementMenuItems', () => {
     onOpenSql: run,
     onEdit: run,
     onNewIndex: run,
+    onImport: run,
     onCopySchema: run,
     onEmpty: run,
     onDelete: run,
@@ -117,6 +120,12 @@ describe('tableManagementMenuItems', () => {
 
   test('an unmanaged table offers everything', () => {
     expect(disabled(table())).toEqual([]);
-    expect(disabled(table({ isView: true }))).toEqual(['newIndex', 'empty']);
+    expect(disabled(table({ isView: true }))).toEqual(['newIndex', 'import', 'empty']);
+  });
+
+  test('import shows its shortcut and is off where rows are read-only', () => {
+    const entry = tableManagementMenuItems(tEn, table(), all).find((item) => item.id === 'import');
+    expect(entry?.hint).toBe(shortcutLabel('file.import'));
+    expect(disabled(table({ managed: true, rowsReadOnly: true }))).toContain('import');
   });
 });

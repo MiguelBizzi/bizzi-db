@@ -1,6 +1,7 @@
 import type { DocumentProblem, ImportFormat, ImportPayload, ImportRow } from '@db/shared';
 import { tEn, type T } from '../../i18n';
-import type { DatabaseDialect, TableSchema } from '../../types';
+import type { ColumnDefinition, DatabaseDialect, TableSchema } from '../../types';
+import type { DocEditError } from '../document/docEdit';
 import { moduleFor } from '../dialectQuote';
 import { MessageError } from '../messageError';
 import { localizeInvokeError } from '../rustMessages';
@@ -11,7 +12,7 @@ import { mappingIssues, type ColumnMapping } from './mapping';
 
 export const SCAN_PAGE = 1000;
 export const MAX_LISTED_ISSUES = 200;
-const SAMPLE_ROWS = 20;
+export const SAMPLE_ROWS = 20;
 const MAX_VALUE_LENGTH = 80;
 /** One frame at 60 Hz. */
 const SLICE_MS = 16;
@@ -120,6 +121,27 @@ function cellIssue(row: ImportRow, source: number, columns: string[], issue: Row
   return { line: row.line, column: columns[source], ...(value !== null && { value: shorten(value) }), issue };
 }
 
+/** `convertCell`, plus what the engine refuses in an identity column. */
+export function insertValue(
+  cell: ImportRow['cells'][number],
+  column: ColumnDefinition,
+  dialect: DatabaseDialect,
+  options: Pick<ScanInput, 'emptyAsNull' | 'format'>
+): ReturnType<typeof convertCell> {
+  const result = convertCell(cell, column, options);
+  // An engine with IDENTITY_INSERT refuses DEFAULT and NULL in the column while it is on.
+  const refused =
+    'value' in result &&
+    (result.value.k === 'default' || result.value.k === 'null') &&
+    column.identity != null &&
+    moduleFor(dialect).capabilities.identityColumns;
+  return refused ? { issue: 'required' } : result;
+}
+
+export function documentIssue(error: DocEditError, t: T): RowIssue['issue'] {
+  return error.key === 'document.edit.doubleChanges' ? 'tooPrecise' : { message: error.text(t) };
+}
+
 function sqlTarget(target: ScanTarget & { kind: 'sql' }, input: ScanInput): RowTarget {
   const { table, dialect, mapping } = target;
   if (mappingIssues(mapping).length > 0) throw new Error('The column mapping cannot be imported.');
@@ -129,24 +151,18 @@ function sqlTarget(target: ScanTarget & { kind: 'sql' }, input: ScanInput): RowT
     if (!column) throw new Error(`The table has no column ${name}.`);
     return [{ source, column }];
   });
-  const { identityColumns } = moduleFor(dialect).capabilities;
   const builder = new InsertScriptBuilder(table, mapped.map(({ column }) => column.name), dialect);
   return {
     check(row) {
       const issues: RowIssue[] = [];
       const values: InsertValue[] = [];
       for (const { source, column } of mapped) {
-        const result = convertCell(row.cells[source], column, input);
+        const result = insertValue(row.cells[source], column, dialect, input);
         if ('issue' in result) {
           issues.push(cellIssue(row, source, input.columns, result.issue));
           continue;
         }
-        const { value } = result;
-        // An engine with IDENTITY_INSERT refuses DEFAULT and NULL in the column while it is on.
-        if (identityColumns && column.identity != null && (value.k === 'default' || value.k === 'null')) {
-          issues.push(cellIssue(row, source, input.columns, 'required'));
-        }
-        values.push(value);
+        values.push(result.value);
       }
       return {
         issues,
@@ -192,10 +208,7 @@ function csvTarget(fields: DocumentField[], input: ScanInput, t: T): RowTarget {
     check(row) {
       const { text, sample, errors, sourceAt } = read(row.cells);
       return {
-        issues: errors.map(({ source, error }) => {
-          const changes = error.key === 'document.edit.doubleChanges';
-          return cellIssue(row, source, input.columns, changes ? 'tooPrecise' : { message: error.text(t) });
-        }),
+        issues: errors.map(({ source, error }) => cellIssue(row, source, input.columns, documentIssue(error, t))),
         document: {
           text,
           issueAt(at, issue) {

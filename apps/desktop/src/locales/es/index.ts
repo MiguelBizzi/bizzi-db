@@ -8,6 +8,7 @@ import { document } from './document';
 import { dataExport } from './export';
 import { editor } from './editor';
 import { errors } from './errors';
+import { dataImport } from './import';
 import { lib } from './lib';
 import { menu } from './menu';
 import { metrics } from './metrics';
@@ -33,6 +34,7 @@ export const esApp = {
   editor,
   errors,
   export: dataExport,
+  import: dataImport,
   lib,
   menu,
   metrics,

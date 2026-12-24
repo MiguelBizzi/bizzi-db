@@ -1,0 +1,454 @@
+import { describe, expect, test } from 'bun:test';
+import type { ImportFileInfo, ImportOptions, ImportParseResult, ImportRow, ImportSummary } from '@db/shared';
+import { tEn } from '../../i18n';
+import type { ColumnDefinition, TableSchema } from '../../types';
+import {
+  createFilePicker,
+  createImportSession,
+  pendingImportOf,
+  RESCAN_DELAY_MS,
+  type ImportSessionIo,
+} from './importSession';
+import type { ImportTarget } from './importTarget';
+
+const COLUMNS: ColumnDefinition[] = [
+  { name: 'id', type: 'integer', isNullable: false },
+  { name: 'name', type: 'text' },
+];
+const TABLE: ImportTarget = {
+  kind: 'table',
+  table: {
+    id: 'public.t',
+    schema: 'public',
+    name: 't',
+    rowCount: 0,
+    sizeMb: 0,
+    tags: [],
+    columns: COLUMNS,
+    indexes: [],
+    createdAt: '',
+    updatedAt: '',
+  } satisfies TableSchema,
+};
+const COLLECTION: ImportTarget = {
+  kind: 'collection',
+  collection: { id: 'shop.users', database: 'shop', name: 'users', kind: 'collection', capped: false, indexes: [] },
+};
+
+const FILE: ImportFileInfo = { id: 'f1', name: 't.csv', sizeBytes: 10 };
+const summary = (extra: Partial<ImportSummary> = {}): ImportSummary => ({
+  format: 'csv',
+  encoding: 'utf-8',
+  delimiter: ',',
+  columns: ['id', 'name'],
+  rowCount: 2,
+  replacedCharacters: false,
+  ...extra,
+});
+const ROWS: ImportRow[] = [
+  { line: 2, cells: ['1', 'Ada'], extraCells: false },
+  { line: 3, cells: ['x', ''], extraCells: false },
+];
+
+interface Deferred<T> {
+  promise: Promise<T>;
+  resolve(value: T): void;
+  reject(error: unknown): void;
+}
+function deferred<T>(): Deferred<T> {
+  let resolve!: (value: T) => void;
+  let reject!: (error: unknown) => void;
+  const promise = new Promise<T>((yes, no) => {
+    resolve = yes;
+    reject = no;
+  });
+  return { promise, resolve, reject };
+}
+
+/** Lets every settled promise, and the scan's own pauses, run. */
+const settle = () => new Promise((resolve) => setTimeout(resolve, 5));
+
+interface Parse extends Deferred<ImportParseResult> {
+  id: string;
+  options: ImportOptions;
+}
+
+function setup(target: ImportTarget = TABLE, overrides: Partial<ImportSessionIo> = {}, file = FILE) {
+  const parses: Parse[] = [];
+  const pages: string[] = [];
+  const released: string[] = [];
+  const delays: number[] = [];
+  let timer: (() => void) | null = null;
+  const session = createImportSession(
+    { file, target, dialect: target.kind === 'table' ? 'PostgreSQL' : 'MongoDB' },
+    {
+      pick: async () => null,
+      parse: (id, options) => {
+        const parse = { ...deferred<ImportParseResult>(), id, options };
+        parses.push(parse);
+        return parse.promise;
+      },
+      rows: async (id, offset, limit) => {
+        pages.push(`${id}:${offset}:${limit}`);
+        return ROWS.slice(offset, offset + limit);
+      },
+      check: async (documents) => documents.map(() => null),
+      release: async (id) => void released.push(id),
+      knownFields: async () => [],
+      later: (run, ms) => {
+        delays.push(ms);
+        timer = run;
+        return () => {
+          if (timer === run) timer = null;
+        };
+      },
+      ...overrides,
+    },
+    () => tEn,
+  );
+  const fire = async () => {
+    const run = timer;
+    timer = null;
+    run?.();
+    await settle();
+  };
+  return { session, parses, pages, released, delays, fire, hasTimer: () => timer !== null };
+}
+
+async function opened(target?: ImportTarget, extra?: Partial<ImportSummary>, overrides?: Partial<ImportSessionIo>) {
+  const context = setup(target, overrides);
+  context.session.start();
+  context.parses[0].resolve({ summary: summary(extra) });
+  await settle();
+  return context;
+}
+
+describe('opening a file', () => {
+  test('detects everything, maps the columns and checks the rows', async () => {
+    const { session, parses, pages } = setup();
+    session.start();
+    expect(session.state()).toMatchObject({ phase: 'reading', scan: null });
+    expect(parses[0].options).toEqual({ format: null, encoding: null, delimiter: null, hasHeader: true });
+    expect(pages).toEqual([]);
+    parses[0].resolve({ summary: summary() });
+    await settle();
+    expect(session.state()).toMatchObject({
+      phase: 'ready',
+      mapping: ['id', 'name'],
+      emptyAsNull: true,
+      firstRows: ROWS,
+      scan: { rowCount: 2, errorRows: 1 },
+    });
+  });
+
+  test('a JSON file starts with empty text kept', async () => {
+    const { session } = await opened(TABLE, { format: 'json', delimiter: null });
+    expect(session.state().emptyAsNull).toBe(false);
+  });
+
+  test('a refused file asks for no rows', async () => {
+    const { session, parses, pages } = setup();
+    session.start();
+    parses[0].resolve({ error: { code: 'unclosedQuote', line: 7 } });
+    await settle();
+    expect(session.state()).toMatchObject({ phase: 'failed', error: { code: 'unclosedQuote', line: 7 } });
+    expect(pages).toEqual([]);
+  });
+
+  test('a call that fails is an error too', async () => {
+    const { session, parses } = setup();
+    session.start();
+    parses[0].reject('The import file is no longer open');
+    await settle();
+    expect(session.state()).toMatchObject({ phase: 'failed', error: { message: 'The import file is no longer open' } });
+  });
+});
+
+describe('changing how the file is read', () => {
+  test('parses again with what was chosen and keeps the rest detected', async () => {
+    const { session, parses } = await opened();
+    session.setOptions({ encoding: 'windows-1252' });
+    expect(parses[1].options).toEqual({ format: null, encoding: 'windows-1252', delimiter: null, hasHeader: true });
+    expect(session.state()).toMatchObject({ phase: 'reading', scan: null, summary: { encoding: 'utf-8' } });
+    session.setOptions({ delimiter: ';' });
+    expect(parses[2].options).toMatchObject({ encoding: 'windows-1252', delimiter: ';' });
+  });
+
+  test('an answer to an older parse is dropped, whichever comes last', async () => {
+    for (const olderFirst of [true, false]) {
+      const { session, parses, pages } = await opened();
+      const before = pages.length;
+      session.setOptions({ delimiter: ';' });
+      session.setOptions({ delimiter: '|' });
+      const older = () => parses[1].resolve({ summary: summary({ delimiter: ';', columns: ['old'] }) });
+      if (olderFirst) {
+        older();
+        await settle();
+        expect(session.state().phase).toBe('reading');
+        expect(pages).toHaveLength(before);
+      }
+      parses[2].resolve({ summary: summary({ delimiter: '|' }) });
+      if (!olderFirst) older();
+      await settle();
+      expect(session.state()).toMatchObject({ phase: 'ready', summary: { delimiter: '|', columns: ['id', 'name'] } });
+    }
+  });
+
+  test('first rows that arrive after a new parse began are dropped', async () => {
+    const first = deferred<ImportRow[]>();
+    const { session, parses } = setup(TABLE, { rows: () => first.promise });
+    session.start();
+    parses[0].resolve({ summary: summary() });
+    await settle();
+    session.setOptions({ hasHeader: false });
+    first.resolve(ROWS);
+    await settle();
+    expect(session.state()).toMatchObject({ phase: 'reading', firstRows: [] });
+  });
+
+  test('the running scan stops, and no row is asked for until the parse ends', async () => {
+    const { session, pages, hasTimer, fire } = await opened();
+    session.setMapping(0, null);
+    expect(hasTimer()).toBe(true);
+    const before = pages.length;
+    session.setOptions({ encoding: 'utf-16le' });
+    expect(hasTimer()).toBe(false);
+    session.setMapping(0, 'id');
+    session.setEmptyAsNull(false);
+    expect(hasTimer()).toBe(false);
+    await fire();
+    expect(pages).toHaveLength(before);
+  });
+
+  test('a mapping made by hand survives when the columns stay the same', async () => {
+    const { session, parses } = await opened();
+    session.setMapping(1, null);
+    session.setOptions({ encoding: 'windows-1252' });
+    parses[1].resolve({ error: { code: 'empty' } });
+    await settle();
+    session.setOptions({ encoding: 'utf-8' });
+    parses[2].resolve({ summary: summary() });
+    await settle();
+    expect(session.state().mapping).toEqual(['id', null]);
+    session.setEmptyAsNull(false);
+    expect(session.state().mapping).toEqual(['id', null]);
+  });
+
+  test('other columns are mapped again', async () => {
+    const { session, parses } = await opened();
+    session.setMapping(1, null);
+    session.setOptions({ delimiter: ';' });
+    parses[1].resolve({ summary: summary({ columns: ['name', 'id'] }) });
+    await settle();
+    expect(session.state().mapping).toEqual(['name', 'id']);
+  });
+});
+
+describe('checking the rows', () => {
+  test('a change of mapping clears the result and checks again after a pause', async () => {
+    const { session, delays, fire, pages } = await opened();
+    session.setSkipErrors(true);
+    const before = pages.length;
+    session.setMapping(0, null);
+    expect(session.state()).toMatchObject({ scan: null, scanned: 0, skipErrors: false });
+    session.setMapping(0, 'id');
+    expect(delays.slice(-2)).toEqual([RESCAN_DELAY_MS, RESCAN_DELAY_MS]);
+    expect(pages).toHaveLength(before);
+    await fire();
+    expect(pages).toHaveLength(before + 1);
+    expect(session.state().scan).toMatchObject({ errorRows: 1 });
+  });
+
+  test('nothing is checked while the mapping has a problem', async () => {
+    const { session, hasTimer } = await opened();
+    session.setMapping(1, 'id');
+    expect(session.problems()).toEqual({ mapping: [{ kind: 'duplicate', column: 'id' }], field: null });
+    expect(hasTimer()).toBe(false);
+    session.setMapping(1, null);
+    session.setMapping(0, null);
+    expect(session.problems().mapping).toEqual([{ kind: 'nothingMapped' }]);
+    expect(hasTimer()).toBe(false);
+  });
+
+  test('a page that arrives late does not bring back an old result', async () => {
+    const late: Deferred<ImportRow[]>[] = [];
+    let calls = 0;
+    const { session, fire } = await opened(TABLE, {}, {
+      rows: async (_, offset, limit) => {
+        calls += 1;
+        if (calls !== 2) return ROWS.slice(offset, offset + limit);
+        late.push(deferred());
+        return late[0].promise;
+      },
+    });
+    session.setMapping(0, null);
+    late[0].resolve(ROWS);
+    await settle();
+    expect(session.state().scan).toBeNull();
+    await fire();
+    expect(session.state().scan).toMatchObject({ errorRows: 0 });
+  });
+
+  test('a failed check shows its reason', async () => {
+    let calls = 0;
+    const { session } = await opened(TABLE, {}, {
+      rows: async () => {
+        calls += 1;
+        if (calls === 1) return ROWS;
+        throw 'The import file is no longer open';
+      },
+    });
+    expect(session.state()).toMatchObject({ phase: 'ready', scan: null, scanError: 'The import file is no longer open' });
+  });
+});
+
+describe('a collection', () => {
+  test('a CSV file gets fields, typed as the collection already holds them', async () => {
+    const { session } = await opened(COLLECTION, { columns: ['zip', 'name'] }, {
+      knownFields: async () => [{ name: 'zip', type: 'string' }],
+    });
+    expect(session.state().fields).toEqual([
+      { source: 0, path: 'zip', type: 'string', included: true },
+      { source: 1, path: 'name', type: 'auto', included: true },
+    ]);
+    expect(session.target()).toMatchObject({ kind: 'csvDocuments' });
+    expect(session.state().scan).toMatchObject({ rowCount: 2, errorRows: 0 });
+  });
+
+  test('fields are guessed when the collection cannot be sampled', async () => {
+    const { session } = await opened(COLLECTION, {}, { knownFields: () => Promise.reject('no') });
+    expect(session.state().fields.map(({ type }) => type)).toEqual(['auto', 'auto']);
+  });
+
+  test('fields that no document can hold together stop the check', async () => {
+    const { session, hasTimer } = await opened(COLLECTION);
+    session.setField(1, { path: 'id' });
+    expect(session.problems().field).not.toBeNull();
+    expect(hasTimer()).toBe(false);
+    session.setField(1, { included: false });
+    expect(session.problems()).toEqual({ mapping: [], field: null });
+    expect(session.target()).toEqual({ kind: 'csvDocuments', fields: [{ source: 0, path: 'id', type: 'auto' }] });
+    session.setField(0, { included: false });
+    expect(session.problems().mapping).toEqual([{ kind: 'nothingMapped' }]);
+  });
+
+  test('a JSON file has nothing to map', async () => {
+    const { session } = await opened(COLLECTION, { format: 'json', columns: [] }, {
+      rows: async () => [{ line: 1, cells: [], raw: '{}', extraCells: false }, { line: 2, cells: [], raw: '{}', extraCells: false }],
+    });
+    expect(session.problems()).toEqual({ mapping: [], field: null });
+    expect(session.target()).toEqual({ kind: 'jsonDocuments' });
+    expect(session.state().scan).toMatchObject({ rowCount: 2 });
+  });
+});
+
+describe('the file', () => {
+  test('is released once when the dialog closes', async () => {
+    const { session, released, hasTimer } = await opened();
+    session.setMapping(0, null);
+    session.stop();
+    await settle();
+    session.stop();
+    await settle();
+    expect(released).toEqual(['f1']);
+    expect(hasTimer()).toBe(false);
+  });
+
+  test('stays open when the dialog only mounts again', async () => {
+    const { session, parses, released } = setup();
+    session.start();
+    session.stop();
+    session.start();
+    await settle();
+    expect(released).toEqual([]);
+    expect(parses).toHaveLength(1);
+  });
+
+  test('an answer after closing changes nothing', async () => {
+    const { session, parses, pages } = setup();
+    session.start();
+    session.stop();
+    await settle();
+    parses[0].resolve({ summary: summary() });
+    await settle();
+    expect(pages).toEqual([]);
+    expect(session.state().phase).toBe('reading');
+  });
+
+  test('another file starts over and releases the old one', async () => {
+    const other = { id: 'f2', name: 'u.csv', sizeBytes: 5 };
+    const { session, parses, released } = await opened(TABLE, {}, { pick: async () => other });
+    session.setOptions({ delimiter: ';' });
+    session.setEmptyAsNull(false);
+    await session.chooseFile('Choose');
+    expect(released).toEqual(['f1']);
+    expect(parses.at(-1)).toMatchObject({ id: 'f2', options: { delimiter: null } });
+    parses.at(-1)!.resolve({ summary: summary() });
+    await settle();
+    expect(session.state()).toMatchObject({ file: other, emptyAsNull: true, mapping: ['id', 'name'] });
+    session.stop();
+    await settle();
+    expect(released).toEqual(['f1', 'f2']);
+  });
+
+  test('cancelling the picker keeps the file', async () => {
+    const { session, released, parses } = await opened();
+    await session.chooseFile('Choose');
+    expect(released).toEqual([]);
+    expect(parses).toHaveLength(1);
+  });
+
+  test('a file picked after the dialog closed is released', async () => {
+    const picked = deferred<ImportFileInfo | null>();
+    const { session, released } = await opened(TABLE, {}, { pick: () => picked.promise });
+    const choosing = session.chooseFile('Choose');
+    session.stop();
+    await settle();
+    picked.resolve({ id: 'f2', name: 'u.csv', sizeBytes: 5 });
+    await choosing;
+    expect(released).toEqual(['f1', 'f2']);
+  });
+});
+
+test('one picker is open at a time', async () => {
+  const picked = deferred<ImportFileInfo | null>();
+  let opens = 0;
+  const pick = createFilePicker({
+    pick: () => {
+      opens += 1;
+      return picked.promise;
+    },
+    release: async () => {},
+  });
+  const first = pick('Choose', () => true);
+  expect(await pick('Choose', () => true)).toBeNull();
+  expect(opens).toBe(1);
+  picked.resolve(FILE);
+  expect(await first).toBe(FILE);
+});
+
+describe('pendingImportOf', () => {
+  test('holds the valid rows and the columns they fill, in file order', async () => {
+    const { session } = await opened(TABLE, { columns: ['name', 'id'] }, {
+      rows: async () => [
+        { line: 2, cells: ['Ada', '1'], extraCells: false },
+        { line: 3, cells: ['Bo', 'x'], extraCells: false },
+      ],
+    });
+    expect(pendingImportOf(session)).toMatchObject({
+      fileName: 't.csv',
+      rowCount: 1,
+      columns: ['name', 'id'],
+      sample: [{ name: 'Ada', id: '1' }],
+      payload: { kind: 'sql' },
+    });
+  });
+
+  test('uses field paths for documents and nothing before the check ends', async () => {
+    const { session } = await opened(COLLECTION);
+    session.setField(1, { included: false });
+    expect(pendingImportOf(session)).toBeNull();
+    const again = await opened(COLLECTION);
+    expect(pendingImportOf(again.session)?.columns).toEqual(['id', 'name']);
+  });
+});

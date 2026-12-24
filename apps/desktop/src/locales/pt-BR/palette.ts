@@ -16,6 +16,8 @@ export const palette = {
     newView: 'Criar nova view',
     newFunction: 'Criar nova função',
     newBucket: 'Criar novo bucket de armazenamento',
+    importTable: 'Importar arquivo para a tabela aberta',
+    importCollection: 'Importar arquivo para a coleção aberta',
     toggleSidebar: 'Alternar barra lateral',
     erd: 'Abrir diagrama visual interativo do schema (ERD)',
     platform: 'Abrir a visão geral do projeto',

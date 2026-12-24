@@ -28,6 +28,7 @@ import {
   importPreviewSql,
   rowStatementCount,
   sqlForImport,
+  importStager,
   stageImport,
 } from './pendingImport';
 import { appliedSummary, rowStatementResults } from './statementOutcome';
@@ -464,5 +465,31 @@ describe('on a document engine, which has no SQL module', () => {
     expect(documentChangePreview(bundle, ref, { [t.id]: pending })).toContain('insertMany');
     expect(documentScriptPreview([bundle], { [t.id]: pending })).toContain('insertMany');
     expect(hasPending(removeChange(pending, ref))).toBe(false);
+  });
+});
+
+describe('importStager', () => {
+  const item = (): PendingImport => ({
+    id: 'i',
+    fileName: 'users.json',
+    rowCount: 1,
+    columns: ['a'],
+    sample: [],
+    payload: { kind: 'documents', documents: ['{}'] },
+  });
+
+  test('gives the same change however often React runs the update', () => {
+    const update = importStager('shop.users', item());
+    const first = update({});
+    expect(first['shop.users'].imports?.[0].payload).toMatchObject({ idPrefix: expect.any(String) });
+    expect(update({})).toEqual(first);
+  });
+
+  test('leaves other changes alone and refuses beside a staged drop', () => {
+    const update = importStager('shop.users', item());
+    const other = { 'shop.orders': emptyPending() };
+    expect(update(other)['shop.orders']).toBe(other['shop.orders']);
+    const dropped = { 'shop.users': { ...emptyPending(), tableAction: 'drop' as const } };
+    expect(update(dropped)).toBe(dropped);
   });
 });

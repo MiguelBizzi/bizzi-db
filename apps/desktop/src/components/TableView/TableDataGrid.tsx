@@ -155,6 +155,9 @@ interface TableDataGridProps {
     newVal: any,
   ) => void;
   onInsertRow: (sql: string) => Promise<{ error?: string }>;
+  /** Offers Import in the toolbar. */
+  onImport?: () => void;
+  importBlockedReason?: string | null;
   onDeleteSelectedRows: (selectedRowPkValues: any[]) => void;
   onLoadRows: (
     limit: number,
@@ -294,6 +297,8 @@ export const TableDataGrid: React.FC<TableDataGridProps> = ({
   tables,
   onUpdateCell,
   onInsertRow,
+  onImport,
+  importBlockedReason,
   onDeleteSelectedRows,
   onLoadRows,
   onLookup,
@@ -1130,6 +1135,8 @@ export const TableDataGrid: React.FC<TableDataGridProps> = ({
         leading={toolbarLeading}
         trailing={toolbarTrailing}
         onInsertRow={() => openInsert()}
+        onImport={onImport}
+        importBlockedReason={importBlockedReason}
         onDeleteSelectedRows={handleDeleteSelected}
         exportRows={exportRows}
         exportColumnNames={columnNames}

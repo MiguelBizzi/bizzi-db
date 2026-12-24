@@ -67,6 +67,7 @@ export function buildMenuModel(t: T): MenuNode[] {
         item('file.newTheme'),
         separator(),
         item('file.saveQuery'),
+        item('file.import'),
         item('file.export'),
         separator(),
         item('file.closeTab'),

@@ -3,7 +3,8 @@ import { tEn, type T } from '../i18n';
 import type { DatabaseDialect, PendingImport, PendingModifications, QueryExecutionResult } from '../types';
 import { moduleFor, qualify } from './dialectQuote';
 import { objectIdPrefix } from './document/importIds';
-import type { TablePendingBundle } from './pendingChanges';
+import type { PendingByTable } from './pendingByConnection';
+import { emptyPending, type TablePendingBundle } from './pendingChanges';
 import { rowStatementResults } from './statementOutcome';
 
 export const PREVIEW_ROWS = 20;
@@ -20,6 +21,19 @@ export function stageImport(pending: PendingModifications, item: PendingImport):
       ? { ...item, payload: { ...payload, idPrefix: objectIdPrefix() } }
       : item;
   return { ...pending, imports: [...(pending.imports ?? []), staged] };
+}
+
+/**
+ * An update that stages `item`, or changes nothing when a drop is staged. The id prefix is made here
+ * and not in the update, which React can run more than once.
+ */
+export function importStager(tableId: string, item: PendingImport): (pending: PendingByTable) => PendingByTable {
+  const [staged] = stageImport(emptyPending(), item).imports ?? [];
+  return (pending) => {
+    const current = pending[tableId] ?? emptyPending();
+    if (!staged || current.tableAction === 'drop') return pending;
+    return { ...pending, [tableId]: stageImport(current, staged) };
+  };
 }
 
 /** `pending` less the first `count` documents of an import, which leaves staging with its last one. */

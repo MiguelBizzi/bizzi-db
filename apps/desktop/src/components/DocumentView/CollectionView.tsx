@@ -97,6 +97,8 @@ interface CollectionViewProps {
   /** The sidebar's Insert Document… opened this tab; the grid opens its insert drawer once. */
   insertRequested?: boolean;
   onInsertRequestHandled?: () => void;
+  onImport: () => void;
+  importBlockedReason: string | null;
   pendingModifications: PendingModifications;
   /** Changes this collection's staged edits; the update must not throw. */
   onStagePending: (update: (pending: PendingModifications) => PendingModifications) => void;
@@ -125,6 +127,8 @@ export function CollectionView({
   onSchemaChanged,
   insertRequested,
   onInsertRequestHandled,
+  onImport,
+  importBlockedReason,
   pendingModifications,
   onStagePending,
   dataRevision,
@@ -540,6 +544,8 @@ export function CollectionView({
           onUpdateCell={stageCell}
           onDeleteSelectedRows={stageDeletes}
           onInsertRow={insertDocument}
+          onImport={onImport}
+          importBlockedReason={importBlockedReason}
           insertTable={insertTable}
           insertRequested={insertRequested}
           onInsertRequestHandled={onInsertRequestHandled}

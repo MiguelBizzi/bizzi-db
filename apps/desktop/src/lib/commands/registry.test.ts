@@ -150,6 +150,7 @@ describe('COMMANDS registry invariants', () => {
         'view.textReset',
         'view.resetAppearance',
         'file.saveQuery',
+        'file.import',
         'file.export',
         'edit.formatSql',
         'edit.toggleComment',
@@ -244,6 +245,7 @@ describe('COMMANDS registry invariants', () => {
       ['edit.find', 'Find in Table…', 'CmdOrCtrl+F', true],
       ['edit.insertRow', 'Insert Row', 'CmdOrCtrl+I', true],
       ['edit.deleteRows', 'Delete Selected Rows', 'CmdOrCtrl+Backspace', true],
+      ['file.import', 'Import…', 'CmdOrCtrl+O', false],
       ['file.export', 'Export Results…', 'CmdOrCtrl+E', false],
       ['query.commit', 'Commit Pending Changes', 'CmdOrCtrl+Shift+S', false],
       ['query.discard', 'Discard Pending Changes', undefined, false],
@@ -481,6 +483,13 @@ describe('isCommandEnabled', () => {
     ['edit.openJson', { jsonCell: true }, true],
     ['edit.openJson', { jsonCell: true, modalOpen: true }, false],
     ['edit.openJson', { activeTabType: 'table_data' }, false],
+    ['file.import', { activeTabType: 'table_data' }, true],
+    ['file.import', { activeTabType: 'table_data', textInputFocused: true }, true],
+    ['file.import', { activeTabType: 'table_data', tableReadOnly: true }, false],
+    ['file.import', { activeTabType: 'table_data', modalOpen: true }, false],
+    ['file.import', { activeTabType: 'sql_editor', sqlResultPresent: true }, false],
+    ['file.import', { activeTabType: 'schema_designer' }, false],
+    ['file.import', {}, false],
     ['file.export', { activeTabType: 'table_data' }, true],
     ['file.export', { activeTabType: 'table_data', textInputFocused: true }, true],
     ['file.export', { activeTabType: 'sql_editor', sqlResultPresent: true }, true],
@@ -1017,7 +1026,7 @@ describe('paradigm gating', () => {
   test('a read-only collection tab (view or time-series) disables document writes', () => {
     const tab = (over: Partial<CommandContext>) =>
       doc({ activeTabType: 'collection_documents', selectedRowCount: 1, ...over });
-    for (const id of ['edit.insertRow', 'edit.editDocument', 'edit.deleteRows']) {
+    for (const id of ['edit.insertRow', 'edit.editDocument', 'edit.deleteRows', 'file.import']) {
       expect(on(id, tab({}))).toBe(true);
       expect(on(id, tab({ collectionReadOnly: true }))).toBe(false);
     }
