@@ -44,7 +44,7 @@ import {
   isSetColumnDefault,
   SET_COLUMN_DEFAULT,
 } from "../../lib/pendingChanges";
-import { activeCellValue, enterAction, keepPickedRow, type ActiveCell } from "../../lib/activeCell";
+import { activeCellValue, enterAction, isPickedRow, type ActiveCell } from "../../lib/activeCell";
 import {
   canOpenJson,
   isJsonColumn,
@@ -831,7 +831,7 @@ export const TableDataGrid: React.FC<TableDataGridProps> = ({
     if (!column || !row || isCellLocked(columnName)) return;
     if (pendingDeletePks.has(key)) return;
     const display = cellDisplayValue(row, columnName);
-    // JSON opens from the row that was picked; this one is only the first with its key.
+    // Enter gets here while rows load; JSON waits for the new ones.
     if (cellCodec.isJson(display, column)) return;
     const text = cellCodec.editText(display, column);
     const target = column.foreignKey
@@ -839,7 +839,7 @@ export const TableDataGrid: React.FC<TableDataGridProps> = ({
       : undefined;
     if (column.foreignKey && target) {
       setEditingCell(null);
-      setActiveCell((prev) => keepPickedRow(prev, { rowPk, column: columnName, row }, rowKey));
+      setActiveCell({ rowPk, column: columnName, row });
       setFkSheet({
         rowPk,
         column,
@@ -1050,7 +1050,6 @@ export const TableDataGrid: React.FC<TableDataGridProps> = ({
   };
 
   const jsonReadOnly =
-    Boolean(table.isView) ||
     isCellLocked(jsonModalState.columnName) ||
     pendingDeletePks.has(rowKey(jsonModalState.rowPk));
 
@@ -1287,7 +1286,7 @@ export const TableDataGrid: React.FC<TableDataGridProps> = ({
                           : null
                       }
                       activeColumn={
-                        activeCell && rowPkVal !== undefined && rowKey(activeCell.rowPk) === pkKey
+                        activeCell && isPickedRow(activeCell, row, table.columns, rowKey)
                           ? activeCell.column
                           : null
                       }

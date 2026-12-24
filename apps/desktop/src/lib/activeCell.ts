@@ -1,22 +1,35 @@
 import type { ColumnDefinition } from '../types';
 import { isJsonColumn, type CellCodec } from './cellCodec';
+import { primaryKeyColumns, rowKeyEntries, rowKeyOf } from './rowKey';
 
 type Row = Record<string, unknown>;
 
 export interface ActiveCell {
+  /** From `rowKeyOf`. */
   rowPk: unknown;
   column: string;
-  /** The row the cell was picked in; `rowPk` alone cannot tell rows apart without a key or with a composite one. */
+  /** The row the cell was picked in, which is all that tells rows apart in a table without a key. */
   row: Row;
 }
 
-function activeRow({ rowPk, row }: ActiveCell, rows: Row[], columns: ColumnDefinition[], rowKey: (value: unknown) => string) {
-  if (rows.includes(row)) return row;
-  // Loading the page again makes new row objects, which only a key of one column finds for certain.
-  const keys = columns.filter((column) => column.isPrimary);
-  if (keys.length !== 1) return undefined;
-  const key = rowKey(rowPk);
-  const matches = rows.filter((candidate) => rowKey(candidate[keys[0].name]) === key);
+type KeyText = (key: unknown) => string;
+
+/** `null` when the key does not identify a row: the table has none, or part of it is missing or null. */
+function identityOf(key: unknown, columns: ColumnDefinition[], rowKey: KeyText): string | null {
+  return rowKeyEntries({ columns }, key) ? rowKey(key) : null;
+}
+
+/** Whether `row` is the one the cell was picked in, or that row loaded again. */
+export function isPickedRow(cell: ActiveCell, row: Row, columns: ColumnDefinition[], rowKey: KeyText): boolean {
+  if (row === cell.row) return true;
+  const picked = identityOf(cell.rowPk, columns, rowKey);
+  if (picked === null) return false;
+  return picked === identityOf(rowKeyOf(primaryKeyColumns({ columns }), row), columns, rowKey);
+}
+
+function activeRow(cell: ActiveCell, rows: Row[], columns: ColumnDefinition[], rowKey: KeyText): Row | undefined {
+  if (rows.includes(cell.row)) return cell.row;
+  const matches = rows.filter((row) => isPickedRow(cell, row, columns, rowKey));
   return matches.length === 1 ? matches[0] : undefined;
 }
 
@@ -26,7 +39,7 @@ export function activeCellValue(opts: {
   /** The rows on screen. */
   rows: Row[];
   columns: ColumnDefinition[];
-  rowKey: (value: unknown) => string;
+  rowKey: KeyText;
   pendingByRow: ReadonlyMap<string, Record<string, { newValue: unknown }>>;
   /** `rows` still holds the previous page. */
   loading: boolean;
@@ -35,7 +48,8 @@ export function activeCellValue(opts: {
   if (loading) return null;
   const row = activeRow(cell, rows, columns, rowKey);
   if (!row) return null;
-  const pending = pendingByRow.get(rowKey(cell.rowPk))?.[cell.column];
+  const key = identityOf(cell.rowPk, columns, rowKey);
+  const pending = key === null ? undefined : pendingByRow.get(key)?.[cell.column];
   return { value: pending ? pending.newValue : row[cell.column] };
 }
 
@@ -47,9 +61,4 @@ export function enterAction(
 ): 'json' | 'editor' | 'none' {
   if (!shown) return isJsonColumn(column) ? 'none' : 'editor';
   return codec.isJson(shown.value, column) ? 'json' : 'editor';
-}
-
-/** `next` found its row by key, which rows can share, so the same cell keeps the row it was picked in. */
-export function keepPickedRow(prev: ActiveCell | null, next: ActiveCell, rowKey: (value: unknown) => string): ActiveCell {
-  return prev && prev.column === next.column && rowKey(prev.rowPk) === rowKey(next.rowPk) ? prev : next;
 }
