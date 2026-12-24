@@ -21,6 +21,7 @@ commands.allow = [
   "query_execute",
   "query_page",
   "sql_statement_ranges",
+  "statement_risks",
   "history_list",
   "saved_queries_list",
   "saved_queries_save",

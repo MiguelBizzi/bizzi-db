@@ -1086,9 +1086,38 @@ mod tests {
         assert!(!db.load_app_settings().unwrap().keychain_enabled);
         db.save_app_settings(&AppSettings {
             keychain_enabled: true,
+            ..AppSettings::default()
         })
         .unwrap();
         assert!(db.load_app_settings().unwrap().keychain_enabled);
+    }
+
+    #[test]
+    fn app_settings_saved_by_an_older_version_keeps_the_warning_on() {
+        let db = Storage::open_in_memory().unwrap();
+        assert!(db.load_app_settings().unwrap().warn_destructive);
+        db.conn
+            .execute(
+                "INSERT INTO kv (key, value) VALUES ('appSettings', '{\"keychainEnabled\":true}')",
+                [],
+            )
+            .unwrap();
+        let loaded = db.load_app_settings().unwrap();
+        assert!(loaded.keychain_enabled);
+        assert!(loaded.warn_destructive);
+    }
+
+    #[test]
+    fn app_settings_warning_off_survives_with_the_keychain_on() {
+        let db = Storage::open_in_memory().unwrap();
+        db.save_app_settings(&AppSettings {
+            keychain_enabled: true,
+            warn_destructive: false,
+        })
+        .unwrap();
+        let loaded = db.load_app_settings().unwrap();
+        assert!(loaded.keychain_enabled);
+        assert!(!loaded.warn_destructive);
     }
 
     #[test]

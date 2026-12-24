@@ -18,10 +18,12 @@ export type SshAuthMethod = 'password' | 'privateKey';
 
 export interface AppSettings {
   keychainEnabled: boolean;
+  warnDestructive: boolean;
 }
 
 export const DEFAULT_APP_SETTINGS: AppSettings = {
   keychainEnabled: false,
+  warnDestructive: true,
 };
 
 export interface SystemFont {
@@ -523,6 +525,16 @@ export interface QueryPageRequest {
 export interface SqlRange {
   start: number;
   end: number;
+}
+
+export type RiskKind = 'updateAll' | 'deleteAll' | 'truncate' | 'drop' | 'destructiveAlter';
+
+/** A statement that destroys data or objects. */
+export interface StatementRisk {
+  kind: RiskKind;
+  sql: string;
+  /** Unquoted name of what a `drop` removes, when it can be read. */
+  object?: string | null;
 }
 
 export interface SchemaSyncRequest {

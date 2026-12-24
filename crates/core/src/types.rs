@@ -63,11 +63,22 @@ pub enum SshAuthMethod {
     PrivateKey,
 }
 
-#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct AppSettings {
     #[serde(default)]
     pub keychain_enabled: bool,
+    #[serde(default = "default_true")]
+    pub warn_destructive: bool,
+}
+
+impl Default for AppSettings {
+    fn default() -> Self {
+        Self {
+            keychain_enabled: false,
+            warn_destructive: default_true(),
+        }
+    }
 }
 
 fn default_ssh_port() -> u16 {
@@ -957,5 +968,13 @@ mod tests {
         assert!(!settings.keychain_enabled);
         let encoded = serde_json::to_value(AppSettings::default()).unwrap();
         assert_eq!(encoded["keychainEnabled"], false);
+    }
+
+    #[test]
+    fn app_settings_default_warns_before_destructive_commands() {
+        assert!(AppSettings::default().warn_destructive);
+        let older: AppSettings = serde_json::from_str(r#"{"keychainEnabled":true}"#).unwrap();
+        assert!(older.keychain_enabled);
+        assert!(older.warn_destructive);
     }
 }

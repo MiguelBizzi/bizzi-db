@@ -1,15 +1,17 @@
 import { useMemo } from 'react';
 import CodeMirror from '@uiw/react-codemirror';
-import { dialectModule } from '@db/database';
+import { dialectModule, documentEngine } from '@db/database';
+import { javascript } from '@codemirror/lang-javascript';
 import { sql, MSSQL, MySQL, PostgreSQL } from '@codemirror/lang-sql';
 import { EditorState } from '@codemirror/state';
 import { EditorView, keymap } from '@codemirror/view';
 import { syntaxHighlighting } from '@codemirror/language';
-import { sqlHighlightStyle } from '../../lib/sqlSyntaxTheme';
+import { documentHighlightStyle, sqlHighlightStyle } from '../../lib/sqlSyntaxTheme';
 import { BASIC_SETUP_WITHOUT_KEYMAPS, EDITOR_KEYMAP } from '../../lib/editorKeymap';
 import { editorPhrases } from '../../lib/editorPhrases';
 import { useI18n } from '../../i18n';
 import type { DatabaseDialect } from '../../types';
+import { shellMarks } from '../DocumentView/shellMarks';
 import { sqlEditorTheme } from './editorTheme';
 import { useWithCodeText } from './useWithCodeText';
 
@@ -37,13 +39,17 @@ export function SqlCodeViewer({
   const editable = Boolean(onChange);
   const baseExtensions = useMemo(
     () => [
-      sql({
-        dialect: (() => {
-          const meta = dialectModule(dialect);
-          return meta ? CODEMIRROR_DIALECT[meta.editorDialect] : PostgreSQL;
-        })(),
-      }),
-      syntaxHighlighting(sqlHighlightStyle),
+      ...(documentEngine(dialect)
+        ? [javascript(), syntaxHighlighting(documentHighlightStyle), shellMarks]
+        : [
+            sql({
+              dialect: (() => {
+                const meta = dialectModule(dialect);
+                return meta ? CODEMIRROR_DIALECT[meta.editorDialect] : PostgreSQL;
+              })(),
+            }),
+            syntaxHighlighting(sqlHighlightStyle),
+          ]),
       sqlEditorTheme,
       EditorState.phrases.of(editorPhrases(t)),
       EditorView.lineWrapping,

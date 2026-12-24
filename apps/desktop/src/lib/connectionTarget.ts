@@ -33,6 +33,17 @@ export function pointsElsewhere(opened: ConnectionProfile | undefined, saved: Co
   return opened !== undefined && connectionTarget(opened) !== connectionTarget(saved);
 }
 
+/**
+ * The profile that describes the database an open connection reaches. A saved change of name or
+ * environment counts at once, a new address only from the next connect.
+ */
+export function reachedProfile(
+  opened: ConnectionProfile | undefined,
+  saved: ConnectionProfile | undefined,
+): ConnectionProfile | undefined {
+  return saved && !pointsElsewhere(opened, saved) ? saved : opened;
+}
+
 /** The backend labels a schema from the saved profile, which may already point elsewhere. */
 export function withOpenedAddress(
   schema: DatabaseSchema,

@@ -35,6 +35,7 @@ export const app = {
     reconnect: 'Reconnect to a database to apply changes.',
     connectFailed: 'Failed to connect',
     keychainChangeFailed: 'Could not change the keychain setting',
+    settingChangeFailed: 'Could not change the setting',
     openLinkFailed: 'Could not open the link',
     loadDefinitionFailed: 'Could not load the definition',
     refreshSchemaFailed: 'Could not refresh the schema',

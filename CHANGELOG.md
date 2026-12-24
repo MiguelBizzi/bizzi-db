@@ -10,9 +10,9 @@ Work with JSON as a tree, and edit rows more safely.
 
 ### New
 - Browse, search and edit JSON as a tree, on every database (⌘⇧J / Ctrl+Shift+J).
+- Production connections warn before DROP, TRUNCATE, and UPDATE or DELETE without WHERE.
 
 ### Fixed
-- JSON columns on PostgreSQL and Supabase now open in the JSON editor.
 - Edits with a multi-column key no longer change other rows, and rows without a key are read-only.
 - Query columns that share a name now each show, copy and export their own value.
 - The Pending Changes button now shows on MongoDB connections.

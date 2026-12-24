@@ -108,7 +108,7 @@ Findings from the native-speaker review that keep recurring. Forbidden forms are
 
 ### Both
 
-- Never translate a code identifier inside a placeholder or hint (`deleted_at`, `shop.user_role`, `{ field: value }`); translate only the surrounding prose. The forbidden-term check skips snake_case identifiers.
+- Never translate a code identifier inside a placeholder or hint (`deleted_at`, `shop.user_role`, `{ field: value }`); translate only the surrounding prose. The forbidden-term check skips snake_case identifiers and the SQL keyword `DELETE` in capitals.
 - Use the single ellipsis `…` even where the English source has `...`.
 - A plural that can render 0 needs a `zero` form where the language reads badly without it ("search in N tables", affected counts).
 - A number embedded in a message is a parameter filled by `format`, so each locale gets its own decimal separator (`metrics.storage.rowTitle`); never write "12,4%" in a catalog.

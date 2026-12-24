@@ -22,6 +22,7 @@ import { shell } from './shell';
 import { table } from './table';
 import { ui } from './ui';
 import { viewDesigner } from './viewDesigner';
+import { warning } from './warning';
 import { whatsNew } from './whatsNew';
 
 export const esApp = {
@@ -47,5 +48,6 @@ export const esApp = {
   table,
   ui,
   viewDesigner,
+  warning,
   whatsNew,
 } satisfies Translation<typeof enApp>;
