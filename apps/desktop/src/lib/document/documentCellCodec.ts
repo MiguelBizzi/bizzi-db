@@ -1,37 +1,13 @@
-import { documentValueParse } from '@db/core';
 import type { ColumnDefinition, DocValue } from '@db/shared';
 import { tEn, type T } from '../../i18n';
 import { CellParseError, type CellCodec } from '../cellCodec';
 import { MessageError } from '../messageError';
+import { bsonFormat } from './bsonFormat';
+import { cellDocValue, isAbsent, MISSING_FIELD, REMOVE_FIELD, type DocumentCell } from './documentCell';
 import { convertScalar, DocEditError, scalarText, scalarTypeOf, type ScalarType } from './docEdit';
-import { formatEditable, collapsedPrefix, formatShell, inlinePreview, previewText, typeLabel } from './docTree';
+import { formatEditable, collapsedPrefix, inlinePreview, previewText, typeLabel } from './docTree';
 
-/**
- * A field the document does not have. Distinct from BSON null: `{ a: null }`
- * and `{}` are different documents, and saving one as the other would add or
- * drop a key.
- */
-export const MISSING_FIELD = Object.freeze({ cell: 'missingField' as const });
-/** Staged by "Remove field": the key is dropped from the document on apply. */
-export const REMOVE_FIELD = Object.freeze({ cell: 'removeField' as const });
-
-type Absent = typeof MISSING_FIELD | typeof REMOVE_FIELD;
-export type DocumentCell = DocValue | Absent;
-
-const isAbsent = (v: DocumentCell): v is Absent => v === MISSING_FIELD || v === REMOVE_FIELD;
-
-/**
- * A grid cell as BSON. The grid's own "Set as" entries stage `null` (NULL) and
- * `''` (Empty), so those raw values are read as BSON null and an empty string.
- */
-export function cellDocValue(value: unknown): DocumentCell {
-  if (value === MISSING_FIELD || value === REMOVE_FIELD) return value as Absent;
-  if (value === null || value === undefined) return { t: 'null' };
-  if (typeof value === 'string') return { t: 'string', v: value };
-  if (typeof value === 'object' && typeof (value as { t?: unknown }).t === 'string') return value as DocValue;
-  if (typeof value === 'object') throw new CellParseError(new MessageError('document.cell.unreadable'));
-  return { t: 'string', v: String(value) };
-}
+export { cellDocValue, MISSING_FIELD, REMOVE_FIELD, type DocumentCell };
 
 const COLUMN_SCALAR_TYPES: Record<string, ScalarType> = {
   int: 'int32',
@@ -119,13 +95,7 @@ export const documentCellCodec: CellCodec = {
     const cell = cellDocValue(value);
     return !isAbsent(cell) && (cell.t === 'object' || cell.t === 'array');
   },
-  json: {
-    text(value) {
-      const cell = cellDocValue(value);
-      return isAbsent(cell) ? '' : formatShell(cell);
-    },
-    parse: documentValueParse,
-  },
+  json: bsonFormat,
   searchText: (value) => plainText(cellDocValue(value)),
   // Numbers become `Number` only to order the page; the stored value keeps its text.
   sortKey(value) {

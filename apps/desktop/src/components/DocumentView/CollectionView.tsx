@@ -8,9 +8,9 @@ import {
   documentsSampleFields,
   documentValueParse,
 } from '@db/core';
+import { engineMeta } from '@db/database';
 import type {
   CollectionSchema,
-  DocValue,
   DocumentPage,
   FieldSample,
   FilterClause,
@@ -55,8 +55,10 @@ import {
   insertDocumentText,
   jsonEditorStart,
 } from '../../lib/document/documentInsert';
+import { saveDocument, type DocumentEditorRequest } from '../../lib/document/documentEditor';
 import { documentId, formatShell, type ShellOptions } from '../../lib/document/docTree';
 import {
+  deleteStaged,
   documentCopyText,
   replacedEditsNotice,
   shownDocument,
@@ -76,7 +78,7 @@ import { QueryErrorCard } from '../SqlEditor/QueryErrorCard';
 import { DataExportMenu } from '../DataExport/DataExportMenu';
 import { TableDataGrid, type GridColumnAction } from '../TableView/TableDataGrid';
 import { AdvancedFilterInput, CollectionToolbar, type DocumentViewMode } from './CollectionToolbar';
-import { DocumentEditorDrawer, type DocumentEditorRequest } from './DocumentEditorDrawer';
+import { DocumentEditorDrawer } from './DocumentEditorDrawer';
 import { DocumentJsonView } from './DocumentJsonView';
 import { FieldsPanel } from './FieldsPanel';
 import type { ShellInputHandle } from './ShellInput';
@@ -101,14 +103,6 @@ interface CollectionViewProps {
   /** Bumped after staged changes to this collection are applied, so the page loads again. */
   dataRevision: number;
 }
-
-type EditorState =
-  | (DocumentEditorRequest & {
-      mode: 'edit';
-      /** The document the editor opened on, staged edits included. */
-      shown: DocValue;
-    })
-  | (DocumentEditorRequest & { mode: 'insert' });
 
 interface Loaded {
   page: DocumentPage;
@@ -148,7 +142,13 @@ export function CollectionView({
   // The filter bar's applied conditions. The grid remounts when Advanced switches, so it starts from these.
   const [barFilters, setBarFilters] = useState<FilterClause[]>([]);
   const [selected, setSelected] = useState<unknown[]>([]);
-  const [editor, setEditor] = useState<EditorState | null>(null);
+  const [editor, setEditor] = useState<DocumentEditorRequest | null>(null);
+  // A save awaits the backend, and must see at once that its editor closed.
+  const editorRef = useRef(editor);
+  const showEditor = (next: DocumentEditorRequest | null) => {
+    editorRef.current = next;
+    setEditor(next);
+  };
   // Fields shown as one column per nested field; staged edits are keyed by column name, so collapsing keeps them.
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(() => new Set());
   const [activeColumn, setActiveColumn] = useState<string | null>(null);
@@ -378,13 +378,16 @@ export function CollectionView({
     cloneInsertFields(insertTable.columns, shownRowDocument(row, pendingModifications));
 
   const openEdit = () => {
-    if (!writable || selected.length !== 1) return;
+    if (!writable || selected.length !== 1 || editorRef.current) return;
     const key = pkText(selected[0]);
     const doc = loaded?.page.documents.find((candidate) => documentSelectionKey(candidate) === key);
     const id = doc && documentId(doc);
     if (!doc || !id) return;
-    const shown = shownDocument(doc, pendingModifications);
-    setEditor({ mode: 'edit', text: formatShell(shown), shown });
+    showEditor({
+      mode: 'edit',
+      document: shownDocument(doc, pendingModifications),
+      readOnly: deleteStaged(doc, pendingModifications),
+    });
   };
 
   const openInsertJson = async (form?: InsertFormPreview, cloneOf?: Record<string, unknown>) => {
@@ -394,27 +397,26 @@ export function CollectionView({
       documentValueParse,
       t,
     );
+    // An editor opened while the form was read may already hold edits.
+    if (editorRef.current) return;
     if (start.warning) toast.error(start.warning);
-    setEditor({ mode: 'insert', text: start.text });
+    showEditor({ mode: 'insert', text: start.text });
   };
 
   const saveEditor = async (text: string): Promise<string | null> => {
     if (!editor) return null;
-    if (editor.mode === 'insert') {
-      const { error } = await insertDocument(text);
-      if (error) return error;
-      setEditor(null);
-      return null;
-    }
     try {
-      const shown = editor.shown;
-      const edited = await documentValueParse(text);
-      // Run once here so a refused edit (a changed _id) is reported and nothing is staged.
-      stageDocumentReplace(pendingModifications, shown, edited);
-      onStagePending((pending) => stageDocumentReplace(pending, shown, edited));
-      toast.success(t('document.view.editStaged'));
-      setEditor(null);
-      return null;
+      return await saveDocument(editor, text, {
+        current: () => editorRef.current,
+        insert: insertDocument,
+        stage: (original, edited) => {
+          // Run once here so a refused edit (a changed _id) is reported and nothing is staged.
+          stageDocumentReplace(pendingModifications, original, edited);
+          onStagePending((pending) => stageDocumentReplace(pending, original, edited));
+          toast.success(t('document.view.editStaged'));
+        },
+        close: () => showEditor(null),
+      });
     } catch (err) {
       if (err instanceof DocEditError) return err.text(t);
       return invokeErrorMessage(err, t('document.view.saveFailed'), t);
@@ -529,6 +531,7 @@ export function CollectionView({
           rows={built.rows}
           dialect={dialect}
           cellCodec={documentCellCodec}
+          nestedColumns={built.nested}
           isLoading={loading}
           matchCount={total}
           pendingModifications={pendingModifications}
@@ -606,7 +609,10 @@ export function CollectionView({
         request={editor}
         namespace={collection.id}
         onSave={saveEditor}
-        onClose={() => setEditor(null)}
+        pathExpressions={(path, container) =>
+          engineMeta(dialect)?.pathExpressions({ column: '', path, container, jsonColumn: true }) ?? []
+        }
+        onClose={() => showEditor(null)}
       />
     </div>
   );

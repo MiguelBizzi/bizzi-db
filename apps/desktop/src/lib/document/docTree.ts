@@ -1,5 +1,6 @@
 import type { DocValue } from '@db/shared';
 import { tEn, type T } from '../../i18n';
+import type { TreeSearch } from '../jsonTree/treeSearch';
 
 /**
  * The editable text of a value. Must equal `format_editable` in `crates/mongo/src/values.rs`
@@ -92,29 +93,37 @@ function uuidText(base64: string): string | null {
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
 }
 
-/** A `/` outside a class that is not already escaped would end the literal early. */
-function escapeRegexSlashes(pattern: string): string {
+/**
+ * The pattern with the `/`s that would end the literal early escaped. `null` when the closing `/`
+ * would not end it: inside an open class, or after a trailing backslash.
+ */
+function regexBody(pattern: string): string | null {
   let out = '';
   let inClass = false;
   for (let i = 0; i < pattern.length; i++) {
     const c = pattern[i];
     if (c === '\\') {
-      out += c + (pattern[++i] ?? '');
+      if (++i === pattern.length) return null;
+      out += c + pattern[i];
       continue;
     }
     if (c === '[') inClass = true;
     else if (c === ']') inClass = false;
     out += c === '/' && !inClass ? '\\/' : c;
   }
-  return out;
+  return inClass ? null : out;
 }
 
 const hasLineBreak = (s: string) => /[\n\r\u2028\u2029]/.test(s);
 
+/** The parser refuses other flags, and drops repeated ones. */
+const REGEX_FLAGS = /^i?l?m?s?u?x?$/;
+
 function regexLiteral(pattern: string, options: string, escape: boolean): string | null {
-  if (hasLineBreak(pattern) || pattern === '') return null;
-  const body = escapeRegexSlashes(pattern);
-  if (!escape && body !== pattern) return null;
+  // `//` and `/*` open a comment.
+  if (pattern === '' || pattern.startsWith('*') || hasLineBreak(pattern) || !REGEX_FLAGS.test(options)) return null;
+  const body = regexBody(pattern);
+  if (body === null || (!escape && body !== pattern)) return null;
   return `/${body}/${options}`;
 }
 
@@ -315,6 +324,8 @@ export interface TreeRow {
   docIndex: number;
   /** Relative to the document; `[]` is the document itself. */
   path: TreePath;
+  /** Where the row is among all siblings, shown or not. Unlike `path`, it survives a rename. */
+  position: string;
   depth: number;
   key: string;
   value: DocValue;
@@ -330,28 +341,50 @@ function isExpandable(v: DocValue): boolean {
   return (v.t === 'object' && v.entries.length > 0) || (v.t === 'array' && v.items.length > 0);
 }
 
+export interface FlattenOptions {
+  rootLabel?: string;
+  search?: TreeSearch | null;
+}
+
 /**
  * The visible rows of a page of documents. A key in `toggled` flips its node from the default:
- * documents start open, nested values start closed.
+ * documents start open, nested values start closed. A search opens the ancestors of its matches
+ * and hides the rest, except below a match that leads to no other match.
  */
-export function flattenTree(docs: DocValue[], toggled: ReadonlySet<string>, t: T = tEn): TreeRow[] {
+export function flattenTree(
+  docs: DocValue[],
+  toggled: ReadonlySet<string>,
+  t: T = tEn,
+  { rootLabel, search }: FlattenOptions = {},
+): TreeRow[] {
   const rows: TreeRow[] = [];
-  const visit = (docIndex: number, path: TreePath, key: string, value: DocValue) => {
+  const visit = (docIndex: number, path: TreePath, position: string, key: string, value: DocValue, showAll: boolean) => {
     const depth = path.length;
+    const id = treeKey(docIndex, path);
     const expandable = isExpandable(value);
-    const flipped = toggled.has(treeKey(docIndex, path));
-    const open = expandable && (depth === 0 ? !flipped : flipped);
-    rows.push({ docIndex, path, depth, key, value, expandable, expanded: open });
+    const ancestor = search?.ancestors.has(id) ?? false;
+    const open = expandable && (depth === 0 || ancestor) !== toggled.has(id);
+    rows.push({ docIndex, path, position, depth, key, value, expandable, expanded: open });
     if (!open) return;
+    const unfiltered = showAll || (!ancestor && (search?.matches.has(id) ?? false));
+    const child = (segment: string | number, item: DocValue, index: number) => {
+      const childPath = [...path, segment];
+      if (!unfiltered) {
+        const childId = treeKey(docIndex, childPath);
+        if (!search?.matches.has(childId) && !search?.ancestors.has(childId)) return;
+      }
+      visit(docIndex, childPath, `${position}.${index}`, String(segment), item, unfiltered);
+    };
     if (value.t === 'object') {
-      for (const [k, child] of value.entries) visit(docIndex, [...path, k], k, child);
+      value.entries.forEach(([k, item], i) => child(k, item, i));
     } else if (value.t === 'array') {
-      value.items.forEach((child, i) => visit(docIndex, [...path, i], String(i), child));
+      value.items.forEach((item, i) => child(i, item, i));
     }
   };
   docs.forEach((doc, i) => {
     const id = documentId(doc);
-    visit(i, [], id ? previewText(id, 60) : t('document.tree.documentNumber', { number: String(i + 1) }), doc);
+    const label = rootLabel ?? (id ? previewText(id, 60) : t('document.tree.documentNumber', { number: String(i + 1) }));
+    visit(i, [], String(i), label, doc, !search);
   });
   return rows;
 }

@@ -160,6 +160,7 @@ export const COMMANDS: readonly Command[] = [
     enabled: (ctx) => ctx.foreignKeyTarget,
     allowInModal: true,
   },
+  { id: 'edit.openJson', accelerator: 'CmdOrCtrl+Shift+J', enabled: (ctx) => ctx.jsonCell },
   { id: 'edit.formatSql', accelerator: 'CmdOrCtrl+Shift+F', enabled: sqlEditorActive },
   { id: 'edit.toggleComment', accelerator: 'CmdOrCtrl+/', enabled: queryEditorActive },
   {

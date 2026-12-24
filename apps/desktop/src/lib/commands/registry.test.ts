@@ -161,6 +161,7 @@ describe('COMMANDS registry invariants', () => {
         'edit.copyQuery',
         'edit.deleteRows',
         'edit.chooseReferencedRow',
+        'edit.openJson',
         'file.closeTab',
         'file.closeOthers',
         'file.closeRight',
@@ -262,6 +263,13 @@ describe('COMMANDS registry invariants', () => {
     expect(cmd.accelerator).toBe('CmdOrCtrl+J');
     expect(cmd.typingConflict ?? false).toBe(false);
     expect(cmd.allowInModal).toBe(true);
+  });
+
+  test('open JSON opens the active cell', () => {
+    const cmd = commandById('edit.openJson');
+    expect(commandLabel(cmd.id, tEn)).toBe('Open JSON…');
+    expect(cmd.accelerator).toBe('CmdOrCtrl+Shift+J');
+    expect(cmd.allowInModal ?? false).toBe(false);
   });
 
   test('connection and schema commands have the expected labels, accelerators and rules', () => {
@@ -470,6 +478,9 @@ describe('isCommandEnabled', () => {
     ['edit.chooseReferencedRow', { foreignKeyTarget: true, modalOpen: true }, true],
     ['edit.chooseReferencedRow', { activeTabType: 'table_data' }, false],
     ['edit.chooseReferencedRow', {}, false],
+    ['edit.openJson', { jsonCell: true }, true],
+    ['edit.openJson', { jsonCell: true, modalOpen: true }, false],
+    ['edit.openJson', { activeTabType: 'table_data' }, false],
     ['file.export', { activeTabType: 'table_data' }, true],
     ['file.export', { activeTabType: 'table_data', textInputFocused: true }, true],
     ['file.export', { activeTabType: 'sql_editor', sqlResultPresent: true }, true],

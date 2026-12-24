@@ -2,7 +2,9 @@ import { describe, expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import type { DocValue } from '@db/shared';
-import { translatorFor } from '../../i18n';
+import { tEn, translatorFor } from '../../i18n';
+import { parseJsonTree } from '../jsonTree/parseJson';
+import { searchTree } from '../jsonTree/treeSearch';
 import { bsonAliasLabel, documentId, flattenTree, formatEditable, formatShell, inlinePreview, previewText, treeKey, typeLabel } from './docTree';
 
 interface FixtureEntry {
@@ -162,8 +164,61 @@ describe('flattenTree', () => {
     expect(rows[rows.length - 1].expanded).toBe(false);
   });
 
+  test('a position names a row by where it is, so renaming a parent does not change it', () => {
+    const open = (key: string) =>
+      flattenTree([obj(['_id', oid], [key, arr(obj(['x', str('a')]), str('b'))])], new Set([treeKey(0, [key]), treeKey(0, [key, 0])]));
+    const positions = open('tags').map((r) => r.position);
+    expect(positions).toEqual(['0', '0.0', '0.1', '0.1.0', '0.1.0.0', '0.1.1']);
+    expect(open('labels').map((r) => r.position)).toEqual(positions);
+  });
+
   test('keys are JSON of the document index and path', () => {
     expect(treeKey(3, ['a', 0])).toBe(JSON.stringify([3, 'a', 0]));
+  });
+});
+
+describe('flattenTree with a search', () => {
+  const root = parseJsonTree('{"user":{"name":"Ada","address":{"city":"Recife","zip":null}},"tags":["a","City"],"n":10}');
+  const at = (...path: (string | number)[]) => treeKey(0, path);
+  const keys = (query: string, toggled: string[] = []) =>
+    flattenTree([root], new Set(toggled), tEn, { search: searchTree(root, query) })
+      .map((row) => row.key)
+      .slice(1);
+
+  test('shows matches with their ancestors open', () => {
+    const rows = flattenTree([root], new Set(), tEn, { rootLabel: 'meta', search: searchTree(root, 'recife') });
+    expect(rows.map((row) => row.key)).toEqual(['meta', 'user', 'address', 'city']);
+    expect(rows.map((row) => row.expanded)).toEqual([true, true, true, false]);
+  });
+
+  test('a matched container opens to all of its children', () => {
+    expect(keys('user')).toEqual(['user']);
+    expect(keys('user', [at('user')])).toEqual(['user', 'name', 'address']);
+    expect(keys('user', [at('user'), at('user', 'address')])).toEqual(['user', 'name', 'address', 'city', 'zip']);
+  });
+
+  test('a match that is also an ancestor shows only what matched below it', () => {
+    const tree = parseJsonTree('{"ab":{"abc":1,"z":2}}');
+    const rows = flattenTree([tree], new Set(), tEn, { search: searchTree(tree, 'ab') });
+    expect(rows.map((row) => row.key).slice(1)).toEqual(['ab', 'abc']);
+  });
+
+  test('a position counts the siblings a search hides', () => {
+    const rows = flattenTree([root], new Set(), tEn, { search: searchTree(root, 'recife') });
+    expect(rows.map((row) => row.position)).toEqual(['0', '0.0', '0.0.1', '0.0.1.0']);
+  });
+
+  test('an ancestor can be closed', () => {
+    expect(keys('recife', [at('user')])).toEqual(['user']);
+  });
+
+  test('no matches leaves only the root', () => {
+    expect(keys('nothing here')).toEqual([]);
+  });
+
+  test('a root label replaces the document name without a search', () => {
+    expect(flattenTree([root], new Set(), tEn, { rootLabel: 'meta' })[0]?.key).toBe('meta');
+    expect(flattenTree([root], new Set(), tEn, { search: null })).toEqual(flattenTree([root], new Set()));
   });
 });
 
@@ -294,6 +349,8 @@ describe('formatShell shell forms', () => {
       '{"$regularExpression": {"pattern": "a/b", "options": ""}}',
     );
     expect(formatShell({ t: 'regex', pattern: 'a\nb', options: '' })).toContain('$regularExpression');
+    // Not in the shared fixture: the driver sorts options, so no loaded document has these.
+    expect(formatShell({ t: 'regex', pattern: 'a', options: 'mi' })).toContain('"options": "mi"');
   });
 
   test('forms the parser cannot read stay wrappers in the editor text', () => {

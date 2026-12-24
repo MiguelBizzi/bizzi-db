@@ -1,12 +1,16 @@
-import { describe, expect, test } from 'bun:test';
+import { describe, expect, spyOn, test } from 'bun:test';
+import * as core from '@db/core';
 import type { CollectionSchema, DocValue } from '@db/shared';
 import { emptyPending, flattenPending } from '../pendingChanges';
 import { collectionTable, fieldValue, NO_FIELDS_SEEN } from './collectionTable';
 import { translatorFor } from '../../i18n';
+import { setAt } from '../jsonTree/treeEdit';
+import { bsonFormat } from './bsonFormat';
 import { DocEditError } from './docEdit';
 import { MISSING_FIELD, REMOVE_FIELD } from './documentCellCodec';
 import { formatEditable } from './docTree';
 import {
+  deleteStaged,
   documentCopyText,
   documentValueLabel,
   replacedEditsNotice,
@@ -88,6 +92,24 @@ describe('stageDocumentDeletes', () => {
   });
 });
 
+describe('deleteStaged', () => {
+  test('is true for the documents staged for deletion only', () => {
+    const [ada, other] = [doc(['_id', oid(1)], ['name', str('Ada')]), doc(['_id', str('k')])];
+    const pending = stageDocumentDeletes(emptyPending(), rowsOf(ada));
+    expect(deleteStaged(ada, pending)).toBe(true);
+    expect(deleteStaged(other, pending)).toBe(false);
+    expect(deleteStaged(ada, emptyPending())).toBe(false);
+    expect(deleteStaged(doc(['name', str('Ada')]), pending)).toBe(false);
+  });
+
+  test('an edit staged before the deletion does not hide it', () => {
+    const [row] = rowsOf(doc(['_id', oid(1)], ['name', str('Ada')]));
+    const edited = stageDocumentCell(emptyPending(), row, 'name', str('Ada'), str('Grace'));
+    const pending = stageDocumentDeletes(edited, [row]);
+    expect(deleteStaged(shownRowDocument(row, pending), pending)).toBe(true);
+  });
+});
+
 describe('stageDocumentReplace', () => {
   const original = doc(['_id', oid(1)], ['name', str('Ada')], ['age', int('36')], ['city', str('Lisbon')]);
 
@@ -133,6 +155,30 @@ describe('stageDocumentReplace', () => {
       expect.objectContaining({ columnName: 'name', oldValue: str('Ada'), newValue: str('Lin') }),
     ]);
     expect(next.documentOriginals?.[formatEditable(oid(1))]).toEqual(original);
+  });
+});
+
+describe('a document edited as a tree', () => {
+  test('stages the changed field alone, through the text the server reads', async () => {
+    const original = doc(
+      ['_id', oid(1)],
+      ['visits', { t: 'int64', v: '9007199254740993' }],
+      ['address', doc(['city', str('Lisbon')], ['zip', str('1')])],
+    );
+    const tree = setAt(original, ['address', 'city'], str('Porto'));
+    const text = bsonFormat.formatText(tree);
+    expect(text).toContain('"visits": NumberLong("9007199254740993")');
+    // A copy, as the server's answer is: nothing may depend on the tree's identity.
+    const parse = spyOn(core, 'documentValueParse').mockResolvedValue(structuredClone(tree));
+    try {
+      const next = stageDocumentReplace(emptyPending(), original, await bsonFormat.parseText(text));
+      expect(parse).toHaveBeenCalledWith(text);
+      expect(next.updates.map((u) => [u.columnName, u.oldValue, u.newValue])).toEqual([
+        ['address', doc(['city', str('Lisbon')], ['zip', str('1')]), doc(['city', str('Porto')], ['zip', str('1')])],
+      ]);
+    } finally {
+      parse.mockRestore();
+    }
   });
 });
 

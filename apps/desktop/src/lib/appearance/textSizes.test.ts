@@ -57,7 +57,7 @@ describe('data text size', () => {
   });
 
   // Virtual rows have a pixel height, so a rem length inside one would follow the interface size.
-  test.each(['TableView/GridRow.tsx', 'DocumentView/DocumentResultRow.tsx'])('%s has no rem length', (file) => {
+  test.each(['TableView/GridRow.tsx', 'DocumentView/DocumentResultRow.tsx', 'JsonTree/JsonTreeRow.tsx'])('%s has no rem length', (file) => {
     const rem = /(?<![\w-])-?(?:[pm][xytrbl]?|gap(?:-[xy])?|[wh]|size|top|right|bottom|left|inset(?:-[xy])?|leading)-(?!0\b)\d[\d.]*(?![\w%/])|\btext-(?:xs|sm|base|lg)\b|\d+rem\b/g;
     expect(componentSource(file).match(rem) ?? []).toEqual([]);
   });

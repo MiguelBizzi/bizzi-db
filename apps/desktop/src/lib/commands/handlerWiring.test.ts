@@ -33,6 +33,12 @@ describe('menu command handler wiring', () => {
     expect(HANDLER_FILES[0]).toMatch(/projectRef: dashboardRef\b/);
   });
 
+  test('every grid gates the menu while its drawer or JSON dialog is open, with or without a menu scope', () => {
+    const grid = HANDLER_FILES[2];
+    expect(grid).toMatch(/useMenuModalGate\(["']grid:["'] \+ scopeId, insertOpen \|\| jsonModalState\.isOpen\)/);
+    expect(grid).not.toMatch(/modalOpen:/);
+  });
+
   test('the header and the palette offer Pending Changes by the rule of its command', () => {
     expect(HANDLER_FILES[0]).toMatch(/pendingChangesAvailable = isCommandAvailable\("query\.review", commandContext\)/);
     const props = HANDLER_FILES[0].match(/onOpenPendingChanges=\{[^}]*\}/g);

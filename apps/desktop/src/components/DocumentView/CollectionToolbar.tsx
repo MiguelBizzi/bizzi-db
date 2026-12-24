@@ -3,15 +3,11 @@ import { Braces, Copy, Lock, Play, Table2, TableProperties, Terminal } from 'luc
 import { commandLabel } from '../../lib/commands/registry';
 import { shortcutLabel } from '../../lib/commands/shortcutLabel';
 import { useI18n } from '../../i18n';
+import { SegmentedControl } from '../ui/SegmentedControl';
 import { ShellInput, type ShellInputHandle } from './ShellInput';
 import type { ShellField } from '../../lib/document/shellComplete';
 
 export type DocumentViewMode = 'grid' | 'json';
-
-const MODES: { id: DocumentViewMode; Icon: typeof Table2 }[] = [
-  { id: 'grid', Icon: Table2 },
-  { id: 'json', Icon: Braces },
-];
 
 const toggleClass = (on: boolean) =>
   `pressable flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-xs font-medium transition-colors ${
@@ -75,23 +71,15 @@ export function CollectionToolbar({
         <TableProperties className="w-3.5 h-3.5" />
         <span>{t('document.toolbar.fields')}</span>
       </button>
-      <div role="radiogroup" aria-label={t('common.terms.view')} className="flex items-center p-0.5 rounded-lg bg-background border border-border">
-        {MODES.map(({ id, Icon }) => (
-          <button
-            key={id}
-            type="button"
-            role="radio"
-            aria-checked={viewMode === id}
-            onClick={() => onViewModeChange(id)}
-            className={`flex items-center gap-1 px-2 py-0.5 rounded-md text-xs font-medium transition-colors ${
-              viewMode === id ? 'bg-primary/20 text-primary' : 'text-muted-foreground hover:text-foreground'
-            }`}
-          >
-            <Icon className="w-3.5 h-3.5" />
-            {id === 'grid' ? t('document.toolbar.grid') : 'JSON'}
-          </button>
-        ))}
-      </div>
+      <SegmentedControl
+        label={t('common.terms.view')}
+        value={viewMode}
+        segments={[
+          { value: 'grid', label: t('document.toolbar.grid'), Icon: Table2 },
+          { value: 'json', label: 'JSON', Icon: Braces }, // i18n-ignore: format name
+        ]}
+        onChange={onViewModeChange}
+      />
     </>
   );
 }

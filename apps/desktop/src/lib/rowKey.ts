@@ -33,6 +33,16 @@ export function rowKeyEntries(table: Keyed | undefined, key: unknown): [string, 
   return columns.map((name) => [name, values[name]]);
 }
 
+/**
+ * Whether `key`, read from a row while the key columns were `readWith`, still names one row of
+ * `table`. The same value under other key columns would name another row.
+ */
+export function keyStillIdentifies(table: Keyed, readWith: readonly string[], key: unknown): boolean {
+  const columns = primaryKeyColumns(table);
+  const sameColumns = columns.length === readWith.length && columns.every((name, i) => name === readWith[i]);
+  return sameColumns && rowKeyEntries(table, key) !== null;
+}
+
 export function rowKeyLabel(
   table: Keyed | undefined,
   key: unknown,

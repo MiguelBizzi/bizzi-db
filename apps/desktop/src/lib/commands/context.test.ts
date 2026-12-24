@@ -61,6 +61,7 @@ describe('EMPTY_CONTEXT', () => {
       workspaceCovered: false,
       textInputFocused: false,
       foreignKeyTarget: false,
+      jsonCell: false,
       sqlSelectionPresent: false,
       sqlResultPresent: false,
       closedTabCount: 0,

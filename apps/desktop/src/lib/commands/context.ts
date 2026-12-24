@@ -23,6 +23,8 @@ export interface CommandContext {
   textInputFocused: boolean;
   /** A foreign key field or grid cell is focused and can open the referenced-row sheet. */
   foreignKeyTarget: boolean;
+  /** The focused grid's active cell holds a value the JSON editor can open. */
+  jsonCell: boolean;
   sqlSelectionPresent: boolean;
   sqlResultPresent: boolean;
   closedTabCount: number;
@@ -53,6 +55,7 @@ export const EMPTY_CONTEXT: CommandContext = {
   workspaceCovered: false,
   textInputFocused: false,
   foreignKeyTarget: false,
+  jsonCell: false,
   sqlSelectionPresent: false,
   sqlResultPresent: false,
   closedTabCount: 0,

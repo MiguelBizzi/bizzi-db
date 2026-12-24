@@ -32,6 +32,7 @@ export const commands = {
     copyQuery: 'Copy Query as mongosh',
     deleteRows: 'Delete Selected Rows',
     chooseReferencedRow: 'Choose Referenced Row…',
+    openJson: 'Open JSON…',
     formatSql: 'Format SQL',
     toggleComment: 'Toggle Comment',
   },

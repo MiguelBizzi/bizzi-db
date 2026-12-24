@@ -35,6 +35,7 @@ export const commands = {
     copyQuery: 'Copiar consulta como mongosh',
     deleteRows: 'Excluir linhas selecionadas',
     chooseReferencedRow: 'Escolher linha referenciada…',
+    openJson: 'Abrir JSON…',
     formatSql: 'Formatar SQL',
     toggleComment: 'Alternar comentário',
   },

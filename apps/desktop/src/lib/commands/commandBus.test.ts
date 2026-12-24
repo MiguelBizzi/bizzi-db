@@ -111,6 +111,21 @@ describe('getLocalContext', () => {
     expect(getLocalContext()).toEqual({ selectedRowCount: 1, pendingCount: 2 });
   });
 
+  test('an open modal counts whatever is claimed above it, until its scope goes or turns inactive', () => {
+    const view = register('view', {});
+    view.setContext({ modalOpen: false });
+    const dialog = register('dialog', {});
+    dialog.setContext({ modalOpen: true });
+    view.claim();
+    expect(getLocalContext()).toEqual({ modalOpen: true });
+
+    dialog.setActive(false);
+    expect(getLocalContext()).toEqual({ modalOpen: false });
+    dialog.setActive(true);
+    dialog.dispose();
+    expect(getLocalContext()).toEqual({ modalOpen: false });
+  });
+
   test('disposing a scope removes its patch', () => {
     const a = register('a', {});
     const b = register('b', {});

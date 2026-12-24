@@ -206,6 +206,14 @@ describe('Expand Field', () => {
     expect(built.topColumns.map((c) => c.name)).toEqual(['_id', 'name', 'address', 'age']);
   });
 
+  test('names the columns that are paths into a field, not a top-level key with a dot', () => {
+    const dotted = [...page, doc(['_id', oid(4)], ['a.b', int('1')])];
+    const built = tableFor(collection, NO_FIELDS_SEEN, dotted, null, new Set(['address']));
+    expect(names(built)).toContain('a.b');
+    expect([...built.nested]).toEqual(['address.street', 'address.city', 'address.zip']);
+    expect([...tableFor(collection, NO_FIELDS_SEEN, dotted, null).nested]).toEqual([]);
+  });
+
   test('fields only the sample has seen become columns too', () => {
     const built = tableFor(collection, NO_FIELDS_SEEN, [doc(['_id', oid(1)])], sample, new Set(['address']));
     expect(names(built)).toEqual(['_id', 'address.city', 'tags', 'nickname']);

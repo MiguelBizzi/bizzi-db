@@ -4,6 +4,7 @@ import { getLocalContext, registerScope, type CommandScope } from './commandBus'
 import { EMPTY_CONTEXT, type CommandContext } from './context';
 import type { MenuApi, MenuHost } from './menuHost';
 import { menuState } from './registry';
+import { openMenuModalGate } from './useMenuModalGate';
 import { createMenuInstaller, createMenuSync, installEarlyKeys, installKeyboard, installMenuKeyboard, mergeMenuContext } from './useAppMenu';
 
 type State = Parameters<MenuHost['applyState']>[0];
@@ -169,6 +170,27 @@ describe('createMenuSync', () => {
     scope.setContext({ modalOpen: false });
     sync.run('query.run');
     expect(calls).toBe(1);
+  });
+
+  test('a dialog over a query tab keeps Close Tab off after the tab claims focus, until it is released', () => {
+    let closed = 0;
+    const tab = registerScope('sql', { 'file.closeTab': () => void closed++ });
+    scopes.push(tab);
+    tab.setContext({ modalOpen: false });
+    const app: CommandContext = { ...EMPTY_CONTEXT, activeTabType: 'sql_editor', paneTabCount: 1 };
+    const sync = createMenuSync({
+      getT: () => tEn,
+      getContext: () => mergeMenuContext(app, getLocalContext(), false),
+      onError: () => undefined,
+    });
+    const release = openMenuModalGate('grid');
+    // Focus inside the dialog reaches the tab's onFocus through the React tree.
+    tab.claim();
+    sync.run('file.closeTab');
+    expect(closed).toBe(0);
+    release();
+    sync.run('file.closeTab');
+    expect(closed).toBe(1);
   });
 
   test('scopes of a covered workspace are off, and commands allowed over a modal still run', () => {

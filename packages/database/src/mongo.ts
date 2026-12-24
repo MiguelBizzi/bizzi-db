@@ -1,4 +1,5 @@
 import type { DocumentEngineMeta } from './engines';
+import { mongoshPaths } from './jsonPaths';
 
 export const MONGODB: DocumentEngineMeta = {
   id: 'MongoDB',
@@ -53,6 +54,7 @@ export const MONGODB: DocumentEngineMeta = {
       placeholder: 'host2:27017,host3:27017',
     },
   ],
+  pathExpressions: mongoshPaths,
   editorLanguage: 'javascript',
   emptyEditorText: 'db.getCollectionNames()',
   indexKeyKinds: [
