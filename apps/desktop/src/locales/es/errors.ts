@@ -56,6 +56,7 @@ export const errors = {
     keyringUnavailableLinux:
       'El llavero del sistema no está disponible. Desbloquea o inicia tu llavero (GNOME Keyring o KWallet) e inténtalo de nuevo.',
     keychainUnavailable: 'El llavero del sistema no está disponible.',
+    keychainNotSaved: 'El llavero del sistema no guardó la contraseña.',
     sshTaskFailed: 'Falló la tarea del túnel SSH: {e}',
     sshConnectFailed: 'Falló la conexión SSH: {e}',
     sshSessionFailed: 'Falló la sesión SSH: {e}',

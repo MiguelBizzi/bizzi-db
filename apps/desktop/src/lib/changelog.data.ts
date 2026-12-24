@@ -15,10 +15,6 @@ export const UPCOMING: UpcomingEntry | null = {
     },
     {
       "kind": "fixed",
-      "text": "JSON columns on PostgreSQL and Supabase now open in the JSON editor."
-    },
-    {
-      "kind": "fixed",
       "text": "Edits with a multi-column key no longer change other rows, and rows without a key are read-only."
     },
     {
@@ -28,6 +24,10 @@ export const UPCOMING: UpcomingEntry | null = {
     {
       "kind": "fixed",
       "text": "The Pending Changes button now shows on MongoDB connections."
+    },
+    {
+      "kind": "fixed",
+      "text": "Turning on the system keychain now removes saved passwords from the local file."
     }
   ]
 };
