@@ -153,6 +153,13 @@ export function resetTextSize(p: AppearancePreferences): AppearancePreferences {
   return { ...p, uiSize: UI_SIZE.default, codeSize: CODE_SIZE.default };
 }
 
+/** Back to how the app first looked. The user's own themes are kept. */
+export function resetAppearance(p: AppearancePreferences): AppearancePreferences {
+  const next = { ...DEFAULT_APPEARANCE, customThemes: p.customThemes };
+  const names = Object.keys(next) as (keyof AppearancePreferences)[];
+  return names.every((name) => p[name] === next[name]) ? p : next;
+}
+
 export function resolveMode(pref: ModePreference, systemDark: boolean): Mode {
   if (pref !== 'system') return pref;
   return systemDark ? 'dark' : 'light';

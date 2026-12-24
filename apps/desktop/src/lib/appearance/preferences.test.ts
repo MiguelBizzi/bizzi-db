@@ -6,10 +6,12 @@ import {
   DEFAULT_APPEARANCE,
   findTheme,
   parseAppearance,
+  resetAppearance,
   resetTextSize,
   resolveAppearance,
   resolveMode,
   UI_SIZE,
+  type AppearancePreferences,
 } from './preferences';
 import { cssVariables } from '../indexCss.testing';
 import { fontStack } from './fonts';
@@ -240,6 +242,35 @@ describe('changeTextSize', () => {
   test('returns the same preferences when neither size can move', () => {
     const largest = sizes(16, 20);
     expect(changeTextSize(largest, 1)).toBe(largest);
+  });
+});
+
+describe('resetAppearance', () => {
+  const changed = {
+    mode: 'light',
+    themeId: 'mine',
+    customThemes: [custom('mine')],
+    uiFont: 'inter',
+    codeFont: 'system:Menlo',
+    uiSize: 14,
+    codeSize: 18,
+  } as const satisfies AppearancePreferences;
+
+  test('goes back to the first look and keeps custom themes', () => {
+    expect(resetAppearance(changed)).toEqual({ ...DEFAULT_APPEARANCE, customThemes: changed.customThemes });
+  });
+
+  test.each(Object.keys(changed).filter((name) => name !== 'customThemes') as (keyof AppearancePreferences)[])(
+    'resets %s on its own',
+    (name) => {
+      expect(resetAppearance({ ...DEFAULT_APPEARANCE, [name]: changed[name] })).toEqual(DEFAULT_APPEARANCE);
+    }
+  );
+
+  test('is the same object when there is nothing to reset, custom themes or not', () => {
+    expect(resetAppearance(DEFAULT_APPEARANCE)).toBe(DEFAULT_APPEARANCE);
+    const own = { ...DEFAULT_APPEARANCE, customThemes: [custom('mine')] };
+    expect(resetAppearance(own)).toBe(own);
   });
 });
 

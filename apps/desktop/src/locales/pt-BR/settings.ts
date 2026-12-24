@@ -41,6 +41,8 @@ export const settings = {
       label: 'Tema',
       description: 'Todo tema tem uma versão clara e uma escura.',
       new: 'Novo tema',
+      reset: 'Restaurar padrão',
+      resetDescription: 'Restaurar traz de volta o tema Bizzi, o modo escuro e as fontes e tamanhos padrão. Os temas que você criou são mantidos.',
       actions: 'Ações de {name}',
       edit: 'Editar',
       duplicate: 'Duplicar',

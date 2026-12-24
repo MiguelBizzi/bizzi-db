@@ -147,6 +147,7 @@ describe('COMMANDS registry invariants', () => {
         'view.textLarger',
         'view.textSmaller',
         'view.textReset',
+        'view.resetAppearance',
         'file.saveQuery',
         'file.export',
         'edit.formatSql',
@@ -295,6 +296,7 @@ describe('COMMANDS registry invariants', () => {
       ['view.textLarger', 'Increase Text Size', 'CmdOrCtrl+='],
       ['view.textSmaller', 'Decrease Text Size', 'CmdOrCtrl+-'],
       ['view.textReset', 'Reset Text Size', 'CmdOrCtrl+0'],
+      ['view.resetAppearance', 'Reset Appearance to Default', 'CmdOrCtrl+Alt+0'],
     ];
     for (const [id, label, accelerator] of spec) {
       const cmd = commandById(id);
@@ -661,6 +663,7 @@ describe('menuState for realistic app contexts', () => {
         'view.textLarger',
         'view.textSmaller',
         'view.textReset',
+        'view.resetAppearance',
         'app.checkUpdates',
         'app.quit',
         'file.newQuery',
@@ -731,6 +734,7 @@ describe('menuState for realistic app contexts', () => {
         'view.textLarger',
         'view.textSmaller',
         'view.textReset',
+        'view.resetAppearance',
         'file.closeWindow',
         'view.palette',
       ].sort(),
@@ -747,6 +751,7 @@ describe('menuState for realistic app contexts', () => {
         'view.textLarger',
         'view.textSmaller',
         'view.textReset',
+        'view.resetAppearance',
         'app.checkUpdates',
         'app.quit',
         'file.closeWindow',

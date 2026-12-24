@@ -202,6 +202,7 @@ describe('buildMenuModel', () => {
       { kind: 'item', commandId: 'view.textLarger' },
       { kind: 'item', commandId: 'view.textSmaller' },
       { kind: 'item', commandId: 'view.textReset' },
+      { kind: 'item', commandId: 'view.resetAppearance' },
       { kind: 'separator' },
       { kind: 'predefined', item: 'fullscreen' },
     ]);

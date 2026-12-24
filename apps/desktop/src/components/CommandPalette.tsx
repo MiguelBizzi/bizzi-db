@@ -25,6 +25,7 @@ import {
   ALargeSmall,
   Palette,
   Plus,
+  RotateCcw,
   SunMoon,
   Settings,
 } from 'lucide-react';
@@ -42,6 +43,7 @@ const APPEARANCE_ACTIONS = [
   { command: 'view.textLarger', action: 'textLarger', icon: AArrowUp },
   { command: 'view.textSmaller', action: 'textSmaller', icon: AArrowDown },
   { command: 'view.textReset', action: 'textReset', icon: ALargeSmall },
+  { command: 'view.resetAppearance', action: 'resetAppearance', icon: RotateCcw },
 ] as const;
 
 type AppearanceCommandId = (typeof APPEARANCE_ACTIONS)[number]['command'];

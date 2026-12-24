@@ -165,6 +165,7 @@ export function buildMenuModel(t: T): MenuNode[] {
         item('view.textLarger'),
         item('view.textSmaller'),
         item('view.textReset'),
+        item('view.resetAppearance'),
         separator(),
         predefined('fullscreen'),
       ],

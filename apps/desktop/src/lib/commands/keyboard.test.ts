@@ -60,6 +60,8 @@ describe('acceleratorFromEvent', () => {
   });
 
   it('AltGr digit characters are not shortcuts', () => {
+    // } on a German keyboard, where Ctrl+Alt+0 itself resets the appearance.
+    expect(acceleratorFromEvent(ev({ key: '}', code: 'Digit0', ctrlKey: true, altKey: true }), 'windows')).toBeNull();
     expect(acceleratorFromEvent(ev({ key: '{', code: 'Digit7', ctrlKey: true, altKey: true }), 'windows')).toBeNull();
   });
 

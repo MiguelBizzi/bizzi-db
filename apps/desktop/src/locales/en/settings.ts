@@ -39,6 +39,8 @@ export const settings = {
       label: 'Theme',
       description: 'Every theme has a light and a dark version.',
       new: 'New theme',
+      reset: 'Reset to default',
+      resetDescription: 'Reset brings back the Bizzi theme, dark mode, and the standard fonts and sizes. Your own themes are kept.',
       actions: 'Actions for {name}',
       edit: 'Edit',
       duplicate: 'Duplicate',

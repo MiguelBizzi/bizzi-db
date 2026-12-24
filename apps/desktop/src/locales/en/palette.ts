@@ -27,6 +27,7 @@ export const palette = {
     textLarger: 'Increase Text Size',
     textSmaller: 'Decrease Text Size',
     textReset: 'Reset Text Size',
+    resetAppearance: 'Reset Appearance to Default',
   },
   rows: { one: '{amount} rows', other: '{amount} rows' },
   empty: 'No matching tables, functions, queries, or commands.',

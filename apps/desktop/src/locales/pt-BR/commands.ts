@@ -82,6 +82,7 @@ export const commands = {
     textLarger: 'Aumentar tamanho do texto',
     textSmaller: 'Diminuir tamanho do texto',
     textReset: 'Restaurar tamanho do texto',
+    resetAppearance: 'Restaurar aparência padrão',
     toggleFullscreen: 'Tela cheia',
   },
   help: {

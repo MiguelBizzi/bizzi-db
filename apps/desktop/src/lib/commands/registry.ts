@@ -239,6 +239,7 @@ export const COMMANDS: readonly Command[] = [
   { id: 'view.textLarger', accelerator: 'CmdOrCtrl+=', enabled: () => true, allowInModal: true },
   { id: 'view.textSmaller', accelerator: 'CmdOrCtrl+-', enabled: () => true, allowInModal: true },
   { id: 'view.textReset', accelerator: 'CmdOrCtrl+0', enabled: () => true, allowInModal: true },
+  { id: 'view.resetAppearance', accelerator: 'CmdOrCtrl+Alt+0', enabled: () => true, allowInModal: true },
   { id: 'view.toggleFullscreen', nonMacAccelerator: 'F11', enabled: () => true },
   { id: 'help.docs', enabled: () => true },
   { id: 'help.whatsNew', enabled: () => true },

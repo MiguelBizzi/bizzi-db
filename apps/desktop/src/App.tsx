@@ -45,6 +45,7 @@ import { keepViewInPlace } from "./lib/appearance/keepInPlace";
 import {
   changeTextSize,
   findTheme,
+  resetAppearance,
   resetTextSize,
   type AppearancePreferences,
 } from "./lib/appearance/preferences";
@@ -3487,7 +3488,7 @@ export default function App() {
     themeEditing.duplicate(findTheme(getAppearance()).id);
   };
 
-  const setTextSize = (
+  const updateInPlace = (
     change: (current: AppearancePreferences) => AppearancePreferences,
   ) =>
     keepViewInPlace(settingsScrollerRef.current, () =>
@@ -3499,17 +3500,29 @@ export default function App() {
     "file.newTheme": newTheme,
     "view.toggleTheme": toggleMode,
     "view.textLarger": () =>
-      setTextSize((current) => changeTextSize(current, 1)),
+      updateInPlace((current) => changeTextSize(current, 1)),
     "view.textSmaller": () =>
-      setTextSize((current) => changeTextSize(current, -1)),
-    "view.textReset": () => setTextSize(resetTextSize),
+      updateInPlace((current) => changeTextSize(current, -1)),
+    "view.textReset": () => updateInPlace(resetTextSize),
+    "view.resetAppearance": () => {
+      if (themeEditing.themeId !== null) {
+        // A color being typed belongs to the theme, which is kept.
+        (document.activeElement as HTMLElement | null)?.blur();
+        themeEditing.close();
+      }
+      updateInPlace(resetAppearance);
+    },
   };
 
   const renderSettingsSection = (id: SettingsSectionId): React.JSX.Element => {
     switch (id) {
       case "themes":
         return (
-          <ThemesSection editing={themeEditing} overlayOpen={isOverlayOpen} />
+          <ThemesSection
+            editing={themeEditing}
+            overlayOpen={isOverlayOpen}
+            onReset={appearanceCommands["view.resetAppearance"]}
+          />
         );
       case "language":
         return <LanguageSection />;

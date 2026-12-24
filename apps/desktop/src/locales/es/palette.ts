@@ -30,6 +30,7 @@ export const palette = {
     textLarger: 'Aumentar tamaño del texto',
     textSmaller: 'Reducir tamaño del texto',
     textReset: 'Restablecer tamaño del texto',
+    resetAppearance: 'Restablecer apariencia predeterminada',
   },
   rows: { one: '{amount} fila', other: '{amount} filas' },
   empty: 'No se encontraron tablas, funciones, consultas ni comandos.',
