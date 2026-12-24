@@ -54,6 +54,16 @@ export function toggle(toggled: ReadonlySet<string>, path: TreePath): ReadonlySe
   return next;
 }
 
+export interface SearchToggles {
+  query: string;
+  toggled: ReadonlySet<string>;
+}
+
+/** What was toggled in one search does not apply to the next one. */
+export function togglesForQuery(current: SearchToggles, query: string): SearchToggles {
+  return current.query === query ? current : { query, toggled: new Set() };
+}
+
 /** Opens a node and its parents, outside a search: there only the root starts open. */
 export function openTo(toggled: ReadonlySet<string>, path: TreePath): ReadonlySet<string> {
   const next = new Set(toggled);

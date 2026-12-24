@@ -164,6 +164,14 @@ describe('flattenTree', () => {
     expect(rows[rows.length - 1].expanded).toBe(false);
   });
 
+  test('a position names a row by where it is, so renaming a parent does not change it', () => {
+    const open = (key: string) =>
+      flattenTree([obj(['_id', oid], [key, arr(obj(['x', str('a')]), str('b'))])], new Set([treeKey(0, [key]), treeKey(0, [key, 0])]));
+    const positions = open('tags').map((r) => r.position);
+    expect(positions).toEqual(['0', '0.0', '0.1', '0.1.0', '0.1.0.0', '0.1.1']);
+    expect(open('labels').map((r) => r.position)).toEqual(positions);
+  });
+
   test('keys are JSON of the document index and path', () => {
     expect(treeKey(3, ['a', 0])).toBe(JSON.stringify([3, 'a', 0]));
   });
@@ -193,6 +201,11 @@ describe('flattenTree with a search', () => {
     const tree = parseJsonTree('{"ab":{"abc":1,"z":2}}');
     const rows = flattenTree([tree], new Set(), tEn, { search: searchTree(tree, 'ab') });
     expect(rows.map((row) => row.key).slice(1)).toEqual(['ab', 'abc']);
+  });
+
+  test('a position counts the siblings a search hides', () => {
+    const rows = flattenTree([root], new Set(), tEn, { search: searchTree(root, 'recife') });
+    expect(rows.map((row) => row.position)).toEqual(['0', '0.0', '0.0.1', '0.0.1.0']);
   });
 
   test('an ancestor can be closed', () => {

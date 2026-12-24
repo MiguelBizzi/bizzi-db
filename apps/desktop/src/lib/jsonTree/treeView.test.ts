@@ -12,6 +12,7 @@ import {
   pathAfterRename,
   remapToggled,
   toggle,
+  togglesForQuery,
 } from './treeView';
 
 const keys = (...paths: TreePath[]) => new Set(paths.map((path) => treeKey(0, path)));
@@ -70,6 +71,14 @@ describe('toggled nodes', () => {
     expect(flattenTree([tree], open).map((row) => row.key).slice(1)).toEqual(['a', 'b', 'c', '0', '1', '2', 'd']);
     expect(openTo(open, ['a'])).toEqual(open);
   });
+});
+
+test('toggles made in a search are gone once the query changes, even back to the same one', () => {
+  const inA = { query: 'a', toggled: keys(['a']) };
+  expect(togglesForQuery(inA, 'a')).toBe(inA);
+  const inAb = togglesForQuery(inA, 'ab');
+  expect(inAb).toEqual({ query: 'ab', toggled: new Set() });
+  expect(togglesForQuery(inAb, 'a').toggled).toEqual(new Set());
 });
 
 describe('rows', () => {

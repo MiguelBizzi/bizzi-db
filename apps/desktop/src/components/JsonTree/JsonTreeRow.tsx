@@ -3,7 +3,7 @@ import { ChevronRight, EllipsisVertical } from 'lucide-react';
 import { useI18n } from '../../i18n';
 import { previewText, type TreeRow } from '../../lib/document/docTree';
 import type { NodeKind, TreeFormat } from '../../lib/jsonTree/format';
-import { isKeyError, type RowEdit } from '../../lib/jsonTree/rowEdit';
+import { hasTextInput, isKeyError, type RowEdit } from '../../lib/jsonTree/rowEdit';
 import type { MessageError } from '../../lib/messageError';
 import { TypeBadge, toneVar } from '../DocumentView/TypeBadge';
 import { Select } from '../ui/Select';
@@ -87,7 +87,14 @@ export function JsonTreeRow({ row, typeLabel, active, menuOpen, clickToEdit, act
         className={`min-w-0 truncate ${container ? 'text-muted-foreground' : ''} ${clickToEdit ? 'cursor-text' : ''}`}
         style={container ? undefined : { color: toneVar(typeLabel) }}
         title={container ? undefined : preview}
-        onClick={clickToEdit ? () => actions.edit(row) : undefined}
+        onClick={
+          clickToEdit
+            ? (event) => {
+                event.stopPropagation();
+                actions.edit(row);
+              }
+            : undefined
+        }
       >
         {preview}
       </span>
@@ -110,7 +117,7 @@ export function JsonTreeRow({ row, typeLabel, active, menuOpen, clickToEdit, act
           actions.openMenu(row, rect.left, rect.bottom + 4);
         }}
         onDoubleClick={(event) => event.stopPropagation()}
-        className={`absolute right-[6px] top-1/2 -translate-y-1/2 p-[4px] rounded-[6px] text-muted-foreground hover:text-foreground hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60 transition-opacity ${
+        className={`absolute right-[6px] top-1/2 -translate-y-1/2 p-[4px] rounded-[calc(var(--radius)/var(--ui-scale,1)_-_2px)] text-muted-foreground hover:text-foreground hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60 transition-opacity ${
           menuOpen ? 'opacity-100 bg-accent text-foreground' : 'opacity-60 group-hover:opacity-100'
         }`}
       >
@@ -157,7 +164,7 @@ export function JsonTreeEditRow({
   const focusedKind = useRef<NodeKind | null>(null);
   const message = error?.text(t);
   const keyInvalid = error !== null && isKeyError(error);
-  const hasText = textOnlyType === null && edit.kind !== 'null' && edit.kind !== 'object' && edit.kind !== 'array';
+  const hasText = textOnlyType === null && hasTextInput(edit.kind);
 
   useLayoutEffect(() => {
     if (focusedKind.current === edit.kind) return;
@@ -218,6 +225,11 @@ export function JsonTreeEditRow({
           value={edit.kind}
           options={kinds.map(({ kind, label }) => ({ value: kind, label }))}
           onChange={(kind) => onChange({ ...edit, kind })}
+          searchable={kinds.length > 8}
+          // It hands the focus to the tree as it closes; the edit goes on in its input.
+          onOpenChange={(pickerOpen) => {
+            if (!pickerOpen) (valueRef.current ?? keyRef.current)?.focus({ preventScroll: true });
+          }}
           aria-label={t('table.json.typeLabel')}
         />
       )}

@@ -316,6 +316,8 @@ export interface TreeRow {
   docIndex: number;
   /** Relative to the document; `[]` is the document itself. */
   path: TreePath;
+  /** Where the row is among all siblings, shown or not. Unlike `path`, it survives a rename. */
+  position: string;
   depth: number;
   key: string;
   value: DocValue;
@@ -348,33 +350,33 @@ export function flattenTree(
   { rootLabel, search }: FlattenOptions = {},
 ): TreeRow[] {
   const rows: TreeRow[] = [];
-  const visit = (docIndex: number, path: TreePath, key: string, value: DocValue, showAll: boolean) => {
+  const visit = (docIndex: number, path: TreePath, position: string, key: string, value: DocValue, showAll: boolean) => {
     const depth = path.length;
     const id = treeKey(docIndex, path);
     const expandable = isExpandable(value);
     const ancestor = search?.ancestors.has(id) ?? false;
     const open = expandable && (depth === 0 || ancestor) !== toggled.has(id);
-    rows.push({ docIndex, path, depth, key, value, expandable, expanded: open });
+    rows.push({ docIndex, path, position, depth, key, value, expandable, expanded: open });
     if (!open) return;
     const unfiltered = showAll || (!ancestor && (search?.matches.has(id) ?? false));
-    const child = (segment: string | number, item: DocValue) => {
+    const child = (segment: string | number, item: DocValue, index: number) => {
       const childPath = [...path, segment];
       if (!unfiltered) {
         const childId = treeKey(docIndex, childPath);
         if (!search?.matches.has(childId) && !search?.ancestors.has(childId)) return;
       }
-      visit(docIndex, childPath, String(segment), item, unfiltered);
+      visit(docIndex, childPath, `${position}.${index}`, String(segment), item, unfiltered);
     };
     if (value.t === 'object') {
-      for (const [k, item] of value.entries) child(k, item);
+      value.entries.forEach(([k, item], i) => child(k, item, i));
     } else if (value.t === 'array') {
-      value.items.forEach((item, i) => child(i, item));
+      value.items.forEach((item, i) => child(i, item, i));
     }
   };
   docs.forEach((doc, i) => {
     const id = documentId(doc);
     const label = rootLabel ?? (id ? previewText(id, 60) : t('document.tree.documentNumber', { number: String(i + 1) }));
-    visit(i, [], label, doc, !search);
+    visit(i, [], String(i), label, doc, !search);
   });
   return rows;
 }

@@ -37,8 +37,16 @@ export function startAdd(path: TreePath, tree: DocValue): RowEdit {
   return { path, adding: true, key: valueAt(tree, path)?.t === 'object' ? '' : null, text: '', kind: 'string' };
 }
 
+/** These have no input, so `text` may be left over from another type picked in between. */
+const KINDS_WITHOUT_TEXT: ReadonlySet<NodeKind> = new Set(['object', 'array', 'null']);
+
+export function hasTextInput(kind: NodeKind): boolean {
+  return !KINDS_WITHOUT_TEXT.has(kind);
+}
+
 function editedValue(edit: RowEdit, current: DocValue, format: TreeFormat): DocValue {
-  const untouched = edit.kind === format.kindOf(current) && edit.text === scalarText(current);
+  const untouched =
+    edit.kind === format.kindOf(current) && (!hasTextInput(edit.kind) || edit.text === scalarText(current));
   return untouched || editsInText(current, format) ? current : format.readValue(edit.text, edit.kind);
 }
 

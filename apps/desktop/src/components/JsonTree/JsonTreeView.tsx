@@ -45,6 +45,8 @@ import {
   pathAfterRename,
   remapToggled,
   toggle,
+  togglesForQuery,
+  type SearchToggles,
 } from '../../lib/jsonTree/treeView';
 import { scrollTopToReveal } from '../../lib/selectList';
 import { toast } from '../../lib/toast';
@@ -82,6 +84,13 @@ interface JsonTreeViewProps {
   onClearSearch: () => void;
 }
 
+/** The type picker's menu, search field included, is drawn in a portal. */
+function inTypePicker(editRow: Element | null, target: Node): boolean {
+  const listId = editRow?.querySelector('[aria-haspopup="listbox"]')?.getAttribute('aria-controls');
+  const list = listId ? document.getElementById(listId) : null;
+  return list?.parentElement?.contains(target) ?? false;
+}
+
 function copy(text: string, t: T) {
   writeClipboard(text).then(
     () => toast(t('ui.copy.copied')),
@@ -108,8 +117,9 @@ export function JsonTreeView({
   const treeId = useId();
   const portRef = useRef<HTMLDivElement>(null);
   const [toggled, setToggled] = useState<ReadonlySet<string>>(NO_TOGGLES);
-  const [searchToggled, setSearchToggled] = useState({ query: '', toggled: NO_TOGGLES });
-  const [active, setActive] = useState<TreePath>([]);
+  const [searchToggled, setSearchToggled] = useState<SearchToggles>({ query: '', toggled: NO_TOGGLES });
+  // `reveal` scrolls to the row. Not for a click: a scroll closes the menu that the click may open.
+  const [active, setActive] = useState<{ path: TreePath; reveal: boolean }>({ path: [], reveal: false });
   const [open, setOpen] = useState<{ edit: RowEdit; tree: DocValue } | null>(null);
   const [menu, setMenu] = useState<{ path: TreePath; x: number; y: number } | null>(null);
 
@@ -119,13 +129,15 @@ export function JsonTreeView({
   const editState: TreeEditState = !edit ? 'closed' : error ? 'invalid' : 'valid';
 
   const inSearch = search !== null;
-  const shownToggles = !inSearch ? toggled : searchToggled.query === query ? searchToggled.toggled : NO_TOGGLES;
+  const queryToggles = togglesForQuery(searchToggled, query);
+  if (queryToggles !== searchToggled) setSearchToggled(queryToggles);
+  const shownToggles = inSearch ? queryToggles.toggled : toggled;
   const noMatches = inSearch && search.matches.size === 0;
   const rows = useMemo(
     () => (noMatches ? [] : flattenTree([tree], shownToggles, t, { rootLabel, search })),
     [noMatches, tree, shownToggles, t, rootLabel, search],
   );
-  const activeIndex = useMemo(() => activeRowIndex(rows, active), [rows, active]);
+  const activeIndex = useMemo(() => activeRowIndex(rows, active.path), [rows, active.path]);
   const addIndex = edit?.adding ? addRowIndex(rows, edit.path) : -1;
   const rowCount = rows.length + (addIndex === -1 ? 0 : 1);
   const editPath = edit && !edit.adding ? edit.path : null;
@@ -150,15 +162,15 @@ export function JsonTreeView({
 
   useLayoutEffect(() => {
     const port = portRef.current;
-    if (!port || focusIndex < 0) return;
+    if (!port || !active.reveal || focusIndex < 0) return;
     port.scrollTop = scrollTopToReveal(focusIndex, {
       scrollTop: port.scrollTop,
       viewportHeight: port.clientHeight,
       rowHeight,
     });
-    // A new height keeps the scroll position, which useGridWindow looks after.
+    // Once per move: rows that change later must not scroll the tree again.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [focusIndex]);
+  }, [active]);
 
   useLayoutEffect(() => {
     onEditState(editState);
@@ -198,7 +210,7 @@ export function JsonTreeView({
       if (next === tree) return;
       const { path, key } = edit;
       if (!edit.adding && key !== null) moveToggles((toggledPath) => pathAfterRename(toggledPath, path, key));
-      setActive(committedPath(edit, tree));
+      setActive({ path: committedPath(edit, tree), reveal: false });
       onTreeChange(next);
     });
     return true;
@@ -218,7 +230,7 @@ export function JsonTreeView({
 
   const beginEdit = (path: TreePath) => {
     if (edit || locked(path)) return;
-    setActive(path);
+    setActive({ path, reveal: true });
     setOpen({ edit: startEdit(path, tree, format), tree });
   };
 
@@ -226,23 +238,23 @@ export function JsonTreeView({
     if (edit) return;
     onClearSearch();
     setToggled(openTo(toggled, path));
-    setActive(path);
+    setActive({ path, reveal: true });
     setOpen({ edit: startAdd(path, tree), tree });
   };
 
   const remove = (path: TreePath) => {
     if (edit || path.length === 0 || locked(path)) return;
     moveToggles((toggledPath) => pathAfterRemove(toggledPath, path));
-    setActive(neighborAfterRemove(tree, path));
+    setActive({ path: neighborAfterRemove(tree, path), reveal: true });
     onTreeChange(removeAt(tree, path));
     // The row, and the menu button that may have the focus, is about to go.
     portRef.current?.focus({ preventScroll: true });
   };
 
-  const toggleRow = (row: TreeRow) => {
+  const toggleRow = (row: TreeRow, reveal = false) => {
     // Closing a parent would hide an edit that is still open.
     if (edit) return;
-    setActive(row.path);
+    setActive({ path: row.path, reveal });
     setShownToggles(toggle(shownToggles, row.path));
   };
 
@@ -250,13 +262,13 @@ export function JsonTreeView({
 
   const actions: JsonTreeRowActions = {
     activate: (row) => {
-      if (!edit) setActive(row.path);
+      if (!edit) setActive({ path: row.path, reveal: false });
     },
-    toggle: toggleRow,
+    toggle: (row) => toggleRow(row),
     edit: (row) => beginEdit(row.path),
     openMenu: (row, x, y) => {
       if (edit) return;
-      setActive(row.path);
+      setActive({ path: row.path, reveal: false });
       setMenu({ path: row.path, x, y });
     },
     closeMenu,
@@ -284,9 +296,10 @@ export function JsonTreeView({
     const leave = (event: Event) => {
       const target = event.target as Element;
       const port = portRef.current;
-      if (!port || port.querySelector('[data-editing]')?.contains(target)) return;
-      // The type picker's options are drawn in a portal, and it hands the focus to the tree as it closes.
-      if (target.closest?.('[role="listbox"]') || (event.type === 'focusin' && target === port)) return;
+      const editRow = port?.querySelector('[data-editing]') ?? null;
+      if (!port || editRow?.contains(target) || inTypePicker(editRow, target)) return;
+      // The type picker hands the focus to the tree as it closes.
+      if (event.type === 'focusin' && target === port) return;
       latest.current.commitEdit();
     };
     document.addEventListener('mousedown', leave, true);
@@ -309,8 +322,8 @@ export function JsonTreeView({
     if (!action) return;
     event.preventDefault();
     const row = rows[activeIndex];
-    if (action.kind === 'move') setActive(rows[action.index].path);
-    else if (action.kind === 'toggle') toggleRow(row);
+    if (action.kind === 'move') setActive({ path: rows[action.index].path, reveal: true });
+    else if (action.kind === 'toggle') toggleRow(row, true);
     else if (action.kind === 'edit') beginEdit(row.path);
     else remove(row.path);
   };
@@ -411,7 +424,8 @@ export function JsonTreeView({
             const container = row.value.t === 'object' || row.value.t === 'array';
             return (
               <JsonTreeRow
-                key={id}
+                // Not the path: a rename committed as the mouse goes down would replace the pressed row, and lose the click.
+                key={row.position}
                 {...box(index)}
                 row={row}
                 typeLabel={format.typeLabel(row.value)}

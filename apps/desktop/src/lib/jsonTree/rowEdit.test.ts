@@ -84,6 +84,14 @@ describe('applying', () => {
     expect(applied(edit(['b'], { kind: 'array' }))).toBe('{"a":1.10,"b":[],"s":"x"}');
   });
 
+  test('picking another type and then the first one again keeps a container and a null', () => {
+    const withNull = parseJsonTree('{"b":{"c":[1,2]},"n":null}');
+    for (const path of [['b'], ['b', 'c'], ['n']]) {
+      const row = { ...startEdit(path, withNull, jsonFormat), text: 'foo' };
+      expect(valueAt(applyRowEdit(row, withNull, jsonFormat), path)).toBe(valueAt(withNull, path)!);
+    }
+  });
+
   test('key and value change together', () => {
     expect(applied(edit(['a'], { key: 'z', text: '2' }))).toBe('{"z":2,"b":{"c":[1,2]},"s":"x"}');
   });
