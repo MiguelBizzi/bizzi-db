@@ -338,7 +338,10 @@ export function convertCell(
   if (isArrayType(column.type)) {
     if (typeof raw === 'boolean') return issue('array');
     if (nested) return arrayValue(raw);
-    return raw.trim() === '' ? absentValue(column, true) : textValue(raw);
+    const written = raw.trim();
+    if (written === '') return absentValue(column, true);
+    // `{…}` is already an array literal; CSV exports also write arrays as JSON.
+    return written.startsWith('{') ? textValue(raw) : arrayValue(written);
   }
   if (isJsonType(column.type)) {
     const source = String(raw);
