@@ -1001,6 +1001,81 @@ mod tests {
     }
 
     #[test]
+    fn temporary_tables_and_table_variables_have_no_risk() {
+        for sql in [
+            "IF OBJECT_ID('tempdb..#t') IS NOT NULL DROP TABLE #t",
+            "DROP TABLE IF EXISTS tempdb..#t, [##u]",
+            "DROP PROCEDURE #p",
+            "DROP INDEX i ON #t",
+            "UPDATE #t SET a = 1",
+            "UPDATE TOP (10) PERCENT #t SET a = 1",
+            "UPDATE @t SET a = 1",
+            "UPDATE #t SET a = o.a FROM #t JOIN orders o ON o.id = #t.id",
+            "DELETE FROM #t",
+            "DELETE FROM @t",
+            "DELETE @t",
+            "DELETE TOP (10) FROM #t",
+            "DELETE #t OUTPUT deleted.id",
+            "TRUNCATE TABLE #t",
+            "ALTER TABLE #t DROP COLUMN a",
+            "ALTER TABLE #t ALTER COLUMN a int",
+            "SELECT id INTO #t FROM orders UPDATE #t SET a = 1 DELETE FROM #t TRUNCATE TABLE #t DROP TABLE #t",
+        ] {
+            assert_eq!(risks(sql), vec![], "{sql}");
+        }
+    }
+
+    #[test]
+    fn an_alias_of_a_temporary_table_has_no_risk() {
+        for sql in [
+            "UPDATE x SET a = 1 FROM #t x",
+            "UPDATE x SET a = 1 FROM @t AS x",
+            "UPDATE [X] SET a = o.a FROM orders o JOIN tempdb..#t AS x ON o.id = x.id",
+            "DELETE x FROM orders o, #t x",
+        ] {
+            assert_eq!(risks(sql), vec![], "{sql}");
+        }
+    }
+
+    #[test]
+    fn real_tables_next_to_temporary_ones_are_still_risky() {
+        for (sql, expected) in [
+            ("DROP TABLE #t, dbo.orders", vec![dropped("orders")]),
+            ("DROP INDEX i ON #t, j ON orders", vec![dropped("j")]),
+            (
+                "DELETE o FROM orders o JOIN #t ON #t.id = o.id",
+                vec![DELETE_ALL],
+            ),
+            (
+                "DELETE #o FROM orders #o JOIN #t x ON x.id = #o.id",
+                vec![DELETE_ALL],
+            ),
+            (
+                "UPDATE dbo.x SET a = 1 FROM dbo.x JOIN #t x ON 1 = 1",
+                vec![UPDATE_ALL],
+            ),
+            (
+                "UPDATE x SET a = 1 FROM (SELECT * FROM orders) x, #t",
+                vec![UPDATE_ALL],
+            ),
+            (
+                "WITH x AS (SELECT * FROM orders) DELETE x",
+                vec![DELETE_ALL],
+            ),
+            ("DELETE FROM #t DELETE FROM orders", vec![DELETE_ALL]),
+            ("UPDATE x SET a = 1 SELECT * FROM #t x", vec![UPDATE_ALL]),
+            ("DELETE FROM [@t]", vec![DELETE_ALL]),
+            ("DROP LOGIN [##app##]", vec![dropped("##app##")]),
+            (
+                "TRUNCATE TABLE #t TRUNCATE TABLE t",
+                vec![(RiskKind::Truncate, None)],
+            ),
+        ] {
+            assert_eq!(risks(sql), expected, "{sql}");
+        }
+    }
+
+    #[test]
     fn a_granted_create_is_not_a_definition() {
         for sql in [
             "GRANT CREATE VIEW TO u DROP TABLE t",

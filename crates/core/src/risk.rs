@@ -127,6 +127,7 @@ enum TokenKind {
 struct Token {
     kind: TokenKind,
     text: String,
+    /// For the first token inside a MySQL `/*! ... */`, where that comment opens.
     start: usize,
     end: usize,
     /// Parentheses around the token. `(` and `)` have the depth outside them.
@@ -137,6 +138,7 @@ fn lex(chars: &[char], family: SqlFamily) -> Vec<Token> {
     let mut tokens = Vec::new();
     let mut depth = 0usize;
     let mut in_versioned_comment = false;
+    let mut versioned_comments = Vec::new();
     let mut i = 0;
     while i < chars.len() {
         let c = chars[i];
@@ -157,6 +159,7 @@ fn lex(chars: &[char], family: SqlFamily) -> Vec<Token> {
             // MySQL runs the text inside `/*! ... */` and `/*!50000 ... */`.
             if family == SqlFamily::MySql && chars.get(i + 2) == Some(&'!') {
                 in_versioned_comment = true;
+                versioned_comments.push((tokens.len(), start));
                 i += 3;
                 while chars.get(i).is_some_and(char::is_ascii_digit) {
                     i += 1;
@@ -254,6 +257,11 @@ fn lex(chars: &[char], family: SqlFamily) -> Vec<Token> {
         }
         i += 1;
     }
+    for (first, start) in versioned_comments {
+        if let Some(token) = tokens.get_mut(first) {
+            token.start = start;
+        }
+    }
     tokens
 }
 
@@ -339,26 +347,27 @@ fn is_symbol(tokens: &[Token], i: usize, symbol: &str) -> bool {
         .is_some_and(|token| token.kind == TokenKind::Symbol && token.text == symbol)
 }
 
-/// Cuts at `;`, with the characters of each piece.
+/// Cuts at `;`, with the characters of each piece from its first token on, so
+/// a long comment above a statement cannot fill the excerpt.
 fn pieces(tokens: &[Token], len: usize, family: SqlFamily) -> Vec<(&[Token], Range<usize>)> {
     // A MySQL or T-SQL body holds statements that do not run now.
     if family != SqlFamily::Postgres && is_definition(tokens, 0, family) {
         return vec![(tokens, 0..len)];
     }
+    let first_char = |from: usize| tokens.get(from).map_or(len, |token| token.start);
     let mut pieces = Vec::new();
-    let (mut from, mut from_char) = (0, 0);
+    let mut from = 0;
     let mut i = 0;
     while i < tokens.len() {
         if is_symbol(tokens, i, ";") {
-            pieces.push((&tokens[from..i], from_char..tokens[i].start));
+            pieces.push((&tokens[from..i], first_char(from)..tokens[i].start));
             from = i + 1;
-            from_char = tokens[i].end;
         } else if is_word(tokens, from, &["CREATE"]) && are_words(tokens, i, &["BEGIN", "ATOMIC"]) {
             i = atomic_body_end(tokens, i).unwrap_or(i);
         }
         i += 1;
     }
-    pieces.push((&tokens[from..], from_char..len));
+    pieces.push((&tokens[from..], first_char(from)..len));
     pieces
 }
 
@@ -419,10 +428,12 @@ fn is_permission(tokens: &[Token], i: usize) -> bool {
 type Risk = (RiskKind, Option<String>);
 
 fn single_statement_risks(tokens: &[Token], family: SqlFamily) -> Vec<Risk> {
-    if is_definition(tokens, 0, family) {
-        return Vec::new();
-    }
-    let Some(start) = executed_start(tokens) else {
+    let start = if is_definition(tokens, 0, family) {
+        created_table_query(tokens, family)
+    } else {
+        executed_start(tokens)
+    };
+    let Some(start) = start else {
         return Vec::new();
     };
     let mut risks = object_risks(tokens, start, family);
@@ -442,6 +453,32 @@ fn single_statement_risks(tokens: &[Token], family: SqlFamily) -> Vec<Risk> {
     risks
 }
 
+/// The query of a PostgreSQL `CREATE TABLE ... AS`, which runs now and may change
+/// data in its CTEs. Views cannot, and `WITH NO DATA` skips the query.
+fn created_table_query(tokens: &[Token], family: SqlFamily) -> Option<usize> {
+    if family != SqlFamily::Postgres {
+        return None;
+    }
+    let mut table = 1;
+    while is_word(
+        tokens,
+        table,
+        &["GLOBAL", "LOCAL", "TEMP", "TEMPORARY", "UNLOGGED"],
+    ) {
+        table += 1;
+    }
+    let skipped = tokens
+        .len()
+        .checked_sub(3)
+        .is_some_and(|i| are_words(tokens, i, &["WITH", "NO", "DATA"]));
+    if skipped || !is_word(tokens, table, &["TABLE"]) {
+        return None;
+    }
+    (table + 1..tokens.len())
+        .find(|&i| tokens[i].depth == tokens[0].depth && is_word(tokens, i, &["AS"]))
+        .map(|i| i + 1)
+}
+
 /// SQL Server needs no `;` between statements, so any keyword may start one.
 /// Each risk has the characters of its own statement.
 fn batch_risks(tokens: &[Token]) -> Vec<(Risk, Range<usize>)> {
@@ -455,7 +492,11 @@ fn batch_risks(tokens: &[Token]) -> Vec<(Risk, Range<usize>)> {
         }
         let action = destructive_action(tokens, i, family);
         let found = if action.is_some() {
-            vec![(RiskKind::DestructiveAlter, None)]
+            if is_temporary_name(tokens, i + 2) {
+                Vec::new()
+            } else {
+                vec![(RiskKind::DestructiveAlter, None)]
+            }
         } else if !is_word(tokens, i, &["UPDATE", "DELETE"]) {
             object_risks(tokens, i, family)
         } else if starts_batch_change(tokens, i) {
@@ -685,7 +726,81 @@ fn change_risk(tokens: &[Token], i: usize, family: SqlFamily) -> Option<Risk> {
     } else {
         return None;
     };
-    (!has_clause(tokens, i, "WHERE", family)).then_some((kind, None))
+    if has_clause(tokens, i, "WHERE", family)
+        || (family == SqlFamily::TSql && changes_temporary_table(tokens, i))
+    {
+        return None;
+    }
+    Some((kind, None))
+}
+
+/// Whether the T-SQL `UPDATE` or `DELETE` at `verb` changes a temporary table or
+/// a table variable, by name or by an alias from its own `FROM`.
+fn changes_temporary_table(tokens: &[Token], verb: usize) -> bool {
+    let mut target = verb + 1;
+    if is_word(tokens, target, &["TOP"]) {
+        let count = target + 1;
+        target = skip_parentheses(tokens, count);
+        if target == count {
+            target += 1;
+        }
+        if is_word(tokens, target, &["PERCENT"]) {
+            target += 1;
+        }
+    }
+    if is_word(tokens, target, &["FROM"]) {
+        target += 1;
+    }
+    let Some((name, after)) = read_name(tokens, target) else {
+        return false;
+    };
+    // An alias has one part and wins over a table of the same name.
+    let mut sources = Vec::new();
+    if after == target + 1 {
+        sources = aliased_tables(tokens, verb, after, &name);
+    }
+    if sources.is_empty() {
+        sources.push(target);
+    }
+    sources.into_iter().all(|i| is_temporary_name(tokens, i))
+}
+
+/// Where each table called `alias` in the `FROM` of the statement at `verb` is named.
+fn aliased_tables(tokens: &[Token], verb: usize, from: usize, alias: &str) -> Vec<usize> {
+    let depth = tokens[verb].depth;
+    let end = statement_end(tokens, verb, SqlFamily::TSql);
+    let Some(from) =
+        (from..end).find(|&i| tokens[i].depth == depth && is_word(tokens, i, &["FROM"]))
+    else {
+        return Vec::new();
+    };
+    (from..end)
+        .filter(|&i| {
+            tokens[i].depth == depth
+                && (is_word(tokens, i, &["FROM", "JOIN"]) || is_symbol(tokens, i, ","))
+        })
+        .map(|i| i + 1)
+        .filter(|&table| {
+            let Some((_, mut after)) = read_name(tokens, table) else {
+                return false;
+            };
+            if is_word(tokens, after, &["AS"]) {
+                after += 1;
+            }
+            after < end
+                && matches!(tokens[after].kind, TokenKind::Word | TokenKind::QuotedName)
+                && tokens[after].text.eq_ignore_ascii_case(alias)
+        })
+        .collect()
+}
+
+/// Whether the T-SQL name at `i` is a `#table` or an `@variable`. `[@t]` is a
+/// lasting table.
+fn is_temporary_name(tokens: &[Token], i: usize) -> bool {
+    read_name(tokens, i).is_some_and(|(name, after)| {
+        name.starts_with('#')
+            || (name.starts_with('@') && tokens[after - 1].kind == TokenKind::Word)
+    })
 }
 
 /// Whether the statement at `verb` has `keyword` outside its subqueries.
@@ -699,6 +814,9 @@ fn object_risks(tokens: &[Token], i: usize, family: SqlFamily) -> Vec<Risk> {
     if is_word(tokens, i, &["TRUNCATE"])
         && (family != SqlFamily::TSql || is_word(tokens, i + 1, &["TABLE"]))
     {
+        if family == SqlFamily::TSql && is_temporary_name(tokens, i + 2) {
+            return Vec::new();
+        }
         return vec![(RiskKind::Truncate, None)];
     }
     if is_word(tokens, i, &["DROP"]) {
@@ -713,7 +831,6 @@ fn object_risks(tokens: &[Token], i: usize, family: SqlFamily) -> Vec<Risk> {
 /// What `DROP` can be followed by when a plain list of names comes next.
 const NAMED_OBJECTS: &[&[&str]] = &[
     &["TABLE"],
-    &["TEMPORARY", "TABLE"],
     &["FOREIGN", "TABLE"],
     &["VIEW"],
     &["MATERIALIZED", "VIEW"],
@@ -746,8 +863,8 @@ fn drop_risks(tokens: &[Token], i: usize, family: SqlFamily) -> Vec<Risk> {
     if family == SqlFamily::TSql && is_alter_action(tokens, i) {
         return Vec::new();
     }
-    // `DROP PREPARE` only forgets a prepared statement of this session.
-    if is_word(tokens, i + 1, &["PREPARE"]) {
+    // `DROP PREPARE` and the MySQL `DROP TEMPORARY TABLE` only affect this session.
+    if is_word(tokens, i + 1, &["PREPARE", "TEMPORARY"]) {
         return Vec::new();
     }
     let named = NAMED_OBJECTS
@@ -761,9 +878,13 @@ fn drop_risks(tokens: &[Token], i: usize, family: SqlFamily) -> Vec<Risk> {
     if names.is_empty() {
         return vec![(RiskKind::Drop, None)];
     }
+    // Only these are temporary with a `#`: a login may start with one and last.
+    let may_be_temporary = family == SqlFamily::TSql
+        && is_word(tokens, i + 1, &["TABLE", "PROCEDURE", "PROC", "INDEX"]);
     names
         .into_iter()
-        .map(|name| (RiskKind::Drop, Some(name)))
+        .filter(|dropped| !(may_be_temporary && is_temporary_name(tokens, dropped.owner)))
+        .map(|dropped| (RiskKind::Drop, Some(dropped.name)))
         .collect()
 }
 
@@ -806,15 +927,21 @@ fn is_alter_action(tokens: &[Token], i: usize) -> bool {
     )
 }
 
-fn dropped_names(tokens: &[Token], mut i: usize) -> Vec<String> {
+struct DroppedName {
+    name: String,
+    /// Index of the table after `ON`, or else of the name itself.
+    owner: usize,
+}
+
+fn dropped_names(tokens: &[Token], mut i: usize) -> Vec<DroppedName> {
     if is_word(tokens, i, &["CONCURRENTLY"]) {
         i += 1;
     }
     i = skip_if_exists(tokens, i);
-    let mut names = Vec::new();
+    let mut names: Vec<DroppedName> = Vec::new();
     loop {
         if let Some((name, after)) = read_name(tokens, i) {
-            names.push(name);
+            names.push(DroppedName { name, owner: i });
             i = after;
         } else {
             // MySQL accounts may be strings: `'al'@'%'`.
@@ -825,7 +952,12 @@ fn dropped_names(tokens: &[Token], mut i: usize) -> Vec<String> {
         }
         i = skip_parentheses(tokens, i);
         if is_word(tokens, i, &["ON"]) {
-            i = read_name(tokens, i + 1).map_or(i, |(_, after)| after);
+            if let Some((_, after)) = read_name(tokens, i + 1) {
+                if let Some(dropped) = names.last_mut() {
+                    dropped.owner = i + 1;
+                }
+                i = after;
+            }
         }
         if !is_symbol(tokens, i, ",") {
             return names;
@@ -1108,11 +1240,59 @@ mod tests {
     }
 
     #[test]
+    fn a_leading_comment_is_left_out_of_the_excerpt() {
+        let note = "é".repeat(3000);
+        let risks = PostgresSql.risks(&format!(
+            "/* {note} */ DELETE /* all */ FROM t;\n-- {note}\nDROP TABLE a"
+        ));
+        let sql: Vec<_> = risks.iter().map(|r| r.sql.as_str()).collect();
+        assert_eq!(sql, vec!["DELETE /* all */ FROM t", "DROP TABLE a"]);
+    }
+
+    #[test]
+    fn a_table_created_from_a_data_change_is_risky() {
+        assert_kinds(&[
+            (
+                "CREATE TABLE archive AS WITH moved AS (DELETE FROM events RETURNING *) SELECT * FROM moved",
+                &[DeleteAll],
+            ),
+            (
+                "CREATE TEMP TABLE IF NOT EXISTS a (b) WITH (fillfactor = 70) AS (WITH m AS (UPDATE t SET x = 1 RETURNING x) TABLE m) WITH DATA",
+                &[UpdateAll],
+            ),
+            (
+                "CREATE TABLE a AS WITH m AS (DELETE FROM t WHERE id = 1 RETURNING *) SELECT * FROM m",
+                &[],
+            ),
+            (
+                "CREATE TABLE a AS WITH m AS (DELETE FROM t RETURNING *) SELECT * FROM m WITH NO DATA",
+                &[],
+            ),
+            ("CREATE TABLE a AS SELECT 1", &[]),
+            ("CREATE TABLE a (b int GENERATED ALWAYS AS (c) STORED)", &[]),
+            (
+                "CREATE VIEW v AS WITH m AS (DELETE FROM t RETURNING *) SELECT * FROM m",
+                &[],
+            ),
+            (
+                "EXPLAIN CREATE TABLE a AS WITH m AS (DELETE FROM t RETURNING *) SELECT * FROM m",
+                &[],
+            ),
+            (
+                "EXPLAIN ANALYZE CREATE TABLE a AS WITH m AS (DELETE FROM t RETURNING *) SELECT * FROM m",
+                &[DeleteAll],
+            ),
+        ]);
+    }
+
+    #[test]
     fn malformed_input_never_panics() {
         let samples = [
             r#"WITH a(b) AS (DELETE FROM "é"."x" RETURNING *), c AS (SELECT E'\'😀') UPDATE t SET a = $q$ ; $q$ WHERE b = 'c' /* d */ -- e"#,
             "EXPLAIN (ANALYZE) DELETE FROM t; ALTER TABLE a.b ALTER COLUMN c SET DATA TYPE int, DROP d",
             "DROP TABLE IF EXISTS a.b, [c]]d], `e``f`(g) ON h; DROP USER 'i'@'j'",
+            "DELETE TOP (1) PERCENT x FROM #t AS x, a..b JOIN @c x; UPDATE TOP 5 x SET a = 1 FROM #t x",
+            "CREATE TABLE a (b) AS (WITH c AS (DELETE FROM d RETURNING *) TABLE c) WITH NO DATA",
             "/*!50000 DROP TABLE t */ GRANT DELETE ON x; CREATE OR ALTER PROCEDURE p",
             ")))(((;;;''\"\"$$",
         ];

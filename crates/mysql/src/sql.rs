@@ -398,7 +398,9 @@ mod tests {
     #[test]
     fn risks_read_mysql_drops_and_alters() {
         assert_eq!(risks("DROP TABLE `my``t`"), vec![dropped("my`t")]);
-        assert_eq!(risks("DROP TEMPORARY TABLE t"), vec![dropped("t")]);
+        assert_eq!(risks("DROP TEMPORARY TABLE IF EXISTS t, u"), vec![]);
+        assert_eq!(risks("DROP /*!40005 TEMPORARY */ TABLE t"), vec![]);
+        assert_eq!(risks("DROP TABLE temporary"), vec![dropped("temporary")]);
         assert_eq!(risks("DROP TABLE 2fa_codes"), vec![dropped("2fa_codes")]);
         assert_eq!(
             risks("DROP USER bob@localhost, 'al'@'%', eve"),
@@ -417,6 +419,24 @@ mod tests {
             );
         }
         assert_eq!(risks("ALTER TABLE t ALTER a DROP DEFAULT"), vec![]);
+    }
+
+    #[test]
+    fn a_leading_comment_is_left_out_of_the_excerpt() {
+        let note = "é".repeat(3000);
+        for (sql, expected) in [
+            (format!("# {note}\nDROP TABLE t"), "DROP TABLE t"),
+            (
+                format!("/* {note} */ DROP /* why */ TABLE t"),
+                "DROP /* why */ TABLE t",
+            ),
+            (
+                format!("/* {note} */ /*!50000 DROP TABLE t */"),
+                "/*!50000 DROP TABLE t */",
+            ),
+        ] {
+            assert_eq!(MySqlSql.risks(&sql)[0].sql, expected);
+        }
     }
 
     #[test]
