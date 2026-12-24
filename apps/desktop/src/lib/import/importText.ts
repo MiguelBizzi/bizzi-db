@@ -1,9 +1,16 @@
+import type { ImportFormat } from '@db/shared';
 import type { T } from '../../i18n';
 import type { FileError } from './importSession';
 import type { RowIssue } from './scanImport';
 
 export function issueMessage(issue: RowIssue['issue'], t: T): string {
   return typeof issue === 'string' ? t(`import.issues.${issue}`) : issue.message;
+}
+
+/** How the error list says where: JSON records can share a line, and most often have one each. */
+export function issuePlaces(format: ImportFormat, issues: RowIssue[]): { record: boolean; line: boolean } {
+  if (format === 'csv') return { record: false, line: true };
+  return { record: true, line: issues.some(({ row, line }) => line !== 1 && line !== row + 1) };
 }
 
 export function fileErrorMessage(error: FileError, t: T): string {

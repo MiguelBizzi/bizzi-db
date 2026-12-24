@@ -60,13 +60,24 @@ describe('PendingChangesDrawer', () => {
     expect(render('MongoDB', pending)).not.toContain('<table');
   });
 
-  test('a field a sampled document does not have is an empty cell, not NULL', () => {
+  test('a sample tells a missing field, NULL, DEFAULT and empty text apart', () => {
     const pending = emptyAndImport({ kind: 'documents', documents: ['{}'] });
     const [item] = pending['shop.users'].imports!;
     item.columns = ['a', 'constructor'];
-    item.sample = [{ a: null }, {}];
-    const cells = [...render('MongoDB', pending).matchAll(/<td[^>]*>(.*?)<\/td>/g)].map(([, text]) => text);
-    expect(cells).toEqual(['NULL', '', '', '']);
+    item.sample = [{ a: null }, { a: '' }, { a: 'DEFAULT' }, { a: { default: true } }];
+    const cells = [...render('MongoDB', pending).matchAll(/<td[^>]*>(.*?)<\/td>/g)].map(([, cell]) => cell);
+    const values = cells.filter((_, i) => i % 2 === 0);
+    expect(new Set([...values, cells[1]]).size).toBe(5);
+    expect(values[2]).toBe('DEFAULT');
+    expect(values[3]).toContain('italic');
+  });
+
+  test('a wide sample mounts only the columns near the viewport', () => {
+    const pending = emptyAndImport({ kind: 'documents', documents: ['{}'] });
+    const [item] = pending['shop.users'].imports!;
+    item.columns = Array.from({ length: 4000 }, (_, i) => `c${i}`);
+    item.sample = [Object.fromEntries(item.columns.map((column) => [column, 'x']))];
+    expect(render('MongoDB', pending).match(/<td/g)!.length).toBeLessThan(40);
   });
 
   test('an import beside a staged empty waits for Approve all', () => {

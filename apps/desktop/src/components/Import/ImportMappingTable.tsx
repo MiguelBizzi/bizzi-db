@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useId, useMemo } from 'react';
 import { useI18n } from '../../i18n';
 import type { TableSchema } from '../../types';
 import { insertValueTypes } from '../../lib/document/documentInsert';
@@ -51,10 +51,14 @@ export function ImportMappingTable({
     ],
     [t]
   );
+  const twiceNote = useId();
   const usedTwice = useMemo(() => repeated(state.mapping), [state.mapping]);
 
   return (
     <div role="table" aria-label={t('import.mapping.title')} aria-rowcount={columns.length + 1} className="rounded-xl border border-border overflow-hidden">
+      <span id={twiceNote} hidden>
+        {t('import.mapping.usedTwice')}
+      </span>
       <div role="row" className={`${ROW} py-1.5 bg-background/60 border-b border-border text-[0.625rem] font-bold text-muted-foreground font-label`}>
         <span role="columnheader">{t('import.mapping.fileColumn')}</span>
         <span role="columnheader">{t('import.mapping.firstValue')}</span>
@@ -77,23 +81,25 @@ export function ImportMappingTable({
           const source = start + i;
           const name = cutText(column);
           const field = state.fields[source];
+          const isRepeated = usedTwice.has(state.mapping[source] ?? SKIP);
           return (
             <div role="row" aria-rowindex={source + 2} key={source} className={ROW} style={{ height: `${ROW_REM}rem` }}>
               <span role="cell" title={name} className="truncate font-mono text-data-sm text-foreground">
                 {name}
               </span>
               <FirstValue cell={cells ? fileCell(cells[source]) : undefined} />
-              <div role="cell" className="min-w-0">
+              <div role="cell" className="min-w-0" title={isRepeated ? t('import.mapping.usedTwice') : undefined}>
                 {table ? (
                   <Select
                     size="sm"
                     longList
                     searchable={columnOptions.length > WINDOWED_FROM / 4}
                     aria-label={t('import.mapping.columnFor', { name })}
+                    aria-describedby={isRepeated ? twiceNote : undefined}
                     value={state.mapping[source] ?? SKIP}
                     options={columnOptions}
                     onChange={(value) => session.setMapping(source, value === SKIP ? null : value)}
-                    className={usedTwice.has(state.mapping[source] ?? SKIP) ? 'rounded-lg ring-1 ring-rose-500/60' : ''}
+                    className={isRepeated ? 'rounded-lg ring-1 ring-rose-500/60' : ''}
                   />
                 ) : field ? (
                   <FieldControls

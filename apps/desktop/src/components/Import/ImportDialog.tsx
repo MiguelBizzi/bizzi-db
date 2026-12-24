@@ -1,11 +1,12 @@
 import { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { useIsPresent } from 'motion/react';
 import { AlertTriangle, FileInput, Loader2, X } from 'lucide-react';
-import type { ImportEncoding, ImportFileInfo } from '@db/shared';
+import type { ImportEncoding, ImportFileInfo, ImportFormat } from '@db/shared';
 import { useI18n } from '../../i18n';
 import type { DatabaseDialect, Environment, PendingImport } from '../../types';
 import { useMenuModalGate } from '../../lib/commands/useMenuModalGate';
 import { keepTabInside } from '../../lib/focusTrap';
+import { ARMED_MS, confirmStep, isArmed, type Armed } from '../../lib/import/confirmImport';
 import { importIo } from '../../lib/import/importIo';
 import {
   createImportSession,
@@ -20,7 +21,7 @@ import {
   stageState,
   type ImportTarget,
 } from '../../lib/import/importTarget';
-import { fileErrorMessage, issueMessage } from '../../lib/import/importText';
+import { fileErrorMessage, issueMessage, issuePlaces } from '../../lib/import/importText';
 import { unfilledRequired } from '../../lib/import/mapping';
 import { cutText, previewRows } from '../../lib/import/previewRows';
 import type { RowIssue, ScanResult } from '../../lib/import/scanImport';
@@ -34,8 +35,6 @@ import { Select, type SelectOption } from '../ui/Select';
 import { ImportMappingTable } from './ImportMappingTable';
 import { ImportPreview } from './ImportPreview';
 
-/** How long a production import waits for its second click, as in Pending Changes. */
-const ARMED_MS = 4000;
 const MAX_NAMES = 5;
 const MAX_DUPLICATES = 3;
 const NO_ISSUES: RowIssue[] = [];
@@ -104,7 +103,9 @@ export function ImportPanel({
   const panel = useRef<HTMLDivElement>(null);
   const firstControl = useRef<HTMLButtonElement>(null);
   const submitted = useRef(false);
-  const [armedFor, setArmedFor] = useState<ScanResult | null>(null);
+  const heldEnter = useRef(false);
+  const isPresent = useIsPresent();
+  const [armedFor, setArmedFor] = useState<Armed | null>(null);
   useMenuModalGate('import', true);
 
   useEffect(() => firstControl.current?.focus(), []);
@@ -129,8 +130,8 @@ export function ImportPanel({
   const problems = session.problems();
   const hasProblem = problems.mapping.length > 0 || problems.field !== null;
   const stage = stageState(scan, problems.mapping, state.skipErrors);
-  // Tied to the checked rows, so a change made after the first click needs both clicks again.
-  const armed = armedFor !== null && armedFor === scan && stage.ready;
+  const production = needsProductionConfirm(environment);
+  const armed = stage.ready && isArmed(armedFor, scan, performance.now());
   const needsMapping = summary !== null && (target.kind === 'table' || summary.format === 'csv');
 
   const { firstRows, emptyAsNull, mapping, fields } = state;
@@ -150,12 +151,20 @@ export function ImportPanel({
   );
 
   const review = () => {
-    if (submitted.current || !stage.ready || blocked) return;
-    if (needsProductionConfirm(environment) && !armed) {
-      setArmedFor(scan);
-      return;
-    }
-    const item = pendingImportOf(session);
+    const now = performance.now();
+    const step = confirmStep({
+      scan,
+      ready: stage.ready,
+      blocked: blocked !== null,
+      production,
+      armed: armedFor,
+      now,
+      submitted: submitted.current,
+      leaving: !isPresent,
+      repeated: heldEnter.current,
+    });
+    if (step === 'arm' && scan) setArmedFor({ scan, until: now + ARMED_MS });
+    const item = step === 'stage' ? pendingImportOf(session) : null;
     if (!item) return;
     submitted.current = true;
     submitted.current = onStage(item);
@@ -206,7 +215,7 @@ export function ImportPanel({
             </button>
           </div>
 
-          {needsProductionConfirm(environment) && <Warning>{t('import.production')}</Warning>}
+          {production && <Warning>{t('import.production')}</Warning>}
           {blocked && <Warning>{blocked}</Warning>}
 
           <FileOptionsRow state={state} session={session} target={target} />
@@ -232,11 +241,11 @@ export function ImportPanel({
           {preview && preview.rows.length > 0 && (
             <section className="space-y-2">
               <SectionTitle>{t('import.preview.title')}</SectionTitle>
-              <ImportPreview data={preview} />
+              <ImportPreview data={preview} format={summary?.format ?? 'csv'} />
             </section>
           )}
 
-          {scan && scan.issues.length > 0 && <ImportErrors scan={scan} />}
+          {scan && summary && scan.issues.length > 0 && <ImportErrors scan={scan} format={summary.format} />}
           {state.scanError && <Problem message={state.scanError} />}
         </div>
 
@@ -261,9 +270,11 @@ export function ImportPanel({
               disabled={!stage.ready || blocked !== null}
               title={blocked ?? undefined}
               onClick={review}
+              onPointerDown={() => {
+                heldEnter.current = false;
+              }}
               onKeyDown={(event) => {
-                // A held Enter clicks again and again, which would confirm on its own.
-                if (event.repeat) event.preventDefault();
+                heldEnter.current = event.key === 'Enter' && event.repeat;
               }}
               className={`pressable px-4 py-1.5 rounded-lg text-xs font-semibold shadow-md transition-colors disabled:opacity-50 ${
                 armed
@@ -323,11 +334,8 @@ function FileOptionsRow({
   target: ImportTarget;
 }) {
   const { t } = useI18n();
-  const { summary, error, options } = state;
-  // No option helps a file that was not read at all, and the format is unknown until it is.
-  if (!summary && (!error || !('code' in error) || error.code === 'tooLarge' || error.code === 'unreadable')) {
-    return null;
-  }
+  const { summary, options } = state;
+  if (!state.offersOptions) return null;
   const isCsv = summary ? summary.format === 'csv' : !/\.(json|jsonl|ndjson)$/i.test(state.file.name);
   const detected = t('import.options.detected');
   return (
@@ -423,8 +431,9 @@ function UnfilledColumns({ names }: { names: string[] }) {
   );
 }
 
-function ImportErrors({ scan }: { scan: ScanResult }) {
+function ImportErrors({ scan, format: fileFormat }: { scan: ScanResult; format: ImportFormat }) {
   const { t, format } = useI18n();
+  const places = issuePlaces(fileFormat, scan.issues);
   const heading = 'sticky top-0 bg-popover border-b border-border px-2 py-1 font-semibold';
   return (
     <section className="space-y-2">
@@ -438,16 +447,18 @@ function ImportErrors({ scan }: { scan: ScanResult }) {
         <table className="w-full border-separate border-spacing-0 text-left text-[0.6875rem]">
           <thead>
             <tr className="text-muted-foreground font-label">
-              <th scope="col" className={heading}>{t('import.errors.line')}</th>
+              {places.record && <th scope="col" className={heading}>{t('import.errors.record')}</th>}
+              {places.line && <th scope="col" className={heading}>{t('import.errors.line')}</th>}
               <th scope="col" className={heading}>{t('import.errors.column')}</th>
               <th scope="col" className={heading}>{t('import.errors.value')}</th>
               <th scope="col" className={heading}>{t('import.errors.problem')}</th>
             </tr>
           </thead>
           <tbody>
-            {scan.issues.map(({ line, column, value, issue }, index) => (
+            {scan.issues.map(({ row, line, column, value, issue }, index) => (
               <tr key={index} className="align-top">
-                <td className="px-2 py-1 font-mono text-muted-foreground">{line}</td>
+                {places.record && <td className="px-2 py-1 font-mono text-muted-foreground">{row + 1}</td>}
+                {places.line && <td className="px-2 py-1 font-mono text-muted-foreground">{line}</td>}
                 <td className="px-2 py-1 font-mono max-w-40 truncate" title={column && cutText(column)}>
                   {column && cutText(column)}
                 </td>

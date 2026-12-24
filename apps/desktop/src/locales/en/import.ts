@@ -51,6 +51,7 @@ export const dataImport = {
   },
   errors: {
     title: 'Errors',
+    record: 'Record',
     line: 'Line',
     column: 'Column',
     value: 'Value',

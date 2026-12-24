@@ -291,13 +291,16 @@ export type ImportPayload =
   /** `idPrefix` is an ObjectId without its counter, for the documents that have no `_id`. */
   | { kind: 'documents'; documents: string[]; idPrefix?: string };
 
+/** `null` is NULL; `default` is the DEFAULT keyword, not a text that reads like it. */
+export type ImportSampleValue = string | null | { default: true };
+
 /** A checked file waiting in Pending Changes. `payload` holds every row; `sample` only the first ones. */
 export interface PendingImport {
   id: string;
   fileName: string;
   rowCount: number;
   columns: string[];
-  sample: Record<string, string | null>[];
+  sample: Record<string, ImportSampleValue>[];
   payload: ImportPayload;
 }
 

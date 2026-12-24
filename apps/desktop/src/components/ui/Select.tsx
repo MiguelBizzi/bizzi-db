@@ -51,6 +51,7 @@ interface SelectProps<T extends string> {
   onChange: (value: T) => void;
   id?: string;
   'aria-label'?: string;
+  'aria-describedby'?: string;
   size?: 'sm' | 'md';
   placement?: 'top' | 'bottom';
   className?: string;
@@ -74,6 +75,7 @@ export function Select<T extends string>({
   onChange,
   id,
   'aria-label': ariaLabel,
+  'aria-describedby': describedBy,
   size = 'md',
   placement = 'bottom',
   className,
@@ -253,6 +255,7 @@ export function Select<T extends string>({
         id={id}
         type="button"
         aria-label={ariaLabel}
+        aria-describedby={describedBy}
         aria-haspopup="listbox"
         aria-expanded={open}
         aria-controls={listId}

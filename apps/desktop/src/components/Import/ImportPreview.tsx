@@ -1,11 +1,8 @@
+import type { ImportFormat } from '@db/shared';
 import { useI18n } from '../../i18n';
 import { issueMessage } from '../../lib/import/importText';
-import type { ImportPreviewData, PreviewCell } from '../../lib/import/previewRows';
-import { useScrollWindow } from './useScrollWindow';
-
-const COLUMN_REM = 10;
-/** The widest the dialog gets. */
-const VIEW_REM = 56;
+import { cutText, type ImportPreviewData, type PreviewCell } from '../../lib/import/previewRows';
+import { COLUMN_WIDTH, useColumnWindow } from './useColumnWindow';
 
 const EMPTY_TEXT = "''";
 
@@ -26,15 +23,10 @@ export function PreviewValue({ cell }: { cell: PreviewCell }) {
   }
 }
 
-export function ImportPreview({ data }: { data: ImportPreviewData }) {
+export function ImportPreview({ data, format }: { data: ImportPreviewData; format: ImportFormat }) {
   const { t } = useI18n();
   const { columns, rows } = data;
-  const { start, end, onScroll } = useScrollWindow('x', COLUMN_REM, VIEW_REM, columns.length);
-  const width = { width: `${COLUMN_REM}rem`, minWidth: `${COLUMN_REM}rem`, maxWidth: `${COLUMN_REM}rem` };
-  const before = start > 0 && <td aria-hidden style={{ minWidth: `${start * COLUMN_REM}rem` }} />;
-  const after = end < columns.length && (
-    <td aria-hidden style={{ minWidth: `${(columns.length - end) * COLUMN_REM}rem` }} />
-  );
+  const { start, end, onScroll, before, after } = useColumnWindow(columns.length);
 
   return (
     <div
@@ -48,18 +40,18 @@ export function ImportPreview({ data }: { data: ImportPreviewData }) {
         <thead>
           <tr className="text-muted-foreground">
             <th scope="col" className="sticky left-0 top-0 z-20 bg-popover border-b border-r border-border px-2 py-1 font-label">
-              {t('import.preview.line')}
+              {t(format === 'json' ? 'import.errors.record' : 'import.preview.line')}
             </th>
             {before}
             {columns.slice(start, end).map((column, i) => (
               <th
                 key={start + i}
                 scope="col"
-                title={column}
-                style={width}
+                title={cutText(column)}
+                style={COLUMN_WIDTH}
                 className="sticky top-0 z-10 truncate bg-popover border-b border-border px-2 py-1 font-semibold"
               >
-                {column}
+                {cutText(column)}
               </th>
             ))}
             {after}
@@ -69,7 +61,7 @@ export function ImportPreview({ data }: { data: ImportPreviewData }) {
           {rows.map((row) => {
             const problem = row.issues.map((issue) => issueMessage(issue, t)).join('\n');
             return (
-              <tr key={row.line}>
+              <tr key={row.row}>
                 <th
                   scope="row"
                   title={problem || undefined}
@@ -77,7 +69,7 @@ export function ImportPreview({ data }: { data: ImportPreviewData }) {
                     problem ? 'text-rose-400' : 'text-muted-foreground'
                   }`}
                 >
-                  {row.line}
+                  {format === 'json' ? row.row + 1 : row.line}
                 </th>
                 {before}
                 {row.cells.slice(start, end).map((cell, i) => {
@@ -86,7 +78,7 @@ export function ImportPreview({ data }: { data: ImportPreviewData }) {
                     <td
                       key={start + i}
                       title={message ?? (cell.kind === 'value' ? cell.text : undefined)}
-                      style={width}
+                      style={COLUMN_WIDTH}
                       className={`truncate border-b border-border/50 px-2 py-1 ${
                         message ? 'bg-rose-500/15 text-rose-300' : 'text-foreground'
                       }`}

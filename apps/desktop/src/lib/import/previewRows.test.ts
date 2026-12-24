@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import type { ImportCell, ImportRow } from '@db/shared';
 import { tEn } from '../../i18n';
 import type { ColumnDefinition, DatabaseDialect } from '../../types';
-import { previewRows } from './previewRows';
+import { previewRows, sampleCell } from './previewRows';
 import type { RowIssue, ScanTarget } from './scanImport';
 
 const row = (line: number, cells: ImportCell[], extra: Partial<ImportRow> = {}): ImportRow => ({
@@ -94,7 +94,7 @@ describe('previewRows', () => {
       row(1, [null, { missing: true }], { raw: '{\n"a": null\n}' }),
       row(4, [{ number: '1' }, { json: '{}' }], { raw: '{"a":1,"b":{}}' }),
     ];
-    const issues: RowIssue[] = [{ line: 2, issue: { message: 'refused' } }];
+    const issues: RowIssue[] = [{ row: 0, line: 2, issue: { message: 'refused' } }];
     const result = preview(rows, ['a', 'b'], { kind: 'jsonDocuments' }, issues);
     expect(result.rows[0].cells.map(({ kind }) => kind)).toEqual(['null', 'missing']);
     expect(result.rows[0].issues).toEqual([{ message: 'refused' }]);
@@ -104,8 +104,32 @@ describe('previewRows', () => {
 
   test('a refused document built from CSV marks the cell the server named', () => {
     const target: ScanTarget = { kind: 'csvDocuments', fields: [{ source: 0, path: 'a', type: 'ejson' }] };
-    const issues: RowIssue[] = [{ line: 2, column: 'x', value: '{"$oid":1}', issue: { message: 'refused' } }];
+    const issues: RowIssue[] = [{ row: 0, line: 2, column: 'x', value: '{"$oid":1}', issue: { message: 'refused' } }];
     const [result] = preview([row(2, ['{"$oid":1}'])], ['x'], target, issues).rows;
     expect(result.cells[0].issue).toEqual({ message: 'refused' });
   });
+
+  test('records on one line keep their own problems', () => {
+    const documents = [1, 2, 3].map((n) => row(1, [{ number: String(n) }], { raw: `{"a":${n}}` }));
+    const refused: RowIssue[] = [{ row: 1, line: 1, issue: { message: 'refused' } }];
+    const collection = preview(documents, ['a'], { kind: 'jsonDocuments' }, refused);
+    expect(collection.rows.map(({ issues }) => issues.length)).toEqual([0, 1, 0]);
+
+    const cells = ['1', 'x', '3'].map((text) => row(1, [text]));
+    const found: RowIssue[] = [{ row: 1, line: 1, column: 'id', value: 'x', issue: 'wholeNumber' }];
+    const table = preview(cells, ['id'], sql(columns, ['id']), found);
+    expect(table.rows.map(({ cells: [cell] }) => cell.issue)).toEqual([undefined, 'wholeNumber', undefined]);
+  });
+});
+
+test('a staged sample tells keywords from the same text', () => {
+  const sample = { a: null, b: '', c: 'DEFAULT', d: { default: true as const } };
+  const kinds = ['a', 'b', 'c', 'd', 'constructor'].map((column) => sampleCell(sample, column));
+  expect(kinds).toEqual([
+    { kind: 'null', text: 'NULL' },
+    { kind: 'value', text: '' },
+    { kind: 'value', text: 'DEFAULT' },
+    { kind: 'default', text: 'DEFAULT' },
+    { kind: 'missing', text: '' },
+  ]);
 });

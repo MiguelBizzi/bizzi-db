@@ -155,6 +155,22 @@ describe('opening a file', () => {
     expect(pages).toEqual([]);
   });
 
+  test('options that may fix a refused file stay while it is read again', async () => {
+    const { session, parses } = setup();
+    session.start();
+    expect(session.state().offersOptions).toBe(false);
+    parses[0].resolve({ error: { code: 'unclosedQuote', line: 7 } });
+    await settle();
+    expect(session.state().offersOptions).toBe(true);
+    session.setOptions({ encoding: 'utf-16le' });
+    expect(session.state()).toMatchObject({ phase: 'reading', offersOptions: true });
+    const large = setup();
+    large.session.start();
+    large.parses[0].resolve({ error: { code: 'tooLarge' } });
+    await settle();
+    expect(large.session.state().offersOptions).toBe(false);
+  });
+
   test('a call that fails is an error too', async () => {
     const { session, parses } = setup();
     session.start();
@@ -304,7 +320,7 @@ describe('checking the rows', () => {
 
 describe('a collection', () => {
   test('a CSV file gets fields, typed as the collection already holds them', async () => {
-    const { session } = await opened(COLLECTION, { columns: ['zip', 'name'] }, {
+    const { session, fire } = await opened(COLLECTION, { columns: ['zip', 'name'] }, {
       knownFields: async () => [{ name: 'zip', type: 'string' }],
     });
     expect(session.state().fields).toEqual([
@@ -312,7 +328,54 @@ describe('a collection', () => {
       { source: 1, path: 'name', type: 'auto', included: true },
     ]);
     expect(session.target()).toMatchObject({ kind: 'csvDocuments' });
+    await fire();
     expect(session.state().scan).toMatchObject({ rowCount: 2, errorRows: 0 });
+  });
+
+  test('a slow sample holds nothing back, and its types restart the check', async () => {
+    const known = deferred<ColumnDefinition[]>();
+    const { session, fire, hasTimer } = await opened(COLLECTION, { columns: ['zip', 'name'] }, {
+      knownFields: () => known.promise,
+    });
+    expect(session.state()).toMatchObject({ phase: 'ready', scan: { rowCount: 2 } });
+    expect(session.state().fields[0].type).toBe('auto');
+    known.resolve([{ name: 'zip', type: 'string' }]);
+    await settle();
+    expect(session.state()).toMatchObject({ scan: null, fields: [{ type: 'string' }, { type: 'auto' }] });
+    expect(pendingImportOf(session)).toBeNull();
+    expect(hasTimer()).toBe(true);
+    await fire();
+    expect(pendingImportOf(session)?.sample[0]).toEqual({ zip: '1', name: 'Ada' });
+  });
+
+  test('a late sample leaves fields the user edited, and a check it does not change', async () => {
+    const known = deferred<ColumnDefinition[]>();
+    const io = { knownFields: () => known.promise };
+    const edited = await opened(COLLECTION, {}, io);
+    edited.session.setField(1, { path: 'full' });
+    const same = await opened(COLLECTION, { columns: ['other'] }, {
+      ...io,
+      rows: async () => ROWS.map((each) => ({ ...each, cells: ['a'] })),
+    });
+    const { scan } = same.session.state();
+    expect(scan).not.toBeNull();
+    known.resolve([{ name: 'id', type: 'string' }]);
+    await settle();
+    expect(edited.session.state().fields.map(({ type }) => type)).toEqual(['auto', 'auto']);
+    expect(same.session.state().scan).toBe(scan);
+  });
+
+  test('a sample that arrives while the file is read again waits for it', async () => {
+    const known = deferred<ColumnDefinition[]>();
+    const { session, parses, hasTimer } = await opened(COLLECTION, {}, { knownFields: () => known.promise });
+    session.setOptions({ delimiter: ';' });
+    known.resolve([{ name: 'id', type: 'string' }]);
+    await settle();
+    expect(session.state().phase).toBe('reading');
+    expect(hasTimer()).toBe(false);
+    parses[1].resolve({ summary: summary({ delimiter: ';' }) });
+    await settle();
+    expect(session.state()).toMatchObject({ phase: 'ready', scan: { rowCount: 2 }, fields: [{ type: 'string' }, {}] });
   });
 
   test('fields are guessed when the collection cannot be sampled', async () => {
@@ -450,5 +513,13 @@ describe('pendingImportOf', () => {
     expect(pendingImportOf(session)).toBeNull();
     const again = await opened(COLLECTION);
     expect(pendingImportOf(again.session)?.columns).toEqual(['id', 'name']);
+  });
+
+  test('a closed dialog stages nothing', async () => {
+    const { session } = await opened();
+    expect(pendingImportOf(session)).not.toBeNull();
+    session.stop();
+    await settle();
+    expect(pendingImportOf(session)).toBeNull();
   });
 });

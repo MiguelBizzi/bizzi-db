@@ -25,6 +25,9 @@ import {
 import type { DatabaseDialect, PendingImport, PendingModifications, TableSchema } from '../../types';
 import { useI18n, type T } from '../../i18n';
 import { dialectModule, engineMeta } from '@db/database';
+import { cutText, sampleCell } from '../../lib/import/previewRows';
+import { PreviewValue } from '../Import/ImportPreview';
+import { COLUMN_WIDTH, useColumnWindow } from '../Import/useColumnWindow';
 import {
   PendingChangeRef,
   TablePendingBundle,
@@ -47,6 +50,8 @@ import {
   schemaChangeScript,
   type StagedSchemaChange,
 } from '../../lib/schemaQueue';
+
+const DOUBLE_CLICK_MS = 500;
 
 type ReviewMode = 'visual' | 'query';
 
@@ -104,6 +109,7 @@ const PendingChangesDrawerBody: React.FC<PendingChangesDrawerProps> = ({
   // The body mounts afresh on every opening (OverlayPresence), so this reads the request once.
   const [initialArmed] = useState(() => armedKeyForConfirm(initialConfirm));
   const [armed, setArmed] = useState<string | null>(initialArmed);
+  const [openedAt] = useState(() => performance.now());
 
   const bundles = useMemo(
     () => flattenPending(pendingByTable, tables, dialect ? dialectModule(dialect)?.defaultSchema : undefined),
@@ -162,7 +168,12 @@ const PendingChangesDrawerBody: React.FC<PendingChangesDrawerProps> = ({
   };
 
   return (
-    <Drawer onScrimClick={onClose}>
+    <Drawer
+      onScrimClick={() => {
+        // The second click of a double click that staged an import lands here, and must not close this.
+        if (performance.now() - openedAt > DOUBLE_CLICK_MS) onClose();
+      }}
+    >
       <DrawerPanel className="fixed inset-y-0 right-0 z-50 w-full max-w-xl bg-popover border-l border-border shadow-2xl flex flex-col font-sans select-none text-popover-foreground">
         <header className="px-4 py-3 border-b border-border bg-background/60 flex items-center justify-between gap-3 shrink-0">
           <div className="flex items-center gap-2 min-w-0">
@@ -765,28 +776,39 @@ function InsertVisual({
 }
 
 function ImportVisual({ item }: { item: PendingImport }) {
+  const { start, end, onScroll, windowed, before, after } = useColumnWindow(item.columns.length);
   // The sampled documents were inserted before the import failed.
   if (item.sample.length === 0) return null;
+  const columns = item.columns.slice(start, end);
+  const width = windowed ? COLUMN_WIDTH : undefined;
   return (
-    <div className="overflow-x-auto">
+    <div className="overflow-x-auto" onScroll={onScroll}>
       <table className="font-mono text-data-sm">
         <thead>
           <tr>
-            {item.columns.map((column) => (
-              <th key={column} className="pr-3 text-left font-normal text-muted-foreground whitespace-nowrap">
-                {column}
+            {before}
+            {columns.map((column) => (
+              <th
+                key={column}
+                style={width}
+                className="pr-3 text-left font-normal text-muted-foreground whitespace-nowrap truncate"
+              >
+                {cutText(column)}
               </th>
             ))}
+            {after}
           </tr>
         </thead>
         <tbody>
           {item.sample.map((row, index) => (
             <tr key={index}>
-              {item.columns.map((column) => (
-                <td key={column} className="pr-3 text-emerald-300 whitespace-nowrap">
-                  {Object.hasOwn(row, column) && formatCellValue(row[column])}
+              {before}
+              {columns.map((column) => (
+                <td key={column} style={width} className="pr-3 max-w-80 text-emerald-300 whitespace-nowrap truncate">
+                  <PreviewValue cell={sampleCell(row, column)} />
                 </td>
               ))}
+              {after}
             </tr>
           ))}
         </tbody>

@@ -49,6 +49,8 @@ export interface ImportState {
   /** Set while `phase` is `failed`. */
   error: FileError | null;
   options: FileOptions;
+  /** Another encoding or delimiter can still help. Stays on while the file is read again. */
+  offersOptions: boolean;
   emptyAsNull: boolean;
   /** From the last parse that worked, so it can be older than `options`. */
   summary: ImportSummary | null;
@@ -83,6 +85,7 @@ function openedState(file: ImportFileInfo): ImportState {
     phase: 'reading',
     error: null,
     options: DETECT,
+    offersOptions: false,
     emptyAsNull: true,
     summary: null,
     firstRows: [],
@@ -140,7 +143,10 @@ export function createImportSession({ file, target, dialect }: ImportSessionInpu
   let latestParse = 0;
   let running: AbortController | null = null;
   let cancelTimer: (() => void) | null = null;
-  let known: Promise<ColumnDefinition[]> | null = null;
+  /** `null` until the sample arrives; empty when it failed, which leaves every field on `auto`. */
+  let known: ColumnDefinition[] | null = null;
+  let samplingFields = false;
+  let fieldsEdited = false;
 
   const update = (part: Partial<ImportState>) => {
     state = { ...state, ...part };
@@ -219,14 +225,24 @@ export function createImportSession({ file, target, dialect }: ImportSessionInpu
     }
   };
 
-  /** Without the sample every field is typed by how its values are written. */
-  const knownFields = () => (known ??= io.knownFields().catch(() => []));
+  const fieldsFor = (columns: string[]): FieldChoice[] =>
+    defaultFields(columns, known ?? []).map((field) => ({ ...field, included: true }));
 
-  const columnsFor = async ({ columns, format }: ImportSummary): Promise<Pick<ImportState, 'mapping' | 'fields'>> => {
+  /** The file does not wait for the collection's types: they are applied when they arrive. */
+  const sampleFields = async () => {
+    if (samplingFields) return;
+    samplingFields = true;
+    known = await io.knownFields().catch(() => []);
+    if (closed || fieldsEdited || !state.summary || state.fields.length === 0) return;
+    const fields = fieldsFor(state.summary.columns);
+    if (fields.some(({ type }, i) => type !== state.fields[i].type)) change({ fields });
+  };
+
+  const columnsFor = ({ columns, format }: ImportSummary): Pick<ImportState, 'mapping' | 'fields'> => {
     if (target.kind === 'table') return { mapping: autoMap(columns, target.table), fields: [] };
     if (format === 'json') return { mapping: [], fields: [] };
-    const fields = defaultFields(columns, await knownFields());
-    return { mapping: [], fields: fields.map((field) => ({ ...field, included: true })) };
+    fieldsEdited = false;
+    return { mapping: [], fields: fieldsFor(columns) };
   };
 
   const load = async () => {
@@ -236,7 +252,10 @@ export function createImportSession({ file, target, dialect }: ImportSessionInpu
     update({ ...UNCHECKED, phase: 'reading', error: null, firstRows: [] });
     const { options } = state;
     const { id } = state.file;
-    const fail = (error: FileError) => update({ phase: 'failed', error });
+    const fail = (error: FileError) => {
+      const fixable = 'code' in error && error.code !== 'tooLarge' && error.code !== 'unreadable';
+      update({ phase: 'failed', error, offersOptions: state.offersOptions || fixable });
+    };
     try {
       const { summary, error } = await io.parse(id, { format: null, ...options });
       if (isStale()) return;
@@ -246,16 +265,15 @@ export function createImportSession({ file, target, dialect }: ImportSessionInpu
       }
       const previous = state.summary;
       const kept = previous?.format === summary.format && sameColumns(summary.columns, previous.columns);
-      const [firstRows, columns] = await Promise.all([
-        io.rows(id, 0, SAMPLE_ROWS),
-        kept ? null : columnsFor(summary),
-      ]);
+      if (target.kind === 'collection' && summary.format === 'csv') void sampleFields();
+      const firstRows = await io.rows(id, 0, SAMPLE_ROWS);
       if (isStale()) return;
       update({
         phase: 'ready',
+        offersOptions: true,
         summary,
         firstRows,
-        ...columns,
+        ...(!kept && columnsFor(summary)),
         ...(!previous && { emptyAsNull: summary.format === 'csv' }),
       });
       if (canScan()) void scan();
@@ -273,6 +291,7 @@ export function createImportSession({ file, target, dialect }: ImportSessionInpu
 
   return {
     state: () => state,
+    isClosed: () => closed,
     subscribe(listener: () => void) {
       listeners.add(listener);
       return () => void listeners.delete(listener);
@@ -311,16 +330,18 @@ export function createImportSession({ file, target, dialect }: ImportSessionInpu
     setEmptyAsNull: (emptyAsNull: boolean) => change({ emptyAsNull }),
     setMapping: (source: number, column: string | null) =>
       change({ mapping: state.mapping.map((current, i) => (i === source ? column : current)) }),
-    setField: (source: number, part: Partial<Pick<FieldChoice, 'path' | 'type' | 'included'>>) =>
-      change({ fields: state.fields.map((field) => (field.source === source ? { ...field, ...part } : field)) }),
+    setField(source: number, part: Partial<Pick<FieldChoice, 'path' | 'type' | 'included'>>) {
+      fieldsEdited = true;
+      change({ fields: state.fields.map((field) => (field.source === source ? { ...field, ...part } : field)) });
+    },
     setSkipErrors: (skipErrors: boolean) => update({ skipErrors }),
   };
 }
 
-/** What a confirmed import stages, or `null` before the rows are checked. */
-export function pendingImportOf(session: Pick<ImportSession, 'state' | 'target'>): PendingImport | null {
+/** What a confirmed import stages, or `null` before the rows are checked and once the dialog closed. */
+export function pendingImportOf(session: Pick<ImportSession, 'state' | 'target' | 'isClosed'>): PendingImport | null {
   const { scan, summary, file } = session.state();
-  if (!scan || !summary) return null;
+  if (!scan || !summary || session.isClosed()) return null;
   const target = session.target();
   const columns =
     target.kind === 'sql'

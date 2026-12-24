@@ -176,4 +176,33 @@ describe('the import dialog', () => {
     expect(html).not.toContain('<img');
     expect(html).toContain('&lt;img src=x&gt;');
   });
+
+  test('records on one line are numbered, and only the bad one is marked', async () => {
+    const parsed: ImportParseResult = {
+      summary: { format: 'json', encoding: 'utf-8', delimiter: null, columns: ['id'], rowCount: 3, replacedCharacters: false },
+    };
+    const rows = ['1', 'x', '3'].map((id) => row(1, [id], { raw: `{"id":"${id}"}` }));
+    const html = render(await open(PEOPLE, parsed, rows), PEOPLE);
+    expect(html.match(/bg-rose-500\/15/g)).toHaveLength(1);
+    expect(html.match(/<th[^>]*scope="col"[^>]*>Record</g)).toHaveLength(2);
+    expect(html).not.toMatch(/>Line</);
+    expect(html).toContain('text-muted-foreground">2</td>');
+  });
+
+  test('a repeated column is explained on its pickers', async () => {
+    const session = await open(PEOPLE, csv(['id', 'name'], 1), [row(2, ['1', 'Ada'])]);
+    session.setMapping(1, 'id');
+    const html = render(session, PEOPLE);
+    expect(html.match(/title="Another file column goes into the same column"/g)).toHaveLength(2);
+    expect(html.match(/aria-describedby=/g)).toHaveLength(2);
+  });
+
+  test('a long key is cut in the headers', async () => {
+    const key = 'k'.repeat(5000);
+    const parsed = csv(['a'], 1);
+    const html = render(await open(USERS, { summary: { ...parsed.summary!, format: 'json', columns: [key] } }, [
+      row(1, ['x'], { raw: '{}' }),
+    ]), USERS);
+    expect(html).not.toContain('k'.repeat(300));
+  });
 });

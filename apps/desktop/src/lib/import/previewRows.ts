@@ -1,4 +1,4 @@
-import type { ImportRow } from '@db/shared';
+import type { ImportRow, ImportSampleValue } from '@db/shared';
 import type { T } from '../../i18n';
 import { formatCellValue } from '../pendingChanges';
 import type { InsertValue } from './convertCell';
@@ -16,6 +16,8 @@ export interface PreviewCell {
 }
 
 export interface PreviewRow {
+  /** From 0, in the file. */
+  row: number;
   line: number;
   /** Problems of the row that no cell shows. */
   issues: RowIssue['issue'][];
@@ -32,6 +34,7 @@ const NOTHING: ImportPreviewData = { columns: [], rows: [] };
 export const cutText = (text: string) => (text.length > MAX_TEXT ? `${text.slice(0, MAX_TEXT)}…` : text);
 
 const NULL_CELL: PreviewCell = { kind: 'null', text: 'NULL' };
+const DEFAULT_CELL: PreviewCell = { kind: 'default', text: 'DEFAULT' };
 const MISSING_CELL: PreviewCell = { kind: 'missing', text: '' };
 const valueCell = (text: string): PreviewCell => ({ kind: 'value', text: cutText(text) });
 
@@ -45,7 +48,7 @@ export function fileCell(cell: ImportRow['cells'][number] | undefined): PreviewC
 function insertedCell(value: InsertValue): PreviewCell {
   switch (value.k) {
     case 'default':
-      return { kind: 'default', text: 'DEFAULT' };
+      return DEFAULT_CELL;
     case 'null':
       return NULL_CELL;
     case 'bool':
@@ -58,9 +61,15 @@ function insertedCell(value: InsertValue): PreviewCell {
   }
 }
 
-const lastLine = ({ line, raw }: ImportRow) => line + (raw === undefined ? 0 : raw.split('\n').length - 1);
+/** A staged import's own copy of a value. */
+export function sampleCell(row: Record<string, ImportSampleValue>, column: string): PreviewCell {
+  if (!Object.hasOwn(row, column)) return MISSING_CELL;
+  const value = row[column];
+  if (value === null) return NULL_CELL;
+  return typeof value === 'object' ? DEFAULT_CELL : valueCell(value);
+}
 
-/** The first rows as they will be inserted. `checked` holds what the scan found, for problems only the server sees. */
+/** The file's first rows as they will be inserted. `checked` holds what the scan found, for documents the server refused. */
 export function previewRows(
   rows: ImportRow[],
   input: Pick<ScanInput, 'columns' | 'target' | 'emptyAsNull' | 'format'>,
@@ -75,9 +84,9 @@ export function previewRows(
     cellsOf: (row: ImportRow) => PreviewCell[]
   ): ImportPreviewData => ({
     columns: names,
-    rows: rows.map((row) => {
-      const end = lastLine(row);
-      const found = checked.filter(({ line }) => line >= row.line && line <= end);
+    rows: rows.map((row, index) => {
+      // A table's problems are all found again below; only a server sees some of a document's.
+      const found = target.kind === 'sql' ? [] : checked.filter((issue) => issue.row === index);
       const cells = cellsOf(row).map((cell, i): PreviewCell => {
         if (cell.issue) return cell;
         const issue = found.find(({ column }) => column === columns[sources[i]])?.issue;
@@ -85,6 +94,7 @@ export function previewRows(
       });
       const wholeRow = found.filter(({ column, issue }) => column === undefined && issue !== 'extraCells');
       return {
+        row: index,
         line: row.line,
         issues: [...(row.extraCells ? (['extraCells'] as const) : []), ...wholeRow.map(({ issue }) => issue)],
         cells,

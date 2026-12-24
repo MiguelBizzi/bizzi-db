@@ -192,14 +192,24 @@ describe('issues', () => {
 
   test('extra cells are an issue', async () => {
     const result = await scan([row(['1', 'x'], 7, { extraCells: true })], sql());
-    expect(result.issues).toEqual([{ line: 7, issue: 'extraCells' }]);
+    expect(result.issues).toEqual([{ row: 0, line: 7, issue: 'extraCells' }]);
     expect(result.errorRows).toBe(1);
+  });
+
+  test('issues count rows from the start of the file, across pages', async () => {
+    const rows = rowsOf(1002, (i) => [i === 1001 ? 'x' : '1', 'a']).map((each) => ({ ...each, line: 1 }));
+    expect((await scan(rows, sql(), { format: 'json' })).issues).toMatchObject([{ row: 1001, line: 1 }]);
+    const documents = Array.from({ length: 1002 }, (_, i) => row([{ missing: true }], 1, { raw: `{"a":${i}}` }));
+    const run = setup(documents, { kind: 'jsonDocuments' }, {
+      check: async (texts) => texts.map((text) => (text === '{"a":1001}' ? { message: 'bad', line: 1 } : null)),
+    });
+    expect((await run.result)!.issues).toMatchObject([{ row: 1001, line: 1 }]);
   });
 
   test('every issue names its line and the column of the file', async () => {
     const target: ScanTarget = { kind: 'sql', table: table(COLUMNS), dialect: 'PostgreSQL', mapping: [null, 'id'] };
     const result = await scan([row(['skipped', '1.5'], 9)], target, { columns: ['Note', 'Code'] });
-    expect(result.issues).toEqual([{ line: 9, column: 'Code', value: '1.5', issue: 'wholeNumber' }]);
+    expect(result.issues).toEqual([{ row: 0, line: 9, column: 'Code', value: '1.5', issue: 'wholeNumber' }]);
   });
 
   test('a value is cut to 80 characters without splitting one', async () => {
@@ -211,8 +221,8 @@ describe('issues', () => {
   test('a cell with no value has none in its issue', async () => {
     const result = await scan([row([{ missing: true }, 'x'], 2), row([null, 'x'], 3)], sql(), { format: 'json' });
     expect(result.issues).toEqual([
-      { line: 2, column: 'id', issue: 'required' },
-      { line: 3, column: 'id', issue: 'required' },
+      { row: 0, line: 2, column: 'id', issue: 'required' },
+      { row: 1, line: 3, column: 'id', issue: 'required' },
     ]);
   });
 });
@@ -235,7 +245,7 @@ describe('SQL', () => {
       { name: 'data', type: 'bytea' },
     ];
     const result = await scan([row([{ missing: true }, '', 'yes', '\\x41'], 2)], sql(columns));
-    expect(result.sample).toEqual([{ at: 'DEFAULT', note: null, flag: 'true', data: '\\x41' }]);
+    expect(result.sample).toEqual([{ at: { default: true }, note: null, flag: 'true', data: '\\x41' }]);
   });
 
   test('a blank identity cell is refused only where the engine takes no DEFAULT there', async () => {
@@ -263,7 +273,7 @@ describe('documents', () => {
     });
     const result = (await run.result)!;
     expect(result.payload).toEqual({ kind: 'documents', documents: [documents[0], documents[2]] });
-    expect(result.issues).toEqual([{ line: 2, value: documents[1], issue: { message: 'bad id' } }]);
+    expect(result.issues).toEqual([{ row: 1, line: 2, value: documents[1], issue: { message: 'bad id' } }]);
     expect(result.sample).toHaveLength(2);
   });
 
@@ -294,7 +304,7 @@ describe('documents', () => {
     });
     const result = (await run.result)!;
     expect(result.issues.map(({ line }) => line)).toEqual([2, 3, 5]);
-    expect(result.issues[1]).toEqual({ line: 3, column: 'a', value: '{"$oid": "zz"}', issue: { message: 'bad id' } });
+    expect(result.issues[1]).toEqual({ row: 1, line: 3, column: 'a', value: '{"$oid": "zz"}', issue: { message: 'bad id' } });
     expect(result).toMatchObject({ errorRows: 3, issueCount: 3, sample: [{ a: '{"b": 1}' }] });
     expect(documentsOf(result)).toEqual(['{\n  "a": {"b": 1}\n}']);
   });
@@ -312,7 +322,7 @@ describe('documents', () => {
     ];
     const result = await scan(rows, { kind: 'jsonDocuments' }, { check: async () => answers });
     expect(result.issues).toEqual(
-      [500, 503, 505].map((line, i) => ({ line, value: rows[i].raw, issue: { message: answers[i].message } }))
+      [500, 503, 505].map((line, i) => ({ row: i, line, value: rows[i].raw, issue: { message: answers[i].message } }))
     );
   });
 
@@ -335,14 +345,14 @@ describe('documents', () => {
       return result.issues[0];
     };
     const issue = { message: 'refused' };
-    expect(await at(3)).toEqual({ line: 40, column: 'Id', value: '{"b": 1}', issue });
-    for (const line of [5, 6, 7]) expect(await at(line)).toEqual({ line: 40, column: 'Tags', value: tags, issue });
-    for (const line of [1, 2, 4, 8, undefined]) expect(await at(line)).toEqual({ line: 40, issue });
+    expect(await at(3)).toEqual({ row: 0, line: 40, column: 'Id', value: '{"b": 1}', issue });
+    for (const line of [5, 6, 7]) expect(await at(line)).toEqual({ row: 0, line: 40, column: 'Tags', value: tags, issue });
+    for (const line of [1, 2, 4, 8, undefined]) expect(await at(line)).toEqual({ row: 0, line: 40, issue });
   });
 
   test('a number a double field would change is tooPrecise', async () => {
     const result = await scan([row(['9007199254740993'], 2)], csvFields('double'));
-    expect(result.issues).toEqual([{ line: 2, column: 'a', value: '9007199254740993', issue: 'tooPrecise' }]);
+    expect(result.issues).toEqual([{ row: 0, line: 2, column: 'a', value: '9007199254740993', issue: 'tooPrecise' }]);
   });
 
   test('a page with no valid document is not sent to the check', async () => {
@@ -401,8 +411,9 @@ describe('documents', () => {
     const result = await scan([row(['one', 'today'], 4)], { kind: 'csvDocuments', fields }, { columns: ['N', 'D'] });
     expect(result.errorRows).toBe(1);
     expect(result.issues).toEqual([
-      { line: 4, column: 'N', value: 'one', issue: { message: 'Int32 must be a whole number.' } },
+      { row: 0, line: 4, column: 'N', value: 'one', issue: { message: 'Int32 must be a whole number.' } },
       {
+        row: 0,
         line: 4,
         column: 'D',
         value: 'today',
