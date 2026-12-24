@@ -69,6 +69,10 @@ export function ColorField({ label, value, onChange, onReset }: ColorFieldProps)
             setDraft(null);
             change(event.target.value);
           }}
+          onKeyDown={(event) => {
+            // Settings ignores an Escape from here, as it may close the picker. The next one must reach it.
+            if (event.key === 'Escape') event.currentTarget.blur();
+          }}
           className={`h-7 w-9 shrink-0 cursor-pointer appearance-none overflow-hidden rounded-lg border border-border bg-transparent p-0 [&::-webkit-color-swatch]:border-0 [&::-webkit-color-swatch-wrapper]:p-0 ${FOCUS} focus-visible:outline-offset-2`}
         />
         <input
