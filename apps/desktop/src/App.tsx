@@ -102,6 +102,7 @@ import {
   queryExecute,
   queryPage,
   sqlStatementRanges,
+  statementRisks,
   schemaRoutineSource,
   schemaSync,
   settingsGet,
@@ -159,6 +160,10 @@ import {
   EMPTY_DOCUMENT_QUERY_STATE,
   type DocumentQueryState,
 } from "./lib/document/documentResults";
+import {
+  DestructiveWarningModal,
+  type DestructiveWarning,
+} from "./components/Modals/DestructiveWarningModal";
 import { CollectionActionModal } from "./components/DocumentView/CollectionActionModal";
 import { collectionDatabases } from "./lib/document/explorer";
 import { CollectionView } from "./components/DocumentView/CollectionView";
@@ -305,9 +310,11 @@ import { toast } from "./lib/toast";
 import { createConnectionSessions, type SessionHold } from "./lib/connectionSessions";
 import {
   pointsElsewhere,
+  reachedProfile,
   unloadedByMove,
   withOpenedAddress,
 } from "./lib/connectionTarget";
+import { connectionCheck, createRunQuestions, mayRun } from "./lib/destructiveWarning";
 import { activeFilters } from "./lib/tableFilters";
 import { deriveCommandContext } from "./lib/commands/appContext";
 import {
@@ -544,6 +551,10 @@ export default function App() {
     table: TableSchema;
     action: "truncate" | "drop";
   } | null>(null);
+
+  const [runWarning, setRunWarning] = useState<DestructiveWarning | null>(null);
+  const [runQuestions] = useState(() => createRunQuestions(setRunWarning));
+  const cancelRun = useCallback(() => runQuestions.answer(false), [runQuestions]);
 
   const workspaceGuard = useRef(createWorkspaceGuard(workspaceSave));
   const workspaceRef = useRef<WorkspaceState | null>(null);
@@ -2887,6 +2898,30 @@ export default function App() {
     return {};
   };
 
+  const confirmRun = async (
+    connectionId: string,
+    text: string,
+    withdrawn: AbortSignal,
+  ): Promise<boolean> => {
+    const hold = sessions.hold(connectionId);
+    const isSameConnection = connectionCheck(hold);
+    const profile = reachedProfile(
+      hold.profile,
+      profiles.find((saved) => saved.id === connectionId),
+    );
+    if (!profile) return true;
+    const confirmed = await mayRun({
+      text,
+      environment: profile.environment,
+      enabled: appSettings.warnDestructive,
+      findRisks: (sql) => statementRisks(connectionId, sql),
+      ask: (risks) => runQuestions.ask({ risks, profile }, withdrawn),
+    });
+    if (!confirmed || isSameConnection()) return confirmed;
+    toast.error(t("warning.connectionChanged"));
+    return false;
+  };
+
   const renderTabContent = (tab: WorkspaceTab) => {
     if (!currentDatabase) {
       return (
@@ -3040,6 +3075,9 @@ export default function App() {
             }}
             currentDatabase={currentDatabase}
             savedQueries={shownSavedQueries}
+            confirmRun={(sql, withdrawn) =>
+              confirmRun(currentDatabase.id, sql, withdrawn)
+            }
             onExecuteQuery={async (sql, options) => {
               const res = await queryExecute({
                 connectionId: currentDatabase.id,
@@ -3095,6 +3133,9 @@ export default function App() {
             profileDatabase={openedProfile?.database ?? ""}
             collections={currentDatabase.collections ?? []}
             savedQueries={shownSavedQueries}
+            confirmRun={(text, withdrawn) =>
+              confirmRun(currentDatabase.id, text, withdrawn)
+            }
             state={documentQueryStates[tab.id] ?? EMPTY_DOCUMENT_QUERY_STATE}
             onStateChange={(next) =>
               setDocumentQueryStates((prev) => ({ ...prev, [tab.id]: next }))
@@ -3394,7 +3435,8 @@ export default function App() {
     isActivityLogOpen ||
     Boolean(tableActionConfirm) ||
     Boolean(routineToDrop) ||
-    Boolean(collectionActionConfirm);
+    Boolean(collectionActionConfirm) ||
+    Boolean(runWarning);
   const commandContext = useMemo(
     () =>
       deriveCommandContext({
@@ -3978,6 +4020,17 @@ export default function App() {
           action={tableActionConfirm?.action ?? null}
           onClose={() => setTableActionConfirm(null)}
           onConfirm={handleConfirmTableAction}
+        />
+
+        <DestructiveWarningModal
+          warning={runWarning}
+          onRun={() => runQuestions.answer(true)}
+          onCancel={cancelRun}
+          onOpenSettings={() => {
+            cancelRun();
+            openSettingsAt("security");
+          }}
+          returnFocus={() => returnFocusRef.current?.()}
         />
 
         <PendingChangesDrawer

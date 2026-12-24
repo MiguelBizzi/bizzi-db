@@ -44,6 +44,7 @@ import {
   writeResultsFraction,
 } from '../../lib/sqlEditorLayout';
 import { useWorkspaceCovered } from '../../lib/settings/workspaceCovered';
+import { useConfirmRun, type ConfirmRun } from '../../lib/useConfirmRun';
 
 interface SqlEditorTabProps {
   /** True when this tab is the active tab of the focused pane; menu runs then go to this editor. */
@@ -59,6 +60,8 @@ interface SqlEditorTabProps {
   grid: Omit<QueryGridActions, 'tables' | 'onLoadPage' | 'onFetchAll'>;
   currentDatabase: DatabaseSchema;
   savedQueries: SavedQuery[];
+  /** Asked before text the user wrote runs; `false` means they cancelled. */
+  confirmRun: ConfirmRun;
   /**
    * `silent` skips query history, for background refreshes of an existing
    * result. `unpaged` returns every row instead of the first page.
@@ -92,6 +95,7 @@ export const SqlEditorTab: React.FC<SqlEditorTabProps> = ({
   grid,
   currentDatabase,
   savedQueries,
+  confirmRun,
   onExecuteQuery,
   onQueryPage,
   onStatementRanges,
@@ -238,9 +242,11 @@ export const SqlEditorTab: React.FC<SqlEditorTabProps> = ({
   const [inlineNewTagQueryId, setInlineNewTagQueryId] = useState<string | null>(null);
   const [inlineTagInput, setInlineTagInput] = useState('');
 
+  const confirm = useConfirmRun(confirmRun);
   const handleRunQuery = async (queryToRun?: string) => {
     const targetSql = queryToRun || sql;
     if (!targetSql.trim()) return;
+    if (!(await confirm(targetSql))) return;
 
     setIsRunning(true);
     try {

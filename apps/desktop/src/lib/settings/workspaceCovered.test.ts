@@ -5,6 +5,7 @@ import { componentSource, componentSources } from '../componentSources.testing';
 const OUTSIDE_WORKSPACE = [
   'CommandPalette.tsx',
   'DocumentView/CollectionActionModal.tsx',
+  'Modals/DestructiveWarningModal.tsx',
   'Modals/ShortcutsModal.tsx',
   'Modals/WhatsNewDrawer.tsx',
   'Navbar.tsx',
