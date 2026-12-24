@@ -1,4 +1,4 @@
-import type { ImportCell } from '@db/shared';
+import type { ImportCell, ImportFormat } from '@db/shared';
 import type { ColumnDefinition } from '../../types';
 import { enumValuesFor, hasDefault, isJsonType, isNullable } from '../insertRow';
 
@@ -15,6 +15,7 @@ export type CellIssue =
   | 'wholeNumber'
   | 'outOfRange'
   | 'number'
+  | 'tooPrecise'
   | 'boolean'
   | 'date'
   | 'timeZone'
@@ -90,6 +91,8 @@ const MAX_EXPONENT = 1000;
 /** SQL Server rejects a longer fraction of a second; no supported engine stores more. */
 const MAX_FRACTION_DIGITS = 7;
 
+const MONEY_SCALE = 4;
+
 const NUMBER = /^([+-]?)(\d+(?:\.\d*)?|\.\d+)(?:e([+-]?\d+))?$/i;
 const DATE_TIME =
   /^(\d{4})-(\d\d)-(\d\d)(?:[T ](\d\d):(\d\d)(?::(\d\d)(\.\d+)?)?(?: ?(Z|[+-]\d\d(?::?\d\d)?))?)?$/i;
@@ -109,11 +112,6 @@ function parseType(type: string): ParsedType {
     args: match?.[2]?.split(',').map((arg) => arg.trim()) ?? [],
     unsigned: words.includes('unsigned') || words.includes('zerofill'),
   };
-}
-
-function isArrayType(type: string): boolean {
-  const t = type.trim();
-  return t.endsWith('[]') || t.startsWith('_');
 }
 
 /** Length or precision from the type; `max` and an omitted argument mean unlimited. */
@@ -161,6 +159,13 @@ function expandExponent(sign: string, mantissa: string, exponent: number): strin
   return (sign === '-' ? '-' : '') + integer + (decimals ? `.${decimals}` : '');
 }
 
+/** A negative scale (PostgreSQL 15+) also rounds the last integer digits. */
+function hasDigitsPast(integer: string, fraction: string, scale: number): boolean {
+  const decimals = fraction.replace(/0+$/, '');
+  if (scale >= 0) return decimals.length > scale;
+  return decimals !== '' || /[1-9]/.test(integer.slice(scale));
+}
+
 function exactValue(raw: Scalar, type: ParsedType): Result {
   const match = typeof raw === 'string' ? raw.trim().match(NUMBER) : null;
   if (!match) return issue('number');
@@ -171,9 +176,16 @@ function exactValue(raw: Scalar, type: ParsedType): Result {
     plain = expandExponent(sign, mantissa, Number(exponent));
   }
   if (type.unsigned && sign === '-' && /[1-9]/.test(plain)) return issue('outOfRange');
-  const integerDigits = plain.split('.')[0].replace(/^[+-]?0*/, '').length;
-  const scale = Number(type.args[1] ?? 0);
-  return integerDigits > sizeOf(type) - scale ? issue('outOfRange') : textValue(plain);
+  const [whole, fraction = ''] = plain.replace(/^[+-]/, '').split('.');
+  const integer = whole.replace(/^0+/, '');
+  const money = type.base === 'money' || type.base === 'smallmoney';
+  const scale = money ? MONEY_SCALE : Number(type.args[1] ?? 0);
+  if (integer.length > Math.max(0, sizeOf(type) - scale)) return issue('outOfRange');
+  // The database would round these away without a word.
+  const limited = money || type.args.length > 0;
+  return limited && hasDigitsPast(integer, fraction, scale)
+    ? issue('tooPrecise')
+    : textValue(plain);
 }
 
 function floatValue(raw: Scalar, type: ParsedType): Result {
@@ -189,7 +201,8 @@ function floatValue(raw: Scalar, type: ParsedType): Result {
 
 function bitStringValue(raw: Scalar, type: ParsedType): Result {
   const length = sizeOf(type);
-  const digits = typeof raw === 'boolean' && length === 1 ? (raw ? '1' : '0') : String(raw).trim();
+  const word = type.base === 'bit' && length === 1 ? booleanWord(raw) : undefined;
+  const digits = word === undefined ? String(raw).trim() : word ? '1' : '0';
   if (!/^[01]+$/.test(digits)) return issue('binary');
   return digits.length > length ? issue('tooLong') : { value: { k: 'bits', v: digits } };
 }
@@ -270,22 +283,6 @@ function isValidJson(source: string): boolean {
   }
 }
 
-function arrayElement(token: string): string {
-  if (token === '[') return '{';
-  if (token === ']') return '}';
-  if (token === 'null') return 'NULL';
-  if (!token.startsWith('"')) return token;
-  return `"${(JSON.parse(token) as string).replace(/[\\"]/g, '\\$&')}"`;
-}
-
-/** Rewrites token by token because `JSON.parse` would round large numbers. */
-function arrayValue(source: string): Result {
-  if (!isValidJson(source) || !source.trimStart().startsWith('[')) return issue('array');
-  const tokens = source.match(JSON_TOKEN) ?? [];
-  if (tokens.some((token) => token.startsWith('{'))) return issue('array');
-  return textValue(tokens.map(arrayElement).join(''));
-}
-
 /** How a column reads a value, or `null` for a type that takes text, where empty is a real value. */
 function converterFor(column: ColumnDefinition): ((raw: Scalar) => Result) | null {
   const type = parseType(column.type);
@@ -316,6 +313,84 @@ function converterFor(column: ColumnDefinition): ((raw: Scalar) => Result) | nul
   return null;
 }
 
+function isBlank(raw: Scalar): boolean {
+  return String(raw).trim() === '';
+}
+
+/** The type reads the text rather than storing it, so blank means no value. */
+function readsValue(column: ColumnDefinition): boolean {
+  return enumValuesFor(column).length > 0 || converterFor(column) !== null;
+}
+
+function scalarValue(raw: Scalar, column: ColumnDefinition): Result {
+  const enums = enumValuesFor(column);
+  if (enums.length > 0) {
+    return enums.includes(String(raw)) ? textValue(String(raw)) : issue('enum');
+  }
+  const convert = converterFor(column);
+  if (convert) return convert(raw);
+  const type = parseType(column.type);
+  if (SIZED_TEXT_TYPES.has(type.base) && [...String(raw)].length > sizeOf(type)) {
+    return issue('tooLong');
+  }
+  return textValue(String(raw));
+}
+
+/** Exports often store JSON as a string; an object or array written that way is meant as one. */
+function jsonFromString(source: string): string {
+  return /^\s*[[{]/.test(source) && isValidJson(source) ? source : JSON.stringify(source);
+}
+
+const quoteElement = (element: string) => `"${element.replace(/[\\"]/g, '\\$&')}"`;
+
+function arrayElement(token: string, element: ColumnDefinition): { literal: string } | { issue: CellIssue } {
+  if (token === 'null') return { literal: 'NULL' };
+  const quoted = token.startsWith('"');
+  const raw: Scalar = quoted
+    ? (JSON.parse(token) as string)
+    : token === 'true' || token === 'false'
+      ? token === 'true'
+      : token;
+  if (isJsonType(element.type)) {
+    return { literal: quoteElement(quoted ? jsonFromString(String(raw)) : token) };
+  }
+  const result = scalarValue(raw, element);
+  if ('issue' in result) return result;
+  const { value } = result;
+  switch (value.k) {
+    case 'bool':
+      return { literal: String(value.v) };
+    case 'hex':
+      return { literal: quoteElement(`\\x${value.v}`) };
+    case 'text':
+      return { literal: quoted ? quoteElement(value.v) : value.v };
+    case 'bits':
+      return { literal: value.v };
+    default:
+      return { issue: 'array' };
+  }
+}
+
+/** Rewrites token by token because `JSON.parse` would round large numbers. */
+function arrayValue(source: string, column: ColumnDefinition): Result {
+  if (!isValidJson(source) || !source.trimStart().startsWith('[')) return issue('array');
+  const tokens = source.match(JSON_TOKEN) ?? [];
+  if (tokens.some((token) => token.startsWith('{'))) return issue('array');
+  const element = { ...column, type: column.type.trim().slice(0, -2) };
+  let literal = '';
+  for (const token of tokens) {
+    if (token === '[') literal += '{';
+    else if (token === ']') literal += '}';
+    else if (token === ',') literal += ',';
+    else {
+      const converted = arrayElement(token, element);
+      if ('issue' in converted) return converted;
+      literal += converted.literal;
+    }
+  }
+  return textValue(literal);
+}
+
 function absentValue(column: ColumnDefinition, explicitNull: boolean): Result {
   const fallback = hasDefault(column) || column.identity != null;
   if (!explicitNull && fallback) return { value: { k: 'default' } };
@@ -326,44 +401,35 @@ function absentValue(column: ColumnDefinition, explicitNull: boolean): Result {
 export function convertCell(
   cell: ImportCell,
   column: ColumnDefinition,
-  options: { emptyAsNull: boolean }
+  options: { emptyAsNull: boolean; format: ImportFormat }
 ): Result {
   if (cell === null) return absentValue(column, true);
   if (typeof cell === 'object' && 'missing' in cell) return absentValue(column, false);
-  const nested = typeof cell === 'object';
-  const raw: Scalar = nested ? cell.json : cell;
+  const nested = typeof cell === 'object' && 'json' in cell;
+  const raw: Scalar = typeof cell !== 'object' ? cell : 'number' in cell ? cell.number : cell.json;
   const emptyIsNull = options.emptyAsNull && isNullable(column);
   if (raw === '' && emptyIsNull) return { value: { k: 'null' } };
 
-  if (isArrayType(column.type)) {
+  if (column.type.trim().endsWith('[]')) {
     if (typeof raw === 'boolean') return issue('array');
-    if (nested) return arrayValue(raw);
-    const written = raw.trim();
-    if (written === '') return absentValue(column, true);
+    if (nested) return arrayValue(raw, column);
+    if (isBlank(raw)) return absentValue(column, true);
     // `{…}` is already an array literal; CSV exports also write arrays as JSON.
-    return written.startsWith('{') ? textValue(raw) : arrayValue(written);
+    return raw.trim().startsWith('{') ? textValue(raw) : arrayValue(raw.trim(), column);
   }
   if (isJsonType(column.type)) {
     const source = String(raw);
-    if (source.trim() === '') return absentValue(column, true);
+    if (options.format === 'json' && typeof cell === 'string') {
+      if (source === '' && options.emptyAsNull) return absentValue(column, true);
+      return textValue(jsonFromString(source));
+    }
+    if (isBlank(source)) return absentValue(column, true);
     return isValidJson(source) ? textValue(source) : issue('json');
   }
-  const enums = enumValuesFor(column);
-  if (enums.length > 0) {
+  if (readsValue(column)) {
     if (nested) return issue('nested');
-    if (enums.includes(String(raw))) return textValue(String(raw));
-    return raw === '' ? absentValue(column, true) : issue('enum');
+    const listed = enumValuesFor(column).includes(String(raw));
+    if (isBlank(raw) && !listed) return absentValue(column, true);
   }
-
-  const convert = converterFor(column);
-  if (convert) {
-    if (nested) return issue('nested');
-    return String(raw).trim() === '' ? absentValue(column, true) : convert(raw);
-  }
-
-  const type = parseType(column.type);
-  if (SIZED_TEXT_TYPES.has(type.base) && [...String(raw)].length > sizeOf(type)) {
-    return issue('tooLong');
-  }
-  return textValue(String(raw));
+  return scalarValue(raw, column);
 }

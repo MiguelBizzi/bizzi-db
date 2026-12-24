@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import type { ImportCell } from '@db/shared';
+import type { ImportCell, ImportFormat } from '@db/shared';
 import type { ColumnDefinition } from '../../types';
 import { convertCell, type CellIssue, type InsertValue } from './convertCell';
 
@@ -13,6 +13,7 @@ const bits = (v: string): InsertValue => ({ k: 'bits', v });
 const nul: InsertValue = { k: 'null' };
 const fallback: InsertValue = { k: 'default' };
 const json = (source: string): ImportCell => ({ json: source });
+const num = (digits: string): ImportCell => ({ number: digits });
 const missing: ImportCell = { missing: true };
 
 function column(type: string, extras: Partial<ColumnDefinition> = {}): ColumnDefinition {
@@ -23,9 +24,10 @@ function expectResult(
   target: ColumnDefinition,
   cell: ImportCell,
   expected: Expected,
-  emptyAsNull = false
+  emptyAsNull = false,
+  format: ImportFormat = 'csv'
 ) {
-  expect(convertCell(cell, target, { emptyAsNull })).toEqual(
+  expect(convertCell(cell, target, { emptyAsNull, format })).toEqual(
     typeof expected === 'string' ? { issue: expected } : { value: expected }
   );
 }
@@ -74,7 +76,18 @@ table('exact numbers', [
   ['numeric(10,2)', 'NaN', 'number'],
   ['numeric', '1e999999999', 'outOfRange'],
   ['numeric', '1e-999999999', 'outOfRange'],
-  ['numeric(10,2)', '99999999.999', text('99999999.999')],
+  ['numeric(10,2)', '99999999.999', 'tooPrecise'],
+  ['numeric(10,2)', '1.500', text('1.500')],
+  ['numeric(10,2)', '1.005', 'tooPrecise'],
+  ['numeric(10,2)', '1e-3', 'tooPrecise'],
+  ['decimal(5)', '1.5', 'tooPrecise'],
+  ['decimal(5)', '1.0', text('1.0')],
+  ['numeric', '0.123456789012345678', text('0.123456789012345678')],
+  ['money', '1.00005', 'tooPrecise'],
+  ['smallmoney', '1.23450', text('1.23450')],
+  ['numeric(2,4)', '0.0012', text('0.0012')],
+  ['numeric(3,-2)', '12300', text('12300')],
+  ['numeric(3,-2)', '12340', 'tooPrecise'],
   ['numeric(10,2)', '100000000', 'outOfRange'],
   ['numeric(10,2)', '1e8', 'outOfRange'],
   ['numeric(10,2)', '000000001.5', text('000000001.5')],
@@ -106,6 +119,9 @@ table('booleans and bit strings', [
   ['bit(3)', '2', 'binary'],
   ['bit(3)', '1010', 'tooLong'],
   ['bit(1)', true, bits('1')],
+  ['bit(1)', 'yes', bits('1')],
+  ['bit(1)', 'F', bits('0')],
+  ['bit(1)', '2', 'binary'],
   ['bit varying(5)', '10', bits('10')],
 ]);
 
@@ -182,8 +198,8 @@ table('binary', [
 
 table('arrays', [
   ['text[]', json('["a","b\\"c",null]'), text('{"a","b\\"c",NULL}')],
-  ['_text', json('["NULL","",",","{}","a\\\\b"]'), text('{"NULL","",",","{}","a\\\\b"}')],
-  ['bigint[]', json('[9007199254740993, -1.5]'), text('{9007199254740993,-1.5}')],
+  ['text[]', json('["NULL","",",","{}","a\\\\b"]'), text('{"NULL","",",","{}","a\\\\b"}')],
+  ['numeric[]', json('[9007199254740993, -1.5]'), text('{9007199254740993,-1.5}')],
   ['integer[]', json('[[1,2],[3,4]]'), text('{{1,2},{3,4}}')],
   ['boolean[]', json('[true, false]'), text('{true,false}')],
   ['text[]', json('[]'), text('{}')],
@@ -197,6 +213,27 @@ table('arrays', [
   ['text[]', json('[{"a":1}]'), 'array'],
   ['jsonb[]', json('{"a":1}'), 'array'],
   ['text[]', true, 'array'],
+  ['timestamp without time zone[]', json('["2026-01-31T10:00:00-03:00"]'), 'timeZone'],
+  [
+    'timestamp(3) without time zone[]',
+    json('["2026-01-31 10:00:00.000Z",null]'),
+    text('{"2026-01-31T10:00:00.000",NULL}'),
+  ],
+  ['integer[]', json('[1,2.5]'), 'wholeNumber'],
+  ['integer[]', '[[1],[2147483648]]', 'outOfRange'],
+  ['integer[]', json('[""]'), 'wholeNumber'],
+  ['numeric(10,2)[]', json('[1e2,"1.005"]'), 'tooPrecise'],
+  ['numeric(10,2)[]', json('[1e2]'), text('{100}')],
+  ['character varying(3)[]', json('["abcd"]'), 'tooLong'],
+  ['boolean[]', json('["yes",0,null]'), text('{true,false,NULL}')],
+  ['bytea[]', json('["0x00ff"]'), text('{"\\\\x00ff"}')],
+  ['bit(1)[]', json('[true,"no"]'), text('{1,0}')],
+  [
+    'jsonb[]',
+    json('["a",9007199254740993,true,null,"[1]"]'),
+    text('{"\\"a\\"","9007199254740993","true",NULL,"[1]"}'),
+  ],
+  ['timestamp without time zone[]', '{2026-01-31T10:00:00-03:00}', text('{2026-01-31T10:00:00-03:00}')],
 ]);
 
 table('enums, nested values and unknown types', [
@@ -211,6 +248,48 @@ table('enums, nested values and unknown types', [
 describe('enum values listed on the column', () => {
   test('a value outside the list is an issue', () => {
     expectResult(column('mood', { enumValues: ['a', 'b'] }), 'c', 'enum');
+  });
+});
+
+table('numbers from a JSON file', [
+  ['bigint', num('9007199254740993'), text('9007199254740993')],
+  ['numeric(10,2)', num('1e3'), text('1000')],
+  ['boolean', num('1'), bool(true)],
+  ['text', num('1.10'), text('1.10')],
+  ['character varying(3)', num('1234'), 'tooLong'],
+  ['date', num('1'), 'date'],
+  ['jsonb', num('9007199254740993'), text('9007199254740993')],
+  ['text[]', num('1'), 'array'],
+]);
+
+describe('json columns in a JSON file', () => {
+  const cases: [cell: ImportCell, expected: Expected][] = [
+    ['hello', text('"hello"')],
+    ['123', text('"123"')],
+    ['null', text('"null"')],
+    ['{bad', text('"{bad"')],
+    [' {"n":9007199254740993}', text(' {"n":9007199254740993}')],
+    ['[1]', text('[1]')],
+    ['', text('""')],
+    [num('123'), text('123')],
+    [true, text('true')],
+    [json('{"a":1}'), text('{"a":1}')],
+    [null, nul],
+  ];
+
+  test.each(cases)('jsonb from %j', (cell, expected) => {
+    expectResult(column('jsonb'), cell, expected, false, 'json');
+  });
+
+  test('empty text is null or the default when empty is null', () => {
+    expectResult(column('jsonb'), '', nul, true, 'json');
+    const defaulted = column('jsonb', { isNullable: false, defaultValue: "'{}'" });
+    expectResult(defaulted, '', fallback, true, 'json');
+    expectResult(column('jsonb', { isNullable: false }), '', 'required', true, 'json');
+  });
+
+  test('empty text in a CSV file is null', () => {
+    expectResult(column('jsonb'), '', nul, false, 'csv');
   });
 });
 

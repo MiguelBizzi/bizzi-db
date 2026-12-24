@@ -743,7 +743,13 @@ export interface ImportParseResult {
 }
 
 /** `missing` means the record has no value for that column, unlike `null`. */
-export type ImportCell = null | boolean | string | { json: string } | { missing: true };
+export type ImportCell =
+  | null
+  | boolean
+  | string
+  | { number: string }
+  | { json: string }
+  | { missing: true };
 
 export interface ImportRow {
   line: number;

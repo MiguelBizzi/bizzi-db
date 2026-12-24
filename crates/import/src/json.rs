@@ -157,7 +157,9 @@ fn cell(value: &RawValue) -> ImportCell {
         b'{' | b'[' => ImportCell::Json {
             json: source.to_owned(),
         },
-        _ => ImportCell::Text(source.to_owned()),
+        _ => ImportCell::Number {
+            number: source.to_owned(),
+        },
     }
 }
 
@@ -231,6 +233,12 @@ mod tests {
         ImportCell::Text(value.into())
     }
 
+    fn number(digits: &str) -> ImportCell {
+        ImportCell::Number {
+            number: digits.into(),
+        }
+    }
+
     const MISSING: ImportCell = ImportCell::Missing { missing: true };
 
     fn lines(parsed: &ParsedImport) -> Vec<usize> {
@@ -262,15 +270,15 @@ mod tests {
         let parsed = parse("{\"b\":1}\n{\"a\":2,\"b\":3}");
         assert_eq!(parsed.summary.columns, ["b", "a"]);
         let rows = parsed.rows(0, 10);
-        assert_eq!(rows[0].cells, [text("1"), MISSING]);
-        assert_eq!(rows[1].cells, [text("3"), text("2")]);
+        assert_eq!(rows[0].cells, [number("1"), MISSING]);
+        assert_eq!(rows[1].cells, [number("3"), number("2")]);
     }
 
     #[test]
     fn the_last_duplicate_key_wins() {
         let parsed = parse(r#"{"a":1,"b":2,"a":3}"#);
         assert_eq!(parsed.summary.columns, ["a", "b"]);
-        assert_eq!(parsed.rows(0, 1)[0].cells, [text("3"), text("2")]);
+        assert_eq!(parsed.rows(0, 1)[0].cells, [number("3"), number("2")]);
     }
 
     #[test]
@@ -278,8 +286,18 @@ mod tests {
         let parsed = parse(r#"{"n":9007199254740993,"d":1.10,"e":-1E+400}"#);
         assert_eq!(
             parsed.rows(0, 1)[0].cells,
-            [text("9007199254740993"), text("1.10"), text("-1E+400")]
+            [
+                number("9007199254740993"),
+                number("1.10"),
+                number("-1E+400")
+            ]
         );
+    }
+
+    #[test]
+    fn a_string_of_digits_stays_text() {
+        let parsed = parse(r#"{"s":"123","n":123}"#);
+        assert_eq!(parsed.rows(0, 1)[0].cells, [text("123"), number("123")]);
     }
 
     #[test]
@@ -411,7 +429,7 @@ mod tests {
         let parsed = parse(&body);
         let rows = parsed.rows(2400, 1000);
         assert_eq!(rows.len(), 100);
-        assert_eq!(rows[0].cells, [text("2401")]);
+        assert_eq!(rows[0].cells, [number("2401")]);
         assert_eq!(rows[0].line, 2401);
         assert!(parsed.rows(usize::MAX, usize::MAX).is_empty());
     }

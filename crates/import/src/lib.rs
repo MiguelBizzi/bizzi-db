@@ -82,6 +82,10 @@ pub enum ImportCell {
     Null,
     Bool(bool),
     Text(String),
+    /// A JSON number, kept apart from a string of the same digits.
+    Number {
+        number: String,
+    },
     Json {
         json: String,
     },
@@ -264,6 +268,9 @@ mod tests {
                 ImportCell::Null,
                 ImportCell::Bool(true),
                 ImportCell::Text("x".into()),
+                ImportCell::Number {
+                    number: "1.10".into(),
+                },
                 ImportCell::Json { json: "[1]".into() },
                 ImportCell::Missing { missing: true },
             ],
@@ -274,7 +281,7 @@ mod tests {
             to_value(row).unwrap(),
             json!({
                 "line": 2,
-                "cells": [null, true, "x", { "json": "[1]" }, { "missing": true }],
+                "cells": [null, true, "x", { "number": "1.10" }, { "json": "[1]" }, { "missing": true }],
                 "extraCells": true
             })
         );
