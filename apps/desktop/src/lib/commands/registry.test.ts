@@ -9,6 +9,7 @@ import {
   acceleratorFor,
   commandById,
   commandLabel,
+  isCommandAvailable,
   isCommandEnabled,
   menuState as menuStateWith,
   type Command,
@@ -983,6 +984,17 @@ describe('paradigm gating', () => {
     expect(on('query.review', rel())).toBe(true);
     expect(on('query.review', ctx({ connectionOpen: true, paradigm: 'keyvalue' as Paradigm }))).toBe(true);
     expect(on('query.review', ctx({ connectionOpen: false, paradigm: 'relational' }))).toBe(false);
+  });
+
+  test('the Pending Changes button and palette entry are offered on every open connection', () => {
+    expect(isCommandAvailable('query.review', doc())).toBe(true);
+    expect(isCommandAvailable('query.review', rel())).toBe(true);
+    expect(isCommandAvailable('query.review', ctx())).toBe(false);
+  });
+
+  test('an open dialog disables a command without making it unavailable', () => {
+    expect(on('query.review', doc({ modalOpen: true }))).toBe(false);
+    expect(isCommandAvailable('query.review', doc({ modalOpen: true }))).toBe(true);
   });
 
   test('New Index works on collection tabs', () => {

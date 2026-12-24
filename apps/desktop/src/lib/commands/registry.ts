@@ -267,6 +267,11 @@ export function isCommandEnabled(cmd: Command, ctx: CommandContext): boolean {
   return cmd.enabled(ctx);
 }
 
+/** Whether to show a control for `id` at all. An open dialog disables a command but must not hide its button. */
+export function isCommandAvailable(id: string, ctx: CommandContext): boolean {
+  return commandById(id).enabled(ctx);
+}
+
 /** The label of command `id`: its context-dependent variant when `ctx` is given and the command has one. */
 export function commandLabel(id: string, t: T, ctx?: CommandContext): string {
   return labelOf(commandById(id), t, ctx);
