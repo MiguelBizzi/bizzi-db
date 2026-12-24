@@ -1,9 +1,13 @@
-use db_core::{QueryKind, SqlDialect, SqlRange};
+use db_core::{QueryKind, SqlDialect, SqlFamily, SqlRange};
 
 /// Statement splitting for the MySQL client, including `DELIMITER`.
 pub struct MySqlSql;
 
 impl SqlDialect for MySqlSql {
+    fn family(&self) -> SqlFamily {
+        SqlFamily::MySql
+    }
+
     fn split_statements(&self, sql: &str) -> Vec<String> {
         let chars: Vec<char> = sql.chars().collect();
         scan(&chars)
@@ -289,6 +293,7 @@ fn push_range(ranges: &mut Vec<(usize, usize)>, chars: &[char], start: usize, en
 #[cfg(test)]
 mod tests {
     use super::*;
+    use db_core::RiskKind;
 
     fn statements(sql: &str) -> Vec<String> {
         MySqlSql.split_statements(sql)
@@ -359,5 +364,64 @@ mod tests {
         assert!(MySqlSql
             .count_select("WITH t AS (SELECT 1 AS n) SELECT * FROM t")
             .is_some());
+    }
+
+    fn risks(sql: &str) -> Vec<(RiskKind, Option<String>)> {
+        MySqlSql
+            .risks(sql)
+            .into_iter()
+            .map(|risk| (risk.kind, risk.object))
+            .collect()
+    }
+
+    fn dropped(name: &str) -> (RiskKind, Option<String>) {
+        (RiskKind::Drop, Some(name.into()))
+    }
+
+    #[test]
+    fn risks_follow_mysql_comments_and_strings() {
+        assert_eq!(
+            risks("DELETE FROM t # WHERE"),
+            vec![(RiskKind::DeleteAll, None)]
+        );
+        assert_eq!(risks("/*!50000 DROP TABLE t */"), vec![dropped("t")]);
+        assert_eq!(risks("/* DROP TABLE t */ SELECT 1"), vec![]);
+        assert_eq!(risks(r"SELECT 'it\'s; DROP TABLE t'"), vec![]);
+        assert_eq!(risks(r#"SELECT "it\"s; DROP TABLE t""#), vec![]);
+        assert_eq!(
+            risks("UPDATE t SET a = 1--1 LIMIT 5"),
+            vec![(RiskKind::UpdateAll, None)]
+        );
+        assert_eq!(risks("DELETE a, b FROM a JOIN b WHERE a.id = b.id"), vec![]);
+    }
+
+    #[test]
+    fn risks_read_mysql_drops_and_alters() {
+        assert_eq!(risks("DROP TABLE `my``t`"), vec![dropped("my`t")]);
+        assert_eq!(risks("DROP TEMPORARY TABLE t"), vec![dropped("t")]);
+        assert_eq!(risks("DROP TABLE 2fa_codes"), vec![dropped("2fa_codes")]);
+        assert_eq!(
+            risks("DROP USER bob@localhost, 'al'@'%', eve"),
+            vec![dropped("bob"), dropped("eve")]
+        );
+        assert_eq!(risks("DROP PREPARE stmt"), vec![]);
+        for sql in [
+            "ALTER TABLE t MODIFY a int",
+            "ALTER TABLE t CHANGE a b int",
+            "ALTER TABLE t ADD c int, DROP COLUMN a",
+        ] {
+            assert_eq!(
+                risks(sql),
+                vec![(RiskKind::DestructiveAlter, None)],
+                "{sql}"
+            );
+        }
+        assert_eq!(risks("ALTER TABLE t ALTER a DROP DEFAULT"), vec![]);
+    }
+
+    #[test]
+    fn a_procedure_definition_has_no_risk() {
+        let sql = "DELIMITER //\nCREATE PROCEDURE p()\nBEGIN\n  DELETE FROM a;\n  DROP TABLE b;\nEND//\nDELIMITER ;";
+        assert_eq!(risks(sql), vec![]);
     }
 }

@@ -1,4 +1,4 @@
-use db_core::{QueryKind, SqlDialect, SqlRange};
+use db_core::{QueryKind, SqlDialect, SqlFamily, SqlRange};
 
 /// Statement splitting for the SQL Server client.
 ///
@@ -10,6 +10,10 @@ use db_core::{QueryKind, SqlDialect, SqlRange};
 pub struct TSqlSql;
 
 impl SqlDialect for TSqlSql {
+    fn family(&self) -> SqlFamily {
+        SqlFamily::TSql
+    }
+
     fn split_statements(&self, sql: &str) -> Vec<String> {
         let chars: Vec<char> = sql.chars().collect();
         scan(&chars)
@@ -650,6 +654,7 @@ fn is_ident_cont(c: char) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use db_core::RiskKind;
 
     fn statements(sql: &str) -> Vec<String> {
         TSqlSql.split_statements(sql)
@@ -855,5 +860,109 @@ mod tests {
         assert_eq!(TSqlSql.quote_ident("a]b"), "[a]]b]");
         assert_eq!(TSqlSql.quote_ident("order"), "[order]");
         assert_eq!(TSqlSql.quote_literal("it's"), "N'it''s'");
+    }
+
+    fn risks(sql: &str) -> Vec<(RiskKind, Option<String>)> {
+        TSqlSql
+            .risks(sql)
+            .into_iter()
+            .map(|risk| (risk.kind, risk.object))
+            .collect()
+    }
+
+    fn dropped(name: &str) -> (RiskKind, Option<String>) {
+        (RiskKind::Drop, Some(name.into()))
+    }
+
+    const DELETE_ALL: (RiskKind, Option<String>) = (RiskKind::DeleteAll, None);
+    const UPDATE_ALL: (RiskKind, Option<String>) = (RiskKind::UpdateAll, None);
+    const ALTER: (RiskKind, Option<String>) = (RiskKind::DestructiveAlter, None);
+
+    #[test]
+    fn risks_are_found_without_semicolons() {
+        for (sql, expected) in [
+            ("SELECT 1 DELETE FROM t", vec![DELETE_ALL]),
+            ("SELECT 1, 'x' DELETE FROM t", vec![DELETE_ALL]),
+            ("DELETE FROM a DELETE FROM b WHERE id = 1", vec![DELETE_ALL]),
+            (
+                "UPDATE t SET a = 1 SELECT * FROM t WHERE id = 1",
+                vec![UPDATE_ALL],
+            ),
+            (
+                "UPDATE t SET a = CASE WHEN b = 1 THEN 1 ELSE 2 END WHERE id = 1",
+                vec![],
+            ),
+            ("SET NOCOUNT ON\nDELETE FROM t", vec![DELETE_ALL]),
+            ("SET NOCOUNT ON\nUPDATE t SET a = 1", vec![UPDATE_ALL]),
+            ("DELETE FROM t OUTPUT deleted.id", vec![DELETE_ALL]),
+            ("IF 1 = 1 BEGIN DROP TABLE t END", vec![dropped("t")]),
+            (
+                "BEGIN DELETE FROM a WHERE id = 1; DELETE FROM b; END",
+                vec![DELETE_ALL],
+            ),
+            ("CREATE TABLE a (id int) DROP TABLE b", vec![dropped("b")]),
+            (
+                "INSERT INTO log SELECT id FROM (DELETE FROM t OUTPUT deleted.id) AS d WHERE id = 1",
+                vec![DELETE_ALL],
+            ),
+        ] {
+            assert_eq!(risks(sql), expected, "{sql}");
+        }
+    }
+
+    #[test]
+    fn keywords_that_do_not_start_a_statement_have_no_risk() {
+        for sql in [
+            "SELECT [delete] FROM t",
+            "UPDATE STATISTICS t",
+            "GRANT UPDATE, DELETE ON t TO u",
+            "DENY DELETE ON t TO u",
+            "REVOKE GRANT OPTION FOR UPDATE ON t FROM u",
+            "CREATE TABLE c (id int REFERENCES t ON DELETE NO ACTION ON UPDATE CASCADE)",
+            "ALTER TABLE c ADD FOREIGN KEY (id) REFERENCES t ON DELETE SET NULL",
+            "MERGE t USING s ON t.id = s.id WHEN MATCHED THEN UPDATE SET a = 1 WHEN NOT MATCHED BY SOURCE THEN DELETE;",
+            "DECLARE c CURSOR FOR SELECT a FROM t FOR UPDATE OF a",
+            "ALTER ROLE r DROP MEMBER m",
+        ] {
+            assert_eq!(risks(sql), vec![], "{sql}");
+        }
+    }
+
+    #[test]
+    fn module_definitions_have_no_risk() {
+        for sql in [
+            "CREATE PROCEDURE p AS DELETE FROM t",
+            "ALTER PROCEDURE p AS DELETE FROM t",
+            "CREATE OR ALTER PROC p AS BEGIN DELETE FROM a; DROP TABLE b; END",
+            "ALTER TRIGGER g ON t AFTER DELETE AS DELETE FROM u",
+        ] {
+            assert_eq!(risks(sql), vec![], "{sql}");
+        }
+        assert_eq!(
+            risks("CREATE PROCEDURE p AS DELETE FROM t\nGO\nDELETE FROM u"),
+            vec![DELETE_ALL]
+        );
+    }
+
+    #[test]
+    fn risks_read_tsql_drops_and_alters() {
+        assert_eq!(
+            risks("DROP TABLE [dbo].[my]]t], shop..b SELECT 1, 2"),
+            vec![dropped("my]t"), dropped("b")]
+        );
+        assert_eq!(
+            risks("DROP INDEX i ON t, j ON dbo.u"),
+            vec![dropped("i"), dropped("j")]
+        );
+        assert_eq!(risks("TRUNCATE TABLE t"), vec![(RiskKind::Truncate, None)]);
+        assert_eq!(risks("ALTER TABLE t ALTER COLUMN a int"), vec![ALTER]);
+        assert_eq!(risks("ALTER TABLE t DROP COLUMN a"), vec![ALTER]);
+        assert_eq!(risks("ALTER TABLE t DROP INDEX i"), vec![ALTER]);
+        assert_eq!(risks("ALTER TABLE t ALTER COLUMN a DROP MASKED"), vec![]);
+        assert_eq!(risks("ALTER TABLE t ADD a int, change int"), vec![]);
+        assert_eq!(
+            risks("ALTER TABLE t ADD a int DROP TABLE u"),
+            vec![dropped("u")]
+        );
     }
 }
