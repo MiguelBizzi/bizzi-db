@@ -41,6 +41,7 @@ export const RUST_MESSAGES: Record<string, RustKey> = {
   'The system keyring is not available. Unlock or start your keyring (GNOME Keyring or KWallet) and try again.':
     'errors.rust.keyringUnavailableLinux',
   'The system keychain is not available.': 'errors.rust.keychainUnavailable',
+  'The system keychain did not keep the password.': 'errors.rust.keychainNotSaved',
   'SSH tunnel task failed: {e}': 'errors.rust.sshTaskFailed',
   'SSH connect failed: {e}': 'errors.rust.sshConnectFailed',
   'SSH session failed: {e}': 'errors.rust.sshSessionFailed',

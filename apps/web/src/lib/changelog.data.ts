@@ -23,11 +23,11 @@ export const UPCOMING: UpcomingEntry | null = {
     },
     {
       "kind": "fixed",
-      "text": "Adding a SQL Server row with your own identity value now says 1 row inserted."
+      "text": "The Pending Changes button now shows on MongoDB connections."
     },
     {
       "kind": "fixed",
-      "text": "The Pending Changes button now shows on MongoDB connections."
+      "text": "Turning on the system keychain now removes saved passwords from the local file."
     }
   ]
 };

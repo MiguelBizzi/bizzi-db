@@ -221,37 +221,60 @@ impl<K: SecretStore, L: SecretStore> DualSecretStore<K, L> {
         Self { keychain, local }
     }
 
-    fn preferred(&self, keychain_enabled: bool) -> &dyn SecretStore {
-        if keychain_enabled {
-            &self.keychain
+    /// Reads the value back, because the caller deletes the only other copy next.
+    fn set_keychain_confirmed(&self, key: &str, value: &str) -> Result<(), StorageError> {
+        self.keychain.set_password(key, value)?;
+        if self.keychain.get_password(key)?.as_deref() == Some(value) {
+            Ok(())
         } else {
-            &self.local
+            Err(StorageError::msg(
+                "The system keychain did not keep the password.",
+            ))
         }
     }
 
-    fn other(&self, keychain_enabled: bool) -> &dyn SecretStore {
-        if keychain_enabled {
-            &self.local
-        } else {
-            &self.keychain
+    // The check avoids rewriting the secrets file on every read.
+    fn remove_local(&self, key: &str) -> Result<(), StorageError> {
+        if self.local.get_password(key)?.is_some() {
+            self.local.delete_password(key)?;
         }
+        Ok(())
     }
 
     pub fn set(&self, keychain_enabled: bool, key: &str, value: &str) -> Result<(), StorageError> {
-        self.preferred(keychain_enabled).set_password(key, value)
+        if !keychain_enabled {
+            return self.local.set_password(key, value);
+        }
+        self.set_keychain_confirmed(key, value)?;
+        // The password is saved; the next read retries a failed cleanup.
+        let _ = self.remove_local(key);
+        Ok(())
     }
 
     pub fn get(&self, keychain_enabled: bool, key: &str) -> Result<Option<String>, StorageError> {
-        if let Some(value) = self.preferred(keychain_enabled).get_password(key)? {
-            return Ok(Some(value));
-        }
-        match self.other(keychain_enabled).get_password(key)? {
-            Some(value) => {
-                self.preferred(keychain_enabled).set_password(key, &value)?;
-                Ok(Some(value))
+        if !keychain_enabled {
+            if let Some(value) = self.local.get_password(key)? {
+                return Ok(Some(value));
             }
-            None => Ok(None),
+            let value = self.keychain.get_password(key)?;
+            if let Some(value) = &value {
+                self.local.set_password(key, value)?;
+            }
+            return Ok(value);
         }
+        let value = match self.keychain.get_password(key)? {
+            Some(value) => value,
+            None => match self.local.get_password(key)? {
+                Some(value) => {
+                    self.set_keychain_confirmed(key, &value)?;
+                    value
+                }
+                None => return Ok(None),
+            },
+        };
+        // A failed cleanup must not block connecting; the next read retries it.
+        let _ = self.remove_local(key);
+        Ok(Some(value))
     }
 
     pub fn delete(&self, keychain_enabled: bool, key: &str) -> Result<(), StorageError> {
@@ -261,31 +284,43 @@ impl<K: SecretStore, L: SecretStore> DualSecretStore<K, L> {
         self.local.delete_password(key)
     }
 
+    /// Overwrites local values: while the keychain was on, only its copy was kept up to date.
     pub fn copy_keychain_into_local(&self, keys: &[String]) -> Result<(), StorageError> {
         for key in keys {
-            if self.local.get_password(key)?.is_some() {
-                continue;
-            }
             match self.keychain.get_password(key) {
                 Ok(Some(value)) => self.local.set_password(key, &value)?,
                 Ok(None) => {}
-                Err(e) => return Err(e),
+                Err(e) => {
+                    if self.local.get_password(key)?.is_none() {
+                        return Err(e);
+                    }
+                }
             }
+        }
+        Ok(())
+    }
+
+    /// Overwrites keychain values: while the keychain was off, only the local copy was kept up to
+    /// date. Nothing is deleted until every write is confirmed, so a failure leaves the setting off
+    /// with all its passwords in place.
+    fn move_local_into_keychain(&self, keys: &[String]) -> Result<(), StorageError> {
+        for key in keys {
+            if let Some(value) = self.local.get_password(key)? {
+                self.set_keychain_confirmed(key, &value)?;
+            }
+        }
+        for key in keys {
+            self.remove_local(key)?;
         }
         Ok(())
     }
 
     pub fn migrate(&self, keychain_enabled: bool, keys: &[String]) -> Result<(), StorageError> {
         if keychain_enabled {
-            for key in keys {
-                if let Some(value) = self.get(true, key)? {
-                    self.set(true, key, &value)?;
-                }
-            }
+            self.move_local_into_keychain(keys)
         } else {
-            self.copy_keychain_into_local(keys)?;
+            self.copy_keychain_into_local(keys)
         }
-        Ok(())
     }
 }
 
@@ -354,7 +389,7 @@ mod tests {
 
         store.set(true, "c1", "keychain").unwrap();
         assert_eq!(store.get(true, "c1").unwrap().as_deref(), Some("keychain"));
-        assert_eq!(store.get(false, "c1").unwrap().as_deref(), Some("local"));
+        assert_eq!(store.local.get_password("c1").unwrap(), None);
     }
 
     #[test]
@@ -442,6 +477,164 @@ mod tests {
             keychain_error_message(&keyring::Error::Invalid("a".into(), "b".into())),
             None
         );
+    }
+
+    fn memory_store() -> DualSecretStore<InMemorySecrets, InMemorySecrets> {
+        DualSecretStore::new(InMemorySecrets::default(), InMemorySecrets::default())
+    }
+
+    #[test]
+    fn enabling_the_keychain_removes_passwords_from_the_secrets_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("secrets.json");
+        let store = DualSecretStore::new(
+            InMemorySecrets::default(),
+            FileSecrets::open(&path).unwrap(),
+        );
+        store.set(false, "c1", "db-secret").unwrap();
+        store.set(false, "c1:ssh", "ssh-secret").unwrap();
+        store
+            .migrate(true, &["c1".into(), "c1:ssh".into()])
+            .unwrap();
+
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), "{}");
+        assert_eq!(store.get(true, "c1").unwrap().as_deref(), Some("db-secret"));
+        assert_eq!(
+            store.get(true, "c1:ssh").unwrap().as_deref(),
+            Some("ssh-secret")
+        );
+    }
+
+    #[test]
+    fn enabling_the_keychain_replaces_an_older_keychain_password() {
+        let store = memory_store();
+        store.keychain.set_password("c1", "old").unwrap();
+        store.local.set_password("c1", "current").unwrap();
+        store.migrate(true, &["c1".into()]).unwrap();
+        assert_eq!(store.get(true, "c1").unwrap().as_deref(), Some("current"));
+        assert_eq!(store.local.get_password("c1").unwrap(), None);
+    }
+
+    #[test]
+    fn a_failed_keychain_write_keeps_every_local_password() {
+        let store = DualSecretStore::new(RejectsKey::new("c2"), InMemorySecrets::default());
+        store.local.set_password("c1", "one").unwrap();
+        store.local.set_password("c2", "two").unwrap();
+        assert!(store.migrate(true, &["c1".into(), "c2".into()]).is_err());
+        assert!(store.get(true, "c2").is_err());
+        assert!(store.set(true, "c2", "new").is_err());
+        assert_eq!(
+            store.local.get_password("c1").unwrap().as_deref(),
+            Some("one")
+        );
+        assert_eq!(
+            store.local.get_password("c2").unwrap().as_deref(),
+            Some("two")
+        );
+    }
+
+    #[test]
+    fn an_unconfirmed_keychain_write_keeps_the_local_password() {
+        let store = DualSecretStore::new(ForgetfulSecrets, InMemorySecrets::default());
+        store.local.set_password("c1", "one").unwrap();
+        assert!(store.migrate(true, &["c1".into()]).is_err());
+        assert!(store.get(true, "c1").is_err());
+        assert!(store.set(true, "c1", "new").is_err());
+        assert_eq!(
+            store.local.get_password("c1").unwrap().as_deref(),
+            Some("one")
+        );
+    }
+
+    #[test]
+    fn reading_with_the_keychain_on_clears_a_leftover_local_password() {
+        let store = memory_store();
+        store.keychain.set_password("c1", "current").unwrap();
+        store.local.set_password("c1", "leftover").unwrap();
+        store.local.set_password("c2", "only-local").unwrap();
+        assert_eq!(store.get(true, "c1").unwrap().as_deref(), Some("current"));
+        assert_eq!(
+            store.get(true, "c2").unwrap().as_deref(),
+            Some("only-local")
+        );
+        assert_eq!(store.local.get_password("c1").unwrap(), None);
+        assert_eq!(store.local.get_password("c2").unwrap(), None);
+        assert_eq!(
+            store.keychain.get_password("c2").unwrap().as_deref(),
+            Some("only-local")
+        );
+    }
+
+    #[test]
+    fn disabling_the_keychain_copies_passwords_back() {
+        let store = memory_store();
+        store.set(false, "c1", "secret").unwrap();
+        store.migrate(true, &["c1".into()]).unwrap();
+        store.migrate(false, &["c1".into()]).unwrap();
+        assert_eq!(
+            store.local.get_password("c1").unwrap().as_deref(),
+            Some("secret")
+        );
+    }
+
+    #[test]
+    fn disabling_the_keychain_replaces_a_leftover_local_password() {
+        let store = memory_store();
+        store.keychain.set_password("c1", "current").unwrap();
+        store.local.set_password("c1", "leftover").unwrap();
+        store.migrate(false, &["c1".into()]).unwrap();
+        assert_eq!(store.get(false, "c1").unwrap().as_deref(), Some("current"));
+    }
+
+    #[test]
+    fn disabling_an_unreadable_keychain_keeps_a_local_password() {
+        let store = DualSecretStore::new(FailingSecrets, InMemorySecrets::default());
+        store.local.set_password("c1", "local").unwrap();
+        store.migrate(false, &["c1".into()]).unwrap();
+        assert_eq!(store.get(false, "c1").unwrap().as_deref(), Some("local"));
+    }
+
+    struct RejectsKey {
+        key: &'static str,
+        inner: InMemorySecrets,
+    }
+
+    impl RejectsKey {
+        fn new(key: &'static str) -> Self {
+            Self {
+                key,
+                inner: InMemorySecrets::default(),
+            }
+        }
+    }
+
+    impl SecretStore for RejectsKey {
+        fn set_password(&self, key: &str, value: &str) -> Result<(), StorageError> {
+            if key == self.key {
+                return Err(StorageError::msg("locked"));
+            }
+            self.inner.set_password(key, value)
+        }
+        fn get_password(&self, key: &str) -> Result<Option<String>, StorageError> {
+            self.inner.get_password(key)
+        }
+        fn delete_password(&self, key: &str) -> Result<(), StorageError> {
+            self.inner.delete_password(key)
+        }
+    }
+
+    struct ForgetfulSecrets;
+
+    impl SecretStore for ForgetfulSecrets {
+        fn set_password(&self, _key: &str, _value: &str) -> Result<(), StorageError> {
+            Ok(())
+        }
+        fn get_password(&self, _key: &str) -> Result<Option<String>, StorageError> {
+            Ok(None)
+        }
+        fn delete_password(&self, _key: &str) -> Result<(), StorageError> {
+            Ok(())
+        }
     }
 
     struct ReadOnlySecrets;
