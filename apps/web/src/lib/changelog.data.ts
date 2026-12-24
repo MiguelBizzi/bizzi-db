@@ -10,16 +10,16 @@ export const UPCOMING: UpcomingEntry | null = {
       "text": "Browse, search and edit JSON as a tree, on every database (⌘⇧J / Ctrl+Shift+J)."
     },
     {
+      "kind": "new",
+      "text": "Production connections warn before DROP, TRUNCATE, and UPDATE or DELETE without WHERE."
+    },
+    {
       "kind": "fixed",
       "text": "JSON columns on PostgreSQL and Supabase now open in the JSON editor."
     },
     {
       "kind": "fixed",
-      "text": "Editing or deleting a row with a multi-column primary key no longer changes other rows."
-    },
-    {
-      "kind": "fixed",
-      "text": "Rows without a primary key, and rows in views, are now read-only in the table view."
+      "text": "Editing or deleting multi-column key rows spares other rows; keyless and view rows are read-only."
     },
     {
       "kind": "fixed",
