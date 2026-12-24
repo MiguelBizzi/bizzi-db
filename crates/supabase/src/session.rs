@@ -239,6 +239,7 @@ pub(crate) mod fake {
             affected_rows: None,
             matched_rows: None,
             columns: None,
+            column_keys: None,
             rows,
             error_info: None,
             error,

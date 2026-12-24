@@ -1,8 +1,10 @@
+use db_core::column_keys;
 use serde_json::{json, Map, Value};
 use tokio_postgres::{SimpleQueryMessage, SimpleQueryRow};
 
 pub struct SimpleResult {
     pub columns: Vec<String>,
+    pub column_keys: Option<Vec<String>>,
     pub rows: Vec<Value>,
     pub affected_rows: u64,
 }
@@ -11,6 +13,7 @@ pub struct SimpleResult {
 /// form is `t`/`f` and can't be told apart from a text column by value alone.
 pub fn collect_simple(messages: Vec<SimpleQueryMessage>, bool_columns: &[bool]) -> SimpleResult {
     let mut columns = Vec::new();
+    let mut keys = None;
     let mut rows = Vec::new();
     let mut affected_rows = 0u64;
 
@@ -19,8 +22,13 @@ pub fn collect_simple(messages: Vec<SimpleQueryMessage>, bool_columns: &[bool]) 
             SimpleQueryMessage::Row(row) => {
                 if columns.is_empty() {
                     columns = column_names(&row);
+                    keys = column_keys(&columns);
                 }
-                rows.push(simple_row_to_object(&row, &columns, bool_columns));
+                rows.push(simple_row_to_object(
+                    &row,
+                    keys.as_ref().unwrap_or(&columns),
+                    bool_columns,
+                ));
             }
             SimpleQueryMessage::CommandComplete(count) => {
                 affected_rows = affected_rows.saturating_add(count);
@@ -32,6 +40,7 @@ pub fn collect_simple(messages: Vec<SimpleQueryMessage>, bool_columns: &[bool]) 
     let affected_rows = finalize_affected(affected_rows, rows.len());
     SimpleResult {
         columns,
+        column_keys: keys,
         rows,
         affected_rows,
     }
@@ -59,11 +68,11 @@ fn column_names(row: &SimpleQueryRow) -> Vec<String> {
         .collect()
 }
 
-fn simple_row_to_object(row: &SimpleQueryRow, columns: &[String], bool_columns: &[bool]) -> Value {
+fn simple_row_to_object(row: &SimpleQueryRow, keys: &[String], bool_columns: &[bool]) -> Value {
     let mut map = Map::new();
-    for (i, name) in columns.iter().enumerate() {
+    for (i, key) in keys.iter().enumerate() {
         let is_bool = bool_columns.get(i).copied().unwrap_or(false);
-        map.insert(name.clone(), simple_cell(row.get(i), is_bool));
+        map.insert(key.clone(), simple_cell(row.get(i), is_bool));
     }
     Value::Object(map)
 }

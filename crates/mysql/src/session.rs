@@ -2,8 +2,9 @@ use std::time::Instant;
 
 use chrono::Utc;
 use db_core::{
-    clamp_preview_page, Adapter, AdapterError, ConnectConfig, QueryError, QueryErrorCategory,
-    QueryExecutionResult, RoutineSource, Session, SqlDialect, SslMode, TableFilter,
+    clamp_preview_page, column_keys, Adapter, AdapterError, ConnectConfig, QueryError,
+    QueryErrorCategory, QueryExecutionResult, RoutineSource, Session, SqlDialect, SslMode,
+    TableFilter,
 };
 use mysql_async::prelude::*;
 use mysql_async::{
@@ -15,7 +16,7 @@ use crate::error::{query_error_from_parts, MysqlErrorParts};
 use crate::filter::where_clause;
 use crate::objects::{self, introspect, schema_fingerprint};
 use crate::sql::MySqlSql;
-use crate::values::row_object;
+use crate::values::{column_names, row_object};
 
 pub struct MysqlAdapter;
 
@@ -126,11 +127,11 @@ impl Session for MysqlSession {
         let timestamp = Utc::now().to_rfc3339();
         match exec_rows(&mut conn, &sql, filter.params.clone()).await {
             Ok(rows) => {
-                let mut result = success_result(&sql, timestamp, started, &rows);
+                let mut result = success_result(&sql, timestamp, started, rows);
                 if !filter.clause.is_empty() {
                     let count_sql = format!("SELECT COUNT(*) FROM {qualified}{}", filter.clause);
                     if let Ok(count_rows) = exec_rows(&mut conn, &count_sql, filter.params).await {
-                        result.total_rows = count_rows.first().and_then(first_number);
+                        result.total_rows = count_rows.rows.first().and_then(first_number);
                     }
                 }
                 Ok(result)
@@ -146,6 +147,27 @@ impl Session for MysqlSession {
     ) -> Result<RoutineSource, AdapterError> {
         let mut conn = self.conn().await?;
         objects::routine_source(&mut conn, oid).await
+    }
+}
+
+/// The rows of a statement and the columns of its first row.
+#[derive(Default)]
+struct Fetched {
+    columns: Option<Vec<String>>,
+    /// See `db_core::column_keys`.
+    column_keys: Option<Vec<String>>,
+    rows: Vec<serde_json::Value>,
+}
+
+impl Fetched {
+    fn push(&mut self, row: &Row) {
+        let columns = self.columns.get_or_insert_with(|| {
+            let names = column_names(row);
+            self.column_keys = column_keys(&names);
+            names
+        });
+        let keys = self.column_keys.as_ref().unwrap_or(columns);
+        self.rows.push(row_object(row, keys));
     }
 }
 
@@ -254,14 +276,14 @@ async fn run_statement(
         if let Some(paged) = MySqlSql.paged_select(stmt, page.limit.max(1), page.offset.max(0)) {
             match exec_rows(conn, &paged, Vec::new()).await {
                 Ok(rows) => {
-                    let mut result = success_result(stmt, timestamp, started, &rows);
+                    let mut result = success_result(stmt, timestamp, started, rows);
                     result.page_size = Some(page.limit.max(1));
                     result.page_offset = Some(page.offset.max(0));
                     result.affected_rows = None;
                     if page.with_count {
                         if let Some(count_sql) = MySqlSql.count_select(stmt) {
                             if let Ok(count_rows) = exec_rows(conn, &count_sql, Vec::new()).await {
-                                result.total_rows = count_rows.first().and_then(first_number);
+                                result.total_rows = count_rows.rows.first().and_then(first_number);
                                 result.affected_rows = result.total_rows;
                             }
                         }
@@ -277,7 +299,7 @@ async fn run_statement(
     }
     match exec_counted(conn, stmt).await {
         Ok((rows, counts)) => {
-            let mut result = success_result(stmt, timestamp, started, &rows);
+            let mut result = success_result(stmt, timestamp, started, rows);
             if let Some(counts) = counts {
                 result.affected_rows = Some(counts.affected);
                 result.matched_rows = counts.matched;
@@ -299,7 +321,7 @@ async fn stream_page(
 ) -> QueryExecutionResult {
     match collect_page(conn, stmt, page.offset.max(0), page.limit.max(1)).await {
         Ok((rows, total)) => {
-            let mut result = success_result(stmt, timestamp, started, &rows);
+            let mut result = success_result(stmt, timestamp, started, rows);
             result.page_size = Some(page.limit.max(1));
             result.page_offset = Some(page.offset.max(0));
             if page.with_count {
@@ -318,18 +340,18 @@ async fn collect_page(
     sql: &str,
     offset: i64,
     limit: i64,
-) -> Result<(Vec<serde_json::Value>, u64), QueryError> {
+) -> Result<(Fetched, u64), QueryError> {
     let mut result = conn
         .query_iter(sql)
         .await
         .map_err(|err| map_error(&err, sql))?;
     let start = offset.max(0) as u64;
     let end = start.saturating_add(limit.max(1) as u64);
-    let mut kept = Vec::new();
+    let mut kept = Fetched::default();
     let mut index = 0u64;
     while let Some(row) = result.next().await.map_err(|err| map_error(&err, sql))? {
         if index >= start && index < end {
-            kept.push(row_object(&row));
+            kept.push(&row);
         }
         index += 1;
     }
@@ -347,7 +369,7 @@ struct WriteCounts {
 async fn exec_counted(
     conn: &mut mysql_async::Conn,
     sql: &str,
-) -> Result<(Vec<serde_json::Value>, Option<WriteCounts>), QueryError> {
+) -> Result<(Fetched, Option<WriteCounts>), QueryError> {
     let mut result = conn
         .query_iter(sql)
         .await
@@ -370,7 +392,7 @@ async fn exec_rows(
     conn: &mut mysql_async::Conn,
     sql: &str,
     params: Vec<Value>,
-) -> Result<Vec<serde_json::Value>, QueryError> {
+) -> Result<Fetched, QueryError> {
     if params.is_empty() {
         let mut result = conn
             .query_iter(sql)
@@ -389,13 +411,13 @@ async fn exec_rows(
 async fn drain<P>(
     result: &mut mysql_async::QueryResult<'_, '_, P>,
     sql: &str,
-) -> Result<Vec<serde_json::Value>, QueryError>
+) -> Result<Fetched, QueryError>
 where
     P: mysql_async::prelude::Protocol,
 {
-    let mut rows = Vec::new();
+    let mut rows = Fetched::default();
     while let Some(row) = result.next().await.map_err(|err| map_error(&err, sql))? {
-        rows.push(row_object(&row));
+        rows.push(&row);
     }
     Ok(rows)
 }
@@ -427,12 +449,12 @@ fn success_result(
     sql: &str,
     timestamp: String,
     started: Instant,
-    rows: &[serde_json::Value],
+    Fetched {
+        columns,
+        column_keys,
+        rows,
+    }: Fetched,
 ) -> QueryExecutionResult {
-    let columns = rows
-        .first()
-        .and_then(|row| row.as_object())
-        .map(|obj| obj.keys().cloned().collect());
     QueryExecutionResult {
         id: format!("res_{}", Uuid::new_v4()),
         query: sql.to_string(),
@@ -441,7 +463,8 @@ fn success_result(
         affected_rows: Some(rows.len() as u64),
         matched_rows: None,
         columns,
-        rows: Some(rows.to_vec()),
+        column_keys,
+        rows: Some(rows),
         error: None,
         error_info: None,
         page_size: None,
@@ -464,6 +487,7 @@ fn error_result(
         affected_rows: None,
         matched_rows: None,
         columns: None,
+        column_keys: None,
         rows: None,
         error: Some(error.message.clone()),
         error_info: Some(error),

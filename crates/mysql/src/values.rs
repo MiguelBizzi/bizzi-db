@@ -121,15 +121,19 @@ fn coerce_text(s: &str) -> Json {
     json!(s)
 }
 
-pub fn row_object(row: &Row) -> Json {
+pub fn column_names(row: &Row) -> Vec<String> {
+    row.columns_ref()
+        .iter()
+        .map(|column| column.name_str().into_owned())
+        .collect()
+}
+
+/// `keys` has one entry per column, in order.
+pub fn row_object(row: &Row, keys: &[String]) -> Json {
     let mut map = Map::new();
-    let columns = row.columns_ref();
-    for (i, column) in columns.iter().enumerate() {
+    for (i, (column, key)) in row.columns_ref().iter().zip(keys).enumerate() {
         let value = row.get::<Value, _>(i).unwrap_or(Value::NULL);
-        map.insert(
-            column.name_str().to_string(),
-            cell_json(&value, Some(column)),
-        );
+        map.insert(key.clone(), cell_json(&value, Some(column)));
     }
     Json::Object(map)
 }

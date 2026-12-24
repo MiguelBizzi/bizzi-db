@@ -258,6 +258,32 @@ describe('analyzeQueryResult grid table', () => {
   });
 });
 
+describe('analyzeQueryResult with repeated columns', () => {
+  test('each column reads its own key and keeps its type', () => {
+    const result = analyzeQueryResult(
+      {
+        query: 'SELECT id, meta, meta, id FROM users',
+        columns: ['id', 'meta', 'meta', 'id'],
+        columnKeys: ['id', 'meta', 'meta (2)', 'id (2)'],
+        rows: [{ id: 1, meta: {}, 'meta (2)': {}, 'id (2)': 1 }],
+      },
+      tables
+    );
+    expect(result.table.columns.map(({ name, type, isPrimary }) => [name, type, Boolean(isPrimary)])).toEqual([
+      ['id', 'integer', true],
+      ['meta', 'jsonb', false],
+      ['meta (2)', 'jsonb', false],
+      ['id (2)', 'integer', false],
+    ]);
+    expect(result.editable).toBe(false);
+    expect(result.columnNames?.get('id (2)')).toBe('id');
+  });
+
+  test('distinct columns carry no separate names', () => {
+    expect(analyze('SELECT id, email FROM users', ['id', 'email']).columnNames).toBeUndefined();
+  });
+});
+
 describe('analyzeQueryResult read-only reasons', () => {
   const reason = (query: string, columns: string[], locale: 'en' | 'pt-BR' | 'es') =>
     analyzeQueryResult({ query, columns }, tables, translatorFor(locale).t).readOnlyReason;

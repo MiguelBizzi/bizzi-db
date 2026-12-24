@@ -5,12 +5,12 @@ use std::time::Instant;
 
 use chrono::Utc;
 use db_core::{
-    clamp_preview_page, Adapter, AdapterError, ConnectConfig, DatabaseSchema, QueryError,
-    QueryErrorCategory, QueryExecutionResult, QueryKind, RoutineSource, Session, SqlDialect,
-    SslMode, TableFilter,
+    clamp_preview_page, column_keys, Adapter, AdapterError, ConnectConfig, DatabaseSchema,
+    QueryError, QueryErrorCategory, QueryExecutionResult, QueryKind, RoutineSource, Session,
+    SqlDialect, SslMode, TableFilter,
 };
 use futures_util::TryStreamExt;
-use tiberius::{AuthMethod, Client, Config, EncryptionLevel, QueryItem};
+use tiberius::{AuthMethod, Client, Config, EncryptionLevel, QueryItem, Row};
 use tokio::net::TcpStream;
 use tokio::sync::{Mutex, OwnedSemaphorePermit, Semaphore};
 use tokio_util::compat::TokioAsyncWriteCompatExt;
@@ -21,7 +21,7 @@ use crate::error::{query_error_from_server, ServerError};
 use crate::filter::where_clause;
 use crate::objects::{self, introspect, schema_fingerprint};
 use crate::sql::TSqlSql;
-use crate::values::row_object;
+use crate::values::{column_names, row_object};
 
 pub struct MssqlAdapter;
 
@@ -333,13 +333,13 @@ impl Session for MssqlSession {
         let timestamp = Utc::now().to_rfc3339();
         let result = match fetch_bound(conn.client(), &sql, &filter.params).await {
             Ok(rows) => {
-                let mut result = success_result(&sql, timestamp, started, &rows);
+                let mut result = success_result(&sql, timestamp, started, rows);
                 if !filter.clause.is_empty() {
                     let count_sql = format!("SELECT COUNT(*) FROM {qualified}{}", filter.clause);
                     if let Ok(count_rows) =
                         fetch_bound(conn.client(), &count_sql, &filter.params).await
                     {
-                        result.total_rows = count_rows.first().and_then(first_number);
+                        result.total_rows = count_rows.rows.first().and_then(first_number);
                     }
                 }
                 result
@@ -359,6 +359,35 @@ impl Session for MssqlSession {
         let result = objects::routine_source(conn.client(), oid).await;
         conn.release().await;
         result
+    }
+}
+
+/// The rows of a statement and the columns of its first row.
+#[derive(Default)]
+struct Fetched {
+    columns: Option<Vec<String>>,
+    /// See `db_core::column_keys`.
+    column_keys: Option<Vec<String>>,
+    rows: Vec<serde_json::Value>,
+}
+
+impl Fetched {
+    fn push(&mut self, row: &Row) {
+        let columns = self.columns.get_or_insert_with(|| {
+            let names = column_names(row);
+            self.column_keys = column_keys(&names);
+            names
+        });
+        let same_set = row.columns().iter().map(|column| column.name());
+        if same_set.eq(columns.iter().map(String::as_str)) {
+            let keys = self.column_keys.as_ref().unwrap_or(columns);
+            self.rows.push(row_object(row, keys));
+        } else {
+            // One statement can return several result sets, each with its own columns.
+            let names = column_names(row);
+            let keys = column_keys(&names).unwrap_or(names);
+            self.rows.push(row_object(row, &keys));
+        }
     }
 }
 
@@ -382,6 +411,7 @@ async fn primary_key(
         ORDER BY ic.key_ordinal";
     let rows = fetch_bound(client, sql, &[schema.to_string(), table.to_string()]).await?;
     Ok(rows
+        .rows
         .into_iter()
         .filter_map(|row| {
             row.as_object()
@@ -406,14 +436,15 @@ async fn run_statement(
             if let Some(paged) = TSqlSql.paged_select(stmt, limit, offset) {
                 match fetch_rows(client, &paged).await {
                     Ok(rows) => {
-                        let mut result = success_result(stmt, timestamp, started, &rows);
+                        let mut result = success_result(stmt, timestamp, started, rows);
                         result.page_size = Some(limit);
                         result.page_offset = Some(offset);
                         result.affected_rows = None;
                         if page.with_count {
                             if let Some(count_sql) = TSqlSql.count_select(stmt) {
                                 if let Ok(count_rows) = fetch_rows(client, &count_sql).await {
-                                    result.total_rows = count_rows.first().and_then(first_number);
+                                    result.total_rows =
+                                        count_rows.rows.first().and_then(first_number);
                                     result.affected_rows = result.total_rows;
                                 }
                             }
@@ -455,7 +486,7 @@ async fn run_statement(
             }
         }
         _ => match fetch_rows(client, stmt).await {
-            Ok(rows) => success_result(stmt, timestamp, started, &rows),
+            Ok(rows) => success_result(stmt, timestamp, started, rows),
             Err(err) => error_result(stmt, timestamp, started, err),
         },
     }
@@ -472,7 +503,7 @@ async fn stream_page(
 ) -> QueryExecutionResult {
     match collect_page(client, stmt, offset, limit).await {
         Ok((rows, total)) => {
-            let mut result = success_result(stmt, timestamp, started, &rows);
+            let mut result = success_result(stmt, timestamp, started, rows);
             result.page_size = Some(limit);
             result.page_offset = Some(offset);
             if with_count {
@@ -490,14 +521,14 @@ async fn collect_page(
     sql: &str,
     offset: i64,
     limit: i64,
-) -> Result<(Vec<serde_json::Value>, u64), QueryError> {
+) -> Result<(Fetched, u64), QueryError> {
     let mut stream = client
         .query(sql, &[])
         .await
         .map_err(|err| map_error(&err, sql))?;
     let start = offset.max(0) as u64;
     let end = start.saturating_add(limit.max(1) as u64);
-    let mut kept = Vec::new();
+    let mut kept = Fetched::default();
     let mut index = 0u64;
     while let Some(item) = stream
         .try_next()
@@ -506,7 +537,7 @@ async fn collect_page(
     {
         if let QueryItem::Row(row) = item {
             if index >= start && index < end {
-                kept.push(row_object(&row));
+                kept.push(&row);
             }
             index += 1;
         }
@@ -514,10 +545,7 @@ async fn collect_page(
     Ok((kept, index))
 }
 
-async fn fetch_rows(
-    client: &mut SqlClient,
-    sql: &str,
-) -> Result<Vec<serde_json::Value>, QueryError> {
+async fn fetch_rows(client: &mut SqlClient, sql: &str) -> Result<Fetched, QueryError> {
     // A language batch, not sp_executesql. SET IDENTITY_INSERT and SET XACT_ABORT
     // made through sp_executesql are undone when that call returns, so the next
     // statement in the script would not see them.
@@ -529,10 +557,10 @@ async fn fetch_rows(
         .into_results()
         .await
         .map_err(|err| map_error(&err, sql))?;
-    let mut rows = Vec::new();
+    let mut rows = Fetched::default();
     for set in sets {
         for row in set {
-            rows.push(row_object(&row));
+            rows.push(&row);
         }
     }
     Ok(rows)
@@ -542,7 +570,7 @@ async fn fetch_bound(
     client: &mut SqlClient,
     sql: &str,
     params: &[String],
-) -> Result<Vec<serde_json::Value>, QueryError> {
+) -> Result<Fetched, QueryError> {
     let mut query = tiberius::Query::new(sql);
     for param in params {
         query.bind(param.as_str());
@@ -555,10 +583,10 @@ async fn fetch_bound(
         .into_results()
         .await
         .map_err(|err| map_error(&err, sql))?;
-    let mut rows = Vec::new();
+    let mut rows = Fetched::default();
     for set in sets {
         for row in set {
-            rows.push(row_object(&row));
+            rows.push(&row);
         }
     }
     Ok(rows)
@@ -605,12 +633,12 @@ fn success_result(
     sql: &str,
     timestamp: String,
     started: Instant,
-    rows: &[serde_json::Value],
+    Fetched {
+        columns,
+        column_keys,
+        rows,
+    }: Fetched,
 ) -> QueryExecutionResult {
-    let columns = rows
-        .first()
-        .and_then(|row| row.as_object())
-        .map(|obj| obj.keys().cloned().collect());
     QueryExecutionResult {
         id: format!("res_{}", Uuid::new_v4()),
         query: sql.to_string(),
@@ -619,7 +647,8 @@ fn success_result(
         affected_rows: Some(rows.len() as u64),
         matched_rows: None,
         columns,
-        rows: Some(rows.to_vec()),
+        column_keys,
+        rows: Some(rows),
         error: None,
         error_info: None,
         page_size: None,
@@ -642,6 +671,7 @@ fn dml_result(
         affected_rows: Some(affected),
         matched_rows: None,
         columns: None,
+        column_keys: None,
         rows: None,
         error: None,
         error_info: None,
@@ -665,6 +695,7 @@ fn error_result(
         affected_rows: None,
         matched_rows: None,
         columns: None,
+        column_keys: None,
         rows: None,
         error: Some(error.message.clone()),
         error_info: Some(error),

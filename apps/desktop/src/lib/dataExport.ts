@@ -11,6 +11,7 @@ import type { FindInputs } from './document/collectionView';
 import type { DatabaseDialect } from '../types';
 import { formatAccelerator, type Platform } from './commands/accelerator';
 import { currentPlatform } from './commands/shortcutLabel';
+import { MessageError } from './messageError';
 import { ident, moduleFor, qualify, stringLiteral } from './dialectQuote';
 
 export function copyCsvShortcut(platform: Platform = currentPlatform()): string {
@@ -20,7 +21,10 @@ export function copyCsvShortcut(platform: Platform = currentPlatform()): string 
 export type DataExportFormat = 'csv' | 'json' | 'markdown' | 'sql';
 
 export interface DataExportInput {
+  /** The keys of the values in `rows`. */
   columns: string[];
+  /** The names of `columns` that are not the keys; see `resultColumnNames`. */
+  columnNames?: ReadonlyMap<string, string>;
   rows: Record<string, unknown>[];
   tableName?: string;
   schema?: string;
@@ -111,6 +115,24 @@ export function inferQualifiedTable(sql?: string): { schema: string; table: stri
   return { schema: '', table: first };
 }
 
+function columnNamesOf({ columns, columnNames }: Pick<DataExportInput, 'columns' | 'columnNames'>): string[] {
+  return columns.map((key) => columnNames?.get(key) ?? key);
+}
+
+/** Why these columns cannot be written in `format`: an INSERT must name each column once. */
+export function exportRefusal(
+  input: Pick<DataExportInput, 'columns' | 'columnNames'>,
+  format: DataExportFormat,
+): MessageError | null {
+  if (format !== 'sql') return null;
+  const names = columnNamesOf(input);
+  const unnamed = names.indexOf('');
+  const repeated = names.find((name, index) => name !== '' && names.indexOf(name) !== index);
+  if (repeated !== undefined) return new MessageError('export.repeatedColumn', { column: repeated });
+  if (unnamed >= 0) return new MessageError('export.unnamedColumn', { position: String(unnamed + 1) });
+  return null;
+}
+
 export function formatExport(
   input: DataExportInput,
   format: DataExportFormat,
@@ -184,8 +206,9 @@ export function saveExport(
   return exportSaveFile(buildExportFile(input, format, dialect));
 }
 
-function formatCsv({ columns, rows }: DataExportInput): string {
-  const header = columns.map(csvField).join(',');
+function formatCsv(input: DataExportInput): string {
+  const { columns, rows } = input;
+  const header = columnNamesOf(input).map(csvField).join(',');
   const body = rows.map((row) => columns.map((column) => csvField(row[column])).join(','));
   return [header, ...body].join('\n');
 }
@@ -201,18 +224,22 @@ function formatJson({ columns, rows }: DataExportInput): string {
   return JSON.stringify(payload, null, 2);
 }
 
-function formatMarkdown({ columns, rows }: DataExportInput): string {
-  const header = `| ${columns.map(mdCell).join(' | ')} |`;
+function formatMarkdown(input: DataExportInput): string {
+  const { columns, rows } = input;
+  const header = `| ${columnNamesOf(input).map(mdCell).join(' | ')} |`;
   const divider = `| ${columns.map(() => '---').join(' | ')} |`;
   const body = rows.map((row) => `| ${columns.map((column) => mdCell(row[column])).join(' | ')} |`);
   return [header, divider, ...body].join('\n');
 }
 
 function formatSqlInsert(
-  { columns, rows, tableName, schema, identityInsert }: DataExportInput,
+  input: DataExportInput,
   dialect: DatabaseDialect,
 ): string {
+  const { columns, rows, tableName, schema, identityInsert } = input;
   if (rows.length === 0 || columns.length === 0) return '';
+  const refusal = exportRefusal(input, 'sql');
+  if (refusal) throw refusal;
   const table = qualify(dialect, schema || '', tableName || 'query_result');
   const cols = columns.map((column) => ident(dialect, column)).join(', ');
   const tuples = rows.map((row) => {

@@ -15,11 +15,11 @@ export const UPCOMING: UpcomingEntry | null = {
     },
     {
       "kind": "fixed",
-      "text": "Editing or deleting a row with a multi-column primary key no longer changes other rows."
+      "text": "Edits with a multi-column key no longer change other rows, and rows without a key are read-only."
     },
     {
       "kind": "fixed",
-      "text": "Rows without a primary key, and rows in views, are now read-only in the table view."
+      "text": "Query columns that share a name now each show, copy and export their own value."
     },
     {
       "kind": "fixed",

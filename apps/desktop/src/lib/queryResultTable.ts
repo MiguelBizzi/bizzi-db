@@ -13,11 +13,13 @@ export interface QueryResultAnalysis {
   readOnlyReason?: string;
   /** Result columns that are not plain source columns (aliases, expressions). */
   readOnlyColumns: Set<string>;
+  /** See `resultColumnNames`. */
+  columnNames?: ReadonlyMap<string, string>;
 }
 
 type ResultShape = Pick<
   QueryExecutionResult,
-  'query' | 'columns' | 'rows' | 'pageOffset' | 'totalRows'
+  'query' | 'columns' | 'columnKeys' | 'rows' | 'pageOffset' | 'totalRows'
 >;
 
 // A bracketed name must not start with a digit, so PostgreSQL's `tags[1]` is not one.
@@ -119,10 +121,21 @@ function resolveTable(
   return inPublic.length === 1 ? inPublic[0] : 'ambiguous';
 }
 
-function resultColumnNames(result: ResultShape): string[] {
-  if (result.columns) return result.columns;
+/** The key of each result column in the result's rows, in query order. */
+export function resultColumnKeys(result: Pick<ResultShape, 'columns' | 'columnKeys' | 'rows'>): string[] {
+  const keys = result.columnKeys ?? result.columns;
+  if (keys) return keys;
   const first = result.rows?.[0];
   return first ? Object.keys(first) : [];
+}
+
+/** The name the query gave each column key. Unset when the keys are the names. */
+export function resultColumnNames(
+  result: Pick<ResultShape, 'columns' | 'columnKeys'>
+): ReadonlyMap<string, string> | undefined {
+  const { columns, columnKeys } = result;
+  if (!columns || !columnKeys) return undefined;
+  return new Map(columnKeys.map((key, index) => [key, columns[index]]));
 }
 
 function editabilityProblem(
@@ -150,7 +163,9 @@ export function analyzeQueryResult(
   tables: TableSchema[],
   t: T = tEn
 ): QueryResultAnalysis {
-  const columns = resultColumnNames(result);
+  const keys = resultColumnKeys(result);
+  const columnNames = resultColumnNames(result);
+  const columns = keys.map((key) => columnNames?.get(key) ?? key);
   const rowCount = resultTotalRows(result);
   const scrubbed = collapseConditions(scrub(result.query));
 
@@ -163,11 +178,12 @@ export function analyzeQueryResult(
 
   const mappedFrom = typeof resolved === 'object' ? resolved : undefined;
   const readOnlyColumns = new Set<string>();
-  const mappedColumns: ColumnDefinition[] = columns.map((name) => {
-    const known = mappedFrom?.columns.find((column) => column.name === name);
-    if (known) return known;
-    readOnlyColumns.add(name);
-    return { name, type: 'unknown', isNullable: true };
+  const mappedColumns: ColumnDefinition[] = keys.map((key, index) => {
+    const known = mappedFrom?.columns.find((column) => column.name === columns[index]);
+    if (known?.name === key) return known;
+    readOnlyColumns.add(key);
+    if (known) return { ...known, name: key, isPrimary: false };
+    return { name: key, type: 'unknown', isNullable: true };
   });
 
   if (!problem && mappedFrom) {
@@ -176,6 +192,7 @@ export function analyzeQueryResult(
       sourceTable: mappedFrom,
       editable: true,
       readOnlyColumns,
+      columnNames,
     };
   }
 
@@ -197,5 +214,6 @@ export function analyzeQueryResult(
     editable: false,
     readOnlyReason: problem ?? undefined,
     readOnlyColumns,
+    columnNames,
   };
 }

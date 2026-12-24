@@ -15,7 +15,7 @@ import { Lock, Table, Network } from 'lucide-react';
 import { DataExportMenu } from '../DataExport/DataExportMenu';
 import { inferQualifiedTable } from '../../lib/dataExport';
 import { resultTabLabel, statementOutcome } from '../../lib/statementOutcome';
-import { analyzeQueryResult } from '../../lib/queryResultTable';
+import { analyzeQueryResult, resultColumnKeys, resultColumnNames } from '../../lib/queryResultTable';
 import { hasUnloadedRows } from '../../lib/queryPaging';
 import { shortcutLabel } from '../../lib/commands/shortcutLabel';
 import { emptyPending } from '../../lib/pendingChanges';
@@ -181,7 +181,8 @@ function ResultsToolbar({
           <div className="text-[0.6875rem] text-muted-foreground font-label">{t('editor.results.runningQuery')}</div>
         )}
         <DataExportMenu
-          columns={result?.columns || []}
+          columns={result ? resultColumnKeys(result) : []}
+          columnNames={result && resultColumnNames(result)}
           rows={result?.rows || []}
           loadAllRows={loadAllRows}
           tableName={sqlTarget.table}
@@ -338,9 +339,7 @@ function SingleResultView({
     return <StatementOutcomePanel outcome={outcome} result={result} />;
   }
 
-  const columns =
-    result.columns ||
-    (result.rows && result.rows.length > 0 ? Object.keys(result.rows[0]) : []);
+  const columns = resultColumnKeys(result);
   const rows = result.rows || [];
   const loadAllRows = hasUnloadedRows(result) ? () => grid.onFetchAll(result) : undefined;
   const showGrid =
@@ -365,6 +364,7 @@ function SingleResultView({
             readOnly={!editable}
             readOnlyReason={analysis.readOnlyReason}
             readOnlyColumns={analysis.readOnlyColumns}
+            columnNames={analysis.columnNames}
             insertTable={sourceTable}
             pendingModifications={editable ? grid.getPending(table.id) : emptyPending()}
             tables={grid.tables}
