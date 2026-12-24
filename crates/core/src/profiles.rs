@@ -326,6 +326,56 @@ pub fn history_item_from_result(
     }
 }
 
+/// The table an `INSERT INTO` names, as written; `None` when the text ends before the name does.
+fn insert_target(sql: &str) -> Option<&str> {
+    const VERB: &str = "insert into ";
+    let sql = sql.trim_start();
+    let name = sql
+        .get(..VERB.len())
+        .filter(|verb| verb.eq_ignore_ascii_case(VERB))
+        .and_then(|_| sql.get(VERB.len()..))?;
+    let mut chars = name.char_indices().peekable();
+    let mut close = None;
+    while let Some((at, c)) = chars.next() {
+        match (close, c) {
+            // A doubled closing quote is part of the name.
+            (Some(end), _) if c == end => {
+                if chars.next_if(|&(_, next)| next == end).is_none() {
+                    close = None;
+                }
+            }
+            (Some(_), _) => {}
+            (None, '"' | '`') => close = Some(c),
+            (None, '[') => close = Some(']'),
+            (None, '(') => return Some(&name[..at]),
+            (None, _) if c.is_whitespace() => return Some(&name[..at]),
+            (None, _) => {}
+        }
+    }
+    None
+}
+
+/// Joins each run of successful inserts into one table, so that an import is one
+/// entry with all of its rows instead of one per statement.
+pub fn merge_insert_runs(items: Vec<ActivityLogItem>) -> Vec<ActivityLogItem> {
+    let mut merged: Vec<ActivityLogItem> = Vec::with_capacity(items.len());
+    for item in items {
+        match merged.last_mut() {
+            Some(last)
+                if last.status == HistoryStatus::Success
+                    && item.status == HistoryStatus::Success
+                    && insert_target(&last.query).is_some()
+                    && insert_target(&last.query) == insert_target(&item.query) =>
+            {
+                last.rows_affected += item.rows_affected;
+                last.execution_time_ms += item.execution_time_ms;
+            }
+            _ => merged.push(item),
+        }
+    }
+    merged
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -693,5 +743,70 @@ mod tests {
         assert_eq!(err.status, HistoryStatus::Error);
         assert_eq!(err.error_message.as_deref(), Some("boom"));
         assert_eq!(err.rows_affected, 0);
+    }
+
+    fn logged(query: &str, rows: u64, error: Option<&str>) -> ActivityLogItem {
+        ActivityLogItem {
+            id: query.into(),
+            timestamp: "2026-01-01T00:00:00Z".into(),
+            database_name: "Local".into(),
+            query: query.into(),
+            query_type: crate::sql::classify_sql(query).into(),
+            execution_time_ms: 10,
+            rows_affected: rows,
+            status: if error.is_some() {
+                HistoryStatus::Error
+            } else {
+                HistoryStatus::Success
+            },
+            error_message: error.map(str::to_string),
+            user: "ann".into(),
+        }
+    }
+
+    fn merged(items: Vec<ActivityLogItem>) -> Vec<(String, u64, u64)> {
+        merge_insert_runs(items)
+            .into_iter()
+            .map(|item| (item.query, item.rows_affected, item.execution_time_ms))
+            .collect()
+    }
+
+    #[test]
+    fn a_run_of_inserts_into_one_table_is_one_history_entry() {
+        let items = vec![
+            logged("BEGIN", 0, None),
+            logged("INSERT INTO \"a\".\"t\" (\"x\") VALUES\n('1')", 500, None),
+            logged("INSERT INTO \"a\".\"t\" (\"x\") VALUES\n('2')", 500, None),
+            logged("INSERT INTO \"a\".\"t\" (\"x\") VALUES\n('3')", 7, None),
+            logged("COMMIT", 0, None),
+        ];
+        assert_eq!(
+            merged(items),
+            [
+                ("BEGIN".to_string(), 0, 10),
+                (
+                    "INSERT INTO \"a\".\"t\" (\"x\") VALUES\n('1')".to_string(),
+                    1007,
+                    30
+                ),
+                ("COMMIT".to_string(), 0, 10),
+            ]
+        );
+    }
+
+    #[test]
+    fn a_failed_insert_and_another_table_keep_their_own_entries() {
+        let items = vec![
+            logged("INSERT INTO [a (1)]]] (x) VALUES (1)", 1, None),
+            logged("INSERT INTO [a (2)]]] (x) VALUES (1)", 1, None),
+            logged("INSERT INTO `t` (x) VALUES (1)", 1, None),
+            logged("INSERT INTO `t` (x) VALUES (2)", 0, Some("boom")),
+            logged("UPDATE t SET x = 1", 1, None),
+            logged("UPDATE t SET x = 2", 1, None),
+            logged("INSERT INTO \"unfinished", 1, None),
+            logged("INSERT INTO \"unfinished", 1, None),
+        ];
+        let count = items.len();
+        assert_eq!(merged(items).len(), count);
     }
 }

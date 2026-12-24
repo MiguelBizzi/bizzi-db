@@ -5,6 +5,8 @@ export const pending = {
   },
   schemaCommitNotice:
     'Schema changes commit immediately on this server and cannot be rolled back. Row edits stay in one transaction.',
+  emptyCommitNotice:
+    'Emptying a table commits immediately on this server. If the import then fails, the table stays empty.',
   modeVisual: 'Visual',
   modeQuery: 'Query',
   close: 'Close pending changes',

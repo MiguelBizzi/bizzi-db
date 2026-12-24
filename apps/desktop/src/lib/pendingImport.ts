@@ -1,6 +1,8 @@
-import type { DatabaseDialect, PendingImport, PendingModifications } from '../types';
+import { tEn, type T } from '../i18n';
+import type { DatabaseDialect, PendingImport, PendingModifications, QueryExecutionResult } from '../types';
 import { moduleFor, qualify } from './dialectQuote';
 import type { TablePendingBundle } from './pendingChanges';
+import { rowStatementResults } from './statementOutcome';
 
 const PREVIEW_ROWS = 20;
 /** Twenty rows can hold megabytes of text, and the preview is drawn on screen. */
@@ -47,6 +49,7 @@ function afterQuoted(sql: string, start: number): number {
 /** The start of an INSERT that has one row per line, as `InsertScriptBuilder` writes it. */
 function firstRows(statement: string): { sql: string; rows: number } {
   let rows = 0;
+  let rowsStart: number | null = null;
   let end = 0;
   let at = 0;
   while (at < statement.length && at <= PREVIEW_CHARS && rows < PREVIEW_ROWS) {
@@ -57,10 +60,14 @@ function firstRows(statement: string): { sql: string; rows: number } {
       end = at;
       at += 2;
     } else {
+      if (statement.startsWith('VALUES\n', at)) rowsStart = at + 'VALUES\n'.length;
       at += 1;
     }
   }
-  if (rows === 0) return { sql: `${statement.slice(0, PREVIEW_CHARS)}…`, rows: 1 };
+  if (rows === 0) {
+    const rowShown = rowsStart !== null && rowsStart < PREVIEW_CHARS;
+    return { sql: `${statement.slice(0, PREVIEW_CHARS)}…`, rows: rowShown ? 1 : 0 };
+  }
   return { sql: `${statement.slice(0, end)};`, rows };
 }
 
@@ -82,23 +89,105 @@ const rowChangeCount = (bundle: TablePendingBundle) =>
 const importStatementCount = (bundle: TablePendingBundle) =>
   bundle.imports.reduce((total, { payload }) => total + (payload.kind === 'sql' ? payload.statements.length : 0), 0);
 
+const commitsOnDdl = (dialect: DatabaseDialect) => !moduleFor(dialect).capabilities.transactionalDdl;
+
+type ApplyStep = { kind: 'begin' } | { kind: 'rows' | 'action' | 'imports'; bundle: TablePendingBundle };
+
 /**
- * Whether emptying or dropping a table commits the open transaction with statements still to run, which
- * then need a new one to be all-or-nothing.
+ * The order an apply runs staged changes in. Where emptying or dropping a table commits, an import would
+ * be left half applied by one that runs midway. So every table is emptied first, the rows and imports
+ * share one transaction, and drops wait until all of them have succeeded.
  */
-export function reopensTransaction(bundles: TablePendingBundle[], dialect: DatabaseDialect): boolean {
-  return (
-    !moduleFor(dialect).capabilities.transactionalDdl &&
-    bundles.some((bundle) => bundle.tableAction) &&
-    bundles.some((bundle) => importStatementCount(bundle) > 0 || (!bundle.tableAction && rowChangeCount(bundle) > 0))
-  );
+export function applyOrder(bundles: TablePendingBundle[], dialect: DatabaseDialect): ApplyStep[] {
+  const rows = (bundle: TablePendingBundle): ApplyStep => ({ kind: 'rows', bundle });
+  const action = (bundle: TablePendingBundle): ApplyStep => ({ kind: 'action', bundle });
+  const imports = (bundle: TablePendingBundle): ApplyStep => ({ kind: 'imports', bundle });
+  if (!commitsOnDdl(dialect) || !bundles.some((bundle) => importStatementCount(bundle) > 0)) {
+    return bundles.flatMap((bundle) => [rows(bundle), action(bundle), imports(bundle)]);
+  }
+  const emptied = bundles.filter((bundle) => bundle.tableAction === 'truncate');
+  return [
+    ...emptied.flatMap((bundle) => [rows(bundle), action(bundle)]),
+    ...(emptied.length > 0 ? [{ kind: 'begin' } as const] : []),
+    ...bundles.flatMap((bundle) => (emptied.includes(bundle) ? [imports(bundle)] : [rows(bundle), imports(bundle)])),
+    ...bundles.filter((bundle) => bundle.tableAction === 'drop').map(action),
+  ];
+}
+
+function stepStatementCount(step: ApplyStep): number {
+  switch (step.kind) {
+    case 'begin':
+      return 1;
+    case 'rows':
+      return rowChangeCount(step.bundle);
+    case 'action':
+      return step.bundle.tableAction ? 1 : 0;
+    case 'imports':
+      return importStatementCount(step.bundle);
+  }
 }
 
 /** How many results `rowStatementResults` finds after the transaction opens; an import has one per statement. */
 export function rowStatementCount(bundles: TablePendingBundle[], dialect: DatabaseDialect): number {
-  return bundles.reduce(
-    (total, bundle) => total + rowChangeCount(bundle) + (bundle.tableAction ? 1 : 0) + importStatementCount(bundle),
-    reopensTransaction(bundles, dialect) ? 1 : 0,
+  return applyOrder(bundles, dialect).reduce((total, step) => total + stepStatementCount(step), 0);
+}
+
+/** Table ids. `applied` lists every table whose staged changes are all in the database. */
+export interface CommittedChanges {
+  emptied: string[];
+  applied: string[];
+  dropped: string[];
+}
+
+/** What a failed apply with an import left in the database, where emptying or dropping a table commits. */
+export function committedBeforeFailure(
+  bundles: TablePendingBundle[],
+  results: QueryExecutionResult[],
+  dialect: DatabaseDialect,
+): CommittedChanges {
+  const committed: CommittedChanges = { emptied: [], applied: [], dropped: [] };
+  if (!commitsOnDdl(dialect) || !bundles.some((bundle) => importStatementCount(bundle) > 0)) return committed;
+  const run = rowStatementResults(results, Infinity);
+  const failedAt = run.findIndex((result) => result.error);
+  if (failedAt === -1) return committed;
+  // A refused DROP has committed what ran before it. One lost with the connection may never have arrived.
+  const commitsUpTo = run[failedAt].errorInfo?.category === 'connection' ? failedAt - 1 : failedAt;
+  let at = 0;
+  let restCommitted = false;
+  for (const step of applyOrder(bundles, dialect)) {
+    if (step.kind === 'action' && step.bundle.tableAction) {
+      const drops = step.bundle.tableAction === 'drop';
+      if (at < failedAt) (drops ? committed.dropped : committed.emptied).push(step.bundle.tableId);
+      if (drops && at <= commitsUpTo) restCommitted = true;
+    }
+    at += stepStatementCount(step);
+  }
+  if (restCommitted) {
+    const kept = bundles.filter((bundle) => bundle.tableAction !== 'drop').map((bundle) => bundle.tableId);
+    committed.applied = [...kept, ...committed.dropped];
+  }
+  return committed;
+}
+
+export function committedNote(
+  committed: CommittedChanges,
+  bundles: TablePendingBundle[],
+  t: T = tEn,
+): string | undefined {
+  if (committed.applied.length > 0) return t('lib.pending.appliedBeforeDrop');
+  if (committed.emptied.length === 0) return undefined;
+  const tables = bundles
+    .filter((bundle) => committed.emptied.includes(bundle.tableId))
+    .map((bundle) => `${bundle.schema}.${bundle.tableName}`);
+  return t('lib.pending.emptiedBeforeFailure', { count: tables.length, tables: tables.join(', ') });
+}
+
+/** Whether a staged empty stays done when the import after it fails. */
+export function emptyOutlivesImport(bundles: TablePendingBundle[], dialect: DatabaseDialect): boolean {
+  return (
+    commitsOnDdl(dialect) &&
+    bundles.some((bundle) => bundle.tableAction === 'truncate') &&
+    bundles.some((bundle) => importStatementCount(bundle) > 0)
   );
 }
 

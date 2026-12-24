@@ -252,7 +252,7 @@ export function rowStatementResults(
   return withoutIdentityToggles(results.slice(begin + 1)).slice(0, count);
 }
 
-/** Sums up an apply from Pending Changes, where each statement targets one row. */
+/** Sums up an apply from Pending Changes. A row change is one statement; an import is several, each with many rows. */
 export function appliedSummary(
   results: QueryExecutionResult[],
   schemaChangeCount = 0,

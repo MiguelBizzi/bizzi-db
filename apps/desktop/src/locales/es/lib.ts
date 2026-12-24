@@ -147,6 +147,8 @@ export const lib = {
   },
   pending: {
     unidentifiedRows: '{table} no tiene una clave primaria que identifique estas filas, así que no se aplicó nada. Descarta sus cambios para continuar.',
+    emptiedBeforeFailure: { one: 'La tabla {tables} ya se vació.', other: 'Estas tablas ya se vaciaron: {tables}.' },
+    appliedBeforeDrop: 'Los demás cambios ya se aplicaron, pero no se pudo eliminar una tabla.',
     relational: {
       dropGroup: 'Eliminar tabla',
       dropTitle: 'Eliminar tabla',

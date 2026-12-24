@@ -10,7 +10,7 @@ import type { DatabaseDialect } from '../types';
 import { tEn, type T } from '../i18n';
 import { tableDdlFor } from './ddl/registry';
 import { ident, moduleFor, qualify, stringLiteral, wrapTransaction } from './dialectQuote';
-import { importPreviewSql, reopensTransaction, sqlForImport } from './pendingImport';
+import { applyOrder, importPreviewSql, sqlForImport } from './pendingImport';
 import { primaryKeyColumns, rowKeyEntries, rowKeyOf, rowKeyText } from './rowKey';
 
 export type PendingChangeKind = 'insert' | 'update' | 'delete' | 'truncate' | 'drop' | 'import';
@@ -366,23 +366,22 @@ function rowScript(
   dialect: DatabaseDialect,
   importSql: typeof sqlForImport,
 ): string {
-  const rows = (bundle: TablePendingBundle) => [
-    ...bundle.inserts.map((row) => sqlForInsert(bundle, row, dialect)),
-    ...bundle.updateRows.map((row) => sqlForUpdateRow(bundle, row, dialect)),
-    ...bundle.deletes.map((row) => sqlForDelete(bundle, row, dialect)),
-  ];
-  const action = (bundle: TablePendingBundle) =>
-    bundle.tableAction ? tableActionSql(dialect, bundle, bundle.tableAction) : '';
-  const imports = (bundle: TablePendingBundle) => bundle.imports.map((item) => importSql(bundle, item, dialect));
-  // Emptying a table midway would commit the changes before it, and retrying a failed apply would run
-  // those again. So every table is emptied first, and the rest shares one new transaction.
-  const statements = reopensTransaction(bundles, dialect)
-    ? [
-        ...bundles.filter((bundle) => bundle.tableAction).flatMap((bundle) => [...rows(bundle), action(bundle)]),
-        moduleFor(dialect).transaction.begin,
-        ...bundles.flatMap((bundle) => [...(bundle.tableAction ? [] : rows(bundle)), ...imports(bundle)]),
-      ]
-    : bundles.flatMap((bundle) => [...rows(bundle), action(bundle), ...imports(bundle)]);
+  const statements = applyOrder(bundles, dialect).flatMap((step) => {
+    if (step.kind === 'begin') return moduleFor(dialect).transaction.begin;
+    const { bundle } = step;
+    switch (step.kind) {
+      case 'rows':
+        return [
+          ...bundle.inserts.map((row) => sqlForInsert(bundle, row, dialect)),
+          ...bundle.updateRows.map((row) => sqlForUpdateRow(bundle, row, dialect)),
+          ...bundle.deletes.map((row) => sqlForDelete(bundle, row, dialect)),
+        ];
+      case 'action':
+        return bundle.tableAction ? tableActionSql(dialect, bundle, bundle.tableAction) : '';
+      case 'imports':
+        return bundle.imports.map((item) => importSql(bundle, item, dialect));
+    }
+  });
   return statements.filter(Boolean).join('\n');
 }
 

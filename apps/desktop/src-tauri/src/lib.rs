@@ -13,8 +13,8 @@ use std::sync::{Arc, Mutex};
 
 use db_core::{
     clip_message, clip_result_echo, connect_config_from_profile, dialect_label,
-    history_item_from_result, new_connection_requires_password, overlay_schema, paradigm_of,
-    profile_from_save_input, resolve_connection_password, resolve_stored_password,
+    history_item_from_result, merge_insert_runs, new_connection_requires_password, overlay_schema,
+    paradigm_of, profile_from_save_input, resolve_connection_password, resolve_stored_password,
     schema_cache_is_fresh, ssh_secret_key, ssh_tunnel_from_profile, ssh_tunnel_from_save,
     validate_folder_name, validate_save_input, ActivityLogItem, Adapter, AppSettings,
     ConnectionFolder, ConnectionProfile, ConnectionStatus, DatabaseDialect, DatabaseSchema,
@@ -686,23 +686,16 @@ fn sql_statement_ranges(
     Ok(sql_dialect_for(dialect)?.split_ranges(&sql))
 }
 
-fn record_history(
-    state: &AppState,
+fn history_item(
     profile: &ConnectionProfile,
     result: &QueryExecutionResult,
-) -> Result<(), String> {
-    let item = history_item_from_result(
+) -> Result<ActivityLogItem, String> {
+    Ok(history_item_from_result(
         format!("log_{}", Uuid::new_v4()),
         profile,
         result,
         sql_dialect_for(profile.dialect)?,
-    );
-    state
-        .storage
-        .lock()
-        .map_err(map_err)?
-        .insert_history(&item)
-        .map_err(map_err)
+    ))
 }
 
 #[tauri::command]
@@ -732,8 +725,20 @@ async fn query_execute(
         }
     }
     if input.record_history {
-        for result in &results {
-            record_history(&state, &profile, result)?;
+        let mut items = results
+            .iter()
+            .map(|result| history_item(&profile, result))
+            .collect::<Result<Vec<_>, _>>()?;
+        if input.echo_limit.is_some() {
+            items = merge_insert_runs(items);
+        }
+        for item in &items {
+            state
+                .storage
+                .lock()
+                .map_err(map_err)?
+                .insert_history(item)
+                .map_err(map_err)?;
         }
     }
     Ok(QueryExecuteResponse { results })

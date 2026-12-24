@@ -11,6 +11,8 @@ export const pending = {
   },
   schemaCommitNotice:
     'Los cambios de esquema se confirman de inmediato en este servidor y no se pueden revertir. Las ediciones de filas permanecen en una sola transacción.',
+  emptyCommitNotice:
+    'Vaciar una tabla se confirma de inmediato en este servidor. Si la importación falla después, la tabla queda vacía.',
   modeVisual: 'Visual',
   modeQuery: 'Consulta',
   close: 'Cerrar cambios pendientes',

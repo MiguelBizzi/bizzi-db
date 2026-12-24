@@ -147,6 +147,8 @@ export const lib = {
   },
   pending: {
     unidentifiedRows: '{table} não tem uma chave primária que identifique estas linhas, então nada foi aplicado. Descarte as alterações dela para continuar.',
+    emptiedBeforeFailure: { one: 'A tabela {tables} já foi esvaziada.', other: 'Estas tabelas já foram esvaziadas: {tables}.' },
+    appliedBeforeDrop: 'As outras alterações já foram aplicadas, mas não foi possível excluir uma tabela.',
     relational: {
       dropGroup: 'Excluir tabela',
       dropTitle: 'Excluir tabela',

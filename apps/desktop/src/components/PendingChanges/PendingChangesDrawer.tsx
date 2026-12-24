@@ -40,6 +40,7 @@ import {
   type PendingChangeKind,
   type PendingConfirm,
 } from '../../lib/pendingChanges';
+import { emptyOutlivesImport } from '../../lib/pendingImport';
 import { rowKeyEntries, rowKeyLabel, rowKeyText } from '../../lib/rowKey';
 import {
   applyAllScripts,
@@ -177,6 +178,9 @@ const PendingChangesDrawerBody: React.FC<PendingChangesDrawerProps> = ({
                 <p className="text-[0.625rem] text-amber-400 mt-1">
                   {t('pending.schemaCommitNotice')}
                 </p>
+              )}
+              {dialect && emptyOutlivesImport(bundles, dialect) && (
+                <p className="text-[0.625rem] text-amber-400 mt-1">{t('pending.emptyCommitNotice')}</p>
               )}
             </div>
           </div>

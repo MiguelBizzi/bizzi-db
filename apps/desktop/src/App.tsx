@@ -212,8 +212,11 @@ import {
 } from "./lib/pendingChanges";
 import {
   IMPORT_ECHO_LIMIT,
+  committedBeforeFailure,
+  committedNote,
   echoLimitFor,
   rowStatementCount,
+  type CommittedChanges,
 } from "./lib/pendingImport";
 import {
   dropConnectionsPending,
@@ -2216,6 +2219,32 @@ export default function App() {
       report.interrupted(counts);
       await refreshHistory();
     };
+    const showCommitted = async (
+      { emptied, dropped }: CommittedChanges,
+      sent: Record<string, PendingModifications>,
+    ) => {
+      const changed = new Set([...emptied, ...Object.keys(sent)]);
+      if (changed.size === 0) return;
+      if (!hold.moved()) setPendingByTable((prev) => withoutApplied(prev, sent));
+      try {
+        if (dropped.length > 0 && isStillOpen(hold)) {
+          const schema = await loadSchema(currentDatabase.id);
+          if (isStillOpen(hold)) applySchemaEffects([], schema, dropped);
+        }
+        if (isStillOpen(hold)) {
+          await Promise.all(
+            bundles
+              .filter((bundle) => bundle.table && changed.has(bundle.tableId) && bundle.tableAction !== "drop")
+              .map((bundle) => refreshTableRows(bundle.table as TableSchema)),
+          );
+          bumpDataRevisions([...changed]);
+        }
+        await refreshHistory();
+      } catch {
+        // The drawer already shows why the apply failed; an error from reloading must not replace it.
+      }
+      if (!isStillOpen(hold)) markStale(hold, [...changed]);
+    };
     let rowResults: QueryExecutionResult[] = [];
     setApplyingAllChanges(true);
     setPendingError(null);
@@ -2224,9 +2253,14 @@ export default function App() {
       if (hasTransaction) {
         const error = await execute(scripts[next++], echoLimitFor(bundles));
         if (error) {
-          report.failed(error);
+          const committed = committedBeforeFailure(bundles, results, currentDatabase.dialect);
+          report.failed(error, committedNote(committed, bundles, t));
+          const sent = Object.fromEntries(
+            Object.entries(pendingByTable).filter(([id]) => committed.applied.includes(id)),
+          );
           if (!hold.canSend())
-            report.interrupted({ applied: 0, unsent: separate.length });
+            report.interrupted({ applied: countPendingChanges(sent), unsent: separate.length });
+          await showCommitted(committed, sent);
           return;
         }
         rowsApplied = true;

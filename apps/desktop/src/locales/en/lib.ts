@@ -142,6 +142,8 @@ export const lib = {
   },
   pending: {
     unidentifiedRows: '{table} has no primary key that identifies these rows, so nothing was applied. Discard its changes to continue.',
+    emptiedBeforeFailure: { one: 'The table {tables} was already emptied.', other: 'These tables were already emptied: {tables}.' },
+    appliedBeforeDrop: 'The other changes were already applied, but a table could not be dropped.',
     relational: {
       dropGroup: 'Drop table',
       dropTitle: 'Delete table',

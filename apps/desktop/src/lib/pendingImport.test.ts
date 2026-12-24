@@ -19,7 +19,16 @@ import {
   withoutApplied,
   type TablePendingBundle,
 } from './pendingChanges';
-import { echoLimitFor, importPreviewSql, rowStatementCount, sqlForImport, stageImport } from './pendingImport';
+import {
+  committedBeforeFailure,
+  committedNote,
+  echoLimitFor,
+  emptyOutlivesImport,
+  importPreviewSql,
+  rowStatementCount,
+  sqlForImport,
+  stageImport,
+} from './pendingImport';
 import { appliedSummary, rowStatementResults } from './statementOutcome';
 
 const INSERT = 'INSERT INTO "public"."t" ("a") VALUES\n';
@@ -54,6 +63,11 @@ function item(extras: Partial<PendingImport> = {}, statements = [`${INSERT}('1')
 }
 
 const documents = item({ id: 'd1', payload: { kind: 'documents', documents: ['{}'] } });
+
+const insertOf = (name: string): PendingModifications => ({
+  ...emptyPending(),
+  inserts: [{ tempId: name, data: { name } }],
+});
 
 const bundlesOf = (pending: Record<string, PendingModifications>, tables = [t]) => flattenPending(pending, tables);
 const bundleOf = (pending: PendingModifications): TablePendingBundle => bundlesOf({ [t.id]: pending })[0];
@@ -120,16 +134,86 @@ describe('import SQL', () => {
     expect(sqlForBundle(bundleOf(stageTableAction(emptyPending(), 'truncate')), 'MySQL')).not.toContain('BEGIN');
   });
 
-  test('emptying one table does not commit part of an import into another', () => {
-    const other = table('u');
+  test('empties run first and drops last around an import when DDL commits', () => {
+    const [u, w] = [table('u'), table('w')];
     const bundles = bundlesOf(
-      { [t.id]: stageImport(emptyPending(), item()), [other.id]: stageTableAction(emptyPending(), 'truncate') },
-      [t, other],
+      {
+        [w.id]: stageTableAction(emptyPending(), 'drop'),
+        [t.id]: stageImport(insertOf('Ada'), item()),
+        [u.id]: stageTableAction(emptyPending(), 'truncate'),
+      },
+      [t, u, w],
+    );
+    expect(sqlForAll(bundles, 'MySQL').split('\n')).toEqual([
+      'BEGIN;',
+      'TRUNCATE TABLE `public`.`u`;',
+      'BEGIN;',
+      "INSERT INTO `public`.`t` (`name`) VALUES ('Ada');",
+      ...`${INSERT}('1');\n${INSERT}('2');`.split('\n'),
+      'DROP TABLE `public`.`w`;',
+      'COMMIT;',
+    ]);
+    expect(rowStatementCount(bundles, 'MySQL')).toBe(6);
+    expect(rowStatementsForAll(bundles, 'PostgreSQL')).toEndWith('TRUNCATE TABLE "public"."u";');
+    expect(rowStatementsForAll(bundles, 'PostgreSQL')).toStartWith('DROP TABLE "public"."w";');
+  });
+
+  test('a drop with an import needs no second transaction', () => {
+    const u = table('u');
+    const bundles = bundlesOf(
+      { [u.id]: stageTableAction(emptyPending(), 'drop'), [t.id]: stageImport(emptyPending(), item()) },
+      [t, u],
     );
     expect(sqlForAll(bundles, 'MySQL')).toBe(
-      `BEGIN;\nTRUNCATE TABLE \`public\`.\`u\`;\nBEGIN;\n${INSERT}('1');\n${INSERT}('2');\nCOMMIT;`,
+      `BEGIN;\n${INSERT}('1');\n${INSERT}('2');\nDROP TABLE \`public\`.\`u\`;\nCOMMIT;`,
     );
-    expect(rowStatementsForAll(bundles, 'PostgreSQL')).toEndWith('TRUNCATE TABLE "public"."u";');
+  });
+
+  test.each(['drop', 'truncate'] as const)('without an import, a %s keeps its place among row edits', (action) => {
+    const [u, w] = [table('u'), table('w')];
+    const bundles = bundlesOf(
+      {
+        [t.id]: insertOf('Ada'),
+        [u.id]: { ...insertOf('Bob'), tableAction: action },
+        [w.id]: stageCellUpdate(emptyPending(), 1, 'name', 'a', 'b'),
+      },
+      [t, u, w],
+    );
+    const verb = action === 'drop' ? 'DROP' : 'TRUNCATE';
+    expect(sqlForAll(bundles, 'MySQL')).toBe(
+      [
+        'BEGIN;',
+        "INSERT INTO `public`.`t` (`name`) VALUES ('Ada');",
+        "INSERT INTO `public`.`u` (`name`) VALUES ('Bob');",
+        `${verb} TABLE \`public\`.\`u\`;`,
+        "UPDATE `public`.`w` SET `name` = 'b' WHERE `id` = 1;",
+        'COMMIT;',
+      ].join('\n'),
+    );
+    expect(sqlForAll(bundles, 'PostgreSQL')).toBe(
+      [
+        'BEGIN;',
+        `INSERT INTO "public"."t" ("name") VALUES ('Ada');`,
+        `INSERT INTO "public"."u" ("name") VALUES ('Bob');`,
+        `${verb} TABLE "public"."u";`,
+        `UPDATE "public"."w" SET "name" = 'b' WHERE "id" = 1;`,
+        'COMMIT;',
+      ].join('\n'),
+    );
+    expect(sqlForAll(bundles, 'SQLServer')).toBe(
+      [
+        'SET XACT_ABORT ON;',
+        'BEGIN TRANSACTION;',
+        'GO',
+        "INSERT INTO [public].[t] ([name]) VALUES (N'Ada');",
+        "INSERT INTO [public].[u] ([name]) VALUES (N'Bob');",
+        `${verb} TABLE [public].[u];`,
+        "UPDATE [public].[w] SET [name] = N'b' WHERE [id] = 1;",
+        'GO',
+        'COMMIT TRANSACTION;',
+      ].join('\n'),
+    );
+    expect(rowStatementCount(bundles, 'MySQL')).toBe(4);
   });
 
   test('sqlForChange wraps one import in a transaction', () => {
@@ -201,6 +285,8 @@ describe('importPreviewSql', () => {
     const huge = preview(item({ rowCount: 2 }, [`${INSERT}('${'x'.repeat(900_000)}'),\n('b');`]));
     expect(huge.length).toBeLessThan(21_000);
     expect(huge).toEndWith('…\n-- 1 more row from customers.csv');
+    const wide = `INSERT INTO t (${'"c", '.repeat(10_000)}"d") VALUES\n('a');`;
+    expect(preview(item({ rowCount: 2 }, [wide]))).toEndWith('…\n-- 2 more rows from customers.csv');
   });
 
   test('keeps the identity wrapping', () => {
@@ -226,11 +312,86 @@ describe('importPreviewSql', () => {
   });
 });
 
-describe('rowStatementCount', () => {
-  const result = (query: string, affectedRows = 0) => ({
-    id: 'r', query, timestamp: '', executionTimeMs: 1, rows: [], affectedRows,
+const result = (query: string, affectedRows = 0) => ({
+  id: 'r', query, timestamp: '', executionTimeMs: 1, rows: [], affectedRows,
+});
+
+describe('committedBeforeFailure', () => {
+  const [u, w, x] = [table('u'), table('w'), table('x')];
+  const bundles = bundlesOf(
+    {
+      [t.id]: stageImport(stageTableAction(emptyPending(), 'truncate'), item()),
+      [u.id]: insertOf('Ada'),
+      [w.id]: stageTableAction(emptyPending(), 'drop'),
+      [x.id]: stageTableAction(emptyPending(), 'drop'),
+    },
+    [t, u, w, x],
+  );
+  const script = ['BEGIN', 'TRUNCATE TABLE t', 'BEGIN', 'INSERT 1', 'INSERT 2', 'INSERT u', 'DROP TABLE w', 'DROP TABLE x', 'COMMIT'];
+  const failingAt = (index: number, category: 'constraint' | 'connection' = 'constraint') => [
+    ...script.slice(0, index).map((query) => result(query)),
+    { ...result(script[index]), error: 'boom', errorInfo: { category, message: 'boom' } },
+  ];
+  const nothing = { emptied: [], applied: [], dropped: [] };
+
+  test('a failing import leaves only the empty behind', () => {
+    for (const index of [2, 3, 4, 5]) {
+      expect(committedBeforeFailure(bundles, failingAt(index), 'MySQL')).toEqual({ ...nothing, emptied: [t.id] });
+    }
   });
 
+  test('nothing is behind when the empty itself fails or the script never started', () => {
+    expect(committedBeforeFailure(bundles, failingAt(0), 'MySQL')).toEqual(nothing);
+    expect(committedBeforeFailure(bundles, failingAt(1), 'MySQL')).toEqual(nothing);
+    expect(committedBeforeFailure(bundles, [{ ...result('BEGIN;\nTRUNCATE TABLE t;'), error: 'refused' }], 'MySQL')).toEqual(nothing);
+    expect(committedBeforeFailure(bundles, [], 'MySQL')).toEqual(nothing);
+  });
+
+  test('a refused drop has already committed the import', () => {
+    expect(committedBeforeFailure(bundles, failingAt(6), 'MySQL')).toEqual({
+      emptied: [t.id],
+      applied: [t.id, u.id],
+      dropped: [],
+    });
+    expect(committedBeforeFailure(bundles, failingAt(7), 'MySQL')).toEqual({
+      emptied: [t.id],
+      applied: [t.id, u.id, w.id],
+      dropped: [w.id],
+    });
+  });
+
+  test('a connection lost at the first drop may not have committed', () => {
+    expect(committedBeforeFailure(bundles, failingAt(6, 'connection'), 'MySQL').applied).toEqual([]);
+    expect(committedBeforeFailure(bundles, failingAt(7, 'connection'), 'MySQL').applied).toHaveLength(3);
+  });
+
+  test('only for an import on an engine whose DDL commits', () => {
+    expect(committedBeforeFailure(bundles, failingAt(4), 'PostgreSQL')).toEqual(nothing);
+    const edits = bundlesOf({ [t.id]: stageTableAction(emptyPending(), 'truncate'), [u.id]: insertOf('Ada') }, [t, u]);
+    expect(committedBeforeFailure(edits, failingAt(2), 'MySQL')).toEqual(nothing);
+  });
+
+  test('the note names what cannot be undone', () => {
+    const note = (index: number) => committedNote(committedBeforeFailure(bundles, failingAt(index), 'MySQL'), bundles);
+    expect(note(1)).toBeUndefined();
+    expect(note(4)).toBe('The table public.t was already emptied.');
+    expect(note(6)).toBe('The other changes were already applied, but a table could not be dropped.');
+    expect(committedNote({ emptied: [t.id, u.id], applied: [], dropped: [] }, bundles)).toBe(
+      'These tables were already emptied: public.t, public.u.',
+    );
+  });
+});
+
+test('warns that emptying stays only beside an import on an engine whose DDL commits', () => {
+  const emptied = stageTableAction(emptyPending(), 'truncate');
+  const both = bundlesOf({ [t.id]: stageImport(emptied, item()) });
+  expect(emptyOutlivesImport(both, 'MySQL')).toBe(true);
+  expect(emptyOutlivesImport(both, 'PostgreSQL')).toBe(false);
+  expect(emptyOutlivesImport(bundlesOf({ [t.id]: emptied }), 'MySQL')).toBe(false);
+  expect(emptyOutlivesImport(bundlesOf({ [t.id]: stageImport(emptyPending(), item()) }), 'MySQL')).toBe(false);
+});
+
+describe('rowStatementCount', () => {
   test('rowStatementResults finds every import statement', () => {
     const emptied = bundlesOf({ [t.id]: stageImport(stageTableAction(emptyPending(), 'truncate'), item()) });
     const script = [

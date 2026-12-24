@@ -11,6 +11,8 @@ export const pending = {
   },
   schemaCommitNotice:
     'As alterações de schema são confirmadas na hora neste servidor e não podem ser desfeitas. As edições de linhas continuam em uma única transação.',
+  emptyCommitNotice:
+    'Esvaziar uma tabela é confirmado na hora neste servidor. Se a importação falhar depois, a tabela continua vazia.',
   modeVisual: 'Visual',
   modeQuery: 'Consulta',
   close: 'Fechar alterações pendentes',
