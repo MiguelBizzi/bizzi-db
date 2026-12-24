@@ -389,6 +389,8 @@ export interface QueryExecutionResult {
    */
   matchedRows?: number;
   columns?: string[];
+  /** The key of each of `columns` in `rows`. Set only when a name repeats; otherwise the names are the keys. */
+  columnKeys?: string[];
   rows?: Record<string, unknown>[];
   error?: string;
   /** Structured form of `error`, when the database reported it. */

@@ -509,6 +509,10 @@ pub struct QueryExecutionResult {
     pub matched_rows: Option<u64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub columns: Option<Vec<String>>,
+    /// The key of each of `columns` in `rows`. Set only when a name repeats;
+    /// otherwise the names are the keys.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub column_keys: Option<Vec<String>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub rows: Option<Vec<Value>>,
     #[serde(skip_serializing_if = "Option::is_none")]

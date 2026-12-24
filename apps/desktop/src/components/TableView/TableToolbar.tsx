@@ -45,6 +45,8 @@ interface TableToolbarProps {
   onInsertRow: () => void;
   onDeleteSelectedRows: () => void;
   exportRows: Record<string, unknown>[];
+  /** See `DataExportInput.columnNames`. */
+  exportColumnNames?: ReadonlyMap<string, string>;
   /** Fetches every row, so Copy and Export cover more than the loaded page. */
   fetchAllRows?: () => Promise<Record<string, unknown>[]>;
   onRefresh: () => void;
@@ -94,6 +96,7 @@ export const TableToolbar: React.FC<TableToolbarProps> = ({
   onInsertRow,
   onDeleteSelectedRows,
   exportRows,
+  exportColumnNames,
   fetchAllRows,
   onRefresh,
   isLoading = false,
@@ -277,6 +280,7 @@ export const TableToolbar: React.FC<TableToolbarProps> = ({
           {exportMenu ?? (
           <DataExportMenu
             columns={table.columns.map((column) => column.name)}
+            columnNames={exportColumnNames}
             rows={exportRows}
             loadAllRows={selectedRowsCount > 0 ? undefined : fetchAllRows}
             tableName={table.name}

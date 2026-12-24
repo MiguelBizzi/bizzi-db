@@ -6,6 +6,7 @@ import {
   documentExportFileName,
   documentExportRequest,
   documentExportTargetFor,
+  exportRefusal,
   exportFileName,
   formatExport,
   inferQualifiedTable,
@@ -85,6 +86,40 @@ describe('formatExport', () => {
     const empty = { columns: ['id'], rows: [] as Record<string, unknown>[] };
     expect(formatExport(empty, 'csv')).toBe('id');
     expect(formatExport(empty, 'json')).toBe('[]');
+  });
+});
+
+describe('exports of repeated and unnamed columns', () => {
+  const joined = {
+    columns: ['id', 'id (2)', '#3', '#4'],
+    columnNames: new Map([['id', 'id'], ['id (2)', 'id'], ['#3', ''], ['#4', '']]),
+    rows: [{ id: 1, 'id (2)': 2, '#3': 'x', '#4': null }],
+    tableName: 'a',
+  };
+
+  test('csv and markdown head each value with the name the query gave it', () => {
+    expect(formatExport(joined, 'csv', 'PostgreSQL')).toBe('id,id,,\n1,2,x,');
+    expect(formatExport(joined, 'markdown', 'PostgreSQL').split('\n')[0]).toBe('| id | id |  |  |');
+  });
+
+  test('json keeps every value under its own key', () => {
+    expect(JSON.parse(formatExport(joined, 'json', 'PostgreSQL'))).toEqual(joined.rows);
+  });
+
+  test('sql is refused, since an INSERT cannot name the columns', () => {
+    expect(() => formatExport(joined, 'sql', 'PostgreSQL')).toThrow(
+      'The column "id" appears more than once. Give each column its own name with AS to use SQL.'
+    );
+    const unnamed = { columns: ['a', ''], rows: [{ a: 1, '': 2 }] };
+    expect(() => formatExport(unnamed, 'sql', 'SQL Server')).toThrow(
+      'Column 2 has no name. Name it with AS to use SQL.'
+    );
+  });
+
+  test('only sql is refused, and only for such columns', () => {
+    expect(exportRefusal(joined, 'csv')).toBeNull();
+    expect(exportRefusal(joined, 'sql')).not.toBeNull();
+    expect(exportRefusal(sample, 'sql')).toBeNull();
   });
 });
 

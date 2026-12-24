@@ -17,6 +17,7 @@ import {
   DataExportInput,
   DOCUMENT_EXPORT_FORMATS,
   documentExportRequest,
+  exportRefusal,
   type DocumentExportTarget,
   saveExport,
   formatExport,
@@ -42,6 +43,8 @@ export const FORMAT_ICONS: Record<
 
 interface RowExportMenuProps {
   columns: string[];
+  /** See `DataExportInput.columnNames`. */
+  columnNames?: ReadonlyMap<string, string>;
   rows: Record<string, unknown>[];
   tableName?: string;
   schema?: string;
@@ -84,6 +87,7 @@ export function DataExportMenu(props: RowExportMenuProps | DocumentExportMenuPro
 
 function RowExportMenu({
   columns,
+  columnNames,
   rows,
   tableName,
   schema,
@@ -99,7 +103,7 @@ function RowExportMenu({
   const [copied, setCopied] = useState(false);
   const [busy, setBusy] = useState<'copy' | 'export' | null>(null);
   const rootRef = useRef<HTMLDivElement>(null);
-  const input: DataExportInput = { columns, rows, tableName, schema, identityInsert };
+  const input: DataExportInput = { columns, columnNames, rows, tableName, schema, identityInsert };
   const empty = columns.length === 0 || rows.length === 0;
   const idle = disabled || empty;
   const idleReason = disabled
@@ -128,6 +132,13 @@ function RowExportMenu({
   // click that asked for it; the rows are handed over as a promise.
   const runExport = async (kind: 'copy' | 'export', format: DataExportFormat) => {
     if (busyRef.current) return false;
+    // Checked before every row is fetched and a path is asked for.
+    const refusal = exportRefusal(inputRef.current, format);
+    if (refusal) {
+      setOpen(null);
+      toast.error(refusal.text(t));
+      return false;
+    }
     busyRef.current = true;
     setBusy(kind);
     setOpen(null);

@@ -14,8 +14,8 @@ Work with JSON as a tree, and edit rows more safely.
 
 ### Fixed
 - JSON columns on PostgreSQL and Supabase now open in the JSON editor.
-- Editing or deleting a row can no longer change other rows; rows without a key are read-only.
-- Adding a SQL Server row with your own identity value now says 1 row inserted.
+- Edits with a multi-column key no longer change other rows, and rows without a key are read-only.
+- Query columns that share a name now each show, copy and export their own value.
 - The Pending Changes button now shows on MongoDB connections.
 
 ## [0.1.33] - 2026-12-24 - Themes

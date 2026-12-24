@@ -85,6 +85,7 @@ import {
   type CellFilterOp,
 } from "../../lib/tableCellActions";
 import { copyExport, DATA_EXPORT_FORMATS } from "../../lib/dataExport";
+import { MessageError } from "../../lib/messageError";
 import {
   isReadOnlyColumn,
   type InsertExtraField,
@@ -189,6 +190,8 @@ interface TableDataGridProps {
   readOnlyReason?: string;
   /** Result columns that cannot be edited (aliases, expressions). */
   readOnlyColumns?: ReadonlySet<string>;
+  /** See `DataExportInput.columnNames`. */
+  columnNames?: ReadonlyMap<string, string>;
   dialect: DatabaseDialect;
   /** Table that Add Row inserts into when `table` is only a projection of it. */
   insertTable?: TableSchema;
@@ -304,6 +307,7 @@ export const TableDataGrid: React.FC<TableDataGridProps> = ({
   readOnly = false,
   readOnlyReason,
   readOnlyColumns,
+  columnNames,
   dialect,
   insertTable,
   toolbarLeading,
@@ -935,6 +939,7 @@ export const TableDataGrid: React.FC<TableDataGridProps> = ({
       : [...cellMenuItems({
           t,
           table,
+          columnNames,
           column: contextMenu.column,
           displayValue: contextMenu.displayValue,
           rowPk: contextMenu.rowPk,
@@ -1127,6 +1132,7 @@ export const TableDataGrid: React.FC<TableDataGridProps> = ({
         onInsertRow={() => openInsert()}
         onDeleteSelectedRows={handleDeleteSelected}
         exportRows={exportRows}
+        exportColumnNames={columnNames}
         fetchAllRows={onFetchAllRows}
         onRefresh={() => {
           void handleRefresh();
@@ -1667,6 +1673,7 @@ function headerMenuItems(actions: {
 function cellMenuItems(opts: {
   t: T;
   table: TableSchema;
+  columnNames?: ReadonlyMap<string, string>;
   column: ColumnDefinition;
   displayValue: unknown;
   rowPk: unknown;
@@ -1703,6 +1710,7 @@ function cellMenuItems(opts: {
   );
   const exportInput = {
     columns: opts.table.columns.map((column) => column.name),
+    columnNames: opts.columnNames,
     rows: [exportRow],
     tableName: opts.table.name,
     schema: opts.table.schema,
@@ -1846,7 +1854,11 @@ function cellMenuItems(opts: {
           onSelect: () => {
             void copyExport(exportInput, format.id, opts.dialect)
               .then(() => toast(opts.t("table.grid.copiedAs", { format: format.label })))
-              .catch(() => toast.error(opts.t("ui.copy.failed")));
+              .catch((error: unknown) =>
+                toast.error(
+                  error instanceof MessageError ? error.text(opts.t) : opts.t("ui.copy.failed"),
+                ),
+              );
           },
         };
       }),

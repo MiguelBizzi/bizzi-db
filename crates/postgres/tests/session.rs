@@ -824,3 +824,48 @@ async fn introspect_has_no_platform_fields() {
         assert!(!keys.contains(field), "{field}");
     }
 }
+
+/// The query's column names, the row keys sent when a name repeats, and the first row's values.
+fn first_row(result: &db_core::QueryExecutionResult) -> serde_json::Value {
+    assert!(result.error.is_none(), "{:?}", result.error);
+    let sent = serde_json::to_value(result).expect("serialize");
+    let row = sent["rows"][0].as_object().expect("one row");
+    let keys = sent["columnKeys"].as_array().or(sent["columns"].as_array());
+    let values: Vec<_> = keys
+        .expect("columns")
+        .iter()
+        .map(|key| row[key.as_str().expect("text key")].clone())
+        .collect();
+    serde_json::json!([sent["columns"], sent["columnKeys"], values])
+}
+
+#[tokio::test]
+#[ignore = "requires local Postgres (bun run db:up / TEST_PG=1)"]
+async fn repeated_and_unnamed_columns_keep_their_own_values() {
+    let session = connect().await;
+    let cases = [
+        (
+            "SELECT a.id, b.id, b.name FROM (SELECT 1 AS id) a JOIN (SELECT 2 AS id, 'x' AS name) b ON 1 = 1",
+            serde_json::json!([["id", "id", "name"], ["id", "id (2)", "name"], [1, 2, "x"]]),
+        ),
+        (
+            "SELECT 1 AS id, 2 AS name",
+            serde_json::json!([["id", "name"], null, [1, 2]]),
+        ),
+        (
+            "SELECT 1, 2",
+            serde_json::json!([["?column?", "?column?"], ["?column?", "?column? (2)"], [1, 2]]),
+        ),
+    ];
+    for (sql, expected) in cases {
+        let executed = session.execute(sql, None).await.expect("execute");
+        let paged_script = session.execute(sql, Some(10)).await.expect("execute paged");
+        let paged = session
+            .query_page(sql, 10, 0, true)
+            .await
+            .expect("query page");
+        for result in [&executed[0], &paged_script[0], &paged] {
+            assert_eq!(first_row(result), expected, "{sql}");
+        }
+    }
+}

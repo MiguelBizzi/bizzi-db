@@ -4,10 +4,18 @@ use tiberius::time::{Date, DateTime, DateTime2, DateTimeOffset, SmallDateTime};
 use tiberius::xml::XmlData;
 use tiberius::{Column, ColumnData, ColumnType, Row};
 
-pub fn row_object(row: &Row) -> Json {
+pub fn column_names(row: &Row) -> Vec<String> {
+    row.columns()
+        .iter()
+        .map(|column| column.name().to_string())
+        .collect()
+}
+
+/// `keys` has one entry per column, in order.
+pub fn row_object(row: &Row, keys: &[String]) -> Json {
     let mut map = Map::new();
-    for (column, data) in row.cells() {
-        map.insert(column.name().to_string(), cell_json(column, data));
+    for ((column, data), key) in row.cells().zip(keys) {
+        map.insert(key.clone(), cell_json(column, data));
     }
     Json::Object(map)
 }
