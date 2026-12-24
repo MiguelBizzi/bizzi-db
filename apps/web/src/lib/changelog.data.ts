@@ -20,6 +20,10 @@ export const UPCOMING: UpcomingEntry | null = {
     {
       "kind": "better",
       "text": "Tab accepts the SQL suggestion, with a preview of it as you type."
+    },
+    {
+      "kind": "fixed",
+      "text": "Query results stay editable with subqueries in WHERE and with `name` or [name] quoting."
     }
   ]
 };
