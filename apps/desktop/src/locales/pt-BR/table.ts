@@ -19,6 +19,18 @@ export const table = {
     invalidSyntax: 'Sintaxe JSON inválida: {message}',
     copy: 'Copiar JSON',
     update: 'Atualizar valor',
+    errors: {
+      expected: 'Linha {line}: esperado {expected}',
+      expectedValue: 'Linha {line}: esperado um valor',
+      unexpectedEnd: 'Linha {line}: o JSON termina antes da hora',
+      extraText: 'Linha {line}: texto inesperado depois do valor',
+      duplicateKey: 'Linha {line}: a chave {key} está repetida',
+      badString: 'Linha {line}: este texto não é uma string JSON válida',
+      badNumber: 'Linha {line}: este não é um número JSON válido',
+      tooDeep: 'Linha {line}: aninhamento profundo demais',
+      number: 'Digite um número, como 12 ou -1.5.',
+      tooPrecise: '{value} tem mais dígitos do que é possível salvar aqui. Use uma consulta SQL.',
+    },
   },
   fkField: {
     chooseTitle: 'Escolher em {table} ({shortcut})',

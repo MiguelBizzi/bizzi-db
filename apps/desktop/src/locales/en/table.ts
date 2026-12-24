@@ -16,6 +16,18 @@ export const table = {
     invalidSyntax: 'Invalid JSON syntax: {message}',
     copy: 'Copy JSON',
     update: 'Update Value',
+    errors: {
+      expected: 'Line {line}: expected {expected}',
+      expectedValue: 'Line {line}: expected a value',
+      unexpectedEnd: 'Line {line}: the JSON ends too early',
+      extraText: 'Line {line}: unexpected text after the value',
+      duplicateKey: 'Line {line}: the key {key} is repeated',
+      badString: 'Line {line}: this text is not a valid JSON string',
+      badNumber: 'Line {line}: this is not a valid JSON number',
+      tooDeep: 'Line {line}: nested too deeply',
+      number: 'Enter a number, like 12 or -1.5.',
+      tooPrecise: '{value} has more digits than can be saved here. Use a SQL query instead.',
+    },
   },
   fkField: {
     chooseTitle: 'Choose from {table} ({shortcut})',
