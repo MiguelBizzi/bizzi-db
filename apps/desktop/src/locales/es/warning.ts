@@ -3,8 +3,8 @@ import type { warning as en } from '../en/warning';
 
 export const warning = {
   title: '¿Ejecutar esto en producción?',
-  updateAll: 'UPDATE sin WHERE cambia todas las filas.',
-  deleteAll: 'DELETE sin WHERE borra todas las filas.',
+  updateAll: 'UPDATE sin WHERE puede cambiar todas las filas.',
+  deleteAll: 'DELETE sin WHERE puede borrar todas las filas.',
   updateAllDocuments: 'Un filtro vacío cambia todos los documentos.',
   deleteAllDocuments: 'Un filtro vacío borra todos los documentos.',
   truncate: 'TRUNCATE borra todas las filas.',

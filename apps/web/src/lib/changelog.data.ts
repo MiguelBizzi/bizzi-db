@@ -19,7 +19,7 @@ export const UPCOMING: UpcomingEntry | null = {
     },
     {
       "kind": "fixed",
-      "text": "Editing or deleting multi-column key rows spares other rows; keyless and view rows are read-only."
+      "text": "Editing or deleting a row can no longer change other rows; rows without a key are read-only."
     },
     {
       "kind": "fixed",

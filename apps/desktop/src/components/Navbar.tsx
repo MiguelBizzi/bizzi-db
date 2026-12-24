@@ -42,7 +42,6 @@ interface NavbarProps {
   profiles: ConnectionProfile[];
   folders: ConnectionFolder[];
   currentDatabase: DatabaseSchema | null;
-  /** The environment of the open connection. */
   environment?: Environment;
   variant?: "picker" | "workspace";
   pendingCount?: number;

@@ -87,8 +87,8 @@ describe('mayRun', () => {
 describe('riskMessage', () => {
   test('names each kind', () => {
     const message = (kind: RiskKind) => riskMessage(risk(kind), 'relational', tEn);
-    expect(message('updateAll')).toBe('UPDATE without WHERE changes every row.');
-    expect(message('deleteAll')).toBe('DELETE without WHERE removes every row.');
+    expect(message('updateAll')).toBe('UPDATE without WHERE can change every row.');
+    expect(message('deleteAll')).toBe('DELETE without WHERE can remove every row.');
     expect(message('truncate')).toBe('TRUNCATE removes every row.');
     expect(message('destructiveAlter')).toBe('This ALTER can lose data.');
   });
@@ -120,7 +120,7 @@ describe('warningSummary', () => {
     );
     expect(summary).toEqual({
       messages: [
-        { message: 'DELETE without WHERE removes every row.', count: 3 },
+        { message: 'DELETE without WHERE can remove every row.', count: 3 },
         { message: 'DROP permanently deletes b.', count: 1 },
         { message: 'DROP permanently deletes c.', count: 1 },
       ],

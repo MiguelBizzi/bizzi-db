@@ -1,7 +1,7 @@
 export const warning = {
   title: 'Run this on production?',
-  updateAll: 'UPDATE without WHERE changes every row.',
-  deleteAll: 'DELETE without WHERE removes every row.',
+  updateAll: 'UPDATE without WHERE can change every row.',
+  deleteAll: 'DELETE without WHERE can remove every row.',
   updateAllDocuments: 'An empty filter changes every document.',
   deleteAllDocuments: 'An empty filter removes every document.',
   truncate: 'TRUNCATE removes every row.',

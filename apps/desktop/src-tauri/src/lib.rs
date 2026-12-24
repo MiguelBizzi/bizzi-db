@@ -684,8 +684,7 @@ fn sql_statement_ranges(
     Ok(sql_dialect_for(dialect)?.split_ranges(&sql))
 }
 
-/// Needs no session: it only reads the text.
-#[tauri::command]
+#[tauri::command(async)]
 fn statement_risks(
     state: State<'_, AppState>,
     connection_id: String,
@@ -1148,6 +1147,11 @@ mod tests {
     #[test]
     fn settings_save_runs_off_the_main_thread() {
         assert!(include_str!("lib.rs").contains("#[tauri::command(async)]\nfn settings_save("));
+    }
+
+    #[test]
+    fn statement_risks_runs_off_the_main_thread() {
+        assert!(include_str!("lib.rs").contains("#[tauri::command(async)]\nfn statement_risks("));
     }
 
     // On the main thread it would run ahead of the theme change the page has just queued.

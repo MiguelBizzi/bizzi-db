@@ -190,7 +190,7 @@ export const settings = {
   },
   warnDestructive: {
     label: 'Avisar antes de comandos destrutivos',
-    description: 'Em conexões de produção, pergunta antes de DROP, TRUNCATE e UPDATE ou DELETE sem WHERE.',
+    description: 'Em conexões de produção, pergunta antes de DROP, TRUNCATE, ALTER destrutivo e UPDATE ou DELETE sem WHERE.',
   },
   motion: {
     label: 'Movimento',
