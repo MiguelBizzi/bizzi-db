@@ -144,6 +144,7 @@ describe('buildMenuModel', () => {
       { kind: 'item', commandId: 'file.newIndex' },
       { kind: 'item', commandId: 'file.newPolicy' },
       { kind: 'item', commandId: 'file.newBucket' },
+      { kind: 'item', commandId: 'file.newTheme' },
       { kind: 'separator' },
       { kind: 'item', commandId: 'file.saveQuery' },
       { kind: 'item', commandId: 'file.export' },
@@ -171,7 +172,7 @@ describe('buildMenuModel', () => {
     ]);
   });
 
-  test('view submenu holds the palette, sidebar toggle, panels, tab navigation, the Go to Tab submenu, splits and fullscreen', () => {
+  test('view submenu holds the palette, sidebar toggle, panels, tab navigation, the Go to Tab submenu, splits, appearance and fullscreen', () => {
     const goToTab: MenuNode = {
       kind: 'submenu',
       id: 'view.goToTab',
@@ -197,6 +198,12 @@ describe('buildMenuModel', () => {
       { kind: 'separator' },
       { kind: 'item', commandId: 'view.toggleFieldExpansion' },
       { kind: 'separator' },
+      { kind: 'item', commandId: 'view.toggleTheme' },
+      { kind: 'item', commandId: 'view.textLarger' },
+      { kind: 'item', commandId: 'view.textSmaller' },
+      { kind: 'item', commandId: 'view.textReset' },
+      { kind: 'item', commandId: 'view.resetAppearance' },
+      { kind: 'separator' },
       { kind: 'predefined', item: 'fullscreen' },
     ]);
   });
@@ -215,6 +222,7 @@ describe('buildMenuModel', () => {
       { kind: 'item', commandId: 'app.checkUpdates' },
       { kind: 'separator' },
       { kind: 'item', commandId: 'app.settings' },
+      { kind: 'item', commandId: 'app.themes' },
       { kind: 'separator' },
       { kind: 'predefined', item: 'services' },
       { kind: 'separator' },
@@ -266,9 +274,13 @@ describe('adaptMenuModel', () => {
         ]);
       });
 
-      test('edit ends with Settings after a separator', () => {
+      test('edit ends with Settings and Themes after a separator', () => {
         const items = submenu(adaptMenuModel(buildMenuModel(tEn), platform, tEn), 'edit').items;
-        expect(items.slice(-2)).toEqual([{ kind: 'separator' }, { kind: 'item', commandId: 'app.settings' }]);
+        expect(items.slice(-3)).toEqual([
+          { kind: 'separator' },
+          { kind: 'item', commandId: 'app.settings' },
+          { kind: 'item', commandId: 'app.themes' },
+        ]);
       });
 
       test('file ends with the quit entry after a separator', () => {

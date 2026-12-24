@@ -16,7 +16,7 @@ import { useI18n } from "../../i18n";
 export const inputClass =
   "w-full px-3 py-2 bg-background border border-border rounded-xl text-xs font-mono text-foreground placeholder-muted-foreground focus:outline-none focus:border-primary disabled:opacity-50 disabled:cursor-not-allowed";
 export const labelClass =
-  "block text-[10px] font-bold uppercase tracking-wider text-muted-foreground mb-1";
+  "block text-[0.625rem] font-bold uppercase tracking-wider text-muted-foreground mb-1";
 const iconButton =
   "p-1 rounded hover:bg-muted text-muted-foreground hover:text-foreground transition-colors disabled:opacity-30";
 
@@ -109,7 +109,7 @@ export function RoutineForm({
         ))}
       </datalist>
 
-      <div className="grid grid-cols-1 md:grid-cols-[10rem_12rem_1fr] gap-3">
+      <div className="grid grid-cols-1 md:grid-cols-[minmax(0,10rem)_minmax(0,12rem)_minmax(10rem,1fr)] gap-3">
         <div>
           <label className={labelClass} htmlFor="routine-kind">
             {t("routine.form.kind")}
@@ -171,7 +171,7 @@ export function RoutineForm({
           </button>
         </div>
         {draft.parameters.length === 0 ? (
-          <p className="text-[11px] text-muted-foreground font-mono">{t("routine.noParameters")}</p>
+          <p className="text-[0.6875rem] text-muted-foreground font-label">{t("routine.noParameters")}</p>
         ) : (
           <div className="space-y-1.5">
             {draft.parameters.map((param, position) => (
@@ -378,7 +378,7 @@ export function RoutineForm({
         </div>
       )}
 
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+      <div className="grid grid-cols-[repeat(auto-fill,minmax(max(9rem,calc(25%-0.75rem)),1fr))] gap-3">
         <div>
           <label className={labelClass} htmlFor="routine-language">
             {t("routine.form.language")}
@@ -468,15 +468,16 @@ export function RoutineForm({
               onCheckedChange={(deterministic) => set({ volatility: deterministic ? "immutable" : "volatile" })}
             />
             DETERMINISTIC{/* i18n-ignore: SQL keyword */}
-            <span className="text-[10px] text-muted-foreground font-sans">{t("routine.form.deterministicHint")}</span>
+            <span className="text-[0.625rem] text-muted-foreground font-sans">{t("routine.form.deterministicHint")}</span>
           </label>
         )}
         {isFunction && caps.dataAccessModes && caps.dataAccessModes.length > 0 && (
-          <label className="flex items-center gap-1.5 text-xs font-mono">
-            <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">{t("routine.form.dataAccess")}</span>
+          <label className="flex items-center gap-1.5 text-xs font-label">
+            <span className="text-[0.625rem] font-label font-bold uppercase tracking-wider text-muted-foreground">{t("routine.form.dataAccess")}</span>
             <Select
               value={draft.dataAccess ?? caps.dataAccessModes[0]}
               aria-label={t("routine.form.dataAccess")}
+              className="font-mono"
               options={caps.dataAccessModes.map((mode) => ({ value: mode, label: mode }))}
               onChange={(dataAccess) =>
                 set({ dataAccess: dataAccess as NonNullable<RoutineDraft["dataAccess"]> })
@@ -488,7 +489,7 @@ export function RoutineForm({
           <label className="flex items-center gap-1.5 text-xs font-mono cursor-pointer">
             <Checkbox checked={draft.strict} aria-label={t("routine.form.strict")} onCheckedChange={(strict) => set({ strict })} />
             STRICT{/* i18n-ignore: SQL keyword */}
-            <span className="text-[10px] text-muted-foreground font-sans">{t("routine.form.strictHint")}</span>
+            <span className="text-[0.625rem] text-muted-foreground font-sans">{t("routine.form.strictHint")}</span>
           </label>
         )}
         {caps.securityDefiner && (
@@ -499,7 +500,7 @@ export function RoutineForm({
               onCheckedChange={(securityDefiner) => set({ securityDefiner })}
             />
             SECURITY DEFINER{/* i18n-ignore: SQL keyword */}
-            <span className="text-[10px] text-muted-foreground font-sans">{t("routine.form.securityDefinerHint")}</span>
+            <span className="text-[0.625rem] text-muted-foreground font-sans">{t("routine.form.securityDefinerHint")}</span>
           </label>
         )}
         {isFunction && caps.leakproof && (
@@ -510,7 +511,7 @@ export function RoutineForm({
               onCheckedChange={(leakproof) => set({ leakproof })}
             />
             LEAKPROOF{/* i18n-ignore: SQL keyword */}
-            <span className="text-[10px] text-muted-foreground font-sans">{t("routine.form.leakproofHint")}</span>
+            <span className="text-[0.625rem] text-muted-foreground font-sans">{t("routine.form.leakproofHint")}</span>
           </label>
         )}
       </div>
@@ -526,7 +527,7 @@ export function RoutineForm({
           disabled={disabled}
           placeholder={t("routine.form.commentPlaceholder")}
           onChange={(event) => set({ comment: event.target.value })}
-          className={inputClass}
+          className={`${inputClass} placeholder:font-label`}
         />
       </div>
 

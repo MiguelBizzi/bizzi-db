@@ -66,12 +66,15 @@ describe('cheatSheetRows', () => {
     const rows = rowsFor('macos').flatMap((g) => g.rows);
     expect(rows.find((r) => r.label === 'Settings…')?.shortcut).toBe('⌘,');
     expect(rows.find((r) => r.label === 'New Table…')?.shortcut).toBe('⇧⌘N');
+    expect(rows.find((r) => r.label === 'Themes…')?.shortcut).toBe('⇧⌘,');
+    expect(rows.find((r) => r.label === 'Increase Text Size')?.shortcut).toBe('⌘=');
   });
 
-  test('Windows uses Ctrl+ shortcuts and lists Settings under Edit', () => {
+  test('Windows uses Ctrl+ shortcuts and lists Settings and Themes under Edit', () => {
     const groups = rowsFor('windows');
     const edit = groups.find((g) => g.group === 'Edit');
     expect(edit?.rows.find((r) => r.label === 'Settings…')?.shortcut).toBe('Ctrl+,');
+    expect(edit?.rows.find((r) => r.label === 'Themes…')?.shortcut).toBe('Ctrl+Shift+,');
   });
 
   test('Windows uses its own overrides for Delete Selected Rows and Full Screen', () => {

@@ -5,6 +5,8 @@ import { useEffect, useRef, useState } from 'react';
 import { createPortal, flushSync } from 'react-dom';
 import { ChevronRight } from 'lucide-react';
 import { heldChoice, menuEntry, menuKey, staysInMenu } from '../../lib/menuKeys';
+import { rootScale } from '../../lib/appearance/rootScale';
+import { useWorkspaceCovered } from '../../lib/settings/workspaceCovered';
 
 export interface ContextMenuItem {
   id: string;
@@ -27,6 +29,9 @@ interface ContextMenuProps {
 
 const PANEL =
   'min-w-44 bg-popover border border-border rounded-xl shadow-2xl p-1.5 text-xs text-popover-foreground';
+
+/** The `min-w-44` submenu and its padding, at the default interface size. */
+const SUBMENU_WIDTH = 196;
 
 const ITEM =
   'w-full flex items-center justify-between gap-3 px-2.5 py-1.5 rounded-lg text-left font-sans hover:bg-accent focus-visible:outline-none focus-visible:bg-accent focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/60 disabled:opacity-40 disabled:pointer-events-none disabled:hover:bg-transparent';
@@ -124,6 +129,7 @@ export function ContextMenu({ x, y, items, onClose }: ContextMenuProps) {
     };
     const onKey = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
+        event.preventDefault();
         event.stopPropagation();
         onClose();
       }
@@ -143,6 +149,11 @@ export function ContextMenu({ x, y, items, onClose }: ContextMenuProps) {
       document.removeEventListener('scroll', onScroll, true);
     };
   }, [onClose]);
+
+  const covered = useWorkspaceCovered();
+  useEffect(() => {
+    if (covered) onClose();
+  }, [covered, onClose]);
 
   const onKeyDown = (event: ReactKeyboardEvent) => {
     if (event.metaKey || event.ctrlKey || event.altKey) return;
@@ -215,7 +226,7 @@ function MenuRow({ item, onChoose }: { item: ContextMenuItem; onChoose: (item: C
   useEffect(() => {
     if (!open || !rowRef.current) return;
     const rect = rowRef.current.getBoundingClientRect();
-    setFlip(rect.right + 196 > window.innerWidth);
+    setFlip(rect.right + SUBMENU_WIDTH * rootScale() > window.innerWidth);
   }, [open]);
 
   if (item.separator) {
@@ -232,7 +243,7 @@ function MenuRow({ item, onChoose }: { item: ContextMenuItem; onChoose: (item: C
       </span>
       <span className="flex items-center gap-2 shrink-0 min-w-0">
         {item.hint ? (
-          <span className="text-[10px] text-muted-foreground font-mono truncate max-w-28">
+          <span className="text-[0.625rem] text-muted-foreground font-mono truncate max-w-28">
             {item.hint}
           </span>
         ) : null}

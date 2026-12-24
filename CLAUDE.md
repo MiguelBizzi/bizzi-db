@@ -17,6 +17,7 @@ The marketing site is `apps/web`. It does not talk to databases.
 - `apps/desktop/src/App.tsx` — composition root. Session state and most command handlers live here.
 - `apps/desktop/src/components/` — UI by feature: `TableView`, `SqlEditor`, `SchemaView`, `RoutineView`, `ViewDesigner`, `PendingChanges`, `Modals`.
 - `apps/desktop/src/lib/` — logic extracted so it can be tested without rendering. DDL, filters, command registry, editor keymap, pending changes, schema queue.
+- `apps/desktop/src/lib/appearance/`, `lib/settings/`, `components/Settings/` — themes, light and dark mode, fonts, text sizes, and the settings page. Read `.claude/rules/theming.md` before adding a color, a text size, or a settings screen.
 - `apps/desktop/src-tauri/src/lib.rs` — Tauri commands, `adapter_for`, in-memory sessions and SSH tunnels.
 - `apps/desktop/src-tauri/permissions/app.toml` — IPC allowlist. A command missing here fails at runtime with "not allowed".
 - `packages/shared` — TypeScript DTOs. Hand-maintained mirror of `crates/core/src/types.rs` (serde camelCase). Change both.
@@ -38,7 +39,7 @@ The marketing site is `apps/web`. It does not talk to databases.
 
 UI state is React `useState` in `App.tsx`. Do not add a store.
 
-Persisted: connection profiles and workspace tabs in SQLite (`workspace_load` / `workspace_save`); passwords and SSH secrets only in `DualSecretStore`; sidebar width in `localStorage`.
+Persisted: connection profiles and workspace tabs in SQLite (`workspace_load` / `workspace_save`); passwords and SSH secrets only in `DualSecretStore`; sidebar width and appearance in `localStorage`. Appearance (theme, custom themes, mode, fonts, sizes) is the one external store, `lib/appearance/appearance.ts`, because it must apply before React renders.
 
 In memory until the user applies them: pending cell edits and row inserts/deletes (`lib/pendingChanges.ts`), staged schema alters and drops (`lib/schemaQueue.ts`). New objects run immediately. Apply sends one script through `query_execute`.
 

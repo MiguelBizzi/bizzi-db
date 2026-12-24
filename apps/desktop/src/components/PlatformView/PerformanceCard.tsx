@@ -82,14 +82,18 @@ export function PerformanceCard({
               <Row
                 key={query.pid}
                 name={<Statement text={query.text} cut={query.truncated} />}
-                detail={[
-                  t('platform.performance.runningFor', { duration: formatDuration(query.seconds * 1000, format) }),
-                  query.user,
-                  query.application,
-                  t('platform.performance.pid', { pid: String(query.pid) }),
-                ]
-                  .filter(Boolean)
-                  .join(' • ')}
+                detail={
+                  <span className="font-mono">
+                    {[
+                      t('platform.performance.runningFor', { duration: formatDuration(query.seconds * 1000, format) }),
+                      query.user,
+                      query.application,
+                      t('platform.performance.pid', { pid: String(query.pid) }),
+                    ]
+                      .filter(Boolean)
+                      .join(' • ')}
+                  </span>
+                }
                 action={
                   <button
                     type="button"
@@ -118,7 +122,11 @@ export function PerformanceCard({
                 <Row
                   key={`${key.schema}.${key.name}.${key.constraint}`}
                   name={name}
-                  detail={t('platform.performance.references', { constraint: key.constraint, table: key.target })}
+                  detail={
+                    <span className="font-mono">
+                      {t('platform.performance.references', { constraint: key.constraint, table: key.target })}
+                    </span>
+                  }
                   action={
                     <button
                       type="button"
@@ -154,7 +162,9 @@ export function PerformanceCard({
                 <Row
                   key={`${statement.id}.${statement.totalMs}`}
                   name={<Statement text={statement.text} cut={statement.truncated} />}
-                  detail={[
+                  detail={
+                    <span className="font-mono">
+                    {[
                     t('platform.performance.totalTime', { duration: formatDuration(statement.totalMs, format) }),
                     statement.share !== undefined &&
                       t('platform.performance.share', {
@@ -168,6 +178,8 @@ export function PerformanceCard({
                   ]
                     .filter(Boolean)
                     .join(' • ')}
+                    </span>
+                  }
                   action={
                     statement.text !== undefined && (
                       <button
@@ -213,7 +225,7 @@ export function PerformanceCard({
                   }
                   detail={
                     <>
-                      {`${index.table} • ${formatIndexSize(index.bytes, format)}`}
+                      <span className="font-mono">{`${index.table} • ${formatIndexSize(index.bytes, format)}`}</span>
                       <StagedDetail changes={[staged]} />
                     </>
                   }
@@ -244,7 +256,9 @@ export function PerformanceCard({
               <Row
                 key={`${table.schema}.${table.name}`}
                 name={`${table.schema}.${table.name}`}
-                detail={[
+                detail={
+                  <span className="font-mono">
+                  {[
                   table.rowsEstimate !== undefined &&
                     t('platform.performance.rowsEstimate', {
                       count: table.rowsEstimate,
@@ -254,8 +268,10 @@ export function PerformanceCard({
                 ]
                   .filter(Boolean)
                   .join(' • ')}
+                  </span>
+                }
                 action={
-                  <span className="shrink-0 text-foreground select-text">{formatIndexSize(table.bytes, format)}</span>
+                  <span className="shrink-0 font-mono text-foreground select-text">{formatIndexSize(table.bytes, format)}</span>
                 }
               />
             )}

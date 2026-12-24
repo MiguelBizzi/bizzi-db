@@ -54,6 +54,11 @@ describe('deriveCommandContext', () => {
     expect(deriveCommandContext({ ...base, modals: { confirm: true } }).modalOpen).toBe(true);
   });
 
+  test('workspaceCovered is off unless Settings is over the workspace', () => {
+    expect(deriveCommandContext(base).workspaceCovered).toBe(false);
+    expect(deriveCommandContext({ ...base, workspaceCovered: true }).workspaceCovered).toBe(true);
+  });
+
   test('paradigm is null without one and passes through otherwise', () => {
     expect(deriveCommandContext(base).paradigm).toBeNull();
     expect(deriveCommandContext({ ...base, paradigm: 'document' }).paradigm).toBe('document');

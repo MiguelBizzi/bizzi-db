@@ -7,6 +7,7 @@ import type { ColumnDefinition, DatabaseDialect, TableSchema } from '../../types
 import { tableDdlFor } from '../../lib/ddl/registry';
 import { canConfirmDelete } from '../../lib/schemaChange';
 import { useI18n } from '../../i18n';
+import { useWorkspaceCovered } from '../../lib/settings/workspaceCovered';
 
 interface DeleteColumnModalProps {
   isOpen: boolean;
@@ -39,14 +40,15 @@ const DeleteColumnModalBody: React.FC<DeleteColumnModalProps> = ({
     setSubmitting(false);
   }, [isOpen, column?.name]);
 
+  const covered = useWorkspaceCovered();
   useEffect(() => {
-    if (!isOpen) return;
+    if (!isOpen || covered) return;
     const onKey = (event: KeyboardEvent) => {
       if (event.key === 'Escape') onClose();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [isOpen, onClose]);
+  }, [isOpen, covered, onClose]);
 
   if (!isOpen || !column) return null;
 
@@ -83,7 +85,7 @@ const DeleteColumnModalBody: React.FC<DeleteColumnModalProps> = ({
         <header className="px-4 py-3 border-b border-border flex items-center justify-between bg-background/60">
           <div className="flex items-center gap-2 min-w-0">
             <Trash2 className="w-4 h-4 text-rose-500 shrink-0" aria-hidden="true" />
-            <span id="delete-column-title" className="font-mono text-xs font-bold text-foreground truncate">
+            <span id="delete-column-title" className="font-label text-xs font-bold text-foreground truncate">
               {t('schema.deleteColumn.title')}
             </span>
           </div>
@@ -99,15 +101,15 @@ const DeleteColumnModalBody: React.FC<DeleteColumnModalProps> = ({
 
         <form onSubmit={handleSubmit} className="p-4 space-y-3">
           {submitError && (
-            <ErrorNotice message={submitError} className="field-message p-2.5 rounded-lg bg-rose-500/10 border border-rose-500/30 text-rose-300 text-[11px] font-mono" />
+            <ErrorNotice message={submitError} className="field-message p-2.5 rounded-lg bg-rose-500/10 border border-rose-500/30 text-rose-300 text-[0.6875rem] font-label" />
           )}
 
-          <div className="p-2.5 rounded-lg bg-rose-500/10 border border-rose-500/30 text-rose-200 text-[11px] font-mono flex items-start gap-2">
+          <div className="p-2.5 rounded-lg bg-rose-500/10 border border-rose-500/30 text-rose-200 text-[0.6875rem] font-label flex items-start gap-2">
             <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
             <span>
               {rich(
                 'schema.deleteColumn.warning',
-                { b: (chunk) => <span className="font-bold">{chunk}</span> },
+                { b: (chunk) => <span className="font-mono font-bold">{chunk}</span> },
                 { name: column.name }
               )}
             </span>
@@ -116,7 +118,7 @@ const DeleteColumnModalBody: React.FC<DeleteColumnModalProps> = ({
           <div>
             <label
               htmlFor="delete-column-confirm"
-              className="block text-[10px] font-bold tracking-wide text-muted-foreground mb-1"
+              className="block text-[0.625rem] font-bold tracking-wide text-muted-foreground mb-1"
             >
               {rich(
                 'schema.typeToConfirm',
@@ -139,10 +141,10 @@ const DeleteColumnModalBody: React.FC<DeleteColumnModalProps> = ({
           </div>
 
           <div className="rounded-xl bg-background border border-rose-500/20 p-2.5 space-y-1">
-            <div className="text-[10px] font-bold uppercase tracking-wider text-rose-300">
+            <div className="text-[0.625rem] font-bold uppercase tracking-wider text-rose-300">
               {t('viewDesigner.sqlPreview')}
             </div>
-            <pre className="text-[11px] font-mono text-foreground/90 whitespace-pre-wrap break-all">
+            <pre className="text-data-sm font-mono text-foreground/90 whitespace-pre-wrap break-all">
               {sql}
             </pre>
           </div>

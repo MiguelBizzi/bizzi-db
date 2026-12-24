@@ -6,7 +6,7 @@ import type { DatabaseDialect, TableSchema } from "../../types";
 import { Switch } from "../ui/Switch";
 
 const PENDING_BADGE =
-  "px-1.5 py-0.5 rounded border text-[10px] whitespace-nowrap bg-amber-500/10 text-amber-400 border-amber-500/30";
+  "px-1.5 py-0.5 rounded border text-[0.625rem] font-label whitespace-nowrap bg-amber-500/10 text-amber-400 border-amber-500/30";
 const SQL_TOKEN = { using: "USING", withCheck: "WITH CHECK", restrictive: "RESTRICTIVE" } as const;
 
 interface PoliciesPanelProps {
@@ -27,7 +27,7 @@ export function PoliciesPanel({ table, dialect, disabled, stagedChanges, onStage
 
   if (enabled === undefined) {
     return (
-      <div className="border border-dashed border-border rounded-xl p-8 text-center text-muted-foreground text-xs font-mono">
+      <div className="border border-dashed border-border rounded-xl p-8 text-center text-muted-foreground text-xs font-label">
         {t("schema.policies.unknown")}
       </div>
     );
@@ -40,7 +40,7 @@ export function PoliciesPanel({ table, dialect, disabled, stagedChanges, onStage
   };
 
   return (
-    <div className="space-y-4 font-mono text-xs">
+    <div className="space-y-4 font-label text-xs">
       <div className="border border-border rounded-xl bg-card p-3 space-y-2">
         <div className="flex items-center justify-between gap-3">
           <div className="flex items-center gap-2 flex-wrap">
@@ -65,7 +65,7 @@ export function PoliciesPanel({ table, dialect, disabled, stagedChanges, onStage
           />
         </div>
         {staged?.warnings.map((warning) => (
-          <p key={warning} className="flex items-start gap-1.5 text-[11px] text-amber-300">
+          <p key={warning} className="flex items-start gap-1.5 text-[0.6875rem] text-amber-300">
             <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
             <span>{warning}</span>
           </p>
@@ -84,12 +84,12 @@ export function PoliciesPanel({ table, dialect, disabled, stagedChanges, onStage
                 <th className="p-3">{t("schema.policies.name")}</th>
                 <th className="p-3">{t("schema.policies.command")}</th>
                 <th className="p-3">{t("schema.policies.roles")}</th>
-                <th className="p-3">{SQL_TOKEN.using}</th>
-                <th className="p-3">{SQL_TOKEN.withCheck}</th>
+                <th className="p-3 font-mono">{SQL_TOKEN.using}</th>
+                <th className="p-3 font-mono">{SQL_TOKEN.withCheck}</th>
                 <th className="p-3 text-right">{t("schema.designer.columnHead.actions")}</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-border">
+            <tbody className="divide-y divide-border font-mono">
               {policies.map((policy) => {
                 const pending = stagedChanges.some((change) => change.key === policyChangeKey(table, policy.name));
                 return (
@@ -98,7 +98,7 @@ export function PoliciesPanel({ table, dialect, disabled, stagedChanges, onStage
                       <div className="flex items-center gap-1.5 flex-wrap">
                         <span className="font-bold text-foreground select-text">{policy.name}</span>
                         {!policy.permissive && (
-                          <span className="px-1.5 py-0.5 rounded border text-[10px] bg-purple-500/10 text-purple-400 border-purple-500/30">
+                          <span className="px-1.5 py-0.5 rounded border text-[0.625rem] bg-purple-500/10 text-purple-400 border-purple-500/30">
                             {SQL_TOKEN.restrictive}
                           </span>
                         )}

@@ -67,7 +67,7 @@ export function StopQueryDialog({
       onClose={onClose}
     >
       {query.text && (
-        <code className="block max-h-24 overflow-y-auto whitespace-pre-wrap break-words text-foreground select-text">
+        <code className="block text-data max-h-24 overflow-y-auto whitespace-pre-wrap break-words text-foreground select-text">
           {query.text}
         </code>
       )}

@@ -50,7 +50,7 @@ export function SaveQueryModal({ sql, title, previewLabel, commentPrefix, onSave
     <Modal>
       <ModalPanel className="bg-popover border border-border rounded-2xl shadow-2xl max-w-lg w-full overflow-hidden font-sans text-popover-foreground">
         <div className="p-4 bg-background/60 border-b border-border flex items-center justify-between">
-          <div className="flex items-center gap-2 text-foreground font-bold text-sm font-mono">
+          <div className="flex items-center gap-2 text-foreground font-bold text-sm font-label">
             <Save className="w-4 h-4 text-amber-400" />
             <span>{title}</span>
           </div>
@@ -64,19 +64,19 @@ export function SaveQueryModal({ sql, title, previewLabel, commentPrefix, onSave
 
         <form onSubmit={handleConfirm} className="p-5 space-y-4 text-xs">
           <div>
-            <label className="block text-muted-foreground font-medium mb-1 font-mono">{t('editor.save.name')}</label>
+            <label className="block text-muted-foreground font-medium mb-1 font-label">{t('editor.save.name')}</label>
             <input
               type="text"
               required
               placeholder={t('editor.save.namePlaceholder')}
               value={saveTitle}
               onChange={(e) => setSaveTitle(e.target.value)}
-              className="w-full px-3 py-2 bg-background border border-border rounded-lg text-foreground font-mono focus:outline-none focus:border-primary"
+              className="w-full px-3 py-2 bg-background border border-border rounded-lg text-foreground font-label focus:outline-none focus:border-primary"
             />
           </div>
 
           <div>
-            <label className="block text-muted-foreground font-medium mb-1 font-mono">
+            <label className="block text-muted-foreground font-medium mb-1 font-label">
               {t('editor.save.description')}
             </label>
             <input
@@ -89,7 +89,7 @@ export function SaveQueryModal({ sql, title, previewLabel, commentPrefix, onSave
           </div>
 
           <div>
-            <label className="block text-muted-foreground font-medium mb-1 font-mono">
+            <label className="block text-muted-foreground font-medium mb-1 font-label">
               {t('editor.save.tags')}
             </label>
 
@@ -101,7 +101,7 @@ export function SaveQueryModal({ sql, title, previewLabel, commentPrefix, onSave
                     key={tag}
                     type="button"
                     onClick={() => toggleSaveTag(tag)}
-                    className={`pressable px-2 py-1 rounded-md text-[11px] font-mono border transition-colors ${
+                    className={`pressable px-2 py-1 rounded-md text-[0.6875rem] font-label border transition-colors ${
                       isSelected
                         ? 'bg-purple-600 text-white border-purple-500 font-semibold'
                         : 'bg-background text-muted-foreground border-border hover:border-primary/50'
@@ -125,12 +125,12 @@ export function SaveQueryModal({ sql, title, previewLabel, commentPrefix, onSave
                     handleAddSaveTag();
                   }
                 }}
-                className="flex-1 px-2.5 py-1.5 bg-background border border-border rounded-lg text-foreground text-xs focus:outline-none focus:border-primary font-mono"
+                className="flex-1 px-2.5 py-1.5 bg-background border border-border rounded-lg text-foreground text-xs focus:outline-none focus:border-primary font-label"
               />
               <button
                 type="button"
                 onClick={handleAddSaveTag}
-                className="pressable px-3 py-1.5 rounded-lg bg-muted hover:bg-accent text-foreground border border-border font-mono text-xs"
+                className="pressable px-3 py-1.5 rounded-lg bg-muted hover:bg-accent text-foreground border border-border font-label text-xs"
               >
                 {t('editor.add')}
               </button>
@@ -138,8 +138,8 @@ export function SaveQueryModal({ sql, title, previewLabel, commentPrefix, onSave
           </div>
 
           <div>
-            <label className="block text-muted-foreground font-medium mb-1 font-mono">{previewLabel}</label>
-            <div className="p-3 bg-background border border-border rounded-lg font-mono text-[11px] text-primary max-h-28 overflow-y-auto whitespace-pre-wrap">
+            <label className="block text-muted-foreground font-medium mb-1 font-label">{previewLabel}</label>
+            <div className="p-3 bg-background border border-border rounded-lg font-mono text-data-sm text-primary max-h-28 overflow-y-auto whitespace-pre-wrap">
               {sql}
             </div>
           </div>
@@ -148,13 +148,13 @@ export function SaveQueryModal({ sql, title, previewLabel, commentPrefix, onSave
             <button
               type="button"
               onClick={onClose}
-              className="pressable px-4 py-2 rounded-lg bg-muted hover:bg-accent text-foreground transition-colors font-mono border border-border"
+              className="pressable px-4 py-2 rounded-lg bg-muted hover:bg-accent text-foreground transition-colors font-label border border-border"
             >
               {t('common.actions.cancel')}
             </button>
             <button
               type="submit"
-              className="pressable px-4 py-2 rounded-lg bg-primary hover:opacity-90 text-primary-foreground font-semibold shadow-lg transition-colors font-mono flex items-center gap-1.5"
+              className="pressable px-4 py-2 rounded-lg bg-primary hover:opacity-90 text-primary-foreground font-semibold shadow-lg transition-colors font-label flex items-center gap-1.5"
             >
               <Save className="w-3.5 h-3.5" />
               <span>{t('editor.save.submit')}</span>

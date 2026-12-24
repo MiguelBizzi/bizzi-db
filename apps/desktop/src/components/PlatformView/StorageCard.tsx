@@ -119,7 +119,7 @@ export function StorageCard({ section, state, error, tables, onOpenTable, change
                   }
                   detail={
                     <>
-                      {details(bucket)}
+                      <span className="font-mono">{details(bucket)}</span>
                       <StagedDetail changes={[stagedFor(bucket)]} />
                     </>
                   }

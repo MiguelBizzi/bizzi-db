@@ -54,6 +54,7 @@ async function runControl(action: ControlAction, altKey: boolean) {
 /**
  * macOS traffic lights drawn in the webview. The native buttons are hidden in
  * `macos.rs`, so these are the only ones on screen. Flat fills and no gloss.
+ * Sized in pixels: the system ones do not grow with the interface size.
  */
 export function WindowControls() {
   const { t } = useI18n();
@@ -73,7 +74,7 @@ export function WindowControls() {
   return (
     <div
       data-no-drag
-      className="group/controls absolute left-4 top-1/2 -translate-y-1/2 flex items-center gap-2"
+      className="group/controls absolute left-[16px] top-1/2 -translate-y-1/2 flex items-center gap-[8px]"
     >
       {CONTROLS.map(({ action, label, fill, border, glyph }) => (
         <button
@@ -86,7 +87,7 @@ export function WindowControls() {
               console.error(`Window control "${action}" failed`, error);
             });
           }}
-          className={`relative flex h-3 w-3 items-center justify-center rounded-full border-[0.5px] outline-none active:brightness-90 ${
+          className={`relative flex h-[12px] w-[12px] items-center justify-center rounded-full border-[0.5px] outline-none active:brightness-90 ${
             focused
               ? `${fill} ${border}`
               : "bg-[#d6d6d6] border-[#c4c4c4] dark:bg-[#4a4a4a] dark:border-[#3a3a3a]"
@@ -96,7 +97,7 @@ export function WindowControls() {
             <svg
               viewBox="0 0 12 12"
               aria-hidden="true"
-              className="h-3 w-3 opacity-0 transition-opacity group-hover/controls:opacity-100 text-black/60"
+              className="h-[12px] w-[12px] opacity-0 transition-opacity group-hover/controls:opacity-100 text-black/60"
               fill="none"
               stroke="currentColor"
               strokeWidth={1.2}

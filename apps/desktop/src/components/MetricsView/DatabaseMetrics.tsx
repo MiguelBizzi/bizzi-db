@@ -24,7 +24,7 @@ export const DatabaseMetrics: React.FC<DatabaseMetricsProps> = ({
             <Activity className="w-6 h-6 text-emerald-400" />
             <span>{t("metrics.title")}</span>
           </h1>
-          <p className="text-xs text-muted-foreground font-mono mt-1">
+          <p className="text-xs text-muted-foreground font-label mt-1">
             {t("metrics.snapshot", { name: database.name, dialect: database.dialect })}
           </p>
         </div>
@@ -34,13 +34,13 @@ export const DatabaseMetrics: React.FC<DatabaseMetricsProps> = ({
         </span>
       </div>
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 font-mono">
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 font-label">
         <div className="p-4 rounded-2xl bg-card border border-border space-y-1">
           <div className="text-xs text-muted-foreground flex items-center justify-between">
             <span>{t("metrics.activeConnections")}</span>
             <Server className="w-4 h-4 text-primary" />
           </div>
-          <div className="text-2xl font-bold text-foreground">
+          <div className={`text-2xl font-bold text-foreground ${activeConnections === null ? "" : "font-mono"}`}>
             {activeConnections === null
               ? t("metrics.notReported")
               : systemFormat.number(activeConnections)}
@@ -52,12 +52,12 @@ export const DatabaseMetrics: React.FC<DatabaseMetricsProps> = ({
             <span>{t("metrics.totalStorage")}</span>
             <HardDrive className="w-4 h-4 text-purple-400" />
           </div>
-          <div className="text-2xl font-bold text-foreground">
+          <div className={`text-2xl font-bold text-foreground ${totalSizeMb === null ? "" : "font-mono"}`}>
             {totalSizeMb === null
               ? t("metrics.notReported")
               : formatSizeMb(totalSizeMb, format)}
           </div>
-          <div className="text-[10px] text-muted-foreground">
+          <div className="text-[0.625rem] font-mono text-muted-foreground">
             {t("metrics.tablesAndViews", {
               count: objectCount,
               amount: String(objectCount),
@@ -66,7 +66,7 @@ export const DatabaseMetrics: React.FC<DatabaseMetricsProps> = ({
         </div>
       </div>
 
-      <div className="font-mono text-xs">
+      <div className="font-label text-xs">
         <StorageDistribution tables={database.tables} />
       </div>
     </div>

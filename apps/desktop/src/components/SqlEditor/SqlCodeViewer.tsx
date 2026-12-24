@@ -11,6 +11,7 @@ import { editorPhrases } from '../../lib/editorPhrases';
 import { useI18n } from '../../i18n';
 import type { DatabaseDialect } from '../../types';
 import { sqlEditorTheme } from './editorTheme';
+import { useWithCodeText } from './useWithCodeText';
 
 const CODEMIRROR_DIALECT = { PostgreSQL, MySQL, MSSQL } as const;
 
@@ -34,7 +35,7 @@ export function SqlCodeViewer({
 }: SqlCodeViewerProps) {
   const { t } = useI18n();
   const editable = Boolean(onChange);
-  const extensions = useMemo(
+  const baseExtensions = useMemo(
     () => [
       sql({
         dialect: (() => {
@@ -53,6 +54,7 @@ export function SqlCodeViewer({
     ],
     [editable, ariaLabel, dialect, t]
   );
+  const extensions = useWithCodeText(baseExtensions);
   return (
     <CodeMirror
       value={value}
@@ -68,7 +70,7 @@ export function SqlCodeViewer({
       }}
       extensions={extensions}
       onChange={onChange}
-      className={`text-xs ${className ?? ''}`}
+      className={`text-data ${className ?? ''}`}
     />
   );
 }

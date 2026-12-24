@@ -10,11 +10,12 @@ import { sqlHighlightStyle } from '../../lib/sqlSyntaxTheme';
 import { BASIC_SETUP_WITHOUT_KEYMAPS } from '../../lib/editorKeymap';
 import { useI18n } from '../../i18n';
 import { sqlEditorTheme } from '../SqlEditor/editorTheme';
+import { useWithCodeText } from '../SqlEditor/useWithCodeText';
 
 /** The page as the shell notation of each document, comma-separated like a JSON array body. */
 export function DocumentJsonView({ documents }: { documents: DocValue[] }) {
   const { t } = useI18n();
-  const extensions = useMemo(
+  const baseExtensions = useMemo(
     () => [
       javascript(),
       syntaxHighlighting(sqlHighlightStyle),
@@ -24,6 +25,7 @@ export function DocumentJsonView({ documents }: { documents: DocValue[] }) {
     ],
     [t],
   );
+  const extensions = useWithCodeText(baseExtensions);
   const text = useMemo(() => documents.map((doc) => formatShell(doc, { forPaste: true })).join(',\n'), [documents]);
   return (
     <div className="flex-1 min-h-0">
@@ -42,7 +44,7 @@ export function DocumentJsonView({ documents }: { documents: DocValue[] }) {
           ...BASIC_SETUP_WITHOUT_KEYMAPS,
         }}
         extensions={extensions}
-        className="h-full text-xs"
+        className="h-full text-data"
       />
     </div>
   );

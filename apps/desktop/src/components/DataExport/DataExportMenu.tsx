@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type RefObject } from 'react';
 import { AnimatePresence } from 'motion/react';
-import { Popover } from '../ui/Popover';
+import { AnchoredMenu } from '../ui/AnchoredMenu';
 import {
   Check,
   ChevronDown,
@@ -28,6 +28,7 @@ import type { DatabaseDialect } from '../../types';
 import { invokeErrorMessage } from '../../lib/invokeError';
 import { dismissToast, toast } from '../../lib/toast';
 import { useI18n, type T } from '../../i18n';
+import { useWorkspaceCovered } from '../../lib/settings/workspaceCovered';
 
 export const FORMAT_ICONS: Record<
   DataExportFormat,
@@ -196,8 +197,9 @@ function RowExportMenu({
     };
   });
 
+  const covered = useWorkspaceCovered();
   useEffect(() => {
-    if (!open) return;
+    if (!open || covered) return;
     const onPointer = (event: MouseEvent) => {
       if (!rootRef.current?.contains(event.target as Node)) setOpen(null);
     };
@@ -210,9 +212,10 @@ function RowExportMenu({
       document.removeEventListener('mousedown', onPointer);
       document.removeEventListener('keydown', onKey);
     };
-  }, [open]);
+  }, [open, covered]);
 
   useEffect(() => {
+    if (covered) return;
     const onKey = (event: KeyboardEvent) => {
       if (!(event.metaKey || event.ctrlKey) || event.key.toLowerCase() !== 'c') return;
       if (event.shiftKey || event.altKey) return;
@@ -225,7 +228,7 @@ function RowExportMenu({
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [idle]);
+  }, [idle, covered]);
 
   return (
     <div ref={rootRef} className="flex items-center gap-2">
@@ -325,8 +328,9 @@ function DocumentExportMenu({ documentTarget, exportTriggerRef }: DocumentExport
     };
   });
 
+  const covered = useWorkspaceCovered();
   useEffect(() => {
-    if (!open) return;
+    if (!open || covered) return;
     const onPointer = (event: MouseEvent) => {
       if (!rootRef.current?.contains(event.target as Node)) setOpen(false);
     };
@@ -339,7 +343,7 @@ function DocumentExportMenu({ documentTarget, exportTriggerRef }: DocumentExport
       document.removeEventListener('mousedown', onPointer);
       document.removeEventListener('keydown', onKey);
     };
-  }, [open]);
+  }, [open, covered]);
 
   return (
     <div ref={rootRef} className="relative">
@@ -356,7 +360,7 @@ function DocumentExportMenu({ documentTarget, exportTriggerRef }: DocumentExport
       </button>
       <AnimatePresence>
         {open && (
-          <Popover origin="top" className="absolute right-0 mt-1 min-w-40 bg-popover border border-border rounded-xl shadow-2xl p-1.5 z-40 text-xs text-popover-foreground">
+          <AnchoredMenu align="right" className="mt-1 min-w-40 bg-popover border border-border rounded-xl shadow-2xl p-1.5 z-40 text-xs text-popover-foreground">
             <div role="radiogroup" aria-label={t('export.extJson.label')} className="flex items-center p-0.5 mb-1 rounded-lg bg-background border border-border">
               {extJsonModes(t).map((item) => (
                 <button
@@ -381,14 +385,14 @@ function DocumentExportMenu({ documentTarget, exportTriggerRef }: DocumentExport
                   key={item.id}
                   type="button"
                   onClick={() => void runExport(item.id)}
-                  className="w-full flex items-center justify-start gap-2 px-2.5 py-1.5 rounded-lg hover:bg-accent text-foreground font-mono text-left"
+                  className="w-full flex items-center justify-start gap-2 px-2.5 py-1.5 rounded-lg hover:bg-accent text-foreground font-label text-left"
                 >
                   <FormatIcon className={`w-3.5 h-3.5 shrink-0 ${className}`} />
                   <span>{documentFormatLabel(item, t)}</span>
                 </button>
               );
             })}
-          </Popover>
+          </AnchoredMenu>
         )}
       </AnimatePresence>
     </div>
@@ -429,7 +433,7 @@ function FormatDropdown({
       </button>
       <AnimatePresence>
       {open && (
-        <Popover origin="top" className="absolute right-0 mt-1 min-w-34 bg-popover border border-border rounded-xl shadow-2xl p-1.5 z-40 text-xs text-popover-foreground">
+        <AnchoredMenu align="right" className="mt-1 min-w-34 bg-popover border border-border rounded-xl shadow-2xl p-1.5 z-40 text-xs text-popover-foreground">
           {DATA_EXPORT_FORMATS.map((format) => {
             const { icon: FormatIcon, className } = FORMAT_ICONS[format.id];
             return (
@@ -437,14 +441,14 @@ function FormatDropdown({
                 key={format.id}
                 type="button"
                 onClick={() => onSelect(format.id)}
-                className="w-full flex items-center justify-start gap-2 px-2.5 py-1.5 rounded-lg hover:bg-accent text-foreground font-mono text-left"
+                className="w-full flex items-center justify-start gap-2 px-2.5 py-1.5 rounded-lg hover:bg-accent text-foreground font-label text-left"
               >
                 <FormatIcon className={`w-3.5 h-3.5 shrink-0 ${className}`} />
                 <span>{format.label}</span>
               </button>
             );
           })}
-        </Popover>
+        </AnchoredMenu>
       )}
       </AnimatePresence>
     </div>

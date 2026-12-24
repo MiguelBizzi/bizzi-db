@@ -13,6 +13,7 @@ export interface AppContextInput {
   closedTabCount: number;
   /** Named open flags of modals and drawers; any `true` makes `modalOpen` true. */
   modals: Record<string, boolean>;
+  workspaceCovered?: boolean;
   /** When false, New Function is disabled. Omitted means the engine has routines. */
   routines?: boolean;
   paradigm?: Paradigm;
@@ -38,6 +39,7 @@ export function deriveCommandContext(input: AppContextInput): CommandContext {
     policyTarget: Boolean(input.policyTarget),
     dashboardLink: Boolean(input.dashboardLink),
     modalOpen: Object.values(input.modals).some(Boolean),
+    workspaceCovered: Boolean(input.workspaceCovered),
     capabilities: {
       routines: input.routines !== false,
       platformOverview: Boolean(input.platformOverview),

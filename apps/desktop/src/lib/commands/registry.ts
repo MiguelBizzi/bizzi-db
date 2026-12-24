@@ -49,6 +49,7 @@ const goToTabCommands: Command[] = Array.from({ length: 9 }, (_, i) => {
 
 export const COMMANDS: readonly Command[] = [
   { id: 'app.settings', accelerator: 'CmdOrCtrl+,', enabled: () => true, allowInModal: true },
+  { id: 'app.themes', accelerator: 'CmdOrCtrl+Shift+,', enabled: () => true, allowInModal: true },
   { id: 'app.checkUpdates', enabled: () => true },
   // Linux only: macOS has the native Quit and Windows has Alt+F4, so neither carries an accelerator.
   { id: 'app.quit', linuxAccelerator: 'CmdOrCtrl+Q', enabled: () => true, allowInModal: true },
@@ -86,6 +87,7 @@ export const COMMANDS: readonly Command[] = [
     accelerator: 'CmdOrCtrl+Alt+B',
     enabled: (ctx) => ctx.connectionOpen && ctx.capabilities.platformOverview,
   },
+  { id: 'file.newTheme', accelerator: 'CmdOrCtrl+Alt+N', enabled: () => true, allowInModal: true },
   { id: 'file.saveQuery', accelerator: 'CmdOrCtrl+S', enabled: queryEditorActive },
   {
     id: 'file.export',
@@ -232,6 +234,12 @@ export const COMMANDS: readonly Command[] = [
     accelerator: 'CmdOrCtrl+Alt+X',
     enabled: (ctx) => collectionActive(ctx) && ctx.fieldExpandable,
   },
+  { id: 'view.toggleTheme', accelerator: 'CmdOrCtrl+Shift+D', enabled: () => true, allowInModal: true },
+  // `textSizeAccelerator` in keyboard.ts maps the other keys that type + and - to these.
+  { id: 'view.textLarger', accelerator: 'CmdOrCtrl+=', enabled: () => true, allowInModal: true },
+  { id: 'view.textSmaller', accelerator: 'CmdOrCtrl+-', enabled: () => true, allowInModal: true },
+  { id: 'view.textReset', accelerator: 'CmdOrCtrl+0', enabled: () => true, allowInModal: true },
+  { id: 'view.resetAppearance', accelerator: 'CmdOrCtrl+Alt+0', enabled: () => true, allowInModal: true },
   { id: 'view.toggleFullscreen', nonMacAccelerator: 'F11', enabled: () => true },
   { id: 'help.docs', enabled: () => true },
   { id: 'help.whatsNew', enabled: () => true },

@@ -53,7 +53,7 @@ export function FieldsPanel({ connectionId, ns, onPickPath, onClose }: FieldsPan
       <div className="flex items-center gap-2 px-3 py-2 border-b border-border">
         <span className="text-xs font-semibold text-foreground">{t('document.fields.title')}</span>
         {state.status === 'ready' && (
-          <span className="text-[11px] text-muted-foreground">
+          <span className="text-[0.6875rem] text-muted-foreground">
             {t('document.fields.sampled', { amount: format.number(state.sample.sampled) })}
           </span>
         )}
@@ -103,7 +103,7 @@ export function FieldsPanel({ connectionId, ns, onPickPath, onClose }: FieldsPan
           </ul>
         )}
       </div>
-      <p className="px-3 py-2 border-t border-border text-[11px] text-muted-foreground">
+      <p className="px-3 py-2 border-t border-border text-[0.6875rem] text-muted-foreground">
         {t('document.fields.pickHint')}
       </p>
     </motion.aside>
@@ -133,7 +133,7 @@ function FieldItem({ path, types, presentIn, sampled, onPick }: FieldItemProps) 
       >
         <div className="flex items-center gap-2" style={{ paddingLeft: depth * 10 }}>
           <span className="font-mono text-xs text-foreground truncate min-w-0">{path}</span>
-          <span className="ml-auto shrink-0 text-[10px] tabular-nums text-muted-foreground">{presence}%</span>
+          <span className="ml-auto shrink-0 text-[0.625rem] tabular-nums text-muted-foreground">{presence}%</span>
         </div>
         <div className="flex h-1.5 rounded-full overflow-hidden bg-muted" style={{ marginLeft: depth * 10 }}>
           {labelled.map(([label, count], i) => (
@@ -149,7 +149,7 @@ function FieldItem({ path, types, presentIn, sampled, onPick }: FieldItemProps) 
         </div>
         <div className="flex flex-wrap gap-1" style={{ paddingLeft: depth * 10 }}>
           {labelled.map(([label], i) => (
-            <TypeBadge key={i} label={label} />
+            <TypeBadge key={i} label={label} size="interface" />
           ))}
         </div>
       </button>

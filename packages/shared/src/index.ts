@@ -24,6 +24,11 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
   keychainEnabled: false,
 };
 
+export interface SystemFont {
+  family: string;
+  monospaced: boolean;
+}
+
 export interface ColumnDefinition {
   name: string;
   type: string;

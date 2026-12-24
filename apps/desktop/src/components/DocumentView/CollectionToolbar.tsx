@@ -47,7 +47,7 @@ export function CollectionToolbar({
   return (
     <>
       {readOnlyLabel && (
-        <span className="shrink-0 flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-500/10 border border-amber-500/30 text-[11px] font-medium text-amber-400">
+        <span className="shrink-0 flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-500/10 border border-amber-500/30 text-[0.6875rem] font-medium text-amber-400">
           <Lock className="w-3 h-3" aria-hidden="true" />
           {readOnlyLabel}
         </span>
@@ -108,7 +108,7 @@ interface AdvancedFilterInputProps {
 export function AdvancedFilterInput({ value, onChange, onApply, inputRef, loading, fields }: AdvancedFilterInputProps) {
   const { t } = useI18n();
   return (
-    <div className="flex items-center gap-2 w-full">
+    <div className="flex items-stretch gap-2 w-full">
       <ShellInput
         ref={inputRef}
         value={value}
@@ -124,7 +124,7 @@ export function AdvancedFilterInput({ value, onChange, onApply, inputRef, loadin
         onClick={onApply}
         disabled={loading}
         title={t('document.toolbar.findTitle')}
-        className="pressable shrink-0 flex items-center gap-1.5 px-2.5 h-[30px] rounded-lg bg-primary/20 text-primary border border-primary/40 hover:bg-primary/30 text-xs font-medium transition-colors disabled:opacity-50"
+        className="pressable shrink-0 flex items-center gap-1.5 px-2.5 rounded-lg bg-primary/20 text-primary border border-primary/40 hover:bg-primary/30 text-xs font-medium transition-colors disabled:opacity-50"
       >
         <Play className="w-3.5 h-3.5" />
         <span>{t('document.toolbar.find')}</span>

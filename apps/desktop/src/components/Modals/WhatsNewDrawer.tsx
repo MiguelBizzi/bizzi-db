@@ -109,7 +109,7 @@ const RichText: React.FC<{ text: string }> = ({ text }) => (
       segment.code ? (
         <code
           key={i}
-          className="px-1 py-px rounded-md bg-muted border border-border font-mono text-[11px] text-foreground"
+          className="px-1 py-px rounded-md bg-muted border border-border font-mono text-[0.6875rem] text-foreground"
         >
           {segment.text}
         </code>
@@ -141,7 +141,7 @@ const Release: React.FC<ReleaseProps> = ({ entry, dateLabel, installed, last, an
     {!last && (
       <span
         aria-hidden="true"
-        className="absolute left-[15px] top-9 bottom-0 w-px bg-gradient-to-b from-border via-border to-transparent"
+        className="absolute left-[0.9375rem] top-9 bottom-0 w-px bg-gradient-to-b from-border via-border to-transparent"
       />
     )}
     <span
@@ -162,18 +162,18 @@ const Release: React.FC<ReleaseProps> = ({ entry, dateLabel, installed, last, an
         {versionLabel(entry)}
       </span>
       {installed && (
-        <span className="px-2 py-0.5 rounded-full border border-primary/30 bg-primary/10 text-primary font-mono text-[10px] font-semibold uppercase tracking-wider">
+        <span className="px-2 py-0.5 rounded-full border border-primary/30 bg-primary/10 text-primary font-label text-[0.625rem] font-semibold uppercase tracking-wider">
           {t("whatsNew.installed")}
         </span>
       )}
-      <time dateTime={entry.date} className="ml-auto font-mono text-[11px] text-muted-foreground">
+      <time dateTime={entry.date} className="ml-auto font-label text-[0.6875rem] text-muted-foreground">
         {dateLabel}
       </time>
     </header>
 
     <h3 className="mt-2 text-xl font-semibold tracking-tight text-foreground">{entry.title}</h3>
     {entry.summary && (
-      <p className="mt-1.5 text-[13px] leading-relaxed text-muted-foreground max-w-prose">
+      <p className="mt-1.5 text-[0.8125rem] leading-relaxed text-muted-foreground max-w-prose">
         <RichText text={entry.summary} />
       </p>
     )}
@@ -193,14 +193,14 @@ const Release: React.FC<ReleaseProps> = ({ entry, dateLabel, installed, last, an
               <span className={`w-6 h-6 rounded-lg border grid place-items-center ${style.tile}`}>
                 <Icon className={`w-3.5 h-3.5 ${style.text}`} aria-hidden="true" />
               </span>
-              <span className={`font-mono text-[11px] font-semibold uppercase tracking-wider ${style.text}`}>
+              <span className={`font-label text-[0.6875rem] font-semibold uppercase tracking-wider ${style.text}`}>
                 {t(`whatsNew.kinds.${kind}`)}
               </span>
-              <span className="font-mono text-[11px] text-muted-foreground">{changes.length}</span>
+              <span className="font-mono text-[0.6875rem] text-muted-foreground">{changes.length}</span>
             </div>
             <ul className="space-y-2.5">
               {changes.map((change, i) => (
-                <li key={i} className="flex gap-3 text-[13px] leading-relaxed text-foreground/90">
+                <li key={i} className="flex gap-3 text-[0.8125rem] leading-relaxed text-foreground/90">
                   <span
                     aria-hidden="true"
                     className={`mt-[0.6em] w-1.5 h-1.5 rounded-full shrink-0 ${style.dot}`}
@@ -299,7 +299,7 @@ const WhatsNewDrawerBody: React.FC<WhatsNewDrawerProps> = ({
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
-        className="fixed inset-x-0 bottom-0 z-50 mx-auto w-full max-w-5xl h-[min(88vh,860px)] flex flex-col overflow-hidden rounded-t-[28px] border border-b-0 border-border bg-popover text-popover-foreground shadow-[0_-24px_80px_-20px_rgba(0,0,0,0.5)] font-sans select-none"
+        className="fixed inset-x-0 bottom-0 z-50 mx-auto w-full max-w-5xl h-[min(88vh,860px)] flex flex-col overflow-hidden rounded-t-[28px] border border-b-0 border-border bg-popover text-popover-foreground shadow-sheet font-sans select-none"
       >
         <header className="relative shrink-0 overflow-hidden border-b border-border">
           <div aria-hidden="true" className="absolute inset-0" style={HERO_BACKDROP} />
@@ -336,7 +336,7 @@ const WhatsNewDrawerBody: React.FC<WhatsNewDrawerProps> = ({
             <div className="min-w-0 space-y-2">
               <motion.div
                 variants={rise}
-                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border border-primary/30 bg-primary/10 font-mono text-[10px] font-semibold uppercase tracking-[0.18em] text-primary"
+                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border border-primary/30 bg-primary/10 font-label text-[0.625rem] font-semibold uppercase tracking-[0.18em] text-primary"
               >
                 <Sparkles className="w-3 h-3" aria-hidden="true" />
                 {t("whatsNew.badge")}
@@ -356,11 +356,11 @@ const WhatsNewDrawerBody: React.FC<WhatsNewDrawerProps> = ({
                   <motion.span
                     key={kind}
                     variants={chipIn}
-                    className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full border font-mono text-[11px] ${KIND_STYLE[kind].chip}`}
+                    className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full border font-label text-[0.6875rem] ${KIND_STYLE[kind].chip}`}
                   >
                     {rich(
                       `whatsNew.chips.${kind}`,
-                      { b: (count) => <span className="font-semibold">{count}</span> },
+                      { b: (count) => <span className="font-mono font-semibold">{count}</span> },
                       { count: counts[kind], amount: String(counts[kind]) },
                     )}
                   </motion.span>
@@ -378,7 +378,7 @@ const WhatsNewDrawerBody: React.FC<WhatsNewDrawerProps> = ({
               aria-label={t("whatsNew.releases")}
               className="hidden md:flex w-56 shrink-0 flex-col border-r border-border bg-background/30 overflow-y-auto py-4 px-3"
             >
-              <div className="px-2 pb-2 font-mono text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+              <div className="px-2 pb-2 font-label text-[0.625rem] font-semibold uppercase tracking-wider text-muted-foreground">
                 {t("whatsNew.releases")}
               </div>
               {entries.map((entry, index) => (
@@ -399,7 +399,7 @@ const WhatsNewDrawerBody: React.FC<WhatsNewDrawerProps> = ({
                   )}
                   <span className="relative flex items-center gap-2">
                     <span
-                      className={`font-mono text-[13px] font-semibold ${
+                      className={`font-mono text-[0.8125rem] font-semibold ${
                         index === active ? "text-foreground" : "text-muted-foreground"
                       }`}
                     >
@@ -409,7 +409,7 @@ const WhatsNewDrawerBody: React.FC<WhatsNewDrawerProps> = ({
                       <span aria-hidden="true" className="w-1.5 h-1.5 rounded-full bg-primary" />
                     )}
                   </span>
-                  <span className="relative block truncate text-[11px] text-muted-foreground">
+                  <span className="relative block truncate text-[0.6875rem] text-muted-foreground">
                     {entry.title}
                   </span>
                 </button>
@@ -453,7 +453,7 @@ const WhatsNewDrawerBody: React.FC<WhatsNewDrawerProps> = ({
               {t("whatsNew.allNotes")}
               <ArrowUpRight className="w-3.5 h-3.5" aria-hidden="true" />
             </button>
-            {notice && <span className="text-[11px] text-muted-foreground">{notice}</span>}
+            {notice && <span className="text-[0.6875rem] text-muted-foreground">{notice}</span>}
           </div>
           <button
             type="button"

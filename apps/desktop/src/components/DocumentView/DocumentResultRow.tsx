@@ -3,16 +3,16 @@ import { useI18n } from '../../i18n';
 import { previewText, typeLabel, type TreeRow } from '../../lib/document/docTree';
 import { TypeBadge, toneVar } from './TypeBadge';
 
-export const DOCUMENT_ROW_HEIGHT = 28;
 const INDENT_PX = 16;
 
 interface DocumentResultRowProps {
   row: TreeRow;
+  height: number;
   onToggle: (row: TreeRow) => void;
 }
 
 /** A read-only row of a document tree: a field, its BSON type and a preview of its value. */
-export function DocumentResultRow({ row, onToggle }: DocumentResultRowProps) {
+export function DocumentResultRow({ row, height, onToggle }: DocumentResultRowProps) {
   const { t } = useI18n();
   const label = typeLabel(row.value);
   const isDocument = row.depth === 0;
@@ -24,8 +24,8 @@ export function DocumentResultRow({ row, onToggle }: DocumentResultRowProps) {
       aria-level={row.depth + 1}
       aria-expanded={row.expandable ? row.expanded : undefined}
       onDoubleClick={() => row.expandable && onToggle(row)}
-      style={{ height: DOCUMENT_ROW_HEIGHT, paddingLeft: 8 + row.depth * INDENT_PX }}
-      className={`flex items-center gap-1.5 pr-3 font-mono text-xs cursor-default select-none transition-colors ${
+      style={{ height, paddingLeft: 8 + row.depth * INDENT_PX }}
+      className={`flex items-center gap-[6px] pr-[12px] font-mono text-data cursor-default select-none transition-colors ${
         isDocument ? 'border-t border-border/60 first:border-t-0' : ''
       } hover:bg-accent/50`}
     >
@@ -38,14 +38,14 @@ export function DocumentResultRow({ row, onToggle }: DocumentResultRowProps) {
             event.stopPropagation();
             onToggle(row);
           }}
-          className="shrink-0 w-4 h-4 flex items-center justify-center rounded text-muted-foreground hover:text-foreground hover:bg-accent"
+          className="shrink-0 w-[16px] h-[16px] flex items-center justify-center rounded-[4px] text-muted-foreground hover:text-foreground hover:bg-accent"
         >
           <ChevronRight
-            className={`w-3.5 h-3.5 ${row.expanded ? 'rotate-90' : ''}`}
+            className={`w-[14px] h-[14px] ${row.expanded ? 'rotate-90' : ''}`}
           />
         </button>
       ) : (
-        <span className="shrink-0 w-4" />
+        <span className="shrink-0 w-[16px]" />
       )}
       <span
         className={`shrink-0 max-w-[40%] truncate ${
@@ -56,7 +56,7 @@ export function DocumentResultRow({ row, onToggle }: DocumentResultRowProps) {
         {row.key}
       </span>
       {!isDocument && <span className="shrink-0 text-muted-foreground">:</span>}
-      <TypeBadge label={label} />
+      <TypeBadge label={label} size="data" />
       <span
         className={`min-w-0 truncate ${container ? 'text-muted-foreground' : ''}`}
         style={container ? undefined : { color: toneVar(label) }}

@@ -17,7 +17,7 @@ function asSubmenu(node: MenuNode): Submenu {
 
 /**
  * Adapts the neutral (macOS-shaped) model to a platform. Pure: never mutates `model`.
- * On Windows/Linux the app menu is dissolved: Settings goes to the end of Edit, Quit to the
+ * On Windows/Linux the app menu is dissolved: Settings and Themes go to the end of Edit, Quit to the
  * end of File, and About / Check for Updates move into Help.
  */
 export function adaptMenuModel(model: MenuNode[], platform: Platform, t: T): MenuNode[] {
@@ -34,7 +34,11 @@ export function adaptMenuModel(model: MenuNode[], platform: Platform, t: T): Men
   for (const node of cloned) {
     if (isSubmenu(node, 'app')) continue;
     if (isSubmenu(node, 'edit')) {
-      asSubmenu(node).items.push(separator(), { kind: 'item', commandId: 'app.settings' });
+      asSubmenu(node).items.push(
+        separator(),
+        { kind: 'item', commandId: 'app.settings' },
+        { kind: 'item', commandId: 'app.themes' },
+      );
     } else if (isSubmenu(node, 'file')) {
       // The GTK predefined Quit cannot carry an accelerator, so Linux uses the app.quit command.
       const quit: MenuNode =

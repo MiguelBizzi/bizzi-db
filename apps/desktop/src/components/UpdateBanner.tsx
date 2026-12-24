@@ -14,7 +14,7 @@ interface UpdateBannerProps {
 }
 
 const BUTTON =
-  'pressable h-7 px-2.5 rounded-lg border border-border font-bold uppercase text-[10px] hover:bg-accent';
+  'pressable h-7 px-2.5 rounded-lg border border-border font-bold uppercase text-[0.625rem] hover:bg-accent';
 
 export const UpdateBanner: React.FC<UpdateBannerProps> = ({
   status,
