@@ -17,6 +17,7 @@ export function importParse(id: string, options: ImportOptions): Promise<ImportP
   return invoke('import_parse', { id, options });
 }
 
+/** Returns at most 1,000 rows, whatever the `limit`: Rust cuts a longer page without an error. */
 export function importRows(id: string, offset: number, limit: number): Promise<ImportRow[]> {
   return invoke('import_rows', { id, offset, limit });
 }

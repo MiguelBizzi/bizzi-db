@@ -48,6 +48,7 @@ export const document = {
     fieldNeedsName: 'New fields need a name.',
     fieldTaken: '{name} is already a field.',
     notAnObject: '{parent} is not an object in this document, so {column} cannot be set.',
+    emptyPathPart: 'The field path "{path}" has an empty part.',
     notADocument: 'The loaded value is not a document.',
     mustBeObject: 'A document must be an object, such as { name: "Ada" }.',
     dottedKey:

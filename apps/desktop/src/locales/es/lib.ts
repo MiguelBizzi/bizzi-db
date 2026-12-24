@@ -253,6 +253,9 @@ export const lib = {
     compositeKey: 'Las tablas con clave primaria compuesta todavía no se pueden editar.',
     selectKey: 'Selecciona la columna de la clave primaria ({name}) para editar las filas.',
   },
+  import: {
+    incomplete: 'No se pudieron leer algunas filas del archivo, así que no se importó nada. Elige el archivo de nuevo.',
+  },
   completion: {
     table: 'tabla',
     schema: 'esquema',

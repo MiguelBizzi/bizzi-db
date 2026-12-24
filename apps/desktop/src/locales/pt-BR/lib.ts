@@ -253,6 +253,9 @@ export const lib = {
     compositeKey: 'Tabelas com chave primária composta ainda não podem ser editadas.',
     selectKey: 'Selecione a coluna da chave primária ({name}) para editar as linhas.',
   },
+  import: {
+    incomplete: 'Não foi possível ler algumas linhas do arquivo, então nada foi importado. Escolha o arquivo novamente.',
+  },
   completion: {
     table: 'tabela',
     schema: 'schema',

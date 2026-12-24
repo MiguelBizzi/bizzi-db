@@ -246,6 +246,9 @@ export const lib = {
     compositeKey: 'Tables with a composite primary key cannot be edited yet.',
     selectKey: 'Select the primary key column ({name}) to edit rows.',
   },
+  import: {
+    incomplete: 'Some rows of the file could not be read, so nothing was imported. Choose the file again.',
+  },
   completion: {
     table: 'table',
     schema: 'schema',
