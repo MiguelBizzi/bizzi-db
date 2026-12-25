@@ -95,7 +95,7 @@ export const dataImport = {
     wholeNumber: 'Not a whole number',
     outOfRange: 'Outside the range of this column',
     number: 'Not a number',
-    tooPrecise: 'This column cannot hold this number exactly',
+    tooPrecise: 'This column cannot hold this value exactly',
     boolean: 'Not a true or false value',
     date: 'Not a valid date or time. Use a form like 2026-01-31 10:00:00',
     timeZone: 'This column has no time zone, but the value does',

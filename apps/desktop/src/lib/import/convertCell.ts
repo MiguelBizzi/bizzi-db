@@ -1,5 +1,7 @@
+import type { StorageRules } from '@db/database';
 import type { ImportCell, ImportFormat } from '@db/shared';
-import type { ColumnDefinition } from '../../types';
+import type { ColumnDefinition, DatabaseDialect } from '../../types';
+import { moduleFor } from '../dialectQuote';
 import { enumValuesFor, hasDefault, isJsonType, isNullable } from '../insertRow';
 
 export type InsertValue =
@@ -88,11 +90,6 @@ const FALSE_WORDS = new Set(['false', 'f', 'no', 'n', '0']);
 /** Keeps `1e999999999` from expanding into a gigabyte of zeros. */
 const MAX_EXPONENT = 1000;
 
-/** SQL Server rejects a longer fraction of a second; no supported engine stores more. */
-const MAX_FRACTION_DIGITS = 7;
-
-const MONEY_SCALE = 4;
-
 const NUMBER = /^([+-]?)(\d+(?:\.\d*)?|\.\d+)(?:e([+-]?\d+))?$/i;
 const DATE_TIME =
   /^(\d{4})-(\d\d)-(\d\d)(?:[T ](\d\d):(\d\d)(?::(\d\d)(\.\d+)?)?(?: ?(Z|[+-]\d\d(?::?\d\d)?))?)?$/i;
@@ -127,23 +124,17 @@ function booleanWord(raw: Scalar): boolean | undefined {
   return undefined;
 }
 
-function integerValue(raw: Scalar, type: ParsedType): Result {
-  if (typeof raw === 'boolean') {
-    return type.base === 'tinyint' ? { value: { k: 'bool', v: raw } } : issue('wholeNumber');
-  }
-  const digits = raw.trim();
+function integerValue(raw: Scalar, type: ParsedType, storage: StorageRules): Result {
+  const digits = String(raw).trim();
+  const isBoolean = /^(true|false)$/i.test(digits);
+  // MySQL has no other boolean type.
+  if (isBoolean && type.base === 'tinyint') return { value: { k: 'bool', v: digits.toLowerCase() === 'true' } };
   if (!/^[+-]?\d+$/.test(digits)) return issue('wholeNumber');
   const bits = BigInt(INTEGER_BITS[type.base]);
+  const unsigned = type.unsigned || (type.base === 'tinyint' && !storage.signedTinyint);
   const half = 1n << (bits - 1n);
-  let min = -half;
-  let max = half - 1n;
-  if (type.unsigned) {
-    min = 0n;
-    max = (1n << bits) - 1n;
-  } else if (type.base === 'tinyint') {
-    // Signed on MySQL, unsigned on SQL Server, and both spell it `tinyint`.
-    max = (1n << bits) - 1n;
-  }
+  const min = unsigned ? 0n : -half;
+  const max = unsigned ? 2n * half - 1n : half - 1n;
   const value = BigInt(digits);
   return value < min || value > max ? issue('outOfRange') : textValue(digits);
 }
@@ -166,7 +157,7 @@ function hasDigitsPast(integer: string, fraction: string, scale: number): boolea
   return decimals !== '' || /[1-9]/.test(integer.slice(scale));
 }
 
-function exactValue(raw: Scalar, type: ParsedType): Result {
+function exactValue(raw: Scalar, type: ParsedType, storage: StorageRules): Result {
   const match = typeof raw === 'string' ? raw.trim().match(NUMBER) : null;
   if (!match) return issue('number');
   const [written, sign, mantissa, exponent] = match;
@@ -179,7 +170,7 @@ function exactValue(raw: Scalar, type: ParsedType): Result {
   const [whole, fraction = ''] = plain.replace(/^[+-]/, '').split('.');
   const integer = whole.replace(/^0+/, '');
   const money = type.base === 'money' || type.base === 'smallmoney';
-  const scale = money ? MONEY_SCALE : Number(type.args[1] ?? 0);
+  const scale = money ? storage.moneyScale : Number(type.args[1] ?? 0);
   if (integer.length > Math.max(0, sizeOf(type) - scale)) return issue('outOfRange');
   // The database would round these away without a word.
   const limited = money || type.args.length > 0;
@@ -221,24 +212,33 @@ export function floatChangesNumber(number: string, bits: 32 | 64): boolean {
   return significantDigits(stored.toPrecision(digits.length)) !== digits;
 }
 
-/** A bare `float` is 32-bit on MySQL and 64-bit on SQL Server; the type does not say which, so it counts as 64. */
-function floatBits({ base, args }: ParsedType): 32 | 64 {
+/** Significant digits before the decimal point; none for an exponent only 0 can have in a float. */
+function wholeDigits(number: string): number {
+  const [, sign, mantissa, exponent = '0'] = number.match(NUMBER) ?? ['', '', '0'];
+  if (Math.abs(Number(exponent)) > MAX_EXPONENT) return 0;
+  return significantDigits(expandExponent(sign, mantissa, Number(exponent)).split('.')[0]).length;
+}
+
+function floatBits({ base, args }: ParsedType, storage: StorageRules): 32 | 64 {
   if (base === 'real' || base === 'float4') return 32;
-  if (base !== 'float' || args.length === 0) return 64;
+  if (base !== 'float') return 64;
+  if (args.length === 0) return storage.bareFloatBits;
   // MySQL's `float(M,D)` is 32-bit whatever its numbers are.
   return args.length > 1 || Number(args[0]) <= 24 ? 32 : 64;
 }
 
-function floatValue(raw: Scalar, type: ParsedType): Result {
+function floatValue(raw: Scalar, type: ParsedType, storage: StorageRules): Result {
   if (typeof raw !== 'string') return issue('number');
   const written = raw.trim();
   if (type.unsigned && written.startsWith('-')) return issue('outOfRange');
   if (written === 'NaN' || written === 'Infinity' || written === '-Infinity') return textValue(written);
   if (!NUMBER.test(written)) return issue('number');
-  const bits = floatBits(type);
+  const bits = floatBits(type, storage);
   const value = Number(written);
   if (!Number.isFinite(bits === 32 ? Math.fround(value) : value)) return issue('outOfRange');
-  return floatChangesNumber(written, bits) ? issue('tooPrecise') : textValue(written);
+  if (floatChangesNumber(written, bits)) return issue('tooPrecise');
+  const kept = bits === 32 ? (storage.floatDigits ?? Infinity) : Infinity;
+  return wholeDigits(written) > kept ? issue('tooPrecise') : textValue(written);
 }
 
 function bitStringValue(raw: Scalar, type: ParsedType): Result {
@@ -267,7 +267,17 @@ function isOffset(offset: string, base: string): boolean {
   return Number(offset.slice(1, 3)) <= (sqlServer ? 14 : 15) && Number(offset.slice(3).slice(-2)) < 60;
 }
 
-function temporalValue(raw: Scalar, { base, args }: ParsedType): Result {
+const secondDigits = ({ base, args }: ParsedType, storage: StorageRules) =>
+  base === 'smalldatetime' ? 0 : args.length > 0 ? Number(args[0]) : storage.secondDigits;
+
+/** The fraction, point included, that a column with `digits` of them stores; `null` when it would be rounded. */
+function keptFraction(fraction: string, digits: number): string | null {
+  if (/[1-9]/.test(fraction.slice(digits + 1))) return null;
+  return digits === 0 ? '' : fraction.slice(0, digits + 1);
+}
+
+function temporalValue(raw: Scalar, type: ParsedType, storage: StorageRules): Result {
+  const { base } = type;
   const written = String(raw).trim();
   const match = written.match(DATE_TIME);
   if (!match) return issue('date');
@@ -277,7 +287,9 @@ function temporalValue(raw: Scalar, { base, args }: ParsedType): Result {
 
   if (ZONED_TYPES.has(base)) {
     if (offset !== undefined && !isOffset(offset, base)) return issue('date');
-    const cut = written.replace(/(\.\d{7})\d+/, '$1');
+    const kept = keptFraction(fraction, secondDigits(type, storage));
+    if (kept === null) return issue('tooPrecise');
+    const cut = fraction === '' ? written : written.replace(fraction, kept);
     if (base !== 'datetimeoffset') return textValue(cut);
     // SQL Server rejects a lowercase `t` or `z`, and a `T` form without seconds.
     return textValue(cut.toUpperCase().replace(/(T\d\d:\d\d)(?!:)/, '$1:00'));
@@ -291,19 +303,21 @@ function temporalValue(raw: Scalar, { base, args }: ParsedType): Result {
     return midnight && utcOrNone ? textValue(date) : issue('date');
   }
   if (!utcOrNone) return issue('timeZone');
-  // Bare `datetime` may be SQL Server's, which rejects more than milliseconds; `datetime(6)` is MySQL.
-  const milliseconds = base === 'smalldatetime' || (base === 'datetime' && args.length === 0);
-  const digits = milliseconds ? 3 : MAX_FRACTION_DIGITS;
-  return textValue(
-    `${date}T${hours ?? '00'}:${minutes ?? '00'}:${seconds}${fraction.slice(0, digits + 1)}`
-  );
+  const coarse = base === 'datetime' && storage.coarseDatetime;
+  const kept = coarse ? fraction.slice(0, 4) : keptFraction(fraction, secondDigits(type, storage));
+  // `smalldatetime` rounds to the minute.
+  if (kept === null || (base === 'smalldatetime' && seconds !== '00')) return issue('tooPrecise');
+  return textValue(`${date}T${hours ?? '00'}:${minutes ?? '00'}:${seconds}${kept}`);
 }
 
-function timeValue(raw: Scalar): Result {
+function timeValue(raw: Scalar, type: ParsedType, storage: StorageRules): Result {
   const written = String(raw).trim();
   const match = written.match(TIME);
   if (!match || !isClock(match[1], match[2], match[3] ?? '00')) return issue('date');
-  return textValue(written.replace(/(\.\d{7})\d+/, '$1'));
+  const fraction = match[4] ?? '';
+  const kept = keptFraction(fraction, secondDigits(type, storage));
+  if (kept === null) return issue('tooPrecise');
+  return textValue(fraction === '' ? written : written.replace(fraction, kept));
 }
 
 function binaryValue(raw: Scalar, type: ParsedType): Result {
@@ -326,12 +340,13 @@ export function isValidJson(source: string): boolean {
 }
 
 /** How a column reads a value, or `null` for a type that takes text, where empty is a real value. */
-function converterFor(column: ColumnDefinition): ((raw: Scalar) => Result) | null {
+function converterFor(column: ColumnDefinition, dialect: DatabaseDialect): ((raw: Scalar) => Result) | null {
+  const { storage } = moduleFor(dialect);
   const type = parseType(column.type);
   const { base } = type;
-  if (Object.hasOwn(INTEGER_BITS, base)) return (raw) => integerValue(raw, type);
-  if (EXACT_TYPES.has(base)) return (raw) => exactValue(raw, type);
-  if (FLOAT_TYPES.has(base)) return (raw) => floatValue(raw, type);
+  if (Object.hasOwn(INTEGER_BITS, base)) return (raw) => integerValue(raw, type, storage);
+  if (EXACT_TYPES.has(base)) return (raw) => exactValue(raw, type, storage);
+  if (FLOAT_TYPES.has(base)) return (raw) => floatValue(raw, type, storage);
   if (base === 'boolean' || base === 'bool' || (base === 'bit' && type.args.length === 0)) {
     return (raw) => {
       const v = booleanWord(raw);
@@ -342,9 +357,9 @@ function converterFor(column: ColumnDefinition): ((raw: Scalar) => Result) | nul
     return (raw) => bitStringValue(raw, type);
   }
   if (base === 'date' || ZONED_TYPES.has(base) || LOCAL_TYPES.has(base)) {
-    return (raw) => temporalValue(raw, type);
+    return (raw) => temporalValue(raw, type, storage);
   }
-  if (TIME_TYPES.has(base)) return timeValue;
+  if (TIME_TYPES.has(base)) return (raw) => timeValue(raw, type, storage);
   if (BINARY_TYPES.has(base)) return (raw) => binaryValue(raw, type);
   if (base === 'uuid' || base === 'uniqueidentifier') {
     return (raw) => {
@@ -360,16 +375,16 @@ function isBlank(raw: Scalar): boolean {
 }
 
 /** The type reads the text rather than storing it, so blank means no value. */
-function readsValue(column: ColumnDefinition): boolean {
-  return enumValuesFor(column).length > 0 || converterFor(column) !== null;
+function readsValue(column: ColumnDefinition, dialect: DatabaseDialect): boolean {
+  return enumValuesFor(column).length > 0 || converterFor(column, dialect) !== null;
 }
 
-function scalarValue(raw: Scalar, column: ColumnDefinition): Result {
+function scalarValue(raw: Scalar, column: ColumnDefinition, dialect: DatabaseDialect): Result {
   const enums = enumValuesFor(column);
   if (enums.length > 0) {
     return enums.includes(String(raw)) ? textValue(String(raw)) : issue('enum');
   }
-  const convert = converterFor(column);
+  const convert = converterFor(column, dialect);
   if (convert) return convert(raw);
   const type = parseType(column.type);
   if (SIZED_TEXT_TYPES.has(type.base) && [...String(raw)].length > sizeOf(type)) {
@@ -385,7 +400,11 @@ function jsonFromString(source: string): string {
 
 const quoteElement = (element: string) => `"${element.replace(/[\\"]/g, '\\$&')}"`;
 
-function arrayElement(token: string, element: ColumnDefinition): { literal: string } | { issue: CellIssue } {
+function arrayElement(
+  token: string,
+  element: ColumnDefinition,
+  dialect: DatabaseDialect
+): { literal: string } | { issue: CellIssue } {
   if (token === 'null') return { literal: 'NULL' };
   const quoted = token.startsWith('"');
   const raw: Scalar = quoted
@@ -396,7 +415,7 @@ function arrayElement(token: string, element: ColumnDefinition): { literal: stri
   if (isJsonType(element.type)) {
     return { literal: quoteElement(quoted ? jsonFromString(String(raw)) : token) };
   }
-  const result = scalarValue(raw, element);
+  const result = scalarValue(raw, element, dialect);
   if ('issue' in result) return result;
   const { value } = result;
   switch (value.k) {
@@ -414,7 +433,7 @@ function arrayElement(token: string, element: ColumnDefinition): { literal: stri
 }
 
 /** Rewrites token by token because `JSON.parse` would round large numbers. */
-function arrayValue(source: string, column: ColumnDefinition): Result {
+function arrayValue(source: string, column: ColumnDefinition, dialect: DatabaseDialect): Result {
   if (!isValidJson(source) || !source.trimStart().startsWith('[')) return issue('array');
   const tokens = source.match(JSON_TOKEN) ?? [];
   if (tokens.some((token) => token.startsWith('{'))) return issue('array');
@@ -425,7 +444,7 @@ function arrayValue(source: string, column: ColumnDefinition): Result {
     else if (token === ']') literal += '}';
     else if (token === ',') literal += ',';
     else {
-      const converted = arrayElement(token, element);
+      const converted = arrayElement(token, element, dialect);
       if ('issue' in converted) return converted;
       literal += converted.literal;
     }
@@ -443,8 +462,9 @@ function absentValue(column: ColumnDefinition, explicitNull: boolean): Result {
 export function convertCell(
   cell: ImportCell,
   column: ColumnDefinition,
-  options: { emptyAsNull: boolean; format: ImportFormat }
+  options: { dialect: DatabaseDialect; emptyAsNull: boolean; format: ImportFormat }
 ): Result {
+  const { dialect } = options;
   if (cell === null) return absentValue(column, true);
   if (typeof cell === 'object' && 'missing' in cell) return absentValue(column, false);
   const nested = typeof cell === 'object' && 'json' in cell;
@@ -454,10 +474,10 @@ export function convertCell(
 
   if (column.type.trim().endsWith('[]')) {
     if (typeof raw === 'boolean') return issue('array');
-    if (nested) return arrayValue(raw, column);
+    if (nested) return arrayValue(raw, column, dialect);
     if (isBlank(raw)) return absentValue(column, true);
     // `{…}` is already an array literal; CSV exports also write arrays as JSON.
-    return raw.trim().startsWith('{') ? textValue(raw) : arrayValue(raw.trim(), column);
+    return raw.trim().startsWith('{') ? textValue(raw) : arrayValue(raw.trim(), column, dialect);
   }
   if (isJsonType(column.type)) {
     const source = String(raw);
@@ -468,10 +488,10 @@ export function convertCell(
     if (isBlank(source)) return absentValue(column, true);
     return isValidJson(source) ? textValue(source) : issue('json');
   }
-  if (readsValue(column)) {
+  if (readsValue(column, dialect)) {
     if (nested) return issue('nested');
     const listed = enumValuesFor(column).includes(String(raw));
     if (isBlank(raw) && !listed) return absentValue(column, true);
   }
-  return scalarValue(raw, column);
+  return scalarValue(raw, column, dialect);
 }

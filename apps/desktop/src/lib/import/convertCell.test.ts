@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import type { ImportCell, ImportFormat } from '@db/shared';
-import type { ColumnDefinition } from '../../types';
+import type { ColumnDefinition, DatabaseDialect } from '../../types';
 import { convertCell, type CellIssue, type InsertValue } from './convertCell';
 
 type Expected = InsertValue | CellIssue;
@@ -25,17 +25,18 @@ function expectResult(
   cell: ImportCell,
   expected: Expected,
   emptyAsNull = false,
-  format: ImportFormat = 'csv'
+  format: ImportFormat = 'csv',
+  dialect: DatabaseDialect = 'PostgreSQL'
 ) {
-  expect(convertCell(cell, target, { emptyAsNull, format })).toEqual(
+  expect(convertCell(cell, target, { dialect, emptyAsNull, format })).toEqual(
     typeof expected === 'string' ? { issue: expected } : { value: expected }
   );
 }
 
-function table(name: string, cases: Case[]) {
+function table(name: string, cases: Case[], dialect: DatabaseDialect = 'PostgreSQL') {
   describe(name, () => {
     test.each(cases)('%s from %j', (type, cell, expected) => {
-      expectResult(column(type), cell, expected);
+      expectResult(column(type), cell, expected, false, 'csv', dialect);
     });
   });
 }
@@ -58,9 +59,6 @@ table('integers', [
   ['bigint', '9223372036854775808', 'outOfRange'],
   ['bigint unsigned', '18446744073709551615', text('18446744073709551615')],
   ['bigserial', '-9223372036854775808', text('-9223372036854775808')],
-  ['tinyint', '-128', text('-128')],
-  ['tinyint', '255', text('255')],
-  ['tinyint', '256', 'outOfRange'],
   ['tinyint unsigned', '-1', 'outOfRange'],
   ['tinyint(1)', true, bool(true)],
   ['tinyint(1)', '1', text('1')],
@@ -83,8 +81,6 @@ table('exact numbers', [
   ['decimal(5)', '1.5', 'tooPrecise'],
   ['decimal(5)', '1.0', text('1.0')],
   ['numeric', '0.123456789012345678', text('0.123456789012345678')],
-  ['money', '1.00005', 'tooPrecise'],
-  ['smallmoney', '1.23450', text('1.23450')],
   ['numeric(2,4)', '0.0012', text('0.0012')],
   ['numeric(3,-2)', '12300', text('12300')],
   ['numeric(3,-2)', '12340', 'tooPrecise'],
@@ -135,6 +131,89 @@ table('whole numbers a floating point column would change', [
   ['real[]', json('[1.5,16777217]'), 'tooPrecise'],
 ]);
 
+table('integers and floats on MySQL', [
+  ['tinyint', '-128', text('-128')],
+  ['tinyint', '127', text('127')],
+  ['tinyint', '128', 'outOfRange'],
+  ['tinyint(4)', '200', 'outOfRange'],
+  ['tinyint unsigned', '255', text('255')],
+  ['tinyint(1)', 'true', bool(true)],
+  ['tinyint(1)', ' FALSE ', bool(false)],
+  ['tinyint', 'True', bool(true)],
+  ['tinyint(1)', '2', text('2')],
+  ['tinyint(1)', 'yes', 'wholeNumber'],
+  ['smallint', 'true', 'wholeNumber'],
+  ['float', '123456', text('123456')],
+  ['float', '123456789', 'tooPrecise'],
+  ['float', '1234567', 'tooPrecise'],
+  ['float', '123456000', text('123456000')],
+  ['float', '1.234567e6', 'tooPrecise'],
+  ['float', '1234567.5', 'tooPrecise'],
+  ['float', '0.123456789', text('0.123456789')],
+  ['float(10,2)', '1234567', 'tooPrecise'],
+  ['double', '123456789', text('123456789')],
+  ['float(53)', '123456789', text('123456789')],
+], 'MySQL');
+
+table('integers and floats on SQL Server', [
+  ['tinyint', '255', text('255')],
+  ['tinyint', '256', 'outOfRange'],
+  ['tinyint', '-1', 'outOfRange'],
+  ['tinyint', 'true', bool(true)],
+  ['float', '123456789', text('123456789')],
+  ['real', '16777216', text('16777216')],
+], 'SQLServer');
+
+table('money on PostgreSQL', [
+  ['money', '1.239', 'tooPrecise'],
+  ['money', '1.2300', text('1.2300')],
+]);
+
+table('money on SQL Server', [
+  ['money', '1.00005', 'tooPrecise'],
+  ['smallmoney', '1.23450', text('1.23450')],
+], 'SQLServer');
+
+table('fractions of a second on PostgreSQL', [
+  ['timestamp without time zone', '2026-01-31 10:00:00.1234567', 'tooPrecise'],
+  ['timestamp without time zone', '2026-01-31 10:00:00.123456', text('2026-01-31T10:00:00.123456')],
+  ['timestamp without time zone', '2026-01-31 10:00:00.123456000', text('2026-01-31T10:00:00.123456')],
+  ['timestamp(0) without time zone', '2026-01-31 10:00:00.9', 'tooPrecise'],
+  ['timestamp(0) without time zone', '2026-01-31 10:00:00.000', text('2026-01-31T10:00:00')],
+  ['timestamp(3) with time zone', '2026-01-31 10:00:00.1234+00', 'tooPrecise'],
+  ['timestamp(3) with time zone', '2026-01-31 10:00:00.1230+00', text('2026-01-31 10:00:00.123+00')],
+  ['time(3) without time zone', '10:00:00.1234', 'tooPrecise'],
+  ['time without time zone', '10:00:00.123456', text('10:00:00.123456')],
+  ['timestamp(0) without time zone[]', json('["2026-01-31 10:00:00.9"]'), 'tooPrecise'],
+]);
+
+table('fractions of a second on MySQL', [
+  ['datetime', '2024-12-31 23:59:59.900', 'tooPrecise'],
+  ['datetime', '2024-12-31T23:59:59.000Z', text('2024-12-31T23:59:59')],
+  ['timestamp', '2024-12-31 23:59:59.1', 'tooPrecise'],
+  ['datetime(3)', '2024-12-31 23:59:59.123', text('2024-12-31T23:59:59.123')],
+  ['datetime(3)', '2024-12-31 23:59:59.1239', 'tooPrecise'],
+  ['time', '10:00:00.7', 'tooPrecise'],
+  ['time', '10:00:00.0', text('10:00:00')],
+  ['time(1)', '10:00:00.7', text('10:00:00.7')],
+], 'MySQL');
+
+table('fractions of a second on SQL Server', [
+  ['datetime', '2026-01-31T10:00:00.1234567', text('2026-01-31T10:00:00.123')],
+  ['datetime2(7)', '2026-01-31T10:00:00.1234567', text('2026-01-31T10:00:00.1234567')],
+  ['datetime2(7)', '2026-01-31T10:00:00.123456700', text('2026-01-31T10:00:00.1234567')],
+  ['datetime2(7)', '2026-01-31T10:00:00.12345678', 'tooPrecise'],
+  ['datetime2(3)', '2026-01-31T10:00:00.1234', 'tooPrecise'],
+  ['datetimeoffset(0)', '2026-01-31T10:00:00.5Z', 'tooPrecise'],
+  ['datetimeoffset(7)', '2026-01-31T10:00:00.123456700Z', text('2026-01-31T10:00:00.1234567Z')],
+  ['time(0)', '10:00:00.7', 'tooPrecise'],
+  ['time(7)', '10:00:00.12345678', 'tooPrecise'],
+  ['smalldatetime', '2026-01-31 10:00:00.000', text('2026-01-31T10:00:00')],
+  ['smalldatetime', '2026-01-31 10:00', text('2026-01-31T10:00:00')],
+  ['smalldatetime', '2026-01-31 10:00:29', 'tooPrecise'],
+  ['smalldatetime', '2026-01-31 10:00:00.5', 'tooPrecise'],
+], 'SQLServer');
+
 table('booleans and bit strings', [
   ['boolean', 'yes', bool(true)],
   ['boolean', 'F', bool(false)],
@@ -160,10 +239,7 @@ table('date-times without a time zone', [
   ['datetime', '31/01/2026', 'date'],
   ['datetime', '2024-02-29', text('2024-02-29T00:00:00')],
   ['timestamp(3) without time zone', '2026-01-31 10:00', text('2026-01-31T10:00:00')],
-  ['datetime', '2026-01-31T10:00:00.1234567', text('2026-01-31T10:00:00.123')],
-  ['smalldatetime', '2026-01-31 10:00:00.123456', text('2026-01-31T10:00:00.123')],
   ['datetime(6)', '2026-01-31 10:00:00.123456', text('2026-01-31T10:00:00.123456')],
-  ['datetime2(7)', '2026-01-31T10:00:00.123456789', text('2026-01-31T10:00:00.1234567')],
   ['datetime', '2026-01-31T25:00:00', 'date'],
   ['datetime', '2026-01-31T10:60:00', 'date'],
 ]);
@@ -175,7 +251,6 @@ table('date-times with a time zone', [
   ['datetimeoffset', '2026-01-31 10:00:00+00', 'date'],
   ['datetimeoffset', '2026-01-31T10:00-03:00', text('2026-01-31T10:00:00-03:00')],
   ['datetimeoffset', '2026-01-31t10:00:00z', text('2026-01-31T10:00:00Z')],
-  ['datetimeoffset', '2026-01-31T10:00:00.123456789Z', text('2026-01-31T10:00:00.1234567Z')],
   ['timestamp with time zone', '2026-01-31T10:00:00+99:00', 'date'],
   ['timestamp with time zone', '2026-13-01T10:00:00Z', 'date'],
 ]);

@@ -101,7 +101,7 @@ export const dataImport = {
     wholeNumber: 'No es un número entero',
     outOfRange: 'Fuera del rango de esta columna',
     number: 'No es un número',
-    tooPrecise: 'Esta columna no puede guardar este número con exactitud',
+    tooPrecise: 'Esta columna no puede guardar este valor con exactitud',
     boolean: 'No es un valor verdadero o falso',
     date: 'No es una fecha u hora válida. Usa un formato como 2026-01-31 10:00:00',
     timeZone: 'Esta columna no tiene zona horaria, pero el valor sí',

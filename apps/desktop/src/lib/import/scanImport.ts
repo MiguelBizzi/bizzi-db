@@ -135,7 +135,7 @@ export function insertValue(
   dialect: DatabaseDialect,
   options: Pick<ScanInput, 'emptyAsNull' | 'format'>
 ): ReturnType<typeof convertCell> {
-  const result = convertCell(cell, column, options);
+  const result = convertCell(cell, column, { ...options, dialect });
   // An engine with IDENTITY_INSERT refuses DEFAULT and NULL in the column while it is on.
   const refused =
     'value' in result &&
