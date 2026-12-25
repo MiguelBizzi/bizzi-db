@@ -204,6 +204,13 @@ export const document = {
     stagedConflict:
       'El documento cambió en el servidor después de que lo editaste. Descarta este cambio y edita el documento recargado.',
     collectionGone: '{id}: la colección ya no existe. Descarta sus cambios.',
+    inserted: { one: '{count} documento insertado', other: '{count} documentos insertados' },
+    partlyInserted: {
+      one: 'Se guardó {count} documento. El resto sigue en Cambios pendientes.',
+      other: 'Se guardaron {count} documentos. El resto sigue en Cambios pendientes.',
+    },
+    alreadyInserted:
+      'Un intento anterior ya guardó algunos de estos documentos. Revisa la colección antes de aprobar de nuevo.',
     maybeInserted:
       'La inserción se detuvo sin indicar cuántos documentos se guardaron, así que es posible que algunos ya estén guardados. Revisa la colección antes de reintentar.',
   },

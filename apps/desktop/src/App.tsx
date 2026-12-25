@@ -232,6 +232,11 @@ import {
   rowStatementCount,
   type CommittedChanges,
 } from "./lib/pendingImport";
+import {
+  importedCounts,
+  withImportedCounts,
+  type ImportedCounts,
+} from "./lib/import/importedCounts";
 import { createFilePicker } from "./lib/import/importSession";
 import {
   importBlockedReason,
@@ -2038,6 +2043,17 @@ export default function App() {
     if (!hold.moved()) staleTablesRef.current.mark(hold.connectionId, tableIds);
   };
 
+  const addImportedCounts = (counts: ImportedCounts) => {
+    if (!currentDatabase || Object.keys(counts).length === 0) return;
+    setDatabases((prev) =>
+      prev.map((db) =>
+        db.id === currentDatabase.id
+          ? withImportedCounts(db, currentDatabase, counts)
+          : db,
+      ),
+    );
+  };
+
   const applyDocumentChanges = async (
     hold: SessionHold,
     report: ApplyReport,
@@ -2053,7 +2069,8 @@ export default function App() {
       stage: (tableId, update) => {
         if (!hold.moved()) stagePending(tableId, update);
       },
-      settle: async ({ touched, dropped }) => {
+      settle: async ({ touched, dropped, counts }) => {
+        addImportedCounts(counts);
         if (dropped.length > 0 && !hold.moved()) {
           const droppedIds = new Set(dropped.map((collection) => collection.id));
           setPendingByTable((prev) => withoutDroppedCollections(prev, droppedIds));
@@ -2083,7 +2100,7 @@ export default function App() {
     }, t);
     if (result.failure) report.failed(result.failure);
     if (!isStillOpen(hold)) return result;
-    const status = documentApplyStatus(result.applied, only, t);
+    const status = documentApplyStatus(result, only, t);
     if (status) setPendingStatus(status);
     return result;
   };
@@ -2155,6 +2172,12 @@ export default function App() {
       if (!hold.moved()) {
         const sent = { [ref.tableId]: changePart(getPending(ref.tableId), ref) };
         setPendingByTable((prev) => withoutApplied(prev, sent));
+      }
+      if (ref.kind === "import") {
+        const imports = bundle.imports.filter(({ id }) => id === ref.importId);
+        addImportedCounts(
+          importedCounts([{ ...bundle, imports }], { emptied: [], applied: [ref.tableId] }),
+        );
       }
       reloadOverview();
       if (!isStillOpen(hold)) {
@@ -2239,10 +2262,7 @@ export default function App() {
             return;
           }
           setPendingStatus(
-            t("lib.document.applied.many", {
-              count: counts.applied,
-              changes: String(counts.applied),
-            }),
+            documentApplyStatus({ ...rows, applied: counts.applied }, null, t),
           );
         }
       } catch (e: unknown) {
@@ -2276,6 +2296,7 @@ export default function App() {
     const hasTransaction = Boolean(rowSql.trim()) || transactional.length > 0;
     const applied: StagedSchemaChange[] = [];
     let rowsApplied = false;
+    let importCounts: ImportedCounts = {};
     let results: QueryExecutionResult[] = [];
     const execute = (sql: string, echoLimit?: number) =>
       report.attempt(
@@ -2301,15 +2322,18 @@ export default function App() {
       await refreshHistory();
     };
     const showCommitted = async (
-      { emptied, dropped }: CommittedChanges,
+      { emptied, applied, dropped }: CommittedChanges,
       sent: Record<string, PendingModifications>,
     ) => {
       const changed = new Set([...emptied, ...Object.keys(sent)]);
       if (changed.size === 0) return;
       if (!hold.moved()) setPendingByTable((prev) => withoutApplied(prev, sent));
+      const counts = importedCounts(bundles, { emptied, applied });
+      addImportedCounts(counts);
       try {
         if (dropped.length > 0 && isStillOpen(hold)) {
           const schema = await loadSchema(currentDatabase.id);
+          addImportedCounts(counts);
           if (isStillOpen(hold)) applySchemaEffects([], schema, dropped);
         }
         if (isStillOpen(hold)) {
@@ -2351,6 +2375,9 @@ export default function App() {
         );
         counts.applied = countPendingChanges(pendingByTable) + transactional.length;
         reloadOverview();
+        const tableIds = bundles.map((bundle) => bundle.tableId);
+        importCounts = importedCounts(bundles, { emptied: tableIds, applied: tableIds });
+        addImportedCounts(importCounts);
         applied.push(...transactional);
         if (!hold.moved())
           setPendingByTable((prev) => withoutApplied(prev, pendingByTable));
@@ -2386,6 +2413,7 @@ export default function App() {
         : [];
       if (droppedIds.length > 0 || applied.length > 0) {
         const schema = await loadSchema(currentDatabase.id);
+        addImportedCounts(importCounts);
         if (!isStillOpen(hold)) {
           await leave();
           return;

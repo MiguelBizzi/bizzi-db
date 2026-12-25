@@ -7,6 +7,7 @@ import type {
   PendingModifications,
 } from '@db/shared';
 import { emptyPending, flattenPending, stageTableAction, type TablePendingBundle } from '../pendingChanges';
+import type { ImportedCounts } from '../import/importedCounts';
 import { stageImport } from '../pendingImport';
 import type { StagedSchemaChange } from '../schemaQueue';
 import { stagedIndexDrop } from './collectionStructure';
@@ -59,6 +60,7 @@ interface Harness {
   calls: { ns: Namespace; ops: DocumentOp[] }[];
   staged: Record<string, PendingModifications>;
   log: string[];
+  counts: ImportedCounts[];
 }
 
 function harness(
@@ -74,6 +76,7 @@ function harness(
   const calls: Harness['calls'] = [];
   const staged = { ...pending };
   const log: string[] = [];
+  const counts: ImportedCounts[] = [];
   const effects: DocumentApplyEffects = {
     findCollection: (id) => collections.find((c) => c.id === id),
     pending: (id) => pending[id] ?? emptyPending(),
@@ -87,7 +90,8 @@ function harness(
     stage: (id, update) => {
       staged[id] = update(staged[id] ?? emptyPending());
     },
-    settle: async ({ touched, dropped }) => {
+    settle: async ({ touched, dropped, counts: settled }) => {
+      counts.push(settled);
       log.push(`settle touched=${touched.join(',')} dropped=${dropped.map((c) => c.id).join(',')}`);
     },
     reloadSchema: async () => {
@@ -95,7 +99,7 @@ function harness(
       await options.reload?.();
     },
   };
-  return { effects, calls, staged, log };
+  return { effects, calls, staged, log, counts };
 }
 
 const ok = (ops: DocumentOp[]) => ops.map(() => ({ ok: true }));
@@ -105,7 +109,7 @@ describe('runDocumentApply', () => {
     const pending = { 'shop.users': deleting('1', '2') };
     const h = harness(pending, (_ns, ops) => ok(ops));
     const result = await runDocumentApply(bundles(pending), null, h.effects);
-    expect(result).toEqual({ applied: 2, failure: null, dropped: [], unsent: 0 });
+    expect(result).toMatchObject({ applied: 2, failure: null, dropped: [], unsent: 0 });
     expect(h.calls[0].ns).toEqual({ database: 'shop', collection: 'users' });
     expect(h.staged['shop.users'].deletes).toEqual([]);
     expect(h.log).toEqual(['settle touched=shop.users dropped=']);
@@ -144,7 +148,7 @@ describe('runDocumentApply', () => {
       ns.collection === 'users' ? [{ ok: false, error: 'boom' }] : [{ ok: true }],
     );
     const result = await runDocumentApply(bundles(pending), null, h.effects);
-    expect(result).toEqual({ applied: 0, failure: 'boom', dropped: [], unsent: 0 });
+    expect(result).toMatchObject({ applied: 0, failure: 'boom', dropped: [], unsent: 0 });
     expect(h.calls).toHaveLength(1);
     expect(h.log).toEqual(['settle touched= dropped=']);
   });
@@ -162,7 +166,7 @@ describe('runDocumentApply', () => {
     );
     const result = await runDocumentApply(bundles(pending), null, h.effects);
     expect(h.calls.map((call) => call.ns.collection)).toEqual(['users']);
-    expect(result).toEqual({ applied: 1, failure: null, dropped: [], unsent: 2 });
+    expect(result).toMatchObject({ applied: 1, failure: null, dropped: [], unsent: 2 });
     expect(h.staged['shop.orders']).toEqual(pending['shop.orders']);
     expect(h.log).toEqual(['settle touched=shop.users dropped=']);
   });
@@ -180,7 +184,7 @@ describe('runDocumentApply', () => {
         { canSend: () => here },
       );
       const result = await runDocumentApply(bundles(pending), null, h.effects);
-      expect(result).toEqual({ applied: 0, failure: 'boom', dropped: [], unsent: 2 });
+      expect(result).toMatchObject({ applied: 0, failure: 'boom', dropped: [], unsent: 2 });
       expect(h.calls).toHaveLength(1);
     }
   });
@@ -235,7 +239,8 @@ describe('applying an import', () => {
     const h = harness(pending, (_ns, ops) => inserted(ops));
     const result = await runDocumentApply(bundles(pending), null, h.effects);
     expect(h.calls[0].ops).toHaveLength(4);
-    expect(result).toEqual({ applied: 2, failure: null, dropped: [], unsent: 0 });
+    expect(result).toEqual({ applied: 2, imported: 1, inserted: 2500, failure: null, dropped: [], unsent: 0 });
+    expect(h.counts).toEqual([{ 'shop.users': { inserted: 2500, emptied: false } }]);
     expect(h.staged['shop.users'].imports).toEqual([]);
   });
 
@@ -243,7 +248,15 @@ describe('applying an import', () => {
     const pending = { 'shop.users': importing(10) };
     const h = harness(pending, () => [{ ok: false, affected: 4, error: 'boom' }]);
     const result = await runDocumentApply(bundles(pending), null, h.effects);
-    expect(result).toEqual({ applied: 0, failure: 'boom', dropped: [], unsent: 0 });
+    expect(result).toEqual({
+      applied: 0,
+      imported: 0,
+      inserted: 4,
+      failure: '4 documents were saved. The rest are still in Pending Changes. boom',
+      dropped: [],
+      unsent: 0,
+    });
+    expect(h.counts).toEqual([{ 'shop.users': { inserted: 4, emptied: false } }]);
     expect(h.staged['shop.users'].imports?.[0].rowCount).toBe(6);
     expect(h.log).toEqual(['settle touched=shop.users dropped=']);
   });
@@ -263,6 +276,16 @@ describe('applying an import', () => {
       await runDocumentApply(bundles(pending), null, h.effects);
       expect(h.log).toEqual([`settle touched=${touched} dropped=`]);
     }
+  });
+
+  test('the counts say when the collection was emptied first', async () => {
+    const pending = { 'shop.users': importing(10, stageTableAction(emptyPending(), 'truncate')) };
+    const stopped = harness(pending, () => [{ ok: true, affected: 7 }, { ok: false, affected: 0, error: 'boom' }]);
+    await runDocumentApply(bundles(pending), null, stopped.effects);
+    expect(stopped.counts).toEqual([{ 'shop.users': { inserted: 0, emptied: true } }]);
+    const done = harness(pending, (_ns, ops) => inserted(ops));
+    await runDocumentApply(bundles(pending), null, done.effects);
+    expect(done.counts).toEqual([{ 'shop.users': { inserted: 10, emptied: true } }]);
   });
 
   test('an import never sent counts once', async () => {
@@ -308,15 +331,24 @@ describe('missingCollectionFailure', () => {
 });
 
 describe('documentApplyStatus', () => {
+  const changes = (applied: number) => ({ applied, imported: 0, inserted: 0 });
   test('nothing applied has no status', () => {
-    expect(documentApplyStatus(0, null)).toBeNull();
+    expect(documentApplyStatus({ applied: 0, imported: 0, inserted: 3 }, null)).toBeNull();
   });
   test('a single approve says the change applied', () => {
-    expect(documentApplyStatus(1, { kind: 'drop', tableId: 'shop.users' })).toBe('Change applied');
+    expect(documentApplyStatus(changes(1), { kind: 'drop', tableId: 'shop.users' })).toBe('Change applied');
   });
   test('approve all counts', () => {
-    expect(documentApplyStatus(1, null)).toBe('Applied 1 change');
-    expect(documentApplyStatus(3, null)).toBe('Applied 3 changes');
+    expect(documentApplyStatus(changes(1), null)).toBe('Applied 1 change');
+    expect(documentApplyStatus(changes(3), null)).toBe('Applied 3 changes');
+  });
+  test('an import says how many documents it inserted', () => {
+    const only = { kind: 'import', tableId: 'shop.users', importId: 'i1' } as const;
+    expect(documentApplyStatus({ applied: 1, imported: 1, inserted: 3 }, only)).toBe('3 documents inserted');
+    expect(documentApplyStatus({ applied: 1, imported: 1, inserted: 1 }, null)).toBe('1 document inserted');
+    expect(documentApplyStatus({ applied: 3, imported: 1, inserted: 2500 }, null)).toBe(
+      'Applied 2 changes, 2,500 documents inserted',
+    );
   });
 });
 
@@ -352,8 +384,8 @@ describe('stageCollectionAction', () => {
 describe('documentApplyStatus localized', () => {
   test('plural forms in Portuguese', () => {
     const pt = translatorFor('pt-BR').t;
-    expect(documentApplyStatus(1, null, pt)).toBe('1 alteração aplicada');
-    expect(documentApplyStatus(3, null, pt)).toBe('3 alterações aplicadas');
+    expect(documentApplyStatus({ applied: 1, imported: 0, inserted: 0 }, null, pt)).toBe('1 alteração aplicada');
+    expect(documentApplyStatus({ applied: 3, imported: 0, inserted: 0 }, null, pt)).toBe('3 alterações aplicadas');
   });
 });
 

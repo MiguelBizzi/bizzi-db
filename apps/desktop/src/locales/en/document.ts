@@ -198,6 +198,13 @@ export const document = {
     stagedConflict:
       'The document changed on the server after you edited it. Discard this change, then edit the reloaded document.',
     collectionGone: '{id}: Collection no longer exists. Discard its changes.',
+    inserted: { one: '{count} document inserted', other: '{count} documents inserted' },
+    partlyInserted: {
+      one: '{count} document was saved. The rest are still in Pending Changes.',
+      other: '{count} documents were saved. The rest are still in Pending Changes.',
+    },
+    alreadyInserted:
+      'An earlier attempt already saved some of these documents. Check the collection before approving again.',
     maybeInserted:
       'The insert stopped without saying how many documents were saved, so some may already be stored. Check the collection before retrying.',
   },

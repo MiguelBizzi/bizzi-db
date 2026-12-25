@@ -7,10 +7,11 @@ import type {
 } from '@db/shared';
 import { tEn, type T } from '../../i18n';
 import { changeKey, emptyPending, stageTableAction, type PendingChangeRef, type TablePendingBundle } from '../pendingChanges';
+import type { ImportedCounts } from '../import/importedCounts';
 import type { StagedSchemaChange } from '../schemaQueue';
 import { invokeErrorMessage } from '../invokeError';
 import { withoutCollectionSchemaOps } from './collectionStructure';
-import { documentOpsForBundle, remainingAfterApply, sameRef } from './documentPlan';
+import { documentOpsForBundle, documentsInserted, remainingAfterApply, sameRef } from './documentPlan';
 
 export interface DocumentApplyEffects {
   findCollection: (tableId: string) => CollectionSchema | undefined;
@@ -20,13 +21,17 @@ export interface DocumentApplyEffects {
   /** False once the connection may have moved; what is left is then not sent. */
   canSend: () => boolean;
   stage: (tableId: string, update: (pending: PendingModifications) => PendingModifications) => void;
-  /** Purges dropped collections, closes their tabs, bumps revisions and refreshes history. */
-  settle: (outcome: { touched: string[]; dropped: CollectionSchema[] }) => Promise<void>;
+  /** Adds imported documents to the counts, purges dropped collections, closes their tabs, bumps revisions and refreshes history. */
+  settle: (outcome: { touched: string[]; dropped: CollectionSchema[]; counts: ImportedCounts }) => Promise<void>;
   reloadSchema: () => Promise<unknown>;
 }
 
 export interface DocumentApplyResult {
   applied: number;
+  /** How many of `applied` are imports. */
+  imported: number;
+  /** Documents that imports stored, also one that stopped midway. */
+  inserted: number;
   failure: string | null;
   dropped: Namespace[];
   /** Changes not sent while `canSend` was false, also after a failure. */
@@ -64,6 +69,9 @@ export async function runDocumentApply(
   t: T = tEn,
 ): Promise<DocumentApplyResult> {
   let applied = 0;
+  let imported = 0;
+  let inserted = 0;
+  const counts: ImportedCounts = {};
   let failure: string | null = null;
   let unsent = 0;
   const touched: string[] = [];
@@ -101,7 +109,20 @@ export async function runDocumentApply(
       const sent = effects.pending(bundle.tableId);
       effects.stage(bundle.tableId, (current) => remainingAfterApply(current, refs, results, t, sent).pending);
       const succeeded = results.filter((result) => result.ok).length;
-      applied += changesIn(refs).size - changesIn(refs.slice(succeeded)).size;
+      const left = changesIn(refs.slice(succeeded));
+      const finished = [...changesIn(refs)].filter((key) => !left.has(key));
+      applied += finished.length;
+      if (planned.some(({ op }) => op.kind === 'insertMany')) {
+        imported += bundle.imports.filter(({ id: importId }) =>
+          finished.includes(changeKey({ kind: 'import', tableId: bundle.tableId, importId })),
+        ).length;
+        const stored = results.reduce((total, result, i) => total + (documentsInserted(planned[i].op, result) ?? 0), 0);
+        inserted += stored;
+        counts[bundle.tableId] = {
+          inserted: stored,
+          emptied: planned.some(({ op }, i) => op.kind === 'deleteAll' && results[i]?.ok === true),
+        };
+      }
       if (results.some((result, i) => mayHaveWritten(refs[i], result))) touched.push(bundle.tableId);
       if (planned.some((item, i) => item.op.kind === 'drop' && results[i]?.ok)) {
         dropped.push(collection);
@@ -116,7 +137,7 @@ export async function runDocumentApply(
     throw error;
   } finally {
     try {
-      await effects.settle({ touched, dropped });
+      await effects.settle({ touched, dropped, counts });
     } finally {
       if (dropped.length > 0) {
         try {
@@ -127,7 +148,7 @@ export async function runDocumentApply(
       }
     }
   }
-  return { applied, failure, dropped: dropped.map(nsOf), unsent };
+  return { applied, imported, inserted, failure, dropped: dropped.map(nsOf), unsent };
 }
 
 /** Edits staged after a drop, or left behind by approving only the drop, target nothing now. */
@@ -138,11 +159,23 @@ export function withoutDroppedCollections(
   return Object.fromEntries(Object.entries(pendingByTable).filter(([tableId]) => !droppedIds.has(tableId)));
 }
 
-export function documentApplyStatus(applied: number, only: PendingChangeRef | null, t: T = tEn): string | null {
+export function documentApplyStatus(
+  { applied, imported, inserted }: Pick<DocumentApplyResult, 'applied' | 'imported' | 'inserted'>,
+  only: PendingChangeRef | null,
+  t: T = tEn,
+): string | null {
   if (applied === 0) return null;
-  return only
-    ? t('lib.document.applied.single')
-    : t('lib.document.applied.many', { count: applied, changes: String(applied) });
+  const others = applied - imported;
+  const parts: string[] = [];
+  if (others > 0) {
+    parts.push(
+      only
+        ? t('lib.document.applied.single')
+        : t('lib.document.applied.many', { count: others, changes: String(others) }),
+    );
+  }
+  if (inserted > 0) parts.push(t('document.apply.inserted', { count: inserted }));
+  return parts.join(', ');
 }
 
 /**

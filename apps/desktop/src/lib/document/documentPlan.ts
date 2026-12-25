@@ -249,6 +249,29 @@ function applyError(error: string | null | undefined, t: T): string {
   return error.startsWith(SERVER_CONFLICT) ? t('document.apply.stagedConflict') : localizeInvokeError(error, t);
 }
 
+/** How many documents of an import the op stored; `null` when the server did not say. */
+export function documentsInserted(op: DocumentOp, result: DocumentOpResult): number | null {
+  if (op.kind !== 'insertMany') return 0;
+  return result.affected ?? (result.ok ? op.documents.length : null);
+}
+
+/** `affected` of the import's failed op is null when the server did not say what it stored. */
+function importError(
+  error: string,
+  { payload }: PendingImport,
+  stored: number,
+  affected: number | null | undefined,
+  t: T,
+): string {
+  if (affected == null) return `${t('document.apply.maybeInserted')} ${error}`;
+  // Only a document of this import has such an id, so one was stored by an attempt whose reply was lost.
+  const prefix = payload.kind === 'documents' && payload.idPrefix;
+  if (prefix && error.includes('E11000') && error.includes(`_id: ObjectId('${prefix}`)) {
+    return `${t('document.apply.alreadyInserted')} ${error}`;
+  }
+  return stored > 0 ? `${t('document.apply.partlyInserted', { count: stored })} ${error}` : error;
+}
+
 /** The replace guard must match the stored document, which now has `applied` in it. */
 function rebasedOriginal(
   pending: PendingModifications,
@@ -289,8 +312,8 @@ export function remainingAfterApply(
     }
     if (!result.ok) {
       const error = applyError(result.error, t);
-      const unknown = ref.kind === 'import' && result.affected == null;
-      failure ??= unknown ? `${t('document.apply.maybeInserted')} ${error}` : error;
+      const item = ref.kind === 'import' && sent.imports?.find(({ id }) => id === ref.importId);
+      failure ??= item ? importError(error, item, inserted.get(item.id) ?? 0, result.affected, t) : error;
       return;
     }
     if (ref.kind === 'import') return;
