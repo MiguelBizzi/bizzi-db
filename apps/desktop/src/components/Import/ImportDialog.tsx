@@ -238,6 +238,8 @@ export function ImportPanel({
             </section>
           )}
 
+          {scan && summary && scan.issues.length > 0 && <ImportErrors scan={scan} format={summary.format} />}
+
           {preview && preview.rows.length > 0 && (
             <section className="space-y-2">
               <SectionTitle>{t('import.preview.title')}</SectionTitle>
@@ -245,7 +247,6 @@ export function ImportPanel({
             </section>
           )}
 
-          {scan && summary && scan.issues.length > 0 && <ImportErrors scan={scan} format={summary.format} />}
           {state.scanError && <Problem message={state.scanError} />}
         </div>
 

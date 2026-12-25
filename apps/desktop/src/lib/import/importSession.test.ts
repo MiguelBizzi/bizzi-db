@@ -6,6 +6,7 @@ import {
   createFilePicker,
   createImportSession,
   pendingImportOf,
+  KNOWN_FIELDS_WAIT_MS,
   RESCAN_DELAY_MS,
   type ImportSessionIo,
 } from './importSession';
@@ -332,11 +333,66 @@ describe('a collection', () => {
     expect(session.state().scan).toMatchObject({ rowCount: 2, errorRows: 0 });
   });
 
-  test('a slow sample holds nothing back, and its types restart the check', async () => {
+  test('the check waits for the types the collection holds', async () => {
+    const known = deferred<ColumnDefinition[]>();
+    const { session, pages, delays, fire, hasTimer } = await opened(COLLECTION, { columns: ['zip', 'name'] }, {
+      knownFields: () => known.promise,
+    });
+    expect(session.state()).toMatchObject({ phase: 'ready', scan: null });
+    session.setEmptyAsNull(false);
+    expect(pages).toHaveLength(1);
+    expect(delays).toEqual([KNOWN_FIELDS_WAIT_MS]);
+    known.resolve([{ name: 'zip', type: 'string' }]);
+    await settle();
+    expect(session.state().fields[0].type).toBe('string');
+    await fire();
+    expect(pendingImportOf(session)?.sample[0]).toEqual({ zip: '1', name: 'Ada' });
+    expect(hasTimer()).toBe(false);
+  });
+
+  test('a sample that changes nothing or fails starts the check at once', async () => {
+    for (const answer of [[], null]) {
+      const known = deferred<ColumnDefinition[]>();
+      const { session, hasTimer } = await opened(COLLECTION, {}, { knownFields: () => known.promise });
+      if (answer) known.resolve(answer);
+      else known.reject('no');
+      await settle();
+      expect(session.state().scan).toMatchObject({ rowCount: 2 });
+      expect(hasTimer()).toBe(false);
+    }
+  });
+
+  test('a JSON file and a closed dialog do not wait', async () => {
+    const known = deferred<ColumnDefinition[]>();
+    const io = { knownFields: () => known.promise };
+    const { session, parses, pages, hasTimer } = await opened(COLLECTION, {}, {
+      ...io,
+      pick: async () => ({ ...FILE, id: 'f2' }),
+      rows: async (_id, offset) => (offset === 0 ? [{ line: 1, cells: [], raw: '{}', extraCells: false }] : []),
+    });
+    await session.chooseFile('');
+    parses[1].resolve({ summary: summary({ format: 'json', columns: [], rowCount: 1 }) });
+    await settle();
+    const { scan } = session.state();
+    expect(scan).toMatchObject({ rowCount: 1 });
+    known.resolve([]);
+    await settle();
+    expect(session.state().scan).toBe(scan);
+    expect(pages).toEqual([]);
+    expect(hasTimer()).toBe(false);
+
+    const closing = await opened(COLLECTION, {}, { knownFields: () => new Promise(() => {}) });
+    closing.session.stop();
+    await settle();
+    expect(closing.hasTimer()).toBe(false);
+  });
+
+  test('a slow sample holds the check back only for a while, and its types restart it', async () => {
     const known = deferred<ColumnDefinition[]>();
     const { session, fire, hasTimer } = await opened(COLLECTION, { columns: ['zip', 'name'] }, {
       knownFields: () => known.promise,
     });
+    await fire();
     expect(session.state()).toMatchObject({ phase: 'ready', scan: { rowCount: 2 } });
     expect(session.state().fields[0].type).toBe('auto');
     known.resolve([{ name: 'zip', type: 'string' }]);
@@ -357,11 +413,13 @@ describe('a collection', () => {
       ...io,
       rows: async () => ROWS.map((each) => ({ ...each, cells: ['a'] })),
     });
+    await same.fire();
     const { scan } = same.session.state();
     expect(scan).not.toBeNull();
     known.resolve([{ name: 'id', type: 'string' }]);
     await settle();
     expect(edited.session.state().fields.map(({ type }) => type)).toEqual(['auto', 'auto']);
+    expect(edited.session.state().scan).toMatchObject({ rowCount: 2 });
     expect(same.session.state().scan).toBe(scan);
   });
 

@@ -17,6 +17,7 @@ import { autoMap, mappingIssues, type ColumnMapping, type MappingIssue } from '.
 import { SAMPLE_ROWS, scanImport, type ScanIo, type ScanResult, type ScanTarget } from './scanImport';
 
 export const RESCAN_DELAY_MS = 250;
+export const KNOWN_FIELDS_WAIT_MS = 3000;
 
 export interface ImportSessionIo extends Pick<ScanIo, 'check'> {
   /** Resolves to `null` when the user cancels. */
@@ -146,6 +147,8 @@ export function createImportSession({ file, target, dialect }: ImportSessionInpu
   /** `null` until the sample arrives; empty when it failed, which leaves every field on `auto`. */
   let known: ColumnDefinition[] | null = null;
   let samplingFields = false;
+  /** Set while the check of a CSV file waits for the collection's types; calling it starts the check. */
+  let endFieldsWait: (() => void) | null = null;
   let fieldsEdited = false;
 
   const update = (part: Partial<ImportState>) => {
@@ -209,6 +212,7 @@ export function createImportSession({ file, target, dialect }: ImportSessionInpu
   };
 
   const canScan = () => {
+    if (endFieldsWait && scanTarget().kind === 'csvDocuments') return false;
     const { mapping, field } = problems();
     return state.phase === 'ready' && mapping.length === 0 && !field;
   };
@@ -228,14 +232,30 @@ export function createImportSession({ file, target, dialect }: ImportSessionInpu
   const fieldsFor = (columns: string[]): FieldChoice[] =>
     defaultFields(columns, known ?? []).map((field) => ({ ...field, included: true }));
 
-  /** The file does not wait for the collection's types: they are applied when they arrive. */
+  const waitForFields = () => {
+    const cancel = later(() => endFieldsWait?.(), KNOWN_FIELDS_WAIT_MS);
+    endFieldsWait = () => {
+      endFieldsWait = null;
+      cancel();
+      if (!closed && scanTarget().kind === 'csvDocuments' && canScan()) void scan();
+    };
+  };
+
+  /** Types that arrive after the wait still apply, and restart the check. */
   const sampleFields = async () => {
     if (samplingFields) return;
     samplingFields = true;
+    waitForFields();
     known = await io.knownFields().catch(() => []);
-    if (closed || fieldsEdited || !state.summary || state.fields.length === 0) return;
-    const fields = fieldsFor(state.summary.columns);
-    if (fields.some(({ type }, i) => type !== state.fields[i].type)) change({ fields });
+    const { summary } = state;
+    if (!closed && !fieldsEdited && summary && state.fields.length > 0) {
+      const fields = fieldsFor(summary.columns);
+      if (fields.some(({ type }, i) => type !== state.fields[i].type)) {
+        if (endFieldsWait) update({ fields });
+        else change({ fields });
+      }
+    }
+    endFieldsWait?.();
   };
 
   const columnsFor = ({ columns, format }: ImportSummary): Pick<ImportState, 'mapping' | 'fields'> => {
@@ -286,6 +306,7 @@ export function createImportSession({ file, target, dialect }: ImportSessionInpu
     if (closed) return;
     closed = true;
     stopScan();
+    endFieldsWait?.();
     release(state.file.id);
   };
 
