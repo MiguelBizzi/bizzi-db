@@ -6,7 +6,6 @@ import { getLocalContext, subscribeBus } from '../commands/commandBus';
 import { toast } from '../toast';
 import { dropOutcome, importTargetName, type ImportTarget } from './importTarget';
 
-/** The pane a drag is over. */
 export interface DropHover {
   element: Element;
   name: string;
@@ -24,9 +23,21 @@ export interface ImportDropIo {
   refuse: (reason: string) => void;
 }
 
+export function dropTargetAt(
+  x: number,
+  y: number,
+  elementFromPoint: (x: number, y: number) => Element | null,
+  findTarget: (id: string) => ImportTarget | null
+): { element: Element; target: ImportTarget } | null {
+  const element = elementFromPoint(x, y)?.closest<HTMLElement>('[data-import-target]');
+  const target = element && findTarget(element.dataset.importTarget ?? '');
+  return element && target ? { element, target } : null;
+}
+
 /** Rust registers every dropped file, so each one is either handed to `open` or released. */
 export function createImportDrop(io: ImportDropIo) {
   let shown: DropHover | null = null;
+  let hasFiles = false;
 
   // `over` arrives many times a second: only a change may reach React.
   const show = (next: DropHover | null) => {
@@ -43,11 +54,12 @@ export function createImportDrop(io: ImportDropIo) {
   };
 
   const handle = (event: ImportDragEvent) => {
+    if (event.phase === 'enter') hasFiles = event.fileCount > 0;
     const modalOpen = io.modalOpen();
     const hit = event.phase === 'leave' || modalOpen ? null : io.targetAt(event.x, event.y);
     const blocked = hit ? io.blocked(hit.target) : null;
-    if (event.phase === 'over') {
-      show(hit && { element: hit.element, name: importTargetName(hit.target), blocked });
+    if (event.phase === 'enter' || event.phase === 'over') {
+      show(hasFiles && hit ? { element: hit.element, name: importTargetName(hit.target), blocked } : null);
       return;
     }
     show(null);
@@ -112,11 +124,13 @@ export function useImportDrop(options: ImportDropOptions): DropHover | null {
       // Some drawers render inside their grid without gating the menu.
       document.querySelector('[aria-modal="true"]') !== null;
     return createImportDrop({
-      targetAt: (x, y) => {
-        const element = document.elementFromPoint(x, y)?.closest<HTMLElement>('[data-import-target]');
-        const target = element && latest.current.findTarget(element.dataset.importTarget ?? '');
-        return element && target ? { element, target } : null;
-      },
+      targetAt: (x, y) =>
+        dropTargetAt(
+          x,
+          y,
+          (left, top) => document.elementFromPoint(left, top),
+          (id) => latest.current.findTarget(id)
+        ),
       blocked: (target) => latest.current.blockedReason(target),
       modalOpen,
       t: () => latest.current.t,

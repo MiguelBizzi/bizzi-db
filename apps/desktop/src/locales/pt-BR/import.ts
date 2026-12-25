@@ -15,7 +15,7 @@ export const dataImport = {
     drop: 'Há uma exclusão preparada em Alterações pendentes. Descarte-a para importar.',
   },
   drop: {
-    over: 'Solte para importar em {name}',
+    over: 'Solte para importar para {name}',
     oneFile: 'Solte um arquivo por vez.',
     unsupported: 'Solte um arquivo CSV, JSON ou NDJSON.',
   },

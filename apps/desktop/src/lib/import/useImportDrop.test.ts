@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import type { ImportDragEvent, ImportFileInfo } from '@db/shared';
 import { tEn } from '../../i18n';
 import type { ImportTarget } from './importTarget';
-import { createImportDrop, listenImportDrag, type DropHover } from './useImportDrop';
+import { createImportDrop, dropTargetAt, listenImportDrag, type DropHover } from './useImportDrop';
 
 const collection: ImportTarget = {
   kind: 'collection',
@@ -10,6 +10,7 @@ const collection: ImportTarget = {
 };
 const file: ImportFileInfo = { id: 'f1', name: 'a.csv', sizeBytes: 3 };
 const over: ImportDragEvent = { phase: 'over', x: 1, y: 2, fileCount: 0 };
+const enter: ImportDragEvent = { ...over, phase: 'enter', fileCount: 1 };
 const leave: ImportDragEvent = { phase: 'leave', x: 0, y: 0, fileCount: 0 };
 const drop = (extra: Partial<ImportDragEvent> = {}): ImportDragEvent => ({ ...over, phase: 'drop', file, fileCount: 1, ...extra });
 
@@ -39,7 +40,7 @@ function setup() {
 describe('the drag overlay', () => {
   test('changes only when the pane or its blocked reason changes', () => {
     const { controller, state, left, right, shown } = setup();
-    controller.handle(over);
+    controller.handle(enter);
     controller.handle({ ...over, x: 5 });
     expect(shown).toEqual([{ element: left, name: 'shop.users', blocked: null }]);
     state.element = right;
@@ -71,7 +72,7 @@ describe('the drag overlay', () => {
     for (const clear of clears) {
       state.element = left;
       state.modal = false;
-      controller.handle(over);
+      controller.handle(enter);
       expect(shown.at(-1)).not.toBeNull();
       clear();
       expect(shown.at(-1)).toBeNull();
@@ -81,10 +82,49 @@ describe('the drag overlay', () => {
   test('says nothing while there is nothing to hide', () => {
     const { controller, state, shown } = setup();
     state.element = null;
+    controller.handle(enter);
     controller.handle(over);
     controller.handle(leave);
     controller.clear();
     expect(shown).toEqual([]);
+  });
+});
+
+test('dragged text shows no overlay, also right after a dragged file', () => {
+  const { controller, shown } = setup();
+  controller.handle({ ...enter, fileCount: 0 });
+  controller.handle(over);
+  expect(shown).toEqual([]);
+  controller.handle(enter);
+  controller.handle(leave);
+  controller.handle({ ...enter, fileCount: 0 });
+  controller.handle(over);
+  expect(shown).toHaveLength(2);
+  expect(shown.at(-1)).toBeNull();
+});
+
+describe('dropTargetAt', () => {
+  const pane = { dataset: { importTarget: 'shop.users' } } as unknown as HTMLElement;
+  const inside = (found: HTMLElement | null) => {
+    const selectors: string[] = [];
+    const at = { closest: (selector: string) => (selectors.push(selector), found) } as unknown as Element;
+    return { at, selectors };
+  };
+  const find = (id: string) => (id === 'shop.users' ? collection : null);
+
+  test('finds the pane around the element under the pointer', () => {
+    const { at, selectors } = inside(pane);
+    const points: number[][] = [];
+    const hit = dropTargetAt(3, 4, (x, y) => (points.push([x, y]), at), find);
+    expect(hit).toEqual({ element: pane, target: collection });
+    expect(points).toEqual([[3, 4]]);
+    expect(selectors).toEqual(['[data-import-target]']);
+  });
+
+  test('is null outside the window, outside a pane and on a target that is gone', () => {
+    expect(dropTargetAt(0, 0, () => null, find)).toBeNull();
+    expect(dropTargetAt(0, 0, () => inside(null).at, find)).toBeNull();
+    expect(dropTargetAt(0, 0, () => inside(pane).at, () => null)).toBeNull();
   });
 });
 

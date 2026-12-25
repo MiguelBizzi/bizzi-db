@@ -38,6 +38,7 @@ pub struct ImportParseResult {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "lowercase")]
 enum DragPhase {
+    Enter,
     Over,
     Leave,
     Drop,
@@ -212,7 +213,10 @@ pub async fn import_rows(
     offset: usize,
     limit: usize,
 ) -> Result<Vec<ImportRow>, String> {
-    store.rows(&id, offset, limit)
+    let store = store.inner().clone();
+    tokio::task::spawn_blocking(move || store.rows(&id, offset, limit))
+        .await
+        .map_err(crate::map_err)?
 }
 
 #[tauri::command]
@@ -223,9 +227,8 @@ pub async fn import_release(store: State<'_, ImportStore>, id: String) -> Result
 
 fn drag_event(store: &ImportStore, event: &DragDropEvent, scale: f64) -> Option<ImportDragEvent> {
     let (phase, position, paths) = match event {
-        DragDropEvent::Enter { position, .. } | DragDropEvent::Over { position } => {
-            (DragPhase::Over, Some(position), None)
-        }
+        DragDropEvent::Enter { paths, position } => (DragPhase::Enter, Some(position), Some(paths)),
+        DragDropEvent::Over { position } => (DragPhase::Over, Some(position), None),
         DragDropEvent::Drop { paths, position } => (DragPhase::Drop, Some(position), Some(paths)),
         DragDropEvent::Leave => (DragPhase::Leave, None, None),
         _ => return None,
@@ -237,6 +240,7 @@ fn drag_event(store: &ImportStore, event: &DragDropEvent, scale: f64) -> Option<
         x: position.map_or(0.0, |position| position.x / divisor),
         y: position.map_or(0.0, |position| position.y / divisor),
         file: paths
+            .filter(|_| phase == DragPhase::Drop)
             .and_then(|paths| paths.first())
             .map(|path| store.register(path.clone())),
         file_count: paths.map_or(0, Vec::len),
@@ -499,10 +503,10 @@ mod tests {
             paths: paths.clone(),
             position: PhysicalPosition::new(300.0, 100.0),
         };
-        let over = drag_event(&store, &entered, 1.0).unwrap();
+        let entered = drag_event(&store, &entered, 1.0).unwrap();
         assert_eq!(
-            serde_json::to_value(over).unwrap(),
-            serde_json::json!({ "phase": "over", "x": 300.0, "y": 100.0, "fileCount": 0 })
+            serde_json::to_value(entered).unwrap(),
+            serde_json::json!({ "phase": "enter", "x": 300.0, "y": 100.0, "fileCount": 2 })
         );
         assert!(store.entries().is_empty());
 
@@ -525,7 +529,6 @@ mod tests {
         assert_eq!(dropped.file_count, 0);
     }
 
-    // wry reports physical pixels on Windows and logical ones on macOS and GTK.
     #[test]
     fn positions_are_in_css_pixels() {
         let store = ImportStore::default();

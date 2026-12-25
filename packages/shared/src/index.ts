@@ -805,9 +805,10 @@ export interface ImportRow {
 
 /** `x` and `y` are CSS pixels. Only a `drop` has a `file` (the first one) and a `fileCount`. */
 export interface ImportDragEvent {
-  phase: 'over' | 'leave' | 'drop';
+  phase: 'enter' | 'over' | 'leave' | 'drop';
   x: number;
   y: number;
   file?: ImportFileInfo;
+  /** Known on `enter` and `drop`; 0 when text is dragged. */
   fileCount: number;
 }
