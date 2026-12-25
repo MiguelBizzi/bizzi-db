@@ -902,6 +902,16 @@ mod tests {
         (RiskKind::Drop, Some(name.into()))
     }
 
+    #[test]
+    fn quoted_values_never_read_as_statements() {
+        for value in ["a\\\n'; DROP TABLE t", "a\\\r\n' DELETE FROM t --", "\\'"] {
+            let literal = TSqlSql.quote_literal(value);
+            let sql = format!("INSERT INTO t VALUES ({literal});\nTRUNCATE TABLE u");
+            assert_eq!(risks(&sql), vec![(RiskKind::Truncate, None)], "{value:?}");
+            assert_eq!(statements(&sql).len(), 2, "{value:?}");
+        }
+    }
+
     const DELETE_ALL: (RiskKind, Option<String>) = (RiskKind::DeleteAll, None);
     const UPDATE_ALL: (RiskKind, Option<String>) = (RiskKind::UpdateAll, None);
     const ALTER: (RiskKind, Option<String>) = (RiskKind::DestructiveAlter, None);

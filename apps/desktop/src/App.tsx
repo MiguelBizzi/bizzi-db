@@ -66,7 +66,6 @@ import { ConnectionPicker } from "./components/ConnectionPicker";
 import { Toaster } from "./components/ui/Toaster";
 import {
   type DatabaseDialect,
-  type Environment,
   type PendingImport,
   DatabaseSchema,
   RoutineDefinition,
@@ -478,7 +477,6 @@ export default function App() {
   const [importRequest, setImportRequest] = useState<{
     connectionId: string;
     dialect: DatabaseDialect;
-    environment: Environment;
     target: ImportTarget;
     file: ImportFileInfo;
   } | null>(null);
@@ -1922,7 +1920,7 @@ export default function App() {
       release();
       return;
     }
-    const { id, dialect, environment } = currentDatabase;
+    const { id, dialect } = currentDatabase;
     const blocked = importBlockedReason(target, getPending(importTargetId(target)), t);
     if (blocked) {
       release();
@@ -1933,7 +1931,7 @@ export default function App() {
     const isTargetOpen = () => currentDbIdRef.current === id && !hold.moved();
     try {
       const opened = file ?? (await pickImportFile(t("import.pickTitle"), isTargetOpen));
-      if (opened) setImportRequest({ connectionId: id, dialect, environment, target, file: opened });
+      if (opened) setImportRequest({ connectionId: id, dialect, target, file: opened });
     } catch (error) {
       toast.error(invokeErrorMessage(error, t("import.pickFailed"), t));
     }
@@ -4204,7 +4202,7 @@ export default function App() {
               key={importRequest.file.id}
               connectionId={importRequest.connectionId}
               dialect={importRequest.dialect}
-              environment={importRequest.environment}
+              environment={environmentOf(importRequest.connectionId)}
               target={importRequest.target}
               file={importRequest.file}
               blocked={importBlockedReason(

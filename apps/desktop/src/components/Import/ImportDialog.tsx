@@ -55,7 +55,7 @@ const DELIMITERS = [
 
 interface ImportPanelProps {
   target: ImportTarget;
-  environment: Environment;
+  environment: Environment | undefined;
   /** Why the import cannot be staged now; staged changes can move while the dialog is open. */
   blocked: string | null;
   /** Stages the import; `false` when it was refused. */

@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test';
+import { readFileSync } from 'node:fs';
 import type { ConnectionProfile, DatabaseSchema } from '../types';
 import {
   connectionTarget,
@@ -164,5 +165,12 @@ describe('reachedProfile', () => {
   test('falls back to the saved profile when none was opened', () => {
     expect(reachedProfile(undefined, staging)).toBe(staging);
     expect(reachedProfile(undefined, undefined)).toBeUndefined();
+  });
+
+  test('names the environment wherever App asks before touching production', () => {
+    const app = readFileSync(new URL('../App.tsx', import.meta.url), 'utf8');
+    // The loaded schema keeps the label it had when it was read, so a relabelled connection is missed.
+    expect(app).not.toMatch(/\{[^{}]*\benvironment\b[^{}]*\} = currentDatabase\b|currentDatabase\??\.environment\b/);
+    expect(app.match(/<ImportDialog\b[\s\S]*?\/>/)?.[0]).toContain('environment={environmentOf(importRequest.connectionId)}');
   });
 });

@@ -62,6 +62,7 @@ test('only a production connection asks twice', () => {
   expect(needsProductionConfirm('production')).toBe(true);
   expect(needsProductionConfirm('staging')).toBe(false);
   expect(needsProductionConfirm('development')).toBe(false);
+  expect(needsProductionConfirm(undefined)).toBe(false);
 });
 
 describe('stageState', () => {

@@ -69,7 +69,7 @@ File import does not add a path to the database. `import_pick_file` or a drop on
 
 `query_execute` is intentionally unrestricted. Do not allowlist, rewrite, or block statements there.
 
-On a Production connection, the SQL editor and the MongoDB query tab call `statement_risks` before a run and ask the user to confirm when it lists destructive statements. The command only reads the text (`crates/core/src/risk.rs` for SQL, `DocumentAdapter::risks` for documents). It only warns and never refuses a run: a check that fails or times out lets the run go ahead. The decision is in `lib/destructiveWarning.ts`, the dialog in `components/Modals/DestructiveWarningModal.tsx`, and the `warnDestructive` setting turns it off.
+On a Production connection, the SQL editor and the MongoDB query tab call `statement_risks` before a run and ask the user to confirm when it lists destructive statements. The command only reads the text (`crates/core/src/risk.rs` for SQL, `DocumentAdapter::risks` for documents). It only warns and never refuses a run: a check that fails or times out lets the run go ahead. The decision is in `lib/destructiveWarning.ts`, the dialog in `components/Modals/DestructiveWarningModal.tsx`, and the `warnDestructive` setting turns it off. Pending changes, file imports included, are not scanned: the Pending Changes drawer asks for its own second click.
 
 ## State
 

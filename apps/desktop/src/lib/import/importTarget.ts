@@ -55,7 +55,7 @@ export function dropOutcome(
   return blocked ? { kind: 'refuse', reason: blocked } : { kind: 'open', file };
 }
 
-export function needsProductionConfirm(environment: Environment): boolean {
+export function needsProductionConfirm(environment: Environment | undefined): boolean {
   return environment === 'production';
 }
 
