@@ -226,6 +226,7 @@ import {
   IMPORT_ECHO_LIMIT,
   committedBeforeFailure,
   committedNote,
+  unconfirmedImportNote,
   echoLimitFor,
   importStager,
   rowStatementCount,
@@ -2144,7 +2145,10 @@ export default function App() {
       });
       const error = firstExecutionError(res.results);
       if (error) {
-        report.failed(error);
+        report.failed(
+          error,
+          ref.kind === "import" ? unconfirmedImportNote(res.results, t) : undefined,
+        );
         return;
       }
       counts.applied = 1;

@@ -5,7 +5,7 @@ import { moduleFor, qualify } from './dialectQuote';
 import { objectIdPrefix } from './document/importIds';
 import type { PendingByTable } from './pendingByConnection';
 import { emptyPending, type TablePendingBundle } from './pendingChanges';
-import { rowStatementResults } from './statementOutcome';
+import { commitUnconfirmed, rowStatementResults } from './statementOutcome';
 
 export const PREVIEW_ROWS = 20;
 /** Twenty rows can hold megabytes of text, and the preview is drawn on screen. */
@@ -184,18 +184,20 @@ export interface CommittedChanges {
   emptied: string[];
   applied: string[];
   dropped: string[];
-  /** The connection was lost while the first drop ran, so whether the rows and imports were saved is not known. */
+  /** The connection was lost at the COMMIT or the first drop, so whether the rows and imports were saved is not known. */
   maybeApplied: boolean;
 }
 
-/** What a failed apply with an import left in the database, where emptying or dropping a table commits. */
+/** What a failed apply with an import left, or may have left, in the database. */
 export function committedBeforeFailure(
   bundles: TablePendingBundle[],
   results: QueryExecutionResult[],
   dialect: DatabaseDialect,
 ): CommittedChanges {
   const committed: CommittedChanges = { emptied: [], applied: [], dropped: [], maybeApplied: false };
-  if (!commitsOnDdl(dialect) || !bundles.some((bundle) => importStatementCount(bundle) > 0)) return committed;
+  if (!bundles.some((bundle) => importStatementCount(bundle) > 0)) return committed;
+  committed.maybeApplied = commitUnconfirmed(results);
+  if (!commitsOnDdl(dialect)) return committed;
   const run = rowStatementResults(results, Infinity);
   const failedAt = run.findIndex((result) => result.error);
   if (failedAt === -1) return committed;
@@ -208,11 +210,12 @@ export function committedBeforeFailure(
       const drops = step.bundle.tableAction === 'drop';
       if (at < failedAt) (drops ? committed.dropped : committed.emptied).push(step.bundle.tableId);
       if (drops && (at < failedAt || (at === failedAt && !connectionLost))) restCommitted = true;
-      if (drops && at === failedAt && connectionLost) committed.maybeApplied = !restCommitted;
+      if (drops && at === failedAt && connectionLost) committed.maybeApplied = true;
     }
     at += stepStatementCount(step);
   }
   if (restCommitted) {
+    committed.maybeApplied = false;
     const kept = bundles.filter((bundle) => bundle.tableAction !== 'drop').map((bundle) => bundle.tableId);
     committed.applied = [...kept, ...committed.dropped];
   }
@@ -224,7 +227,7 @@ export function committedNote(
   bundles: TablePendingBundle[],
   t: T = tEn,
 ): string | undefined {
-  if (committed.applied.length > 0) return t('lib.pending.appliedBeforeDrop');
+  if (committed.applied.length > 0) return t('lib.pending.appliedBeforeFailure');
   const notes: string[] = [];
   if (committed.emptied.length > 0) {
     const tables = bundles
@@ -232,8 +235,13 @@ export function committedNote(
       .map((bundle) => `${bundle.schema}.${bundle.tableName}`);
     notes.push(t('lib.pending.emptiedBeforeFailure', { count: tables.length, tables: tables.join(', ') }));
   }
-  if (committed.maybeApplied) notes.push(t('lib.pending.maybeAppliedBeforeDrop'));
+  if (committed.maybeApplied) notes.push(t('lib.pending.importUnconfirmed'));
   return notes.length > 0 ? notes.join(' ') : undefined;
+}
+
+/** `committedNote` for an import approved on its own. */
+export function unconfirmedImportNote(results: QueryExecutionResult[], t: T = tEn): string | undefined {
+  return commitUnconfirmed(results) ? t('lib.pending.importUnconfirmed') : undefined;
 }
 
 /** Whether a staged empty stays done when the import after it fails. */

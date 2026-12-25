@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import type { DatabaseDialect, PendingImport, PendingModifications, TableSchema } from '../types';
+import type { DatabaseDialect, PendingImport, PendingModifications, QueryErrorInfo, TableSchema } from '../types';
 import {
   changeKey,
   changePart,
@@ -23,6 +23,7 @@ import { documentChangePreview, documentScriptPreview } from './document/documen
 import {
   committedBeforeFailure,
   committedNote,
+  unconfirmedImportNote,
   echoLimitFor,
   emptyOutlivesImport,
   importPreviewSql,
@@ -318,6 +319,9 @@ const result = (query: string, affectedRows = 0) => ({
   id: 'r', query, timestamp: '', executionTimeMs: 1, rows: [], affectedRows,
 });
 
+const UNCONFIRMED =
+  'The server did not confirm the import, so its rows may already be saved. Check the table before approving again.';
+
 describe('committedBeforeFailure', () => {
   const [u, w, x] = [table('u'), table('w'), table('x')];
   const bundles = bundlesOf(
@@ -368,13 +372,54 @@ describe('committedBeforeFailure', () => {
     const first = committedBeforeFailure(bundles, failingAt(6, 'connection'), 'MySQL');
     expect(first).toEqual({ ...nothing, emptied: [t.id], maybeApplied: true });
     expect(committedNote(first, bundles)).toBe(
-      'The table public.t was already emptied. The connection was lost while dropping a table, so the import may already be saved. Check the table before retrying.',
+      `The table public.t was already emptied. ${UNCONFIRMED}`,
     );
-    expect(committedNote({ ...first, emptied: [] }, bundles)).toStartWith('The connection was lost');
+    expect(committedNote({ ...first, emptied: [] }, bundles)).toBe(UNCONFIRMED);
     const second = committedBeforeFailure(bundles, failingAt(7, 'connection'), 'MySQL');
     expect(second.applied).toHaveLength(3);
     expect(second.maybeApplied).toBe(false);
     expect(committedBeforeFailure(bundles, failingAt(4, 'connection'), 'MySQL').maybeApplied).toBe(false);
+  });
+
+  const failingCommit = (info: Partial<QueryErrorInfo> & Pick<QueryErrorInfo, 'category'>, commit = 'COMMIT') => [
+    ...['BEGIN', 'INSERT 1', 'INSERT 2'].map((query) => result(query)),
+    { ...result(commit), error: 'boom', errorInfo: { message: 'boom', ...info } },
+  ];
+  const importOnly = bundlesOf({ [t.id]: stageImport(emptyPending(), item()) });
+
+  test('a COMMIT without an answer may have saved the import on every engine', () => {
+    const maybe = { ...nothing, maybeApplied: true };
+    for (const dialect of ['PostgreSQL', 'MySQL', 'Supabase'] as const) {
+      expect(committedBeforeFailure(importOnly, failingCommit({ category: 'connection' }), dialect)).toEqual(maybe);
+    }
+    const tds = failingCommit({ category: 'other' }, 'COMMIT TRANSACTION');
+    expect(committedBeforeFailure(importOnly, tds, 'SQL Server')).toEqual(maybe);
+    const terminated = failingCommit({ category: 'connection', code: '57P01' });
+    expect(committedBeforeFailure(importOnly, terminated, 'PostgreSQL')).toEqual(maybe);
+    expect(unconfirmedImportNote(terminated)).toBe(UNCONFIRMED);
+    expect(committedNote(maybe, importOnly)).toBe(UNCONFIRMED);
+  });
+
+  test('a COMMIT the server refused, or a connection lost before it, saved nothing', () => {
+    const refused = failingCommit({ category: 'constraint', code: '23505' });
+    const deadlock = failingCommit({ category: 'other', vendorCode: 1205 }, 'COMMIT TRANSACTION');
+    const before = failingCommit({ category: 'connection' }, 'INSERT 3');
+    for (const results of [refused, deadlock, before]) {
+      expect(committedBeforeFailure(importOnly, results, 'PostgreSQL')).toEqual(nothing);
+      expect(unconfirmedImportNote(results)).toBeUndefined();
+    }
+    expect(unconfirmedImportNote([result('COMMIT')])).toBeUndefined();
+  });
+
+  test('a COMMIT without an answer after a drop leaves nothing in doubt', () => {
+    const committed = committedBeforeFailure(bundles, failingAt(8, 'connection'), 'MySQL');
+    expect(committed.maybeApplied).toBe(false);
+    expect(committed.applied).toHaveLength(4);
+  });
+
+  test('changes without an import get no note', () => {
+    const edits = bundlesOf({ [u.id]: insertOf('Ada') }, [t, u]);
+    expect(committedBeforeFailure(edits, failingCommit({ category: 'connection' }), 'PostgreSQL')).toEqual(nothing);
   });
 
   test('only for an import on an engine whose DDL commits', () => {
@@ -387,7 +432,7 @@ describe('committedBeforeFailure', () => {
     const note = (index: number) => committedNote(committedBeforeFailure(bundles, failingAt(index), 'MySQL'), bundles);
     expect(note(1)).toBeUndefined();
     expect(note(4)).toBe('The table public.t was already emptied.');
-    expect(note(6)).toBe('The other changes were already applied, but a table could not be dropped.');
+    expect(note(6)).toBe('The changes before this error were already applied.');
     expect(committedNote({ ...nothing, emptied: [t.id, u.id] }, bundles)).toBe(
       'These tables were already emptied: public.t, public.u.',
     );

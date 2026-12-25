@@ -223,6 +223,14 @@ export function scriptFailureNote(
   return notes.length > 0 ? notes.join(' ') : undefined;
 }
 
+/** Whether the COMMIT got no answer from the server, so that what it saved is not known. */
+export function commitUnconfirmed(results: QueryExecutionResult[]): boolean {
+  const failed = results.find((result) => result.error);
+  if (!failed || statementWords(failed.query)[0] !== 'COMMIT') return false;
+  const info = failed.errorInfo;
+  return info?.category === 'connection' || (!info?.code && info?.vendorCode === undefined);
+}
+
 export interface AppliedSummary {
   message: string;
   tone: 'success' | 'warning';

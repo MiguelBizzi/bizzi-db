@@ -148,9 +148,9 @@ export const lib = {
   pending: {
     unidentifiedRows: '{table} no tiene una clave primaria que identifique estas filas, así que no se aplicó nada. Descarta sus cambios para continuar.',
     emptiedBeforeFailure: { one: 'La tabla {tables} ya se vació.', other: 'Estas tablas ya se vaciaron: {tables}.' },
-    appliedBeforeDrop: 'Los demás cambios ya se aplicaron, pero no se pudo eliminar una tabla.',
-    maybeAppliedBeforeDrop:
-      'Se perdió la conexión al eliminar una tabla, así que es posible que la importación ya se haya guardado. Revisa la tabla antes de reintentar.',
+    appliedBeforeFailure: 'Los cambios anteriores a este error ya se aplicaron.',
+    importUnconfirmed:
+      'El servidor no confirmó la importación, así que es posible que sus filas ya se hayan guardado. Revisa la tabla antes de aprobar de nuevo.',
     relational: {
       dropGroup: 'Eliminar tabla',
       dropTitle: 'Eliminar tabla',

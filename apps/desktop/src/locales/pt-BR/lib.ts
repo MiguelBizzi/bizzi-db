@@ -148,9 +148,9 @@ export const lib = {
   pending: {
     unidentifiedRows: '{table} não tem uma chave primária que identifique estas linhas, então nada foi aplicado. Descarte as alterações dela para continuar.',
     emptiedBeforeFailure: { one: 'A tabela {tables} já foi esvaziada.', other: 'Estas tabelas já foram esvaziadas: {tables}.' },
-    appliedBeforeDrop: 'As outras alterações já foram aplicadas, mas não foi possível excluir uma tabela.',
-    maybeAppliedBeforeDrop:
-      'A conexão caiu durante a exclusão de uma tabela, então a importação pode já ter sido salva. Verifique a tabela antes de tentar novamente.',
+    appliedBeforeFailure: 'As alterações antes deste erro já foram aplicadas.',
+    importUnconfirmed:
+      'O servidor não confirmou a importação, então as linhas podem já ter sido salvas. Verifique a tabela antes de aprovar novamente.',
     relational: {
       dropGroup: 'Excluir tabela',
       dropTitle: 'Excluir tabela',
