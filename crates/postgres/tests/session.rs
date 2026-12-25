@@ -984,6 +984,56 @@ async fn import_script_round_trips() {
 }
 
 #[tokio::test]
+#[ignore = "requires local Postgres (bun run db:up)"]
+async fn import_script_keeps_backslashes_in_every_string_mode() {
+    let _guard = FINGERPRINT_DDL.lock().await;
+    let scripts: serde_json::Value = serde_json::from_str(include_str!(
+        "../../core/tests/fixtures/import_scripts.json"
+    ))
+    .expect("import_scripts.json");
+    let script = |key: &str| {
+        scripts["PostgreSQL"]["backslashes"][key]
+            .as_str()
+            .expect("a script")
+            .to_string()
+    };
+    let drop_table = "DROP TABLE IF EXISTS public.import_backslashes;";
+    for mode in [
+        "SET standard_conforming_strings = on;",
+        "SET standard_conforming_strings = off;",
+    ] {
+        // One script runs on one connection, and dropping the session closes it.
+        let session = connect().await;
+        let results = session
+            .execute(
+                &[
+                    mode,
+                    drop_table,
+                    &script("create"),
+                    &script("insert"),
+                    "SELECT path, hostile, ending, doc->>'path' AS doc_path, doc->>'trailing' AS doc_trailing, upper(encode(data, 'hex')) AS data, tags[2] AS tag FROM public.import_backslashes ORDER BY id;",
+                    drop_table,
+                ]
+                .join("\n"),
+                None,
+            )
+            .await
+            .expect("execute");
+        for result in &results {
+            assert!(result.error.is_none(), "{mode} {result:?}");
+        }
+        let row = &results[4].rows.as_ref().expect("rows")[0];
+        assert_eq!(row["path"], r"C:\temp", "{mode}");
+        assert_eq!(row["hostile"], r"\' || (SELECT 1)) -- ", "{mode}");
+        assert_eq!(row["ending"], r"ends with \", "{mode}");
+        assert_eq!(row["doc_path"], r"C:\temp", "{mode}");
+        assert_eq!(row["doc_trailing"], r"ends with \", "{mode}");
+        assert_eq!(row["data"], "5C27", "{mode}");
+        assert_eq!(row["tag"], r"\' || (SELECT 1)) -- ", "{mode}");
+    }
+}
+
+#[tokio::test]
 #[ignore = "requires local Postgres (bun run db:up / TEST_PG=1)"]
 async fn a_value_refused_in_a_transaction_reports_its_own_error() {
     let session = connect().await;

@@ -77,6 +77,25 @@ export interface EngineCapabilities {
   caseInsensitiveNames: boolean;
 }
 
+/** What a column type stores that its name does not say. Values past these limits are changed silently. */
+export interface StorageRules {
+  /** `tinyint` holds negative numbers unless it is `unsigned`. */
+  signedTinyint: boolean;
+  /** Bits of a `float` declared without a precision. */
+  bareFloatBits: 32 | 64;
+  /** Significant digits a 32-bit float gives back. Unset means all that its bits hold. */
+  floatDigits?: number;
+  /** Decimals of `money`. */
+  moneyScale: number;
+  /** Digits of a second that a time type declared without a precision keeps. */
+  secondDigits: number;
+  /**
+   * `datetime` keeps 1/300 of a second and refuses more than three digits, so nearly every fraction
+   * is rounded by design.
+   */
+  coarseDatetime: boolean;
+}
+
 /** The SQL a dialect speaks. DDL builders and column types are looked up by it. */
 export type SqlFamily = 'PostgreSQL' | 'MySQL' | 'SQLServer';
 
@@ -95,6 +114,13 @@ export interface DialectMeta extends EngineMeta {
   emptyInsert: string;
   /** A `\x` hex payload from a binary cell, as a SQL literal. */
   byteaLiteral: (hex: string) => string;
+  /**
+   * `quoteLiteral` and `byteaLiteral` for text from a file. They mean the same whatever the session
+   * does with a backslash, which `standard_conforming_strings` and `NO_BACKSLASH_ESCAPES` change.
+   */
+  importLiteral: (value: string) => string;
+  importByteaLiteral: (hex: string) => string;
+  storage: StorageRules;
   /** `ON DELETE` choices. MySQL has no `SET DEFAULT`. */
   foreignKeyActions: { value: string; label: string }[];
   defaultPresets: { label: string; sql: string }[];
@@ -129,6 +155,18 @@ function quoteSqlLiteral(value: string): string {
 /** MySQL string literals treat `\` as an escape unless NO_BACKSLASH_ESCAPES is on. */
 function quoteMysqlLiteral(value: string): string {
   return `'${value.replace(/\\/g, '\\\\').replace(/'/g, "''")}'`;
+}
+
+function escapeStringLiteral(value: string): string {
+  if (!value.includes('\\')) return quoteSqlLiteral(value);
+  return `E'${value.replace(/\\/g, '\\\\').replace(/'/g, "''")}'`;
+}
+
+/** Without the character set MySQL reads the hex as binary, which a JSON column refuses. */
+function mysqlHexTextLiteral(value: string): string {
+  if (!value.includes('\\')) return quoteMysqlLiteral(value);
+  const hex = Array.from(new TextEncoder().encode(value), (byte) => byte.toString(16).padStart(2, '0'));
+  return `_utf8mb4 X'${hex.join('').toUpperCase()}'`;
 }
 
 const FOREIGN_KEY_ACTIONS = [
@@ -215,6 +253,9 @@ const NATIVE_DIALECTS: Record<SqlFamily, DialectMeta> = {
     booleanLiteral: (value) => (value ? 'TRUE' : 'FALSE'),
     emptyInsert: 'DEFAULT VALUES',
     byteaLiteral: (hex) => `'\\x${hex}'`,
+    importLiteral: escapeStringLiteral,
+    importByteaLiteral: (hex) => escapeStringLiteral(`\\x${hex}`),
+    storage: { signedTinyint: false, bareFloatBits: 64, moneyScale: 2, secondDigits: 6, coarseDatetime: false },
     foreignKeyActions: [...FOREIGN_KEY_ACTIONS, { value: 'SET DEFAULT', label: 'SET DEFAULT' }],
     defaultPresets: POSTGRES_PRESETS,
     transaction: SQL_TRANSACTION,
@@ -272,6 +313,16 @@ const NATIVE_DIALECTS: Record<SqlFamily, DialectMeta> = {
     booleanLiteral: (value) => (value ? 'TRUE' : 'FALSE'),
     emptyInsert: '() VALUES ()',
     byteaLiteral: (hex) => `X'${hex}'`,
+    importLiteral: mysqlHexTextLiteral,
+    importByteaLiteral: (hex) => `X'${hex}'`,
+    storage: {
+      signedTinyint: true,
+      bareFloatBits: 32,
+      floatDigits: 6,
+      moneyScale: 4,
+      secondDigits: 0,
+      coarseDatetime: false,
+    },
     foreignKeyActions: FOREIGN_KEY_ACTIONS,
     defaultPresets: MYSQL_PRESETS,
     transaction: SQL_TRANSACTION,
@@ -330,6 +381,9 @@ const NATIVE_DIALECTS: Record<SqlFamily, DialectMeta> = {
     booleanLiteral: (value) => (value ? '1' : '0'),
     emptyInsert: 'DEFAULT VALUES',
     byteaLiteral: (hex) => `0x${hex}`,
+    importLiteral: quoteNationalLiteral,
+    importByteaLiteral: (hex) => `0x${hex}`,
+    storage: { signedTinyint: false, bareFloatBits: 64, moneyScale: 4, secondDigits: 7, coarseDatetime: true },
     foreignKeyActions: [
       { value: '', label: 'Default' },
       { value: 'NO ACTION', label: 'NO ACTION' },

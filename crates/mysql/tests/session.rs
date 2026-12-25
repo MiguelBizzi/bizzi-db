@@ -603,3 +603,53 @@ async fn import_script_round_trips() {
         }
     }
 }
+
+#[tokio::test]
+#[ignore = "requires local MySQL (bun run db:up)"]
+async fn import_script_keeps_backslashes_in_every_string_mode() {
+    let _guard = schema_lock().await;
+    let scripts: serde_json::Value = serde_json::from_str(include_str!(
+        "../../core/tests/fixtures/import_scripts.json"
+    ))
+    .expect("import_scripts.json");
+    let script = |key: &str| {
+        scripts["MySQL"]["backslashes"][key]
+            .as_str()
+            .expect("a script")
+            .to_string()
+    };
+    let drop_table = "DROP TABLE IF EXISTS shop.import_backslashes;";
+    for mode in [
+        "SET SESSION sql_mode = 'STRICT_TRANS_TABLES';",
+        "SET SESSION sql_mode = 'STRICT_TRANS_TABLES,NO_BACKSLASH_ESCAPES';",
+    ] {
+        // One script runs on one connection, and dropping the session closes it.
+        let session = connect().await;
+        let results = session
+            .execute(
+                &[
+                    mode,
+                    drop_table,
+                    &script("create"),
+                    &script("insert"),
+                    "SELECT path, hostile, ending, doc->>'$.path' AS doc_path, doc->>'$.trailing' AS doc_trailing, HEX(data) AS data, kind FROM shop.import_backslashes ORDER BY id;",
+                    drop_table,
+                ]
+                .join("\n"),
+                None,
+            )
+            .await
+            .expect("execute");
+        for result in &results {
+            assert!(result.error.is_none(), "{mode} {result:?}");
+        }
+        let row = &results[4].rows.as_ref().expect("rows")[0];
+        assert_eq!(row["path"], r"C:\temp", "{mode}");
+        assert_eq!(row["hostile"], r"\' || (SELECT 1)) -- ", "{mode}");
+        assert_eq!(row["ending"], r"ends with \", "{mode}");
+        assert_eq!(row["doc_path"], r"C:\temp", "{mode}");
+        assert_eq!(row["doc_trailing"], r"ends with \", "{mode}");
+        assert_eq!(row["data"], "5C27", "{mode}");
+        assert_eq!(row["kind"], r"a\b", "{mode}");
+    }
+}

@@ -14,9 +14,9 @@ function literal(dialect: DatabaseDialect, value: InsertValue): string {
     case 'bool':
       return moduleFor(dialect).booleanLiteral(value.v);
     case 'text':
-      return moduleFor(dialect).quoteLiteral(value.v);
+      return moduleFor(dialect).importLiteral(value.v);
     case 'hex':
-      return moduleFor(dialect).byteaLiteral(value.v);
+      return moduleFor(dialect).importByteaLiteral(value.v);
     case 'bits':
       return `B'${value.v}'`;
   }

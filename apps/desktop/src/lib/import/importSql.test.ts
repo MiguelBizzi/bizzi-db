@@ -48,15 +48,27 @@ describe('InsertScriptBuilder', () => {
 
   test('quotes for each engine', () => {
     const value = text("O'Brien\\");
-    expect(only('PostgreSQL', value)).toBe("('O''Brien\\');");
-    expect(only('Supabase', value)).toBe("('O''Brien\\');");
-    expect(only('MySQL', value)).toBe("('O''Brien\\\\');");
+    expect(only('PostgreSQL', value)).toBe("(E'O''Brien\\\\');");
+    expect(only('Supabase', value)).toBe("(E'O''Brien\\\\');");
+    expect(only('MySQL', value)).toBe("(_utf8mb4 X'4F27427269656E5C');");
     expect(only('SQLServer', value)).toBe("(N'O''Brien\\');");
   });
 
+  test('a value without a backslash is a plain literal, and MySQL encodes one with it as UTF-8', () => {
+    expect(only('PostgreSQL', text("O'Brien"))).toBe("('O''Brien');");
+    expect(only('MySQL', text("O'Brien"))).toBe("('O''Brien');");
+    expect(only('MySQL', text('é\\😀'))).toBe("(_utf8mb4 X'C3A95CF09F9880');");
+  });
+
+  test('ordinary edits keep their literals', () => {
+    expect(dialectModule('PostgreSQL')!.quoteLiteral('a\\')).toBe("'a\\'");
+    expect(dialectModule('PostgreSQL')!.byteaLiteral('41')).toBe("'\\x41'");
+    expect(dialectModule('MySQL')!.quoteLiteral('a\\')).toBe("'a\\\\'");
+  });
+
   test('text that looks like hex stays text', () => {
-    expect(only('PostgreSQL', text('\\x41'))).toBe("('\\x41');");
-    expect(only('MySQL', text('\\x41'))).toBe("('\\\\x41');");
+    expect(only('PostgreSQL', text('\\x41'))).toBe("(E'\\\\x41');");
+    expect(only('MySQL', text('\\x41'))).toBe("(_utf8mb4 X'5C783431');");
     expect(only('SQLServer', text('\\x41'))).toBe("(N'\\x41');");
   });
 
@@ -70,7 +82,7 @@ describe('InsertScriptBuilder', () => {
     ];
     const values = (dialect: DatabaseDialect, cells = row) =>
       build(dialect, [cells], cells.map((_, i) => `c${i}`)).statements[0].split('VALUES\n')[1];
-    expect(values('PostgreSQL')).toBe("('\\xDEAD', B'101', TRUE, NULL, DEFAULT);");
+    expect(values('PostgreSQL')).toBe("(E'\\\\xDEAD', B'101', TRUE, NULL, DEFAULT);");
     expect(values('MySQL')).toBe("(X'DEAD', B'101', TRUE, NULL, DEFAULT);");
     // SQL Server has no bit strings: its `bit` is a boolean.
     expect(values('SQLServer', row.filter((value) => value.k !== 'bits'))).toBe('(0xDEAD, 1, NULL, DEFAULT);');
@@ -212,23 +224,23 @@ const FIXTURES: Record<string, { schema: string; fields: Field[] }> = {
   },
 };
 
-function script(dialect: DatabaseDialect): { create: string; insert: string } {
-  const { schema, fields: list } = FIXTURES[dialect];
+function script(dialect: DatabaseDialect, name = 'import_check', list = FIXTURES[dialect].fields) {
+  const { schema } = FIXTURES[dialect];
   const meta = dialectModule(dialect)!;
   const columns = list.map(({ name, type, extras }) => ({ name, type, ...extras }));
-  const target = table(columns, schema, 'import_check');
+  const target = table(columns, schema, name);
   const builder = new InsertScriptBuilder(target, columns.map((c) => c.name), dialect);
   for (const row of [0, 1]) {
     builder.add(
       columns.map((column, i) => {
-        const result = convertCell(list[i].cells[row], column, { emptyAsNull: false, format: 'json' });
+        const result = convertCell(list[i].cells[row], column, { dialect, emptyAsNull: false, format: 'json' });
         if ('issue' in result) throw new Error(`${dialect} ${column.name}: ${result.issue}`);
         return result.value;
       })
     );
   }
   const { statements, identityInsert } = builder.finish();
-  const qualified = qualify(dialect, schema, 'import_check');
+  const qualified = qualify(dialect, schema, name);
   const wrapped = identityInsert
     ? [`SET IDENTITY_INSERT ${qualified} ON;`, ...statements, `SET IDENTITY_INSERT ${qualified} OFF;`]
     : statements;
@@ -239,11 +251,50 @@ function script(dialect: DatabaseDialect): { create: string; insert: string } {
   };
 }
 
+const PATH = 'C:\\temp';
+const HOSTILE = "\\' || (SELECT 1)) -- ";
+const TRAILING = 'ends with \\';
+
+const backslashFields = (types: { doc: string; data: string; extra: Field[] }): Field[] => [
+  { name: 'id', type: 'int', cells: [{ number: '1' }, { number: '2' }] },
+  field('path', 'varchar(20)', PATH),
+  field('hostile', 'text', HOSTILE),
+  field('ending', 'text', TRAILING),
+  field('doc', types.doc, { json: JSON.stringify({ path: PATH, hostile: HOSTILE, trailing: TRAILING }) }),
+  field('data', types.data, '0x5C27'),
+  ...types.extra,
+];
+
+/** Engines whose sessions can change what a backslash in a literal means. */
+const BACKSLASH_FIELDS: Record<string, Field[]> = {
+  PostgreSQL: backslashFields({
+    doc: 'jsonb',
+    data: 'bytea',
+    extra: [field('tags', 'text[]', { json: JSON.stringify([PATH, HOSTILE, TRAILING]) })],
+  }),
+  MySQL: backslashFields({
+    doc: 'json',
+    data: 'varbinary(16)',
+    extra: [
+      field('kind', "enum('a\\b','c')", 'a\\b', {
+        sql: "enum(X'615C62','c')",
+        extras: { enumValues: ['a\\b', 'c'] },
+      }),
+    ],
+  }),
+};
+
 describe('import scripts', () => {
-  // The `import_script_round_trips` live tests run the same file. Set UPDATE_IMPORT_SCRIPTS to rewrite it.
+  // The live tests named `import_script_…` run the same file. Set UPDATE_IMPORT_SCRIPTS to rewrite it.
   test('are the scripts the live tests run', () => {
     const path = join(import.meta.dir, '../../../../../crates/core/tests/fixtures/import_scripts.json');
-    const scripts = Object.fromEntries(Object.keys(FIXTURES).map((d) => [d, script(d as DatabaseDialect)]));
+    const scripts = Object.fromEntries(
+      Object.keys(FIXTURES).map((name) => {
+        const d = name as DatabaseDialect;
+        const list = BACKSLASH_FIELDS[d];
+        return [d, { ...script(d), ...(list && { backslashes: script(d, 'import_backslashes', list) }) }];
+      })
+    );
     if (process.env.UPDATE_IMPORT_SCRIPTS) writeFileSync(path, `${JSON.stringify(scripts, null, 2)}\n`);
     expect(JSON.parse(readFileSync(path, 'utf8'))).toEqual(scripts);
   });
