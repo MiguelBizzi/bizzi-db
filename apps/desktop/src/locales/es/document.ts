@@ -44,6 +44,7 @@ export const document = {
     range: '{label} debe estar entre {min} y {max}.',
     date: 'La fecha debe estar en ISO 8601, como 2024-01-31 o 2024-01-31T12:00:00Z.',
     double: 'Double debe ser un número finito, NaN, Infinity o -Infinity.',
+    doubleChanges: 'Este número cambiaría si se guardara como Double.',
     decimal: 'Decimal128 debe ser un número, como 12.50 o 1.5E+3.',
     bool: 'Boolean debe ser true o false.',
     objectId: 'ObjectId debe tener 24 caracteres hexadecimales.',
@@ -51,6 +52,8 @@ export const document = {
     fieldNeedsName: 'Los campos nuevos necesitan un nombre.',
     fieldTaken: '{name} ya es un campo.',
     notAnObject: '{parent} no es un objeto en este documento, así que no se puede definir {column}.',
+    emptyPathPart: 'La ruta del campo "{path}" tiene una parte vacía.',
+    dollarPathPart: 'La ruta del campo "{path}" tiene una parte que empieza con $, reservado por MongoDB.',
     notADocument: 'El valor cargado no es un documento.',
     mustBeObject: 'Un documento debe ser un objeto, como { name: "Ada" }.',
     dottedKey:
@@ -201,6 +204,15 @@ export const document = {
     stagedConflict:
       'El documento cambió en el servidor después de que lo editaste. Descarta este cambio y edita el documento recargado.',
     collectionGone: '{id}: la colección ya no existe. Descarta sus cambios.',
+    inserted: { one: '{count} documento insertado', other: '{count} documentos insertados' },
+    partlyInserted: {
+      one: 'Se guardó {count} documento. El resto sigue en Cambios pendientes.',
+      other: 'Se guardaron {count} documentos. El resto sigue en Cambios pendientes.',
+    },
+    alreadyInserted:
+      'Un intento anterior ya guardó algunos de estos documentos. Revisa la colección antes de aprobar de nuevo.',
+    maybeInserted:
+      'La inserción se detuvo sin indicar cuántos documentos se guardaron, así que es posible que algunos ya estén guardados. Revisa la colección antes de reintentar.',
   },
   complete: {
     snippet: 'fragmento',

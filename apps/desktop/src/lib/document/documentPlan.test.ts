@@ -1,12 +1,21 @@
 import { describe, expect, test } from 'bun:test';
-import type { DocValue, Namespace, PendingModifications } from '@db/shared';
-import { emptyPending, flattenPending, type PendingChangeRef, type TablePendingBundle } from '../pendingChanges';
+import type { DocValue, Namespace, PendingImport, PendingModifications } from '@db/shared';
+import { emptyPending, flattenPending, stageTableAction, type PendingChangeRef, type TablePendingBundle } from '../pendingChanges';
 import { MISSING_FIELD, REMOVE_FIELD } from './documentCellCodec';
 import { DocEditError } from './docEdit';
 import { formatEditable } from './docTree';
 import { translatorFor } from '../../i18n';
-import { emptyPending } from '../pendingChanges';
-import { applyCells, documentOpPreview, documentOpsForBundle, documentScriptPreview, remainingAfterApply } from './documentPlan';
+import { stageImport } from '../pendingImport';
+import {
+  applyCells,
+  documentChangePreview,
+  documentOpPreview,
+  documentOpsForBundle,
+  documentScriptPreview,
+  DOCUMENTS_PER_OP,
+  remainingAfterApply,
+  sameRef,
+} from './documentPlan';
 
 const oid = (n: number): DocValue => ({ t: 'objectId', v: String(n).padStart(24, '0') });
 const doc = (...entries: [string, DocValue][]): DocValue => ({ t: 'object', entries });
@@ -337,5 +346,183 @@ describe('remainingAfterApply localized', () => {
       'El documento cambió en el servidor después de que lo editaste. Descarta este cambio y edita el documento recargado.',
     );
     expect(remainingAfterApply(pending, refs, [{ ok: false, error: 'Host is required' }], pt).failure).toBe('Informe o host');
+  });
+});
+
+test('sameRef tells two imports into one collection apart', () => {
+  const ref: PendingChangeRef = { kind: 'import', tableId: 'shop.users', importId: 'a' };
+  expect(sameRef(ref, { ...ref })).toBe(true);
+  expect(sameRef(ref, { ...ref, importId: 'b' })).toBe(false);
+});
+
+const documentImport = (count: number, id = 'i1'): PendingImport => ({
+  id,
+  fileName: 'users.json',
+  rowCount: count,
+  columns: ['n'],
+  sample: Array.from({ length: Math.min(count, 20) }, (_, n) => ({ n: String(n) })),
+  payload: { kind: 'documents', documents: Array.from({ length: count }, (_, n) => `{"n": ${n}}`) },
+});
+
+const importRef: PendingChangeRef = { kind: 'import', tableId: 'shop.users', importId: 'i1' };
+const documentsOf = (pending: PendingModifications, at = 0) => {
+  const payload = pending.imports?.[at]?.payload;
+  return payload?.kind === 'documents' ? payload.documents : [];
+};
+
+describe('planning an import', () => {
+  test('2,500 documents plan 3 insertMany ops with the same ref', () => {
+    const planned = documentOpsForBundle(bundleOf(stageImport(emptyPending(), documentImport(2500))), {});
+    expect(DOCUMENTS_PER_OP).toBe(1000);
+    expect(planned.map((item) => item.ref)).toEqual([importRef, importRef, importRef]);
+    const ops = planned.map((item) => item.op);
+    expect(ops.map((op) => op.kind === 'insertMany' && op.documents.length)).toEqual([1000, 1000, 500]);
+    expect(ops.flatMap((op) => (op.kind === 'insertMany' ? op.documents : []))).toEqual(
+      Array.from({ length: 2500 }, (_, n) => `{"n": ${n}}`),
+    );
+  });
+
+  test('deleteAll comes before insertMany', () => {
+    const pending = stageImport(stageTableAction(emptyPending(), 'truncate'), documentImport(1));
+    expect(documentOpsForBundle(bundleOf(pending), {}).map(({ op }) => op.kind)).toEqual(['deleteAll', 'insertMany']);
+  });
+
+  test('a retry gives every document the id it had the first time', () => {
+    const pending = stageImport(emptyPending(), documentImport(2500));
+    const ids = (staged: PendingModifications) =>
+      documentOpsForBundle(bundleOf(staged), {}).flatMap(({ op }) =>
+        op.kind === 'insertMany' && op.firstId
+          ? op.documents.map((text, i) => [text, (BigInt(`0x${op.firstId}`) + BigInt(i)).toString(16)])
+          : [],
+      );
+    const first = ids(pending);
+    expect(first).toHaveLength(2500);
+    expect(new Set(first.map(([, id]) => id)).size).toBe(2500);
+    const { pending: left } = remainingAfterApply(
+      pending,
+      [importRef, importRef, importRef],
+      [{ ok: true, affected: 1000 }, { ok: false, affected: 499, error: 'x' }],
+    );
+    expect(ids(left)).toEqual(first.slice(1499));
+  });
+});
+
+describe('staging after an import ran', () => {
+  const refs = [importRef, importRef, importRef];
+  const staged = stageImport(emptyPending(), documentImport(2500));
+
+  test('a failed op keeps only what was not inserted', () => {
+    const { pending: next, failure } = remainingAfterApply(staged, refs, [
+      { ok: true, affected: 1000 },
+      { ok: false, affected: 499, error: 'E11000 duplicate key' },
+    ]);
+    expect(failure).toBe('1,499 documents were saved. The rest are still in Pending Changes. E11000 duplicate key');
+    expect(next.imports?.[0].rowCount).toBe(1001);
+    expect(documentsOf(next)).toHaveLength(1001);
+    expect(documentsOf(next)[0]).toBe('{"n": 1499}');
+    expect(next.imports?.[0].sample).toEqual([]);
+  });
+
+  test('says how many documents a stopped import saved, and nothing when it saved none', () => {
+    const failing = (affected: number) =>
+      remainingAfterApply(staged, refs, [{ ok: false, affected, error: 'boom' }]).failure;
+    expect(failing(1)).toBe('1 document was saved. The rest are still in Pending Changes. boom');
+    expect(failing(0)).toBe('boom');
+  });
+
+  test('a duplicate on an id the import made says to check the collection', () => {
+    const withPrefix = stageImport(emptyPending(), documentImport(3));
+    const { payload } = withPrefix.imports![0];
+    const prefix = payload.kind === 'documents' ? payload.idPrefix! : '';
+    const duplicate = (id: string) =>
+      `E11000 duplicate key error collection: shop.users index: _id_ dup key: { _id: ObjectId('${id}') }`;
+    const failing = (error: string) =>
+      remainingAfterApply(withPrefix, [importRef], [{ ok: false, affected: 0, error }]).failure;
+    const own = duplicate(`${prefix}${'0'.repeat(24 - prefix.length)}`);
+    expect(failing(own)).toBe(
+      `An earlier attempt already saved some of these documents. Check the collection before approving again. ${own}`,
+    );
+    const other = duplicate('65a000000000000000000001');
+    expect(failing(other)).toBe(other);
+  });
+
+  test('the sample starts at the first document that is left', () => {
+    const { pending: next } = remainingAfterApply(staged, refs, [{ ok: false, affected: 3, error: 'x' }]);
+    expect(next.imports?.[0].sample[0]).toEqual({ n: '3' });
+    expect(documentsOf(next)[0]).toBe('{"n": 3}');
+  });
+
+  test('a finished import leaves staging', () => {
+    const both = stageImport(staged, documentImport(2, 'i2'));
+    const { pending: next, failure } = remainingAfterApply(both, refs, [
+      { ok: true, affected: 1000 },
+      { ok: true, affected: 1000 },
+      { ok: true, affected: 500 },
+    ]);
+    expect(failure).toBeNull();
+    expect(next.imports?.map((item) => item.id)).toEqual(['i2']);
+  });
+
+  test('without a count the op stays whole and the error says to check first', () => {
+    const { pending: next, failure } = remainingAfterApply(staged, refs, [
+      { ok: true, affected: 1000 },
+      { ok: false, affected: null, error: 'connection reset' },
+    ]);
+    expect(next.imports?.[0].rowCount).toBe(1500);
+    expect(failure).toBe(
+      'The insert stopped without saying how many documents were saved, so some may already be stored. Check the collection before retrying. connection reset',
+    );
+  });
+
+  test('a failure before the import leaves it alone', () => {
+    const emptied = stageImport(stageTableAction(emptyPending(), 'truncate'), documentImport(2));
+    const { pending: next, failure } = remainingAfterApply(
+      emptied,
+      [{ kind: 'truncate', tableId: 'shop.users' }, importRef],
+      [{ ok: false, error: 'not allowed' }],
+    );
+    expect(failure).toBe('not allowed');
+    expect(next).toEqual(emptied);
+  });
+});
+
+describe('previewing an import', () => {
+  const usersBundle = (pending: PendingModifications) => ({ ...bundleOf(pending), tableName: 'users' });
+  const previewOf = (item: PendingImport) => {
+    const pending = stageImport(emptyPending(), item);
+    return documentChangePreview(usersBundle(pending), importRef, { 'shop.users': pending });
+  };
+
+  test('preview shows insertMany with the first 20 documents', () => {
+    const preview = previewOf(documentImport(2500)) ?? '';
+    expect(preview.startsWith('db.users.insertMany([\n{"n": 0},\n{"n": 1},\n')).toBe(true);
+    expect(preview.endsWith('{"n": 19}\n])\n// 2,480 more documents from users.json')).toBe(true);
+  });
+
+  test('a short import is shown whole', () => {
+    expect(previewOf(documentImport(1))).toBe('db.users.insertMany([\n{"n": 0}\n])');
+  });
+
+  test('long documents are cut', () => {
+    const item = documentImport(3);
+    const long = { ...item, payload: { kind: 'documents' as const, documents: Array(3).fill('x'.repeat(1_000_000)) } };
+    const preview = previewOf(long) ?? '';
+    expect(preview.length).toBeLessThan(21_000);
+    expect(preview).toContain('…');
+    expect(preview.endsWith('// 2 more documents from users.json')).toBe(true);
+  });
+
+  test('never reads past the documents it shows', () => {
+    const item = documentImport(30);
+    const { documents } = item.payload as { documents: string[] };
+    Object.defineProperty(documents, 20, { get: () => expect.unreachable('read a document that is not shown') });
+    expect(previewOf(item)).toContain('// 10 more documents');
+  });
+
+  test('the script lists it after the empty', () => {
+    const pending = stageImport(stageTableAction(emptyPending(), 'truncate'), documentImport(1));
+    expect(documentScriptPreview([usersBundle(pending)], { 'shop.users': pending })).toBe(
+      'db.users.deleteMany({})\ndb.users.insertMany([\n{"n": 0}\n])',
+    );
   });
 });

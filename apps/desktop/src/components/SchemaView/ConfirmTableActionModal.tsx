@@ -12,6 +12,7 @@ interface ConfirmTableActionModalProps {
   table: TableSchema | null;
   dialect?: DatabaseDialect;
   action: 'truncate' | 'drop' | null;
+  discardsImport: boolean;
   onClose: () => void;
   onConfirm: () => void;
 }
@@ -20,6 +21,7 @@ const ConfirmTableActionModalBody: React.FC<ConfirmTableActionModalProps> = ({
   table,
   dialect,
   action,
+  discardsImport,
   onClose,
   onConfirm,
 }) => {
@@ -118,6 +120,12 @@ const ConfirmTableActionModalBody: React.FC<ConfirmTableActionModalProps> = ({
               )}
             </span>
           </div>
+
+          {discardsImport && (
+            <p className="p-2.5 rounded-lg bg-amber-500/10 border border-amber-500/30 text-amber-300 text-[0.6875rem] font-label">
+              {t('lib.pending.emptyDiscardsImport')}
+            </p>
+          )}
 
           <div>
             <label

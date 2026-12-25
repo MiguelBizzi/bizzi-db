@@ -2,9 +2,13 @@
 import type { ChangelogEntry, UpcomingEntry } from './changelog';
 
 export const UPCOMING: UpcomingEntry | null = {
-  "title": "JSON tree editor",
-  "summary": "Work with JSON as a tree, and edit rows more safely.",
+  "title": "File import and JSON tree editor",
+  "summary": "Import files, work with JSON as a tree, and edit rows more safely.",
   "changes": [
+    {
+      "kind": "new",
+      "text": "Import CSV, JSON and NDJSON files into a table or collection (⌘O / Ctrl+O), or drop them on it."
+    },
     {
       "kind": "new",
       "text": "Browse, search and edit JSON as a tree, on every database (⌘⇧J / Ctrl+Shift+J)."
@@ -19,15 +23,11 @@ export const UPCOMING: UpcomingEntry | null = {
     },
     {
       "kind": "fixed",
-      "text": "Query columns that share a name now each show, copy and export their own value."
-    },
-    {
-      "kind": "fixed",
-      "text": "The Pending Changes button now shows on MongoDB connections."
-    },
-    {
-      "kind": "fixed",
       "text": "Turning on the system keychain now removes saved passwords from the local file."
+    },
+    {
+      "kind": "fixed",
+      "text": "Paging now reaches every row, and same-named query columns and SQL Server backslashes work."
     }
   ]
 };

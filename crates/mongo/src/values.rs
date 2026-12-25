@@ -1,6 +1,6 @@
 use std::fmt::Write as _;
 
-use db_core::DocValue;
+use db_core::{DocValue, DocumentProblem};
 use mongodb::bson::{Bson, Document, JavaScriptCodeWithScope};
 
 use crate::shell;
@@ -93,10 +93,48 @@ pub fn format_editable(v: &DocValue) -> String {
     out
 }
 
+const NOT_A_DOCUMENT: &str = "expected a document such as { \"field\": value }";
+
 pub fn parse_editable(text: &str) -> Result<Document, String> {
     match parse_editable_value(text)? {
         Bson::Document(doc) => Ok(doc),
-        _ => Err("expected a document such as { \"field\": value }".into()),
+        _ => Err(NOT_A_DOCUMENT.into()),
+    }
+}
+
+/// The server's limit for a stored document.
+const MAX_DOCUMENT_BYTES: usize = 16 * 1024 * 1024;
+const TOO_LARGE: &str = "This document is larger than 16 MB, the most a collection can store.";
+
+fn is_too_large(text: &str, document: &Document) -> bool {
+    // Measuring encodes the document again. No value takes over 16 bytes per character of text.
+    if text.len() < MAX_DOCUMENT_BYTES / 16 {
+        return false;
+    }
+    const GENERATED_ID_BYTES: usize = 17;
+    let id = if document.contains_key("_id") {
+        0
+    } else {
+        GENERATED_ID_BYTES
+    };
+    mongodb::bson::to_vec(document).is_ok_and(|bson| bson.len() + id > MAX_DOCUMENT_BYTES)
+}
+
+/// `None` when `insert_many` can send the document.
+pub fn document_problem(text: &str) -> Option<DocumentProblem> {
+    match shell::parse_value(text) {
+        Ok(Bson::Document(document)) => is_too_large(text, &document).then(|| DocumentProblem {
+            message: TOO_LARGE.into(),
+            line: None,
+        }),
+        Ok(_) => Some(DocumentProblem {
+            message: NOT_A_DOCUMENT.into(),
+            line: None,
+        }),
+        Err(error) => Some(DocumentProblem {
+            line: Some(error.position(text).0),
+            message: error.message,
+        }),
     }
 }
 
@@ -310,6 +348,22 @@ mod tests {
 
     fn fixture() -> Vec<Case> {
         serde_json::from_str(include_str!("../tests/fixtures/editable.json")).unwrap()
+    }
+
+    #[test]
+    fn a_document_over_16_mb_is_a_problem() {
+        let sized = |text: usize, rest: &str| format!("{{\"a\": \"{}\"{rest}}}", "x".repeat(text));
+        // `a` costs 13 bytes besides its text, and a document without `_id` gets one of 17.
+        let room = MAX_DOCUMENT_BYTES - 13;
+        assert_eq!(document_problem(&sized(room - 17, "")), None);
+        assert_eq!(
+            document_problem(&sized(room - 16, "")).unwrap().message,
+            TOO_LARGE
+        );
+        assert_eq!(document_problem(&sized(room - 9, ", \"_id\": 1")), None);
+        assert!(document_problem(&sized(room - 8, ", \"_id\": 1")).is_some());
+        let numbers = format!("{{\"a\": [{}1]}}", "1,".repeat(1_500_000));
+        assert_eq!(document_problem(&numbers).unwrap().message, TOO_LARGE);
     }
 
     #[test]

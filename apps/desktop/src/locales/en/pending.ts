@@ -5,6 +5,8 @@ export const pending = {
   },
   schemaCommitNotice:
     'Schema changes commit immediately on this server and cannot be rolled back. Row edits stay in one transaction.',
+  emptyCommitNotice:
+    'Emptying a table commits immediately on this server. If the import then fails, the table stays empty.',
   modeVisual: 'Visual',
   modeQuery: 'Query',
   close: 'Close pending changes',
@@ -14,14 +16,19 @@ export const pending = {
   fullScript: 'Full script',
   copyScript: 'Copy script',
   copySql: 'Copy SQL',
+  scriptPreview: 'Script preview',
+  copyPreview: 'Copy preview, with only the first imported rows',
+  previewNote: 'Imports show only their first rows here. Approving adds every row.',
   schemaChanges: 'Schema changes · {count}',
   groups: {
     inserts: 'Inserts · {count}',
     updates: 'Updates · {count}',
     deletes: 'Deletes · {count}',
+    imports: 'Imports · {count}',
   },
   newRow: 'New row',
   emptyRow: 'Empty row',
+  importTitle: { one: '{amount} row from {file}', other: '{amount} rows from {file}' },
   confirmOnce: 'Confirm once more to apply',
   cancelAll: 'Cancel all',
   confirmDiscard: 'Confirm discard',
@@ -31,6 +38,7 @@ export const pending = {
   discardTitle: 'Discard this change',
   clickAgain: 'Click again to apply',
   approveTitle: 'Approve this change',
+  approveAllToEmpty: 'Approve all to empty the table first',
   confirm: 'Confirm',
   approve: 'Approve',
   runsOutside: 'Runs outside a transaction, after the other changes.',
@@ -57,5 +65,6 @@ export const pending = {
     alter: 'alter',
     replace: 'replace',
     recreate: 'recreate',
+    import: 'import',
   },
 } as const;

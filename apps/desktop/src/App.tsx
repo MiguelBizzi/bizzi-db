@@ -24,6 +24,8 @@ import { PlatformOverviewTab } from "./components/PlatformView/PlatformOverview"
 import { DatabaseMetrics } from "./components/MetricsView/DatabaseMetrics";
 import { CommandPalette } from "./components/CommandPalette";
 import { ActivityLogDrawer } from "./components/ActivityLog/ActivityLogDrawer";
+import { ImportDialog } from "./components/Import/ImportDialog";
+import { ImportDropOverlay } from "./components/Import/ImportDropOverlay";
 import { PendingChangesDrawer } from "./components/PendingChanges/PendingChangesDrawer";
 import { ConnectionModal } from "./components/Modals/ConnectionModal";
 import { SettingsPage } from "./components/Settings/SettingsPage";
@@ -63,6 +65,8 @@ import {
 import { ConnectionPicker } from "./components/ConnectionPicker";
 import { Toaster } from "./components/ui/Toaster";
 import {
+  type DatabaseDialect,
+  type PendingImport,
   DatabaseSchema,
   RoutineDefinition,
   CollectionSchema,
@@ -82,7 +86,7 @@ import {
 } from "./types";
 import { ResizeHandles } from "./components/ResizeHandles";
 import { DEFAULT_APP_SETTINGS, DEFAULT_PREVIEW_LIMIT } from "@db/shared";
-import type { Namespace } from "@db/shared";
+import type { ImportFileInfo, Namespace } from "@db/shared";
 import {
   connectionsConnect,
   connectionsDelete,
@@ -99,6 +103,8 @@ import {
   foldersList,
   foldersSave,
   historyList,
+  importPickFile,
+  importRelease,
   queryExecute,
   queryPage,
   sqlStatementRanges,
@@ -217,6 +223,28 @@ import {
   type TablePendingBundle,
 } from "./lib/pendingChanges";
 import {
+  IMPORT_ECHO_LIMIT,
+  committedBeforeFailure,
+  committedNote,
+  emptyDiscardsImport,
+  unconfirmedImportNote,
+  echoLimitFor,
+  importStager,
+  rowStatementCount,
+  type CommittedChanges,
+} from "./lib/pendingImport";
+import {
+  importedCounts,
+  withImportedCounts,
+  type ImportedCounts,
+} from "./lib/import/importedCounts";
+import { createFilePicker } from "./lib/import/importSession";
+import {
+  importBlockedReason,
+  importTargetId,
+  type ImportTarget,
+} from "./lib/import/importTarget";
+import {
   dropConnectionsPending,
   hasAnyPending,
   pendingForConnection,
@@ -315,7 +343,8 @@ import {
   withOpenedAddress,
 } from "./lib/connectionTarget";
 import { connectionCheck, createRunQuestions, mayRun } from "./lib/destructiveWarning";
-import { activeFilters } from "./lib/tableFilters";
+import { activeFilters, filtersKey } from "./lib/tableFilters";
+import type { LoadedPage } from "./lib/tablePaging";
 import { deriveCommandContext } from "./lib/commands/appContext";
 import {
   designerSchemas,
@@ -357,9 +386,11 @@ import {
 } from "./lib/appUpdate";
 import { UpdateBanner } from "./components/UpdateBanner";
 import { AnimatePresence, MotionConfig } from "motion/react";
+import { OverlayPresence } from "./components/ui/OverlayPresence";
 import { useMotionPreference } from "./lib/motionPreference";
 
 const ROOT_PANE_ID = "pane_root";
+const pickImportFile = createFilePicker({ pick: importPickFile, release: importRelease });
 // Lets the workspace paint before the drawer slides in after an update.
 const WHATS_NEW_DELAY_MS = 700;
 
@@ -451,6 +482,12 @@ export default function App() {
   const [pendingConfirm, setPendingConfirm] = useState<PendingConfirm | null>(
     null,
   );
+  const [importRequest, setImportRequest] = useState<{
+    connectionId: string;
+    dialect: DatabaseDialect;
+    target: ImportTarget;
+    file: ImportFileInfo;
+  } | null>(null);
   const [isConnectionModalOpen, setIsConnectionModalOpen] = useState(false);
   const [switcherRequest, setSwitcherRequest] = useState(0);
   const [settingsSection, setSettingsSection] =
@@ -570,6 +607,9 @@ export default function App() {
       }
     >
   >({});
+  /** The page each entry of `tableRows` came from; `tableFetchRef` already names the next one while it loads. */
+  const loadedPagesRef = useRef<Record<string, LoadedPage>>({});
+  const tableRevisionRef = useRef<Record<string, number>>({});
   const tableLoadInflight = useRef<Record<string, number>>({});
   /** Latest load per table, so a slow earlier response can't overwrite a newer one. */
   const tableLoadSeq = useRef<Record<string, number>>({});
@@ -631,6 +671,7 @@ export default function App() {
   const activeTab = tabs.find((t) => t.id === activeTabId) || tabs[0];
 
   const forgetTableRows = useCallback((tableIds: string[]) => {
+    for (const tableId of tableIds) delete loadedPagesRef.current[tableId];
     setTableRows((prev) => withoutTables(prev, tableIds));
     setTableMatches((prev) => withoutTables(prev, tableIds));
   }, []);
@@ -650,6 +691,12 @@ export default function App() {
       setTableFailures((prev) => withoutTables(prev, [table.id]));
       const fail = (message: string) => {
         toast(message, "error");
+        // The rows on screen stay, so the next refresh must load their page and not the failed one.
+        const shown = loadedPagesRef.current[table.id];
+        if (shown && filtersKey(activeFilters(shown.filters)) === filtersKey(applied)) {
+          const { limit, offset, filters } = shown;
+          tableFetchRef.current[table.id] = { limit, offset, filters, connectionId };
+        }
         setTableFailures((prev) => ({
           ...prev,
           [table.id]: { connectionId, message },
@@ -688,10 +735,15 @@ export default function App() {
           fail(res.error);
           return;
         }
-        setTableRows((prev) => ({
-          ...prev,
-          [table.id]: (res.rows || []) as Record<string, unknown>[],
-        }));
+        const loaded = (res.rows || []) as Record<string, unknown>[];
+        loadedPagesRef.current[table.id] = {
+          limit,
+          offset,
+          filters,
+          rowCount: loaded.length,
+          revision: tableRevisionRef.current[table.id] ?? 0,
+        };
+        setTableRows((prev) => ({ ...prev, [table.id]: loaded }));
         setTableMatches((prev) => ({
           ...prev,
           [table.id]:
@@ -713,6 +765,8 @@ export default function App() {
 
   const refreshTableRows = useCallback(
     async (table: TableSchema) => {
+      tableRevisionRef.current[table.id] =
+        (tableRevisionRef.current[table.id] ?? 0) + 1;
       const params = tableFetchRef.current[table.id] || {
         limit: DEFAULT_PREVIEW_LIMIT,
         offset: 0,
@@ -1090,6 +1144,7 @@ export default function App() {
   useEffect(() => {
     // An open confirmation names an object on the connection being left.
     setIsPendingChangesOpen(false);
+    setImportRequest(null);
     setTableActionConfirm(null);
     setCollectionActionConfirm(null);
     setRoutineToDrop(null);
@@ -1881,6 +1936,47 @@ export default function App() {
     setIsPendingChangesOpen(true);
   };
 
+  /** Without `file` the user picks one first; with it, the import owns the file from here on. */
+  const openImport = async (target: ImportTarget, file?: ImportFileInfo) => {
+    const release = () => {
+      if (file) importRelease(file.id).catch(() => undefined);
+    };
+    if (!currentDatabase) {
+      release();
+      return;
+    }
+    const { id, dialect } = currentDatabase;
+    const blocked = importBlockedReason(target, getPending(importTargetId(target)), t);
+    if (blocked) {
+      release();
+      toast.error(blocked);
+      return;
+    }
+    const hold = sessions.hold(id);
+    const isTargetOpen = () => currentDbIdRef.current === id && !hold.moved();
+    try {
+      const opened = file ?? (await pickImportFile(t("import.pickTitle"), isTargetOpen));
+      if (opened) setImportRequest({ connectionId: id, dialect, target, file: opened });
+    } catch (error) {
+      toast.error(invokeErrorMessage(error, t("import.pickFailed"), t));
+    }
+  };
+
+  const stageImportedRows = (connectionId: string, target: ImportTarget, item: PendingImport) => {
+    const targetId = importTargetId(target);
+    const pending = pendingForConnection(stagedRef.current.pendingByConnection, connectionId);
+    const blocked = importBlockedReason(target, pending[targetId], t);
+    if (blocked) {
+      toast.error(blocked);
+      return false;
+    }
+    const stage = importStager(targetId, item);
+    setPendingByConnection((prev) => updateConnectionPending(prev, connectionId, stage));
+    setImportRequest(null);
+    openPendingChanges();
+    return true;
+  };
+
   /** Commit / Discard from the menu: the drawer opens with that confirmation armed. */
   const openPendingChangesToConfirm = (commandId: string) => {
     if (pendingCount === 0) return;
@@ -1966,6 +2062,17 @@ export default function App() {
     if (!hold.moved()) staleTablesRef.current.mark(hold.connectionId, tableIds);
   };
 
+  const addImportedCounts = (counts: ImportedCounts) => {
+    if (!currentDatabase || Object.keys(counts).length === 0) return;
+    setDatabases((prev) =>
+      prev.map((db) =>
+        db.id === currentDatabase.id
+          ? withImportedCounts(db, currentDatabase, counts)
+          : db,
+      ),
+    );
+  };
+
   const applyDocumentChanges = async (
     hold: SessionHold,
     report: ApplyReport,
@@ -1981,7 +2088,8 @@ export default function App() {
       stage: (tableId, update) => {
         if (!hold.moved()) stagePending(tableId, update);
       },
-      settle: async ({ touched, dropped }) => {
+      settle: async ({ touched, dropped, counts }) => {
+        addImportedCounts(counts);
         if (dropped.length > 0 && !hold.moved()) {
           const droppedIds = new Set(dropped.map((collection) => collection.id));
           setPendingByTable((prev) => withoutDroppedCollections(prev, droppedIds));
@@ -2011,7 +2119,7 @@ export default function App() {
     }, t);
     if (result.failure) report.failed(result.failure);
     if (!isStillOpen(hold)) return result;
-    const status = documentApplyStatus(result.applied, only, t);
+    const status = documentApplyStatus(result, only, t);
     if (status) setPendingStatus(status);
     return result;
   };
@@ -2066,16 +2174,29 @@ export default function App() {
     setApplyingChangeKey(changeKey(ref));
     setPendingError(null);
     try {
-      const res = await queryExecute({ connectionId: currentDatabase.id, sql });
+      const res = await queryExecute({
+        connectionId: currentDatabase.id,
+        sql,
+        echoLimit: ref.kind === "import" ? IMPORT_ECHO_LIMIT : undefined,
+      });
       const error = firstExecutionError(res.results);
       if (error) {
-        report.failed(error);
+        report.failed(
+          error,
+          ref.kind === "import" ? unconfirmedImportNote(res.results, t) : undefined,
+        );
         return;
       }
       counts.applied = 1;
       if (!hold.moved()) {
         const sent = { [ref.tableId]: changePart(getPending(ref.tableId), ref) };
         setPendingByTable((prev) => withoutApplied(prev, sent));
+      }
+      if (ref.kind === "import") {
+        const imports = bundle.imports.filter(({ id }) => id === ref.importId);
+        addImportedCounts(
+          importedCounts([{ ...bundle, imports }], { emptied: [], applied: [ref.tableId] }),
+        );
       }
       reloadOverview();
       if (!isStillOpen(hold)) {
@@ -2160,10 +2281,7 @@ export default function App() {
             return;
           }
           setPendingStatus(
-            t("lib.document.applied.many", {
-              count: counts.applied,
-              changes: String(counts.applied),
-            }),
+            documentApplyStatus({ ...rows, applied: counts.applied }, null, t),
           );
         }
       } catch (e: unknown) {
@@ -2197,13 +2315,15 @@ export default function App() {
     const hasTransaction = Boolean(rowSql.trim()) || transactional.length > 0;
     const applied: StagedSchemaChange[] = [];
     let rowsApplied = false;
+    let importCounts: ImportedCounts = {};
     let results: QueryExecutionResult[] = [];
-    const execute = (sql: string) =>
+    const execute = (sql: string, echoLimit?: number) =>
       report.attempt(
         async () => {
           const res = await queryExecute({
             connectionId: currentDatabase.id,
             sql,
+            echoLimit,
           });
           results = res.results;
           return firstExecutionError(res.results) ?? null;
@@ -2220,26 +2340,63 @@ export default function App() {
       report.interrupted(counts);
       await refreshHistory();
     };
+    const showCommitted = async (
+      { emptied, applied, dropped }: CommittedChanges,
+      sent: Record<string, PendingModifications>,
+    ) => {
+      const changed = new Set([...emptied, ...Object.keys(sent)]);
+      if (changed.size === 0) return;
+      if (!hold.moved()) setPendingByTable((prev) => withoutApplied(prev, sent));
+      const counts = importedCounts(bundles, { emptied, applied });
+      addImportedCounts(counts);
+      try {
+        if (dropped.length > 0 && isStillOpen(hold)) {
+          const schema = await loadSchema(currentDatabase.id);
+          addImportedCounts(counts);
+          if (isStillOpen(hold)) applySchemaEffects([], schema, dropped);
+        }
+        if (isStillOpen(hold)) {
+          await Promise.all(
+            bundles
+              .filter((bundle) => bundle.table && changed.has(bundle.tableId) && bundle.tableAction !== "drop")
+              .map((bundle) => refreshTableRows(bundle.table as TableSchema)),
+          );
+          bumpDataRevisions([...changed]);
+        }
+        await refreshHistory();
+      } catch {
+        // The drawer already shows why the apply failed; an error from reloading must not replace it.
+      }
+      if (!isStillOpen(hold)) markStale(hold, [...changed]);
+    };
     let rowResults: QueryExecutionResult[] = [];
     setApplyingAllChanges(true);
     setPendingError(null);
     try {
       let next = 0;
       if (hasTransaction) {
-        const error = await execute(scripts[next++]);
+        const error = await execute(scripts[next++], echoLimitFor(bundles));
         if (error) {
-          report.failed(error);
+          const committed = committedBeforeFailure(bundles, results, currentDatabase.dialect);
+          report.failed(error, committedNote(committed, bundles, t));
+          const sent = Object.fromEntries(
+            Object.entries(pendingByTable).filter(([id]) => committed.applied.includes(id)),
+          );
           if (!hold.canSend())
-            report.interrupted({ applied: 0, unsent: separate.length });
+            report.interrupted({ applied: countPendingChanges(sent), unsent: separate.length });
+          await showCommitted(committed, sent);
           return;
         }
         rowsApplied = true;
         rowResults = rowStatementResults(
           results,
-          countPendingChanges(pendingByTable),
+          rowStatementCount(bundles, currentDatabase.dialect),
         );
         counts.applied = countPendingChanges(pendingByTable) + transactional.length;
         reloadOverview();
+        const tableIds = bundles.map((bundle) => bundle.tableId);
+        importCounts = importedCounts(bundles, { emptied: tableIds, applied: tableIds });
+        addImportedCounts(importCounts);
         applied.push(...transactional);
         if (!hold.moved())
           setPendingByTable((prev) => withoutApplied(prev, pendingByTable));
@@ -2275,6 +2432,7 @@ export default function App() {
         : [];
       if (droppedIds.length > 0 || applied.length > 0) {
         const schema = await loadSchema(currentDatabase.id);
+        addImportedCounts(importCounts);
         if (!isStillOpen(hold)) {
           await leave();
           return;
@@ -2534,6 +2692,7 @@ export default function App() {
       ) +
       stagedRef.current.schemaQueue.filter((change) => change.connectionId === id).length;
     dropStagedChanges([id]);
+    setImportRequest(null);
     staleTablesRef.current.take(id);
     const loaded = tablesLoadedFrom(tableFetchRef.current, id);
     for (const tableId of loaded) {
@@ -2599,7 +2758,10 @@ export default function App() {
             if (stale.includes(table.id)) void refreshTableRows(table);
         } else {
           // Their tabs are not on screen yet, and load what is missing when they are.
-          for (const tableId of stale) delete tableFetchRef.current[tableId];
+          for (const tableId of stale) {
+            delete tableFetchRef.current[tableId];
+            delete loadedPagesRef.current[tableId];
+          }
         }
         if (stale.length > 0) bumpDataRevisions(stale);
         if (currentDbId && currentDbId !== id)
@@ -2961,6 +3123,12 @@ export default function App() {
             onInsertRequestHandled={clearInsertDocumentRequest}
             pendingModifications={getPending(collection.id)}
             onStagePending={(update) => stagePending(collection.id, update)}
+            onImport={() => void openImport({ kind: "collection", collection })}
+            importBlockedReason={importBlockedReason(
+              { kind: "collection", collection },
+              getPending(collection.id),
+              t,
+            )}
             dataRevision={dataRevisions[collection.id] ?? 0}
           />
         );
@@ -3008,6 +3176,9 @@ export default function App() {
                   }
                 : undefined
             }
+            loadedPage={
+              cachedPage ? loadedPagesRef.current[table.id] : undefined
+            }
             matchCount={tableMatches[table.id]}
             isLoading={isLoading}
             body={
@@ -3051,6 +3222,8 @@ export default function App() {
               handleUpdateCell(table.id, pk, col, oldV, newV)
             }
             onInsertRow={(sql) => insertTableRow(table, sql)}
+            onImport={() => void openImport({ kind: "table", table })}
+            importBlockedReason={importBlockedReason({ kind: "table", table }, pending, t)}
             onDeleteSelectedRows={(pks) =>
               handleDeleteRows(table, pks, tableRows[table.id] || [])
             }
@@ -3433,12 +3606,16 @@ export default function App() {
     tabs.find((tab) => tab.id === activeTabId)?.tableId,
   );
   const hasPolicyTarget = Boolean(policyTable);
+  const activeTable = findTable(activeTab?.tableId);
+  const activeCollection = findCollection(activeTab?.tableId);
+  const tableReadOnly = Boolean(activeTable?.isView || activeTable?.rowsReadOnly);
   const isOverlayOpen =
     isCommandPaletteOpen ||
     isShortcutsOpen ||
     whatsNew.isOpen ||
     isConnectionModalOpen ||
     isPendingChangesOpen ||
+    importRequest !== null ||
     isActivityLogOpen ||
     Boolean(tableActionConfirm) ||
     Boolean(routineToDrop) ||
@@ -3454,6 +3631,7 @@ export default function App() {
         paneTabCount,
         closedTabCount: closedTabs.length,
         structureLocked,
+        tableReadOnly,
         policyTarget: hasPolicyTarget,
         platformOverview: platformOverviewAvailable,
         dashboardLink: Boolean(dashboardRef),
@@ -3476,6 +3654,7 @@ export default function App() {
       isSettingsOpen,
       currentDatabase?.dialect,
       structureLocked,
+      tableReadOnly,
       hasPolicyTarget,
       platformOverviewAvailable,
       dashboardRef,
@@ -3483,6 +3662,12 @@ export default function App() {
   );
 
   const pendingChangesAvailable = isCommandAvailable("query.review", commandContext);
+  const importAvailable = isCommandAvailable("file.import", commandContext);
+
+  const importIntoActiveTab = () => {
+    if (activeCollection) void openImport({ kind: "collection", collection: activeCollection });
+    else if (activeTable) void openImport({ kind: "table", table: activeTable });
+  };
 
   const openNewTableDesigner = () => {
     if (!currentDatabase) return;
@@ -3654,6 +3839,7 @@ export default function App() {
         if (policyTable) handleNewPolicy(policyTable);
       },
       "file.newBucket": openNewBucket,
+      "file.import": importIntoActiveTab,
       "file.closeWindow": () => getCurrentWindow().close(),
       "app.quit": () => getCurrentWindow().close(),
       "file.closeTab": () => handleCloseTab(activePaneId, activeTabId),
@@ -3818,6 +4004,7 @@ export default function App() {
                         }
                         onOpenSchemaDesigner={handleEditTableOrView}
                         onNewIndex={handleNewIndex}
+                        onImportTable={(table) => void openImport({ kind: "table", table })}
                         onOpenRoutine={handleOpenRoutine}
                         onNewRoutine={openNewRoutineDesigner}
                         onNewView={openNewViewDesigner}
@@ -3837,6 +4024,8 @@ export default function App() {
                           onEdit: handleSelectCollectionStructure,
                           onInsertDocument: handleInsertDocumentInCollection,
                           onNewIndex: handleNewCollectionIndex,
+                          onImport: (collection) =>
+                            void openImport({ kind: "collection", collection }),
                           onEmpty: (collection) =>
                             setCollectionActionConfirm({
                               collection,
@@ -3995,6 +4184,14 @@ export default function App() {
           onNewRoutine={relationalConnection ? openNewRoutineDesigner : undefined}
           onNewView={relationalConnection ? openNewViewDesigner : undefined}
           onNewBucket={platformOverviewAvailable ? openNewBucket : undefined}
+          onImport={
+            importAvailable
+              ? {
+                  target: activeCollection ? "importCollection" : "importTable",
+                  run: importIntoActiveTab,
+                }
+              : undefined
+          }
           onToggleSidebar={
             currentDatabase
               ? () => {
@@ -4028,6 +4225,13 @@ export default function App() {
         <CollectionActionModal
           collection={collectionActionConfirm?.collection ?? null}
           action={collectionActionConfirm?.action ?? "drop"}
+          discardsImport={
+            collectionActionConfirm !== null &&
+            emptyDiscardsImport(
+              getPending(collectionActionConfirm.collection.id),
+              collectionActionConfirm.action,
+            )
+          }
           onClose={() => setCollectionActionConfirm(null)}
           onConfirm={handleConfirmCollectionAction}
         />
@@ -4036,9 +4240,54 @@ export default function App() {
           table={tableActionConfirm?.table ?? null}
           dialect={currentDatabase?.dialect}
           action={tableActionConfirm?.action ?? null}
+          discardsImport={
+            tableActionConfirm !== null &&
+            emptyDiscardsImport(
+              getPending(tableActionConfirm.table.id),
+              tableActionConfirm.action,
+            )
+          }
           onClose={() => setTableActionConfirm(null)}
           onConfirm={handleConfirmTableAction}
         />
+
+        <ImportDropOverlay
+          findTarget={(id) => {
+            const collection = findCollection(id);
+            if (collection) return { kind: "collection", collection };
+            const table = findTable(id);
+            return table ? { kind: "table", table } : null;
+          }}
+          blockedReason={(target) =>
+            importBlockedReason(target, getPending(importTargetId(target)), t)
+          }
+          open={(target, file) => void openImport(target, file)}
+          modalOpen={isOverlayOpen}
+          connectionId={currentDbId}
+          layout={layout}
+        />
+
+        <OverlayPresence isOpen={importRequest !== null}>
+          {importRequest && (
+            <ImportDialog
+              key={importRequest.file.id}
+              connectionId={importRequest.connectionId}
+              dialect={importRequest.dialect}
+              environment={environmentOf(importRequest.connectionId)}
+              target={importRequest.target}
+              file={importRequest.file}
+              blocked={importBlockedReason(
+                importRequest.target,
+                getPending(importTargetId(importRequest.target)),
+                t,
+              )}
+              onStage={(item) =>
+                stageImportedRows(importRequest.connectionId, importRequest.target, item)
+              }
+              onClose={() => setImportRequest(null)}
+            />
+          )}
+        </OverlayPresence>
 
         <DestructiveWarningModal
           warning={runWarning}

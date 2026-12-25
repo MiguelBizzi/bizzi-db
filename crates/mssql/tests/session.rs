@@ -1,6 +1,6 @@
 use db_core::conformance::{assert_session, ConformanceSeed};
-use db_core::{Adapter, ConnectConfig, DatabaseDialect, Session, SslMode};
-use db_mssql::MssqlAdapter;
+use db_core::{Adapter, ConnectConfig, DatabaseDialect, Session, SqlDialect, SslMode};
+use db_mssql::{MssqlAdapter, TSqlSql};
 
 async fn schema_lock() -> tokio::sync::MutexGuard<'static, ()> {
     static LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
@@ -437,4 +437,169 @@ async fn a_later_result_set_keeps_its_own_columns() {
         serde_json::to_value(&results[0].rows).expect("serialize"),
         serde_json::json!([{ "a": 1 }, { "#1": 2, "#2": 3 }])
     );
+}
+
+#[tokio::test]
+#[ignore = "requires local SQL Server (bun run db:up)"]
+async fn import_script_round_trips() {
+    let _guard = schema_lock().await;
+    let session = connect(None).await;
+    let scripts: serde_json::Value = serde_json::from_str(include_str!(
+        "../../core/tests/fixtures/import_scripts.json"
+    ))
+    .expect("import_scripts.json");
+    let script = |key: &str| {
+        scripts["SQLServer"][key]
+            .as_str()
+            .expect("a script")
+            .to_string()
+    };
+    let drop_table = "DROP TABLE IF EXISTS dbo.import_check";
+    let columns = [
+        "CONVERT(nvarchar(max), [id])",
+        "CONVERT(nvarchar(max), [big])",
+        "CONVERT(nvarchar(max), [amount])",
+        "CONVERT(nvarchar(max), [ratio])",
+        "CONVERT(nvarchar(max), [flag])",
+        "CONVERT(nvarchar(max), [at], 121)",
+        "CONVERT(nvarchar(max), [name])",
+        "CONVERT(nvarchar(max), [code])",
+        "CONVERT(nvarchar(max), [doc])",
+        "CONVERT(nvarchar(max), [data], 1)",
+        "CONVERT(nvarchar(max), [it's \"odd\" name])",
+        "CONVERT(nvarchar(max), [made])",
+        "CONVERT(nvarchar(max), [empty_day])",
+        "CONVERT(nvarchar(max), [born], 121)",
+        "CONVERT(nvarchar(max), [price], 2)",
+        "CONVERT(nvarchar(max), [most], 2)",
+        "CONVERT(nvarchar(max), [guid])",
+    ];
+    let select = format!(
+        "SELECT {} FROM dbo.import_check ORDER BY [id]",
+        columns
+            .iter()
+            .enumerate()
+            .map(|(i, column)| format!("N'<' + {column} + N'>' AS c{i}"))
+            .collect::<Vec<_>>()
+            .join(", ")
+    );
+    // Under `dmy` SQL Server swaps the day and month of a `datetime` literal that is not ISO 8601.
+    for setting in ["", "SET DATEFORMAT dmy;\n"] {
+        let mut results = Vec::new();
+        for sql in [
+            drop_table.to_string(),
+            script("create"),
+            format!("{setting}{}", script("insert")),
+            select.clone(),
+        ] {
+            results.extend(session.execute(&sql, None).await.expect("execute"));
+        }
+        session.execute(drop_table, None).await.expect("drop");
+
+        for result in &results {
+            assert!(
+                result.error.is_none(),
+                "{}: {:?}",
+                result.query,
+                result.error
+            );
+        }
+        let rows: Vec<Vec<Option<String>>> = results
+            .last()
+            .and_then(|result| result.rows.as_ref())
+            .expect("rows")
+            .iter()
+            .map(|row| {
+                (0..columns.len())
+                    .map(|i| row[format!("c{i}")].as_str().map(str::to_string))
+                    .collect()
+            })
+            .collect();
+        let expected: [&[Option<&str>]; 2] = [
+            &[
+                Some(r#"<10>"#),
+                Some(r#"<9007199254740993>"#),
+                Some(r#"<12345678901234567.8901>"#),
+                Some(r#"<0.001500>"#),
+                Some(r#"<1>"#),
+                Some(r#"<2026-03-04 05:06:07.123>"#),
+                Some("<O'Brien\\ said; \\\nGO\nnext \\\r\ncr \\\rtwo \\\\\rrun \\\r\r\nbare\\\r mid \\\r\r\nlast\\\r\n>"),
+                Some(r#"<\x41>"#),
+                Some(r#"<{"a": "O'Brien\\", "n": 9007199254740993}>"#),
+                Some(r#"<0xDEADBEEF>"#),
+                Some(r#"<quoted>"#),
+                Some(r#"<auto>"#),
+                None,
+                Some(r#"<2026-03-04 00:00:00.000>"#),
+                Some(r#"<-1234.5000>"#),
+                Some(r#"<922337203685477.5807>"#),
+                None,
+            ],
+            &[
+                Some(r#"<11>"#),
+                None,
+                None,
+                None,
+                None,
+                None,
+                Some(r#"<GO>"#),
+                None,
+                None,
+                None,
+                None,
+                Some(r#"<auto>"#),
+                None,
+                None,
+                None,
+                None,
+                None,
+            ],
+        ];
+        assert_eq!(rows.len(), expected.len());
+        for (row, expected) in rows.iter().zip(expected) {
+            for ((column, got), want) in columns.iter().zip(row).zip(expected) {
+                assert_eq!(got.as_deref(), *want, "{column} {setting}");
+            }
+        }
+    }
+}
+
+#[tokio::test]
+#[ignore = "requires local SQL Server (bun run db:up)"]
+async fn quoted_literals_keep_every_backslash_and_line_break() {
+    let session = connect(None).await;
+    let mut values = vec![String::new()];
+    let mut longest = values.clone();
+    for _ in 0..5 {
+        longest = longest
+            .iter()
+            .flat_map(|value| ["\\", "\r", "\n", "a"].map(|next| format!("{value}{next}")))
+            .collect();
+        values.extend(longest.clone());
+    }
+    for batch in values.chunks(200) {
+        let columns: Vec<String> = batch
+            .iter()
+            .enumerate()
+            .map(|(i, value)| {
+                let literal = TSqlSql.quote_literal(value);
+                format!("CONVERT(varchar(max), CONVERT(varbinary(max), {literal}), 2) AS c{i}")
+            })
+            .collect();
+        let results = session
+            .execute(&format!("SELECT {}", columns.join(", ")), None)
+            .await
+            .expect("select");
+        assert!(results[0].error.is_none(), "{:?}", results[0].error);
+        let row = &results[0].rows.as_ref().expect("rows")[0];
+        for (i, value) in batch.iter().enumerate() {
+            let utf16: String = value
+                .encode_utf16()
+                .flat_map(u16::to_le_bytes)
+                .map(|byte| format!("{byte:02X}"))
+                .collect();
+            let stored = &row[format!("c{i}")];
+            assert_eq!(stored.to_string().trim_matches('"'), utf16, "{value:?}");
+        }
+    }
 }

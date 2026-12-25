@@ -9,7 +9,7 @@ use db_mongo::values::format_editable;
 use db_mongo::{client_options, query_error, MongoAdapter};
 use futures_util::TryStreamExt;
 use mongodb::bson::oid::ObjectId;
-use mongodb::bson::{doc, Document};
+use mongodb::bson::{doc, DateTime, Decimal128, Document};
 use mongodb::Client;
 
 fn config(user: &str, password: &str, database: &str) -> ConnectConfig {
@@ -1394,6 +1394,183 @@ async fn apply_delete_all_and_drop() {
         .collections
         .iter()
         .any(|c| c.database == SCRATCH_DB && c.name == "apply_delete"));
+}
+
+fn insert_many(documents: &[&str], first_id: Option<&str>) -> DocumentOp {
+    DocumentOp::InsertMany {
+        documents: documents.iter().map(|text| text.to_string()).collect(),
+        first_id: first_id.map(str::to_string),
+    }
+}
+
+async fn scratch_documents(collection: &str) -> Vec<Document> {
+    raw_client()
+        .database(SCRATCH_DB)
+        .collection::<Document>(collection)
+        .find(doc! {})
+        .await
+        .unwrap()
+        .try_collect()
+        .await
+        .unwrap()
+}
+
+#[tokio::test]
+#[ignore = "requires local MongoDB (docker compose up -d --wait mongo)"]
+async fn insert_many_keeps_order_and_types() {
+    let _scratch = SCRATCH.read().await;
+    let session = connect(&root("")).await;
+    let target = ns(SCRATCH_DB, "insert_many_types");
+    drop_scratch(&target.collection).await;
+    let results = session
+        .apply(
+            &target,
+            &[insert_many(
+                &[
+                    r#"{"_id": {"$oid": "65a000000000000000000001"}, "at": {"$date": "2026-01-31T10:00:00.000Z"}, "price": {"$numberDecimal": "10.50"}}"#,
+                    r#"{"_id": "b", "n": 9007199254740993}"#,
+                    r#"{"_id": "a"}"#,
+                ],
+                None,
+            )],
+        )
+        .await
+        .expect("apply");
+    assert!(results[0].ok, "{:?}", results[0].error);
+    assert_eq!(results[0].affected, Some(3));
+    let stored = scratch_documents(&target.collection).await;
+    let id = ObjectId::parse_str(ADA).unwrap();
+    assert_eq!(
+        stored,
+        [
+            doc! {
+                "_id": id,
+                "at": DateTime::parse_rfc3339_str("2026-01-31T10:00:00.000Z").unwrap(),
+                "price": "10.50".parse::<Decimal128>().unwrap(),
+            },
+            doc! { "_id": "b", "n": 9_007_199_254_740_993_i64 },
+            doc! { "_id": "a" },
+        ]
+    );
+    drop_scratch(&target.collection).await;
+}
+
+#[tokio::test]
+#[ignore = "requires local MongoDB (docker compose up -d --wait mongo)"]
+async fn insert_many_reports_what_was_inserted() {
+    let _scratch = SCRATCH.read().await;
+    let session = connect(&root("")).await;
+    let target = ns(SCRATCH_DB, "insert_many_partial");
+    drop_scratch(&target.collection).await;
+    let results = session
+        .apply(
+            &target,
+            &[
+                insert_many(
+                    &[
+                        r#"{"_id": 1}"#,
+                        r#"{"_id": 2}"#,
+                        r#"{"_id": 3}"#,
+                        r#"{"_id": 1}"#,
+                        r#"{"_id": 5}"#,
+                    ],
+                    None,
+                ),
+                insert_many(&[r#"{"_id": 6}"#], None),
+            ],
+        )
+        .await
+        .expect("apply");
+    assert_eq!(results.len(), 1, "the second op is not attempted");
+    assert!(!results[0].ok);
+    assert_eq!(results[0].affected, Some(3));
+    assert!(results[0].error.as_deref().unwrap().contains("E11000"));
+    assert_eq!(scratch_documents(&target.collection).await.len(), 3);
+    drop_scratch(&target.collection).await;
+}
+
+/// The driver splits an insert over 48 MB into several commands, and the server counts from zero in each.
+#[tokio::test]
+#[ignore = "requires local MongoDB (docker compose up -d --wait mongo)"]
+async fn insert_many_counts_across_driver_batches() {
+    let _scratch = SCRATCH.read().await;
+    let session = connect(&root("")).await;
+    let target = ns(SCRATCH_DB, "insert_many_batches");
+    drop_scratch(&target.collection).await;
+    let filler = "x".repeat(12_000_000);
+    let documents: Vec<String> = [1, 2, 3, 4, 5, 1]
+        .iter()
+        .map(|id| format!(r#"{{"_id": {id}, "filler": "{filler}"}}"#))
+        .collect();
+    let results = session
+        .apply(
+            &target,
+            &[DocumentOp::InsertMany {
+                documents,
+                first_id: None,
+            }],
+        )
+        .await
+        .expect("apply");
+    assert!(!results[0].ok);
+    assert_eq!(results[0].affected, Some(5));
+    let stored = raw_client()
+        .database(SCRATCH_DB)
+        .collection::<Document>(&target.collection)
+        .count_documents(doc! {})
+        .await
+        .unwrap();
+    assert_eq!(stored, 5);
+    drop_scratch(&target.collection).await;
+}
+
+#[tokio::test]
+#[ignore = "requires local MongoDB (docker compose up -d --wait mongo)"]
+async fn insert_many_with_bad_text_inserts_nothing() {
+    let _scratch = SCRATCH.read().await;
+    let session = connect(&root("")).await;
+    let target = ns(SCRATCH_DB, "insert_many_bad_text");
+    drop_scratch(&target.collection).await;
+    let results = session
+        .apply(
+            &target,
+            &[insert_many(&[r#"{"_id": 1}"#, r#"{"_id": "#], None)],
+        )
+        .await
+        .expect("apply");
+    assert!(!results[0].ok);
+    assert_eq!(results[0].affected, Some(0));
+    assert!(scratch_documents(&target.collection).await.is_empty());
+}
+
+#[tokio::test]
+#[ignore = "requires local MongoDB (docker compose up -d --wait mongo)"]
+async fn insert_many_sent_twice_duplicates_nothing() {
+    let _scratch = SCRATCH.read().await;
+    let session = connect(&root("")).await;
+    let target = ns(SCRATCH_DB, "insert_many_twice");
+    drop_scratch(&target.collection).await;
+    let op = insert_many(
+        &[r#"{"a": 1}"#, r#"{"_id": "own", "a": 2}"#, r#"{"a": 3}"#],
+        Some("65a0000000000000000000ff"),
+    );
+    let results = session
+        .apply(&target, std::slice::from_ref(&op))
+        .await
+        .expect("apply");
+    assert!(results[0].ok, "{:?}", results[0].error);
+    let stored = scratch_documents(&target.collection).await;
+    let expected = [
+        doc! { "_id": ObjectId::parse_str("65a0000000000000000000ff").unwrap(), "a": 1 },
+        doc! { "_id": "own", "a": 2 },
+        doc! { "_id": ObjectId::parse_str("65a000000000000000000101").unwrap(), "a": 3 },
+    ];
+    assert_eq!(stored, expected);
+    let results = session.apply(&target, &[op]).await.expect("apply");
+    assert!(!results[0].ok);
+    assert_eq!(results[0].affected, Some(0));
+    assert_eq!(scratch_documents(&target.collection).await.len(), 3);
+    drop_scratch(&target.collection).await;
 }
 
 #[tokio::test]

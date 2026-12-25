@@ -75,6 +75,18 @@ describe('quoteLiteral', () => {
     expect(DIALECTS.MySQL.quoteLiteral("it's")).toBe("'it''s'");
     expect(DIALECTS.PostgreSQL.quoteLiteral("C:\\temp")).toBe("'C:\\temp'");
   });
+
+  // SQL Server drops a backslash that ends a line inside a literal, with the LF or CRLF after it.
+  test('keeps a backslash that ends a line on SQL Server', () => {
+    const quote = DIALECTS.SQLServer.quoteLiteral;
+    expect(quote('C:\\temp')).toBe("N'C:\\temp'");
+    expect(quote('a\\\nb')).toBe("N'a\\\\\n\nb'");
+    expect(quote('a\\\r\nb')).toBe("N'a\\\\\r\n\r\nb'");
+    expect(quote('a\\\rb')).toBe("N'a\\\\\rb'");
+    expect(quote('a\\\r\r\n')).toBe("N'a\\\\\r\r\n'");
+    expect(quote('a\\\\\n')).toBe("N'a\\\\\\\n\n'");
+    expect(DIALECTS.PostgreSQL.quoteLiteral('a\\\rb')).toBe("'a\\\rb'");
+  });
 });
 
 describe('object capabilities', () => {

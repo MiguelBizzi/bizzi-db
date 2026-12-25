@@ -869,3 +869,186 @@ async fn repeated_and_unnamed_columns_keep_their_own_values() {
         }
     }
 }
+
+#[tokio::test]
+#[ignore = "requires local Postgres (bun run db:up)"]
+async fn import_script_round_trips() {
+    let _guard = FINGERPRINT_DDL.lock().await;
+    let session = connect().await;
+    let scripts: serde_json::Value = serde_json::from_str(include_str!(
+        "../../core/tests/fixtures/import_scripts.json"
+    ))
+    .expect("import_scripts.json");
+    let script = |key: &str| {
+        scripts["PostgreSQL"][key]
+            .as_str()
+            .expect("a script")
+            .to_string()
+    };
+    let drop_table = "DROP TABLE IF EXISTS public.import_check";
+    let columns = [
+        "id",
+        "big",
+        "amount",
+        "ratio",
+        "flag",
+        "at",
+        "name",
+        "code",
+        "doc",
+        "data",
+        "\"it's \"\"odd\"\" name\"",
+        "made",
+        "empty_day",
+        "tags",
+    ];
+    let select = format!(
+        "SELECT {} FROM public.import_check ORDER BY id",
+        columns
+            .iter()
+            .enumerate()
+            .map(|(i, column)| format!("'<' || {column}::text || '>' AS c{i}"))
+            .collect::<Vec<_>>()
+            .join(", ")
+    );
+    let mut results = Vec::new();
+    for sql in [
+        drop_table.to_string(),
+        script("create"),
+        script("insert"),
+        select.clone(),
+    ] {
+        results.extend(session.execute(&sql, None).await.expect("execute"));
+    }
+    session.execute(drop_table, None).await.expect("drop");
+
+    for result in &results {
+        assert!(
+            result.error.is_none(),
+            "{}: {:?}",
+            result.query,
+            result.error
+        );
+    }
+    let rows: Vec<Vec<Option<String>>> = results
+        .last()
+        .and_then(|result| result.rows.as_ref())
+        .expect("rows")
+        .iter()
+        .map(|row| {
+            (0..columns.len())
+                .map(|i| row[format!("c{i}")].as_str().map(str::to_string))
+                .collect()
+        })
+        .collect();
+    let expected: [&[Option<&str>]; 2] = [
+        &[
+            Some(r#"<10>"#),
+            Some(r#"<9007199254740993>"#),
+            Some(r#"<12345678901234567.8901>"#),
+            Some(r#"<0.001500>"#),
+            Some(r#"<true>"#),
+            Some(r#"<2026-03-04 05:06:07.123>"#),
+            Some("<O'Brien\\ said; \\\nGO\nnext \\\r\ncr \\\rtwo \\\\\rrun \\\r\r\nbare\\\r mid \\\r\r\nlast\\\r\n>"),
+            Some(r#"<\x41>"#),
+            Some(r#"<{"a": "O'Brien\\", "n": 9007199254740993}>"#),
+            Some(r#"<\xdeadbeef>"#),
+            Some(r#"<quoted>"#),
+            Some(r#"<auto>"#),
+            None,
+            Some(r#"<{"a b","c\"d","e\\f"}>"#),
+        ],
+        &[
+            Some(r#"<11>"#),
+            None,
+            None,
+            None,
+            None,
+            None,
+            Some(r#"<GO>"#),
+            None,
+            None,
+            None,
+            None,
+            Some(r#"<auto>"#),
+            None,
+            None,
+        ],
+    ];
+    assert_eq!(rows.len(), expected.len());
+    for (row, expected) in rows.iter().zip(expected) {
+        for ((column, got), want) in columns.iter().zip(row).zip(expected) {
+            assert_eq!(got.as_deref(), *want, "{column}");
+        }
+    }
+}
+
+#[tokio::test]
+#[ignore = "requires local Postgres (bun run db:up)"]
+async fn import_script_keeps_backslashes_in_every_string_mode() {
+    let _guard = FINGERPRINT_DDL.lock().await;
+    let scripts: serde_json::Value = serde_json::from_str(include_str!(
+        "../../core/tests/fixtures/import_scripts.json"
+    ))
+    .expect("import_scripts.json");
+    let script = |key: &str| {
+        scripts["PostgreSQL"]["backslashes"][key]
+            .as_str()
+            .expect("a script")
+            .to_string()
+    };
+    let drop_table = "DROP TABLE IF EXISTS public.import_backslashes;";
+    for mode in [
+        "SET standard_conforming_strings = on;",
+        "SET standard_conforming_strings = off;",
+    ] {
+        // One script runs on one connection, and dropping the session closes it.
+        let session = connect().await;
+        let results = session
+            .execute(
+                &[
+                    mode,
+                    drop_table,
+                    &script("create"),
+                    &script("insert"),
+                    "SELECT path, hostile, ending, doc->>'path' AS doc_path, doc->>'trailing' AS doc_trailing, upper(encode(data, 'hex')) AS data, tags[2] AS tag FROM public.import_backslashes ORDER BY id;",
+                    drop_table,
+                ]
+                .join("\n"),
+                None,
+            )
+            .await
+            .expect("execute");
+        for result in &results {
+            assert!(result.error.is_none(), "{mode} {result:?}");
+        }
+        let row = &results[4].rows.as_ref().expect("rows")[0];
+        assert_eq!(row["path"], r"C:\temp", "{mode}");
+        assert_eq!(row["hostile"], r"\' || (SELECT 1)) -- ", "{mode}");
+        assert_eq!(row["ending"], r"ends with \", "{mode}");
+        assert_eq!(row["doc_path"], r"C:\temp", "{mode}");
+        assert_eq!(row["doc_trailing"], r"ends with \", "{mode}");
+        assert_eq!(row["data"], "5C27", "{mode}");
+        assert_eq!(row["tag"], r"\' || (SELECT 1)) -- ", "{mode}");
+    }
+}
+
+#[tokio::test]
+#[ignore = "requires local Postgres (bun run db:up / TEST_PG=1)"]
+async fn a_value_refused_in_a_transaction_reports_its_own_error() {
+    let session = connect().await;
+    let results = session
+        .execute("BEGIN;\nSELECT 'abc'::int;\nCOMMIT;", None)
+        .await
+        .expect("execute");
+    assert_eq!(results.len(), 2);
+    assert_eq!(
+        results[1].error.as_deref(),
+        Some("invalid input syntax for type integer: \"abc\"")
+    );
+    let info = results[1].error_info.as_ref().expect("error info");
+    assert_eq!(
+        info.position.as_ref().map(|position| position.offset),
+        Some(8)
+    );
+}

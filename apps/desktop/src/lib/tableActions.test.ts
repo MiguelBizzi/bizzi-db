@@ -10,6 +10,7 @@ describe('tableActionDescriptors', () => {
       'openSql',
       'edit',
       'newIndex',
+      'import',
       'copySchema',
       'separator',
       'empty',
@@ -43,6 +44,15 @@ describe('tableActionDescriptors', () => {
     expect(items.find((item) => item.id === 'open')?.disabled).toBeFalsy();
     expect(items.find((item) => item.id === 'edit')?.disabled).toBeFalsy();
     expect(items.find((item) => item.id === 'newIndex')?.disabled).toBe(true);
+  });
+
+  test('import is off for views and for tables whose rows cannot change', () => {
+    const entry = (opts: { isView?: boolean; managed?: boolean; rowsReadOnly?: boolean }) =>
+      tableActionDescriptors({ t: tEn, ...opts }).find((item) => item.id === 'import');
+    expect(entry({})).toMatchObject({ label: 'Import…', disabled: false });
+    expect(entry({ managed: true })?.disabled).toBe(false);
+    expect(entry({ isView: true })?.disabled).toBe(true);
+    expect(entry({ managed: true, rowsReadOnly: true })?.disabled).toBe(true);
   });
 
   test('omits edit when hideEdit is set', () => {

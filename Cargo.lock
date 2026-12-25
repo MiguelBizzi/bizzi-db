@@ -1096,6 +1096,7 @@ dependencies = [
  "async-trait",
  "chrono",
  "db-core",
+ "db-import",
  "db-mongo",
  "db-mssql",
  "db-mysql",
@@ -1124,6 +1125,15 @@ dependencies = [
  "tokio",
  "url",
  "uuid",
+]
+
+[[package]]
+name = "db-import"
+version = "0.1.33"
+dependencies = [
+ "encoding_rs",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]

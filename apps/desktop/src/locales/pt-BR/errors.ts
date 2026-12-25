@@ -74,6 +74,7 @@ export const errors = {
     noIdReplace: 'O documento carregado não tem _id, então não pode ser substituído.',
     idChanged: 'O _id não pode ser alterado. Insira uma cópia e exclua o original.',
     idIndexDrop: 'O índice _id não pode ser excluído.',
+    documentTooLarge: 'Este documento tem mais de 16 MB, o máximo que uma coleção pode armazenar.',
     documentChanged:
       'O documento foi alterado no servidor depois de carregado. Recarregue-o e aplique a edição novamente.',
     unrepresentable:
@@ -88,6 +89,7 @@ export const errors = {
     userSearchTooSlow:
       'Nenhum usuário tem exatamente este e-mail ou telefone, e procurá-lo dentro de outros demorou demais, então a busca foi interrompida. Digite o e-mail, telefone ou ID completo.',
     noProjectOverview: 'Este banco de dados não tem uma visão geral do projeto',
+    importFileClosed: 'O arquivo de importação não está mais aberto',
     ipv6Hint:
       'Este host pode ser acessível somente por IPv6. Se a sua rede não tiver IPv6, use a string do pooler de sessão em Connect, no painel do Supabase.',
   },

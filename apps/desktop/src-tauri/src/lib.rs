@@ -2,6 +2,7 @@ mod crash_log;
 mod documents;
 mod first_show;
 mod fonts;
+mod import;
 mod platform;
 mod ssh_tunnel;
 mod update_channel;
@@ -11,17 +12,17 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 use db_core::{
-    connect_config_from_profile, dialect_label, history_item_from_result,
-    new_connection_requires_password, overlay_schema, paradigm_of, profile_from_save_input,
-    resolve_connection_password, resolve_stored_password, schema_cache_is_fresh, ssh_secret_key,
-    ssh_tunnel_from_profile, ssh_tunnel_from_save, validate_folder_name, validate_save_input,
-    ActivityLogItem, Adapter, AppSettings, ConnectionFolder, ConnectionProfile, ConnectionStatus,
-    DatabaseDialect, DatabaseSchema, DocumentAdapter, DocumentSession, ExecuteQueryRequest,
-    Paradigm, PlatformGroup, PlatformOverview, PlatformSection, PostgresSql, QueryExecuteResponse,
-    QueryExecutionResult, QueryPageRequest, RoutineSource, RoutineSourceRequest,
-    SaveConnectionInput, SaveFolderInput, SavedQuery, SchemaSyncRequest, SchemaSyncResponse,
-    Session, SqlDialect, SqlRange, SshAuthMethod, StatementRisk, TablePreviewRequest,
-    TestConnectionResult, WorkspaceState,
+    clip_message, clip_result_echo, connect_config_from_profile, dialect_label,
+    history_item_from_result, merge_insert_runs, new_connection_requires_password, overlay_schema,
+    paradigm_of, profile_from_save_input, resolve_connection_password, resolve_stored_password,
+    schema_cache_is_fresh, ssh_secret_key, ssh_tunnel_from_profile, ssh_tunnel_from_save,
+    validate_folder_name, validate_save_input, ActivityLogItem, Adapter, AppSettings,
+    ConnectionFolder, ConnectionProfile, ConnectionStatus, DatabaseDialect, DatabaseSchema,
+    DocumentAdapter, DocumentSession, ExecuteQueryRequest, Paradigm, PlatformGroup,
+    PlatformOverview, PlatformSection, PostgresSql, QueryExecuteResponse, QueryExecutionResult,
+    QueryPageRequest, RoutineSource, RoutineSourceRequest, SaveConnectionInput, SaveFolderInput,
+    SavedQuery, SchemaSyncRequest, SchemaSyncResponse, Session, SqlDialect, SqlRange,
+    SshAuthMethod, StatementRisk, TablePreviewRequest, TestConnectionResult, WorkspaceState,
 };
 use db_mongo::MongoAdapter;
 use db_mssql::MssqlAdapter;
@@ -37,10 +38,11 @@ use db_supabase::SupabaseAdapter;
 use documents::{
     collection_create, collection_drop, collection_index_create, collection_index_drop,
     collection_set_validator, document_filter_text, document_statement_ranges,
-    document_value_parse, documents_apply, documents_delete, documents_export, documents_find,
-    documents_insert, documents_replace, documents_run, documents_sample_fields,
+    document_value_parse, documents_apply, documents_check, documents_delete, documents_export,
+    documents_find, documents_insert, documents_replace, documents_run, documents_sample_fields,
 };
 use fonts::system_fonts_list;
+use import::{import_parse, import_pick_file, import_release, import_rows, ImportStore};
 use ssh_tunnel::SshTunnel;
 use tauri::{AppHandle, Manager, State};
 use uuid::Uuid;
@@ -704,23 +706,16 @@ fn statement_risks(
     })
 }
 
-fn record_history(
-    state: &AppState,
+fn history_item(
     profile: &ConnectionProfile,
     result: &QueryExecutionResult,
-) -> Result<(), String> {
-    let item = history_item_from_result(
+) -> Result<ActivityLogItem, String> {
+    Ok(history_item_from_result(
         format!("log_{}", Uuid::new_v4()),
         profile,
         result,
         sql_dialect_for(profile.dialect)?,
-    );
-    state
-        .storage
-        .lock()
-        .map_err(map_err)?
-        .insert_history(&item)
-        .map_err(map_err)
+    ))
 }
 
 #[tauri::command]
@@ -736,13 +731,38 @@ async fn query_execute(
         .map_err(map_err)?
         .ok_or_else(|| "Connection not found".to_string())?;
     let session = session_for(&state, &input.connection_id).await?;
-    let results = session
-        .execute(&input.sql, input.page_size)
-        .await
-        .map_err(map_err)?;
+    let mut results =
+        session
+            .execute(&input.sql, input.page_size)
+            .await
+            .map_err(|err| match input.echo_limit {
+                Some(limit) => clip_message(&err.to_string(), limit),
+                None => map_err(err),
+            })?;
+    if let Some(limit) = input.echo_limit {
+        for result in &mut results {
+            clip_result_echo(result, limit);
+        }
+    }
     if input.record_history {
-        for result in &results {
-            record_history(&state, &profile, result)?;
+        let mut items = results
+            .iter()
+            .map(|result| history_item(&profile, result))
+            .collect::<Result<Vec<_>, _>>()?;
+        if input.echo_limit.is_some() {
+            items = merge_insert_runs(items);
+        }
+        for item in &items {
+            let logged = state
+                .storage
+                .lock()
+                .map_err(map_err)?
+                .insert_history(item)
+                .map_err(map_err);
+            // An import has already run: an error here would read as if it had not, and invite a second one.
+            if input.echo_limit.is_none() {
+                logged?;
+            }
         }
     }
     Ok(QueryExecuteResponse { results })
@@ -1028,6 +1048,8 @@ pub fn run() {
 
     builder
         .manage(first_show::FirstShow::default())
+        .manage(ImportStore::default())
+        .on_window_event(import::on_window_event)
         .setup(|app| {
             crash_log::install(app.handle());
             let path = db_path(app.handle())?;
@@ -1095,6 +1117,7 @@ pub fn run() {
             documents_insert,
             documents_replace,
             documents_apply,
+            documents_check,
             documents_delete,
             documents_export,
             document_statement_ranges,
@@ -1104,7 +1127,11 @@ pub fn run() {
             collection_set_validator,
             collection_drop,
             collection_index_create,
-            collection_index_drop
+            collection_index_drop,
+            import_pick_file,
+            import_parse,
+            import_rows,
+            import_release
         ])
         .build(tauri::generate_context!())
         .expect("error while building tauri application")

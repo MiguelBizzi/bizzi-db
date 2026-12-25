@@ -5,6 +5,7 @@ export type TableActionId =
   | 'openSql'
   | 'edit'
   | 'newIndex'
+  | 'import'
   | 'copySchema'
   | 'empty'
   | 'delete';
@@ -22,6 +23,7 @@ export function tableActionDescriptors(opts: {
   isView?: boolean;
   hideEdit?: boolean;
   managed?: boolean;
+  rowsReadOnly?: boolean;
 }): TableActionDescriptor[] {
   const isView = Boolean(opts.isView);
   const managed = Boolean(opts.managed);
@@ -45,6 +47,7 @@ export function tableActionDescriptors(opts: {
     );
   }
   items.push(
+    { id: 'import', label: opts.t('menu.context.import'), disabled: isView || Boolean(opts.rowsReadOnly) },
     { id: 'copySchema', label: opts.t(
         isView ? 'menu.context.table.copyViewDefinition' : 'menu.context.table.copyTableSchema'
       ) },
