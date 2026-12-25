@@ -193,6 +193,9 @@ describe('issues', () => {
   test('extra cells are an issue', async () => {
     const result = await scan([row(['1', 'x'], 7, { extraCells: true })], sql());
     expect(result.issues).toEqual([{ row: 0, line: 7, issue: 'extraCells' }]);
+    const stray = await scan([row(['1', 'x'], 7, { strayQuote: true }), row(['2', 'y'], 8)], sql());
+    expect(stray.issues).toEqual([{ row: 0, line: 7, issue: 'strayQuote' }]);
+    expect(stray.errorRows).toBe(1);
     expect(result.errorRows).toBe(1);
   });
 

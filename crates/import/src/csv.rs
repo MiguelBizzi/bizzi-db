@@ -15,6 +15,7 @@ struct Record {
     start: usize,
     end: usize,
     line: usize,
+    stray_quote: bool,
 }
 
 pub(crate) struct CsvRecords {
@@ -68,17 +69,27 @@ impl<'a> Scanner<'a> {
     fn record(&mut self) -> Result<Record, usize> {
         let (start, line) = (self.position, self.line);
         let mut field_start = true;
+        let mut stray_quote = false;
         while let Some(&byte) = self.bytes.get(self.position) {
             if byte == b'"' && field_start {
                 self.skip_quoted()?;
                 field_start = false;
+                stray_quote |= self
+                    .bytes
+                    .get(self.position)
+                    .is_some_and(|&next| next != self.delimiter && !matches!(next, b'\r' | b'\n'));
                 continue;
             }
             if byte == b'\n' || byte == b'\r' {
                 let end = self.position;
                 self.position += if self.at_line_break() { 1 } else { 2 };
                 self.line += 1;
-                return Ok(Record { start, end, line });
+                return Ok(Record {
+                    start,
+                    end,
+                    line,
+                    stray_quote,
+                });
             }
             field_start = byte == self.delimiter;
             self.position += 1;
@@ -87,6 +98,7 @@ impl<'a> Scanner<'a> {
             start,
             end: self.position,
             line,
+            stray_quote,
         })
     }
 }
@@ -152,19 +164,28 @@ fn split_quoted(inner: &str) -> (Option<Cow<'_, str>>, &str) {
     (Some(value), inner.get(close + 1..).unwrap_or_default())
 }
 
-/// The candidate that splits every sampled record into the same number of columns, the most winning.
+/// The candidate that splits the most sampled records into the same number of columns, then the one
+/// with more columns. At least half of the records must agree, so a few ragged ones do not matter.
 fn detect_delimiter(text: &str) -> u8 {
-    let mut best = (1, b',');
+    let mut best = ((0, 0), b',');
     for delimiter in CANDIDATES {
-        let mut counts = Scanner::new(text, delimiter)
+        let mut records = 0;
+        let mut agreeing: HashMap<usize, usize> = HashMap::new();
+        for record in Scanner::new(text, delimiter)
             .map_while(Result::ok)
             .take(DETECTION_RECORDS)
-            .map(|record| fields(&text[record.start..record.end], delimiter).count());
-        let Some(first) = counts.next() else {
-            continue;
-        };
-        if first > best.0 && counts.all(|count| count == first) {
-            best = (first, delimiter);
+        {
+            records += 1;
+            let columns = fields(&text[record.start..record.end], delimiter).count();
+            *agreeing.entry(columns).or_default() += 1;
+        }
+        let score = agreeing
+            .into_iter()
+            .filter(|&(columns, count)| columns > 1 && count * 2 >= records)
+            .map(|(columns, count)| (count, columns))
+            .max();
+        if score.is_some_and(|score| score > best.0) {
+            best = (score.unwrap_or_default(), delimiter);
         }
     }
     best.1
@@ -282,6 +303,7 @@ impl CsvRecords {
                     cells,
                     raw: None,
                     extra_cells: values.next().is_some(),
+                    stray_quote: record.stray_quote,
                 }
             })
             .collect()
@@ -388,8 +410,53 @@ mod tests {
 
     #[test]
     fn quotes_inside_an_unquoted_field_are_literal() {
-        let parsed = parse("a,b\n5\" nail,\"x\"y");
-        assert_eq!(parsed.rows(0, 1)[0].cells, [text("5\" nail"), text("xy")]);
+        let row = parse("a,b\n5\" nail,y").rows(0, 1).remove(0);
+        assert_eq!(row.cells, [text("5\" nail"), text("y")]);
+        assert!(!row.stray_quote);
+    }
+
+    #[test]
+    fn text_after_a_closing_quote_marks_its_row() {
+        let rows = parse("a,b\n1,\"x\"y\n2,\"a \"\"b\"\"\"\n3,\"\"").rows(0, 10);
+        assert_eq!(rows[0].cells, [text("1"), text("xy")]);
+        assert!(rows[0].stray_quote);
+        assert_eq!(rows[1].cells, [text("2"), text("a \"b\"")]);
+        assert!(!rows[1].stray_quote && !rows[2].stray_quote);
+    }
+
+    #[test]
+    fn a_quote_that_joins_two_lines_marks_the_joined_row() {
+        let parsed = parse("id,note\n1,\"abc\n2,\"def\"\n3,x");
+        let rows = parsed.rows(0, 10);
+        assert_eq!(parsed.summary.row_count, 2);
+        assert_eq!(rows[0].line, 2);
+        assert!(rows[0].stray_quote);
+        assert!(!rows[1].stray_quote);
+    }
+
+    #[test]
+    fn a_stray_quote_past_the_last_column_marks_its_row() {
+        assert!(parse("a\n1,\"x\"y").rows(0, 1)[0].stray_quote);
+    }
+
+    #[test]
+    fn a_ragged_row_does_not_defeat_detection() {
+        assert_eq!(
+            parse("a;b;c\n1;2;3\n4;5\n6;7;8").summary.delimiter,
+            Some(';')
+        );
+        assert_eq!(
+            parse("a\tb\n1\t2\nnote\n3\t4").summary.delimiter,
+            Some('\t')
+        );
+        assert_eq!(parse("a;b;c\n1;2").summary.delimiter, Some(';'));
+    }
+
+    #[test]
+    fn detection_prefers_agreement_then_more_columns_then_the_usual_order() {
+        assert_eq!(parse("a;b,c\n1;2,3\n4;5").summary.delimiter, Some(';'));
+        assert_eq!(parse("a,b|c|d\n1,2|3|4").summary.delimiter, Some('|'));
+        assert_eq!(parse("a|b,c\n1|2,3").summary.delimiter, Some(','));
     }
 
     #[test]

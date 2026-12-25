@@ -58,6 +58,8 @@ describe('previewRows', () => {
     expect(result.cells[0]).toEqual({ kind: 'value', text: 'abc', issue: 'wholeNumber' });
     expect(result.cells[1].issue).toBeUndefined();
     expect(result.issues).toEqual(['extraCells']);
+    const both = row(2, ['1', 'Ada'], { strayQuote: true, extraCells: true });
+    expect(preview([both], ['a', 'b'], sql(columns, ['id', 'name'])).rows[0].issues).toEqual(['strayQuote', 'extraCells']);
   });
 
   test('a blank identity column is an error where the engine refuses it', () => {

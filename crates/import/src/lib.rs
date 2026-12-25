@@ -103,6 +103,9 @@ pub struct ImportRow {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub raw: Option<String>,
     pub extra_cells: bool,
+    /// Text follows a closing quote, as when an unclosed one takes in the next line.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub stray_quote: bool,
 }
 
 pub struct ParsedImport {
@@ -276,6 +279,7 @@ mod tests {
             ],
             raw: None,
             extra_cells: true,
+            stray_quote: false,
         };
         assert_eq!(
             to_value(row).unwrap(),

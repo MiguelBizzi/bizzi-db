@@ -3,7 +3,7 @@ import type { T } from '../../i18n';
 import { formatCellValue } from '../pendingChanges';
 import type { InsertValue } from './convertCell';
 import { cellText, documentReader, fieldPathIssue } from './documentRows';
-import { documentIssue, insertValue, type RowIssue, type ScanInput } from './scanImport';
+import { documentIssue, insertValue, rowShapeIssues, type RowIssue, type ScanInput } from './scanImport';
 
 /** Wider than a preview column at any text size. */
 const MAX_TEXT = 200;
@@ -92,11 +92,14 @@ export function previewRows(
         const issue = found.find(({ column }) => column === columns[sources[i]])?.issue;
         return issue ? { ...fileCell(row.cells[sources[i]]), issue } : cell;
       });
-      const wholeRow = found.filter(({ column, issue }) => column === undefined && issue !== 'extraCells');
+      const shape = rowShapeIssues(row);
+      const wholeRow = found.filter(
+        ({ column, issue }) => column === undefined && !shape.some((known) => known === issue)
+      );
       return {
         row: index,
         line: row.line,
-        issues: [...(row.extraCells ? (['extraCells'] as const) : []), ...wholeRow.map(({ issue }) => issue)],
+        issues: [...shape, ...wholeRow.map(({ issue }) => issue)],
         cells,
       };
     }),

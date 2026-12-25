@@ -186,6 +186,7 @@ impl JsonRecords {
                     cells,
                     raw: Some(raw.to_owned()),
                     extra_cells: false,
+                    stray_quote: false,
                 }
             })
             .collect()

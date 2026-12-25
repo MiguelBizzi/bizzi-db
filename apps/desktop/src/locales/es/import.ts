@@ -112,6 +112,8 @@ export const dataImport = {
     binary: 'No son datos binarios válidos para esta columna',
     array: 'No es un array válido para esta columna',
     nested: 'Esta columna no admite un objeto ni un array',
+    strayQuote:
+      'Hay texto después de una comilla de cierre. Una comilla que falta puede haber unido esta fila con la siguiente',
     extraCells: 'Esta fila tiene más celdas que columnas el archivo',
   },
 } satisfies Translation<typeof en>;

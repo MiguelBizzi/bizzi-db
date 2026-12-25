@@ -106,6 +106,8 @@ export const dataImport = {
     binary: 'Not valid binary data for this column',
     array: 'Not a valid array for this column',
     nested: 'This column cannot hold an object or an array',
+    strayQuote:
+      'Text follows a closing quote. A missing quote may have joined this row with the next one',
     extraCells: 'This row has more cells than the file has columns',
   },
 } as const;

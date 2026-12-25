@@ -22,6 +22,14 @@ export type ScanTarget =
   | { kind: 'jsonDocuments' }
   | { kind: 'csvDocuments'; fields: DocumentField[] };
 
+export type RowShapeIssue = 'strayQuote' | 'extraCells';
+
+/** What is wrong with how the file writes the row, whatever its cells hold. */
+export const rowShapeIssues = ({ strayQuote, extraCells }: ImportRow): RowShapeIssue[] => [
+  ...(strayQuote ? (['strayQuote'] as const) : []),
+  ...(extraCells ? (['extraCells'] as const) : []),
+];
+
 /**
  * `line` and `column` are the file's own. `value` is only the start of a long value. `row` counts the
  * file's rows from 0 and is what identifies one: many JSON records can share a line.
@@ -31,7 +39,7 @@ export interface RowIssue {
   line: number;
   column?: string;
   value?: string;
-  issue: CellIssue | 'extraCells' | { message: string };
+  issue: CellIssue | RowShapeIssue | { message: string };
 }
 
 /** An issue before the scan adds which row it is in. */
@@ -288,7 +296,7 @@ async function scanRows(input: ScanInput, io: ScanIo, t: T): Promise<ScanResult 
     await inSlices(rows.length, (i) => {
       const row = rows[i];
       const checked = target.check(row);
-      if (row.extraCells) checked.issues.unshift({ line: row.line, issue: 'extraCells' });
+      checked.issues.unshift(...rowShapeIssues(row).map((issue) => ({ line: row.line, issue })));
       if (checked.document) unsettled.push(checked);
       else settle(checked, offset + i);
     });

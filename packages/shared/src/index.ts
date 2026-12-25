@@ -799,6 +799,8 @@ export interface ImportRow {
   /** The record's own text, for JSON files. */
   raw?: string;
   extraCells: boolean;
+  /** Text follows a closing quote. Absent when there is none. */
+  strayQuote?: boolean;
 }
 
 /** `x` and `y` are CSS pixels. Only a `drop` has a `file` (the first one) and a `fileCount`. */
