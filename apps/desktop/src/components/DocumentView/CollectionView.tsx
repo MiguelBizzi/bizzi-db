@@ -19,7 +19,6 @@ import type {
 } from '@db/shared';
 import type { ColumnDefinition, DatabaseDialect, TableSchema } from '../../types';
 import type { InsertExtraField, InsertFieldState, InsertFormPreview } from '../../lib/insertRow';
-import type { LoadedPage } from '../../lib/tablePaging';
 import {
   advancedDraftOnEnable,
   collectionIndexesManageable,
@@ -29,11 +28,13 @@ import {
   enableAdvanced,
   documentSelectionKey,
   findRequestFor,
+  gridPage,
   insertFieldFilter,
   latestRequest,
   pageErrorResult,
   readOnlyBadge,
   type AdvancedState,
+  type LoadedDocuments,
 } from '../../lib/document/collectionView';
 import { findCommandText } from '../../lib/document/findCommand';
 import {
@@ -107,14 +108,6 @@ interface CollectionViewProps {
   dataRevision: number;
 }
 
-interface Loaded {
-  page: DocumentPage;
-  request: FindRequest;
-  /** The grid's filters, which `request` holds in another form. */
-  filters: FilterClause[];
-  revision: number;
-}
-
 // Rows keep `_id` as a DocValue; staged changes carry its editable text, which `rowKey` maps both to.
 const pkText = (pk: unknown): string => documentCellCodec.rowKey?.(pk) ?? String(pk);
 
@@ -141,7 +134,7 @@ export function CollectionView({
   const insertExtraFields = useMemo(() => ({ types: insertValueTypes(t) }), [t]);
   // Fields of every page loaded in this tab, so a column never disappears because the current page lacks it.
   const [seen, setSeen] = useState(NO_FIELDS_SEEN);
-  const [loaded, setLoaded] = useState<Loaded | null>(null);
+  const [loaded, setLoaded] = useState<LoadedDocuments | null>(null);
   const [loading, setLoading] = useState(true);
   const [sample, setSample] = useState<FieldSample | null>(null);
   const [viewMode, setViewMode] = useState<DocumentViewMode>('grid');
@@ -196,17 +189,12 @@ export function CollectionView({
     const columns = [...built.topColumns, ...built.table.columns.filter((column) => !topNames.has(column.name))];
     return { ...built.table, columns };
   }, [built.table, built.topColumns, topNames]);
-  const total = loaded?.page.total ?? undefined;
+  const { total, loadedPage } = useMemo(() => gridPage(loaded, advanced.revision), [loaded, advanced.revision]);
   // The page's own count also covers an Advanced filter, which the grid knows nothing about.
   const table = useMemo(() => {
     const estimate = advanced.enabled ? -1 : (collection.documentCount ?? -1);
     return { ...built.table, rowCount: total ?? estimate };
   }, [built.table, total, advanced.enabled, collection.documentCount]);
-  const loadedPage = useMemo<LoadedPage | undefined>(() => {
-    if (!loaded || loaded.page.error) return undefined;
-    const { page, request, filters, revision } = loaded;
-    return { limit: request.limit, offset: request.skip, filters, rowCount: page.documents.length, revision };
-  }, [loaded]);
   const fields = useMemo(() => filterColumns(fieldTable, sample), [fieldTable, sample]);
   const shellFields = useMemo(
     () => Object.entries(filterTypes(fieldTable, sample, seen)).map(([path, types]) => ({ path, types })),
@@ -221,14 +209,14 @@ export function CollectionView({
   latest.current = { table: fieldTable, sample, seen, advanced };
 
   // The latest find asked for, which `loaded` holds only once it is answered.
-  const lastFind = useRef<Pick<Loaded, 'request' | 'filters'> | null>(null);
+  const lastFind = useRef<Omit<LoadedDocuments, 'page' | 'revision'> | null>(null);
   const reloads = useRef(0);
 
-  const runFind = useCallback(async (request: FindRequest, filters: FilterClause[]) => {
+  const runFind = useCallback(async (find: Omit<LoadedDocuments, 'page' | 'revision'>) => {
     const id = ++requestRef.current;
-    lastFind.current = { request, filters };
+    lastFind.current = find;
     setLoading(true);
-    const page = await documentsFind(request).catch(
+    const page = await documentsFind(find.request).catch(
       (err: unknown): DocumentPage => ({
         documents: [],
         executionTimeMs: 0,
@@ -237,7 +225,7 @@ export function CollectionView({
     );
     // A slower earlier request must not overwrite the page the user asked for last.
     if (id !== requestRef.current) return;
-    setLoaded({ page, request, filters, revision: reloads.current });
+    setLoaded({ page, ...find, revision: reloads.current });
     setSeen((prev) => mergeSeenFields(prev, page.documents));
     setLoading(false);
   }, [t]);
@@ -251,7 +239,7 @@ export function CollectionView({
         { enabled: adv.enabled, text: adv.applied },
       );
       if (!adv.enabled) setBarFilters(filters);
-      return runFind(request, filters);
+      return runFind({ request, filters, advancedRevision: adv.revision });
     },
     [collection, connectionId, runFind],
   );
@@ -259,7 +247,7 @@ export function CollectionView({
   const reload = useCallback(() => {
     if (!lastFind.current) return;
     reloads.current += 1;
-    void runFind(lastFind.current.request, lastFind.current.filters);
+    void runFind(lastFind.current);
   }, [runFind]);
   const reloadRef = useRef(reload);
   reloadRef.current = reload;
