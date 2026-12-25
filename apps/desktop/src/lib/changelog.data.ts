@@ -27,7 +27,7 @@ export const UPCOMING: UpcomingEntry | null = {
     },
     {
       "kind": "fixed",
-      "text": "Query columns sharing a name, SQL Server backslashes and MongoDB's Pending Changes button now work."
+      "text": "Paging now reaches every row, and same-named query columns and SQL Server backslashes work."
     }
   ]
 };

@@ -16,7 +16,7 @@ Import files, work with JSON as a tree, and edit rows more safely.
 ### Fixed
 - Edits with a multi-column key no longer change other rows, and rows without a key are read-only.
 - Turning on the system keychain now removes saved passwords from the local file.
-- Query columns sharing a name, SQL Server backslashes and MongoDB's Pending Changes button now work.
+- Paging now reaches every row, and same-named query columns and SQL Server backslashes work.
 
 ## [0.1.33] - 2026-12-24 - Themes
 
