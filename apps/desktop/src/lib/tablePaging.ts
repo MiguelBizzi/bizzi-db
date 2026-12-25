@@ -9,6 +9,8 @@ export interface LoadedPage {
   filters: FilterClause[];
   /** Rows the server returned, before any staged change. */
   rowCount: number;
+  /** Changes whenever the table's rows were refreshed, even by a load that failed. */
+  revision: number;
 }
 
 /** What the pages loaded so far prove about a table's size; the end is known once both bounds meet. */
@@ -44,8 +46,11 @@ export interface PagerView {
 }
 
 /** Pages with the same scope are pages of the same rows. */
-export function rowsScope(tableId: string, limit: number, filters: FilterClause[]): string {
-  return JSON.stringify([tableId, limit, filtersKey(activeFilters(filters))]);
+export function rowsScope(
+  tableId: string,
+  { limit, filters, revision }: Pick<LoadedPage, 'limit' | 'filters' | 'revision'>
+): string {
+  return JSON.stringify([tableId, limit, filtersKey(activeFilters(filters)), revision]);
 }
 
 export function loadedPageNumber({ limit, offset }: Pick<LoadedPage, 'limit' | 'offset'>): number {
@@ -65,10 +70,12 @@ export function estimatedRows(
 
 /**
  * Adds a loaded page to what is known. Moving between pages always changes the offset, so the
- * same offset again is a refresh or an applied change, and nothing learned before it still holds.
+ * same offset again is a refresh, and nothing learned before it still holds. A refresh that overtakes
+ * a page change lands on another offset; its `revision` tells it apart.
  */
-export function observePage(previous: RowsSeen | null, page: LoadedPage, scope: string): RowsSeen {
+export function observePage(previous: RowsSeen | null, page: LoadedPage, tableId: string): RowsSeen {
   const { offset, limit, rowCount } = page;
+  const scope = rowsScope(tableId, page);
   const kept = previous && previous.scope === scope && previous.offset !== offset ? previous : null;
   const atLeast = kept?.atLeast ?? 0;
   const atMost = kept?.atMost ?? Infinity;

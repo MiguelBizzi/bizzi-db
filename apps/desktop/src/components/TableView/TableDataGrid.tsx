@@ -494,14 +494,17 @@ export const TableDataGrid: React.FC<TableDataGridProps> = ({
     seen: RowsSeen | null;
   }>({ seen: null });
   if (loadedPage && learned.from !== loadedPage) {
-    const scope = rowsScope(table.id, loadedPage.limit, loadedPage.filters);
     setLearned({
       from: loadedPage,
-      seen: observePage(learned.seen, loadedPage, scope),
+      seen: observePage(learned.seen, loadedPage, table.id),
     });
   }
 
-  const pageScope = rowsScope(table.id, pageSize, appliedFilters);
+  const pageScope = rowsScope(table.id, {
+    limit: pageSize,
+    filters: appliedFilters,
+    revision: loadedPage?.revision ?? 0,
+  });
   const shownPage =
     loadedPage && filtersKey(activeFilters(loadedPage.filters)) === appliedKey
       ? loadedPage

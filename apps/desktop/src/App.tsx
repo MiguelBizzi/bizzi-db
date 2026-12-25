@@ -609,6 +609,7 @@ export default function App() {
   >({});
   /** The page each entry of `tableRows` came from; `tableFetchRef` already names the next one while it loads. */
   const loadedPagesRef = useRef<Record<string, LoadedPage>>({});
+  const tableRevisionRef = useRef<Record<string, number>>({});
   const tableLoadInflight = useRef<Record<string, number>>({});
   /** Latest load per table, so a slow earlier response can't overwrite a newer one. */
   const tableLoadSeq = useRef<Record<string, number>>({});
@@ -740,6 +741,7 @@ export default function App() {
           offset,
           filters,
           rowCount: loaded.length,
+          revision: tableRevisionRef.current[table.id] ?? 0,
         };
         setTableRows((prev) => ({ ...prev, [table.id]: loaded }));
         setTableMatches((prev) => ({
@@ -763,6 +765,8 @@ export default function App() {
 
   const refreshTableRows = useCallback(
     async (table: TableSchema) => {
+      tableRevisionRef.current[table.id] =
+        (tableRevisionRef.current[table.id] ?? 0) + 1;
       const params = tableFetchRef.current[table.id] || {
         limit: DEFAULT_PREVIEW_LIMIT,
         offset: 0,
@@ -2754,7 +2758,10 @@ export default function App() {
             if (stale.includes(table.id)) void refreshTableRows(table);
         } else {
           // Their tabs are not on screen yet, and load what is missing when they are.
-          for (const tableId of stale) delete tableFetchRef.current[tableId];
+          for (const tableId of stale) {
+            delete tableFetchRef.current[tableId];
+            delete loadedPagesRef.current[tableId];
+          }
         }
         if (stale.length > 0) bumpDataRevisions(stale);
         if (currentDbId && currentDbId !== id)

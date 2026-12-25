@@ -14,11 +14,12 @@ import {
 
 const SIZE = 50;
 
-const loaded = (page: number, rowCount: number, limit = SIZE): LoadedPage => ({
+const loaded = (page: number, rowCount: number, limit = SIZE, revision = 0): LoadedPage => ({
   limit,
   offset: (page - 1) * limit,
   filters: [],
   rowCount,
+  revision,
 });
 
 const see = (...pages: LoadedPage[]) =>
@@ -179,11 +180,25 @@ describe('what was learned is dropped', () => {
     expect(pagerView(at(2, { rows: 50, seen: grown }))).toMatchObject({ total: null, hasNext: true });
   });
 
+  test('when a refresh lands on another page', () => {
+    const before = see(loaded(2, 50), loaded(3, 0), loaded(1, 50));
+    expect(pagerView(at(1, { rows: 50, seen: before })).total).toBe(100);
+    const after = observePage(before, loaded(2, 50, SIZE, 1), 't');
+    expect(pagerView(at(2, { rows: 50, seen: after, estimate: 100 }))).toMatchObject({ hasNext: true });
+    expect(pagerView(at(2, { rows: 50, seen: after }))).toMatchObject({ total: null, hasNext: true });
+  });
+
   test('when the table, the filters or the page size change', () => {
     const filter: FilterClause = { id: 'f', column: 'a', operator: '=', value: '1', enabled: true };
-    const scopes = [rowsScope('t', 50, []), rowsScope('u', 50, []), rowsScope('t', 100, []), rowsScope('t', 50, [filter])];
+    const page = { limit: 50, filters: [], revision: 0 };
+    const scopes = [
+      rowsScope('t', page),
+      rowsScope('u', page),
+      rowsScope('t', { ...page, limit: 100 }),
+      rowsScope('t', { ...page, filters: [filter] }),
+    ];
     expect(new Set(scopes).size).toBe(4);
-    expect(rowsScope('t', 50, [{ ...filter, enabled: false }])).toBe(scopes[0]);
+    expect(rowsScope('t', { ...page, filters: [{ ...filter, enabled: false }] })).toBe(scopes[0]);
     const seen = observePage(see(loaded(1, 50), loaded(2, 7)), loaded(1, 100, 100), 'other');
     expect(pagerView(at(1, { rows: 100, seen, pageSize: 100 }))).toMatchObject({ total: null, hasNext: true });
   });

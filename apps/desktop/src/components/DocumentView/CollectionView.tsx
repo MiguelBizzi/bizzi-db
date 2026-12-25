@@ -112,6 +112,7 @@ interface Loaded {
   request: FindRequest;
   /** The grid's filters, which `request` holds in another form. */
   filters: FilterClause[];
+  revision: number;
 }
 
 // Rows keep `_id` as a DocValue; staged changes carry its editable text, which `rowKey` maps both to.
@@ -203,8 +204,8 @@ export function CollectionView({
   }, [built.table, total, advanced.enabled, collection.documentCount]);
   const loadedPage = useMemo<LoadedPage | undefined>(() => {
     if (!loaded || loaded.page.error) return undefined;
-    const { page, request, filters } = loaded;
-    return { limit: request.limit, offset: request.skip, filters, rowCount: page.documents.length };
+    const { page, request, filters, revision } = loaded;
+    return { limit: request.limit, offset: request.skip, filters, rowCount: page.documents.length, revision };
   }, [loaded]);
   const fields = useMemo(() => filterColumns(fieldTable, sample), [fieldTable, sample]);
   const shellFields = useMemo(
@@ -219,8 +220,13 @@ export function CollectionView({
   const latest = useRef({ table: fieldTable, sample, seen, advanced });
   latest.current = { table: fieldTable, sample, seen, advanced };
 
+  // The latest find asked for, which `loaded` holds only once it is answered.
+  const lastFind = useRef<Pick<Loaded, 'request' | 'filters'> | null>(null);
+  const reloads = useRef(0);
+
   const runFind = useCallback(async (request: FindRequest, filters: FilterClause[]) => {
     const id = ++requestRef.current;
+    lastFind.current = { request, filters };
     setLoading(true);
     const page = await documentsFind(request).catch(
       (err: unknown): DocumentPage => ({
@@ -231,7 +237,7 @@ export function CollectionView({
     );
     // A slower earlier request must not overwrite the page the user asked for last.
     if (id !== requestRef.current) return;
-    setLoaded({ page, request, filters });
+    setLoaded({ page, request, filters, revision: reloads.current });
     setSeen((prev) => mergeSeenFields(prev, page.documents));
     setLoading(false);
   }, [t]);
@@ -251,8 +257,10 @@ export function CollectionView({
   );
 
   const reload = useCallback(() => {
-    if (loaded) void runFind(loaded.request, loaded.filters);
-  }, [loaded, runFind]);
+    if (!lastFind.current) return;
+    reloads.current += 1;
+    void runFind(lastFind.current.request, lastFind.current.filters);
+  }, [runFind]);
   const reloadRef = useRef(reload);
   reloadRef.current = reload;
   const firstRevision = useRef(dataRevision);
