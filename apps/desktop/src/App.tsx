@@ -343,7 +343,8 @@ import {
   withOpenedAddress,
 } from "./lib/connectionTarget";
 import { connectionCheck, createRunQuestions, mayRun } from "./lib/destructiveWarning";
-import { activeFilters } from "./lib/tableFilters";
+import { activeFilters, filtersKey } from "./lib/tableFilters";
+import type { LoadedPage } from "./lib/tablePaging";
 import { deriveCommandContext } from "./lib/commands/appContext";
 import {
   designerSchemas,
@@ -606,6 +607,8 @@ export default function App() {
       }
     >
   >({});
+  /** The page each entry of `tableRows` came from; `tableFetchRef` already names the next one while it loads. */
+  const loadedPagesRef = useRef<Record<string, LoadedPage>>({});
   const tableLoadInflight = useRef<Record<string, number>>({});
   /** Latest load per table, so a slow earlier response can't overwrite a newer one. */
   const tableLoadSeq = useRef<Record<string, number>>({});
@@ -667,6 +670,7 @@ export default function App() {
   const activeTab = tabs.find((t) => t.id === activeTabId) || tabs[0];
 
   const forgetTableRows = useCallback((tableIds: string[]) => {
+    for (const tableId of tableIds) delete loadedPagesRef.current[tableId];
     setTableRows((prev) => withoutTables(prev, tableIds));
     setTableMatches((prev) => withoutTables(prev, tableIds));
   }, []);
@@ -686,6 +690,12 @@ export default function App() {
       setTableFailures((prev) => withoutTables(prev, [table.id]));
       const fail = (message: string) => {
         toast(message, "error");
+        // The rows on screen stay, so the next refresh must load their page and not the failed one.
+        const shown = loadedPagesRef.current[table.id];
+        if (shown && filtersKey(activeFilters(shown.filters)) === filtersKey(applied)) {
+          const { limit, offset, filters } = shown;
+          tableFetchRef.current[table.id] = { limit, offset, filters, connectionId };
+        }
         setTableFailures((prev) => ({
           ...prev,
           [table.id]: { connectionId, message },
@@ -724,10 +734,14 @@ export default function App() {
           fail(res.error);
           return;
         }
-        setTableRows((prev) => ({
-          ...prev,
-          [table.id]: (res.rows || []) as Record<string, unknown>[],
-        }));
+        const loaded = (res.rows || []) as Record<string, unknown>[];
+        loadedPagesRef.current[table.id] = {
+          limit,
+          offset,
+          filters,
+          rowCount: loaded.length,
+        };
+        setTableRows((prev) => ({ ...prev, [table.id]: loaded }));
         setTableMatches((prev) => ({
           ...prev,
           [table.id]:
@@ -3154,6 +3168,9 @@ export default function App() {
                     filters: cachedPage.filters,
                   }
                 : undefined
+            }
+            loadedPage={
+              cachedPage ? loadedPagesRef.current[table.id] : undefined
             }
             matchCount={tableMatches[table.id]}
             isLoading={isLoading}

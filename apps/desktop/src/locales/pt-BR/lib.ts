@@ -48,6 +48,8 @@ export const lib = {
       noRows: 'Nenhuma linha',
       selected: { one: '{selected} selecionada', other: '{selected} selecionadas' },
       range: 'Mostrando {start}–{end} de {total}',
+      rangeOnly: 'Mostrando {start}–{end}, total desconhecido',
+      emptyPage: 'Nenhuma linha nesta página',
     },
   },
   query: {

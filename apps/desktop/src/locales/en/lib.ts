@@ -45,6 +45,8 @@ export const lib = {
       noRows: 'No rows',
       selected: { one: '{selected} selected', other: '{selected} selected' },
       range: 'Showing {start}–{end} of {total}',
+      rangeOnly: 'Showing {start}–{end}, total unknown',
+      emptyPage: 'No rows on this page',
     },
   },
   query: {

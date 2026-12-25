@@ -66,6 +66,17 @@ import {
   applyTableView,
   filtersKey,
 } from "../../lib/tableFilters";
+import {
+  estimatedRows,
+  loadedPageNumber,
+  observePage,
+  pagerView,
+  redirectPage,
+  rowsScope,
+  settlePage,
+  type LoadedPage,
+  type RowsSeen,
+} from "../../lib/tablePaging";
 import { shortColumnType } from "../../lib/columnTypeDisplay";
 import {
   columnsDefineView,
@@ -182,9 +193,11 @@ interface TableDataGridProps {
    */
   pagination?: { pageSize: number; offset: number; filters?: FilterClause[] };
   /**
-   * How many rows match the active filters, once the database has counted
-   * them. Unset, the table's own row count is used.
+   * The page `rows` came from, for a table or collection. Unset for a query, whose
+   * `table.rowCount` is an exact count; a table's is only the server's estimate.
    */
+  loadedPage?: LoadedPage;
+  /** An exact count of the rows `loadedPage` is a page of, once the database has counted them. */
   matchCount?: number;
   /** Fetches every row of the table or query; Copy and Export use it unless rows are selected. */
   onFetchAllRows?: () => Promise<Record<string, unknown>[]>;
@@ -307,6 +320,7 @@ export const TableDataGrid: React.FC<TableDataGridProps> = ({
   onFilterRequestHandled,
   variant = "table",
   pagination,
+  loadedPage,
   matchCount,
   onFetchAllRows,
   readOnly = false,
@@ -475,23 +489,63 @@ export const TableDataGrid: React.FC<TableDataGridProps> = ({
   const onLoadRowsRef = useRef(onLoadRows);
   onLoadRowsRef.current = onLoadRows;
 
-  const totalRows =
-    appliedFilters.length > 0 && matchCount !== undefined
-      ? matchCount
-      : table.rowCount;
-  const pageCount = Math.max(1, Math.ceil((totalRows || 0) / pageSize));
-  const safePage = Math.min(page, pageCount);
+  const [learned, setLearned] = useState<{
+    from?: LoadedPage;
+    seen: RowsSeen | null;
+  }>({ seen: null });
+  if (loadedPage && learned.from !== loadedPage) {
+    const scope = rowsScope(table.id, loadedPage.limit, loadedPage.filters);
+    setLearned({
+      from: loadedPage,
+      seen: observePage(learned.seen, loadedPage, scope),
+    });
+  }
 
+  const pageScope = rowsScope(table.id, pageSize, appliedFilters);
+  const shownPage =
+    loadedPage && filtersKey(activeFilters(loadedPage.filters)) === appliedKey
+      ? loadedPage
+      : undefined;
+  const onScreen =
+    shownPage?.limit === pageSize && loadedPageNumber(shownPage) === page;
+  const pager = {
+    page,
+    pageSize,
+    rows: onScreen ? shownPage.rowCount : null,
+    seen: learned.seen?.scope === pageScope ? learned.seen : null,
+    exact: isQuery ? table.rowCount : shownPage && matchCount,
+    estimate: estimatedRows(table.rowCount, appliedFilters.length > 0),
+  };
+  // A query's page is settled before it is asked for; a table's only once the page has loaded.
+  const safePage = (isQuery && redirectPage(pager)) || page;
+  const { total, pageCount, rangeStart, rangeEnd, emptyPage, hasNext } =
+    pagerView({ ...pager, page: safePage });
+
+  const requestKey = (size: number, number: number) =>
+    `${table.id}:${size}:${number}:${appliedKey}`;
+  const currentKey = requestKey(pageSize, safePage);
   // Rows handed in with `pagination` are already loaded; only a different page is fetched.
-  const loadedPage = useRef(
-    pagination ? `${table.id}:${pageSize}:${safePage}:${appliedKey}` : null,
-  );
+  const requestedPage = useRef(pagination ? currentKey : null);
+  const redirectedFrom = useRef<LoadedPage | undefined>(undefined);
+
+  useEffect(() => {
+    if (loading || !shownPage || requestedPage.current !== currentKey) return;
+    const next = settlePage(pager, shownPage, redirectedFrom.current);
+    if (!next) return;
+    if (next.load) {
+      redirectedFrom.current = shownPage;
+      goToPage(next.page);
+      return;
+    }
+    requestedPage.current = requestKey(next.pageSize, next.page);
+    setPageSize(next.pageSize);
+    setPage(next.page);
+  }, [loading, shownPage, currentKey, matchCount, table.rowCount]);
 
   useEffect(() => {
     if (!paged) return;
-    const key = `${table.id}:${pageSize}:${safePage}:${appliedKey}`;
-    if (loadedPage.current === key) return;
-    loadedPage.current = key;
+    if (requestedPage.current === currentKey) return;
+    requestedPage.current = currentKey;
     let cancelled = false;
     void onLoadRowsRef
       .current(pageSize, (safePage - 1) * pageSize, appliedFiltersRef.current)
@@ -618,9 +672,6 @@ export const TableDataGrid: React.FC<TableDataGridProps> = ({
   const insertRowEnd = Math.max(range.rowEnd - filteredRows.length, 0);
   const topSpacerHeight = range.rowStart * rowHeight;
   const bottomSpacerHeight = Math.max(0, itemCount - range.rowEnd) * rowHeight;
-
-  const rangeStart = totalRows === 0 ? 0 : (safePage - 1) * pageSize + 1;
-  const rangeEnd = Math.min(safePage * pageSize, totalRows);
 
   const handleRefresh = async () => {
     if (loading) return;
@@ -1404,10 +1455,11 @@ export const TableDataGrid: React.FC<TableDataGridProps> = ({
         <div className="min-w-0 truncate">
           {tableFooterRange(
             {
-              rowCount: totalRows,
+              rowCount: total,
               rangeStart,
               rangeEnd,
               selectedCount: selectedRowPks.length,
+              emptyPage,
             },
             t,
             systemFormat,
@@ -1451,12 +1503,12 @@ export const TableDataGrid: React.FC<TableDataGridProps> = ({
               <ChevronLeft className="w-3.5 h-3.5" />
             </button>
             <span className="px-1.5 text-[0.6875rem] text-foreground tabular-nums whitespace-nowrap">
-              {safePage} / {pageCount}
+              {safePage} / {pageCount ?? "?"}
             </span>
             <button
               type="button"
-              onClick={() => goToPage(Math.min(pageCount, safePage + 1))}
-              disabled={safePage >= pageCount || loading}
+              onClick={() => goToPage(safePage + 1)}
+              disabled={!hasNext || loading}
               title={t("table.grid.nextPage")}
               aria-label={t("table.grid.nextPage")}
               className="p-1 rounded-md hover:bg-accent text-foreground disabled:opacity-30 disabled:pointer-events-none"
@@ -1465,8 +1517,8 @@ export const TableDataGrid: React.FC<TableDataGridProps> = ({
             </button>
             <button
               type="button"
-              onClick={() => goToPage(pageCount)}
-              disabled={safePage >= pageCount || loading}
+              onClick={() => goToPage(pageCount ?? safePage)}
+              disabled={pageCount === null || safePage >= pageCount || loading}
               title={t("table.grid.lastPage")}
               aria-label={t("table.grid.lastPage")}
               className="p-1 rounded-md hover:bg-accent text-foreground disabled:opacity-30 disabled:pointer-events-none"
