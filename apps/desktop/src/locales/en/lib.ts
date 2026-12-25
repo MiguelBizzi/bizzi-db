@@ -143,6 +143,8 @@ export const lib = {
   pending: {
     unidentifiedRows: '{table} has no primary key that identifies these rows, so nothing was applied. Discard its changes to continue.',
     emptiedBeforeFailure: { one: 'The table {tables} was already emptied.', other: 'These tables were already emptied: {tables}.' },
+    emptyDiscardsImport:
+      'Emptying also removes the import staged here. To run both, import the file again after this step.',
     appliedBeforeFailure: 'The changes before this error were already applied.',
     importUnconfirmed:
       'The server did not confirm the import, so its rows may already be saved. Check the table before approving again.',

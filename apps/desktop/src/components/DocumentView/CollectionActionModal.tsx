@@ -10,11 +10,12 @@ import { useI18n } from '../../i18n';
 interface CollectionActionModalProps {
   collection: CollectionSchema | null;
   action: 'truncate' | 'drop';
+  discardsImport: boolean;
   onClose: () => void;
   onConfirm: () => void;
 }
 
-const Body: React.FC<CollectionActionModalProps> = ({ collection, action, onClose, onConfirm }) => {
+const Body: React.FC<CollectionActionModalProps> = ({ collection, action, discardsImport, onClose, onConfirm }) => {
   const { t, rich } = useI18n();
   const [typed, setTyped] = useState('');
 
@@ -72,6 +73,11 @@ const Body: React.FC<CollectionActionModalProps> = ({ collection, action, onClos
               {copy.verb} <span className="font-mono font-bold">{collection.id}</span> {copy.effect} {copy.staged}
             </span>
           </div>
+          {discardsImport && (
+            <p className="p-2.5 rounded-lg bg-amber-500/10 border border-amber-500/30 text-amber-300 text-[0.6875rem] font-label">
+              {t('lib.pending.emptyDiscardsImport')}
+            </p>
+          )}
           <div>
             <label
               htmlFor={copy.inputId}

@@ -226,6 +226,7 @@ import {
   IMPORT_ECHO_LIMIT,
   committedBeforeFailure,
   committedNote,
+  emptyDiscardsImport,
   unconfirmedImportNote,
   echoLimitFor,
   importStager,
@@ -4200,6 +4201,13 @@ export default function App() {
         <CollectionActionModal
           collection={collectionActionConfirm?.collection ?? null}
           action={collectionActionConfirm?.action ?? "drop"}
+          discardsImport={
+            collectionActionConfirm !== null &&
+            emptyDiscardsImport(
+              getPending(collectionActionConfirm.collection.id),
+              collectionActionConfirm.action,
+            )
+          }
           onClose={() => setCollectionActionConfirm(null)}
           onConfirm={handleConfirmCollectionAction}
         />
@@ -4208,6 +4216,13 @@ export default function App() {
           table={tableActionConfirm?.table ?? null}
           dialect={currentDatabase?.dialect}
           action={tableActionConfirm?.action ?? null}
+          discardsImport={
+            tableActionConfirm !== null &&
+            emptyDiscardsImport(
+              getPending(tableActionConfirm.table.id),
+              tableActionConfirm.action,
+            )
+          }
           onClose={() => setTableActionConfirm(null)}
           onConfirm={handleConfirmTableAction}
         />

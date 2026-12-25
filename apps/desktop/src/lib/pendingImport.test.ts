@@ -23,6 +23,7 @@ import { documentChangePreview, documentScriptPreview } from './document/documen
 import {
   committedBeforeFailure,
   committedNote,
+  emptyDiscardsImport,
   unconfirmedImportNote,
   echoLimitFor,
   emptyOutlivesImport,
@@ -437,6 +438,15 @@ describe('committedBeforeFailure', () => {
       'These tables were already emptied: public.t, public.u.',
     );
   });
+});
+
+test('emptying discards a staged import, and a drop needs no such warning', () => {
+  const staged = stageImport(emptyPending(), item());
+  expect(emptyDiscardsImport(staged, 'truncate')).toBe(true);
+  expect(stageTableAction(staged, 'truncate').imports).toBeUndefined();
+  expect(emptyDiscardsImport(staged, 'drop')).toBe(false);
+  expect(emptyDiscardsImport(emptyPending(), 'truncate')).toBe(false);
+  expect(emptyDiscardsImport({ ...emptyPending(), imports: [] }, 'truncate')).toBe(false);
 });
 
 test('warns that emptying stays only beside an import on an engine whose DDL commits', () => {

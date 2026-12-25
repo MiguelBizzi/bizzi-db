@@ -148,6 +148,8 @@ export const lib = {
   pending: {
     unidentifiedRows: '{table} não tem uma chave primária que identifique estas linhas, então nada foi aplicado. Descarte as alterações dela para continuar.',
     emptiedBeforeFailure: { one: 'A tabela {tables} já foi esvaziada.', other: 'Estas tabelas já foram esvaziadas: {tables}.' },
+    emptyDiscardsImport:
+      'Esvaziar também remove a importação pendente aqui. Para executar as duas ações, importe o arquivo de novo depois desta etapa.',
     appliedBeforeFailure: 'As alterações antes deste erro já foram aplicadas.',
     importUnconfirmed:
       'O servidor não confirmou a importação, então as linhas podem já ter sido salvas. Verifique a tabela antes de aprovar novamente.',

@@ -148,6 +148,8 @@ export const lib = {
   pending: {
     unidentifiedRows: '{table} no tiene una clave primaria que identifique estas filas, así que no se aplicó nada. Descarta sus cambios para continuar.',
     emptiedBeforeFailure: { one: 'La tabla {tables} ya se vació.', other: 'Estas tablas ya se vaciaron: {tables}.' },
+    emptyDiscardsImport:
+      'Vaciar también quita la importación pendiente aquí. Para ejecutar ambas acciones, vuelve a importar el archivo después de este paso.',
     appliedBeforeFailure: 'Los cambios anteriores a este error ya se aplicaron.',
     importUnconfirmed:
       'El servidor no confirmó la importación, así que es posible que sus filas ya se hayan guardado. Revisa la tabla antes de aprobar de nuevo.',

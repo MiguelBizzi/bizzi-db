@@ -244,6 +244,10 @@ export function unconfirmedImportNote(results: QueryExecutionResult[], t: T = tE
   return commitUnconfirmed(results) ? t('lib.pending.importUnconfirmed') : undefined;
 }
 
+/** Whether staging `action` removes an import the user may expect to run after it. */
+export const emptyDiscardsImport = (pending: PendingModifications, action: 'truncate' | 'drop') =>
+  action === 'truncate' && (pending.imports?.length ?? 0) > 0;
+
 /** Whether a staged empty stays done when the import after it fails. */
 export function emptyOutlivesImport(bundles: TablePendingBundle[], dialect: DatabaseDialect): boolean {
   return (
