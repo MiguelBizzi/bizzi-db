@@ -268,6 +268,11 @@ test('the number of a loaded page comes from its offset', () => {
 });
 
 test('a table estimate says nothing about its filtered rows', () => {
-  expect(estimatedRows(900, false)).toBe(900);
-  expect(estimatedRows(900, true)).toBe(-1);
+  expect(estimatedRows(900, { filtered: false, otherRows: false })).toBe(900);
+  expect(estimatedRows(900, { filtered: true, otherRows: false })).toBe(-1);
+});
+
+test('rows of other filters are not described by the table estimate', () => {
+  const estimate = estimatedRows(98_775, { filtered: false, otherRows: true });
+  expect(pagerView(at(1, { estimate }))).toMatchObject({ total: null, pageCount: null, rangeEnd: 0, hasNext: false });
 });

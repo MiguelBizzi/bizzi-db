@@ -514,7 +514,10 @@ export const TableDataGrid: React.FC<TableDataGridProps> = ({
     rows: onScreen ? shownPage.rowCount : null,
     seen: learned.seen?.scope === pageScope ? learned.seen : null,
     exact: isQuery ? table.rowCount : shownPage && matchCount,
-    estimate: estimatedRows(table.rowCount, appliedFilters.length > 0),
+    estimate: estimatedRows(table.rowCount, {
+      filtered: appliedFilters.length > 0,
+      otherRows: loadedPage !== undefined && !shownPage && !loading,
+    }),
   };
   // A query's page is settled before it is asked for; a table's only once the page has loaded.
   const safePage = (isQuery && redirectPage(pager)) || page;

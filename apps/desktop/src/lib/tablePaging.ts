@@ -52,8 +52,15 @@ export function loadedPageNumber({ limit, offset }: Pick<LoadedPage, 'limit' | '
   return Math.floor(offset / limit) + 1;
 }
 
-export function estimatedRows(rowCount: number, filtered: boolean): number {
-  return filtered ? -1 : rowCount;
+/**
+ * The table's estimate, when it is about the rows on screen. `otherRows` are rows loaded for other
+ * filters: panes share a table's rows, and a filter change that fails to load leaves the old ones.
+ */
+export function estimatedRows(
+  rowCount: number,
+  { filtered, otherRows }: { filtered: boolean; otherRows: boolean }
+): number {
+  return filtered || otherRows ? -1 : rowCount;
 }
 
 /**
