@@ -63,7 +63,7 @@ interface ConnectionModalProps {
 const environmentOptions = (t: T): SelectOption<Environment>[] => [
   { value: "development", label: t("connection.environments.development"), dotClassName: "bg-blue-400" },
   { value: "staging", label: t("connection.environments.staging"), dotClassName: "bg-amber-400" },
-  { value: "production", label: t("connection.environments.production"), dotClassName: "bg-emerald-400" },
+  { value: "production", label: t("connection.environments.production"), dotClassName: "bg-rose-400" },
 ];
 
 const sslOptions = (t: T): SelectOption<SslMode>[] => [

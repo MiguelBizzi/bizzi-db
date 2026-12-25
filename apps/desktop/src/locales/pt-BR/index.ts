@@ -23,6 +23,7 @@ import { shell } from './shell';
 import { table } from './table';
 import { ui } from './ui';
 import { viewDesigner } from './viewDesigner';
+import { warning } from './warning';
 import { whatsNew } from './whatsNew';
 
 export const ptBRApp = {
@@ -49,5 +50,6 @@ export const ptBRApp = {
   table,
   ui,
   viewDesigner,
+  warning,
   whatsNew,
 } satisfies Translation<typeof enApp>;

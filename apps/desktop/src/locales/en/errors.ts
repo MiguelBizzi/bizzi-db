@@ -51,6 +51,7 @@ export const errors = {
     keyringUnavailableLinux:
       'The system keyring is not available. Unlock or start your keyring (GNOME Keyring or KWallet) and try again.',
     keychainUnavailable: 'The system keychain is not available.',
+    keychainNotSaved: 'The system keychain did not keep the password.',
     sshTaskFailed: 'SSH tunnel task failed: {e}',
     sshConnectFailed: 'SSH connect failed: {e}',
     sshSessionFailed: 'SSH session failed: {e}',

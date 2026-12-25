@@ -39,6 +39,7 @@ The TypeScript side is the `DIALECTS` record in `packages/database`. `objectDdlF
 - Crate `crates/<engine>` implementing `Adapter`, `Session`, and `SqlDialect`. Re-export the dialect type.
 - Map driver errors onto `QueryError`. `code` is the SQLSTATE when the engine has one; `vendor_code` is the engine's number. `QueryErrorPosition.column` may be absent.
 - Quote identifiers and bind values in SQL the app builds. Do not rewrite SQL the user typed.
+- The warning before destructive commands on Production. A SQL engine returns its `SqlFamily` from `SqlDialect::family`; add a new variant, and teach `crates/core/src/risk.rs` to read it, when its comments, strings, quoted names or statement boundaries differ from the existing ones. A document engine implements `DocumentAdapter::risks`, adding each one with `push_risk`. It only warns and never refuses a run.
 - A `DialectModule`: quoting, transaction wrapper, page clause, case-insensitive match, default port and user, URI schemes, empty editor SQL, column types, object capabilities, and the capability flags. New flags are booleans on every engine, because `engineContract.test.ts` checks each one.
 - `lib/ddl/<engine>/` for table, index, routine, view, and row SQL. `planScript` joins statements with the module's `scriptSeparator` and wraps a multi-statement plan in the module's transaction.
 - Pass `dialect` into every helper that emits SQL. A default of PostgreSQL is rejected by `dialectBoundary.test.ts`.
@@ -49,7 +50,7 @@ The TypeScript side is the `DIALECTS` record in `packages/database`. `objectDdlF
 - `apps/desktop/src/lib/ddl/engineContract.test.ts` — every supported dialect has table and object builders.
 - `apps/desktop/src/lib/dialectBoundary.test.ts` — engine syntax and engine-name branches stay inside dialect modules.
 - `crates/core` — every registered engine round-trips through `dialect_str` / `parse_dialect`.
-- Unit tests for the splitter, paging, filters, values, and error mapping, with no server.
+- Unit tests for the splitter, paging, filters, values, and error mapping, with no server. A SQL engine tests in its `sql.rs` which statements `risks` reports.
 - File import: teach `lib/import/convertCell.ts` the engine's column type names, add it to the fixtures in `lib/import/importSql.test.ts` (`UPDATE_IMPORT_SCRIPTS=1` rewrites `crates/core/tests/fixtures/import_scripts.json`), and run that script in an `import_script_round_trips` live test.
 - Ignored live tests in `crates/<engine>/tests` calling `db_core::conformance::assert_session`, plus the cases only this engine has. `bun run test:all` runs them.
 

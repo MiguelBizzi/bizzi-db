@@ -11,12 +11,12 @@ Import files, work with JSON as a tree, and edit rows more safely.
 ### New
 - Import CSV, JSON and NDJSON files into a table or collection (⌘O / Ctrl+O), or drop them on it.
 - Browse, search and edit JSON as a tree, on every database (⌘⇧J / Ctrl+Shift+J).
+- Production connections warn before DROP, TRUNCATE, and UPDATE or DELETE without WHERE.
 
 ### Fixed
 - Edits with a multi-column key no longer change other rows, and rows without a key are read-only.
-- Query columns that share a name now each show, copy and export their own value.
-- SQL Server: backslashes before line breaks are kept, and rows with your own ID are counted.
-- The Pending Changes button now shows on MongoDB connections.
+- Turning on the system keychain now removes saved passwords from the local file.
+- Query columns sharing a name, SQL Server backslashes and MongoDB's Pending Changes button now work.
 
 ## [0.1.33] - 2026-12-24 - Themes
 

@@ -29,6 +29,7 @@ import { useI18n } from '../i18n';
 import { useMotionPreference } from '../lib/motionPreference';
 import { WorkspaceTab } from '../types';
 import { ContextMenu, type ContextMenuItem } from './ui/ContextMenu';
+import { EnvironmentBadge } from './ui/EnvironmentBadge';
 import { canClosePaneTabs, type CloseTabKind } from '../lib/tabPaneActions';
 import { tabNamesObject, type TabObjectKind } from '../lib/tabIcon';
 import type { SplitDirection, SplitSide } from '../lib/workspaceLayout';
@@ -53,6 +54,7 @@ interface TabsBarProps {
   onOpenNewQueryTab: () => void;
   onReorderTabs?: (fromIndex: number, toIndex: number) => void;
   objectKindOf?: (tab: WorkspaceTab) => TabObjectKind | undefined;
+  isProductionTab?: (tab: WorkspaceTab) => boolean;
 }
 
 type DragSession = {
@@ -87,6 +89,7 @@ export const TabsBar: React.FC<TabsBarProps> = ({
   onOpenNewQueryTab,
   onReorderTabs,
   objectKindOf,
+  isProductionTab,
 }) => {
   const { t } = useI18n();
   const listRef = useRef<HTMLDivElement>(null);
@@ -434,6 +437,8 @@ export const TabsBar: React.FC<TabsBarProps> = ({
                 ) : (
                   <span className={`truncate ${tabNamesObject(tab) ? 'font-mono' : 'font-label'}`}>{tab.title}</span>
                 )}
+
+                {isProductionTab?.(tab) && <EnvironmentBadge environment="production" compact />}
 
                 {tab.hasUncommittedChanges && (
                   <span

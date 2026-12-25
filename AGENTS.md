@@ -69,6 +69,8 @@ File import does not add a path to the database. `import_pick_file` or a drop on
 
 `query_execute` is intentionally unrestricted. Do not allowlist, rewrite, or block statements there.
 
+On a Production connection, the SQL editor and the MongoDB query tab call `statement_risks` before a run and ask the user to confirm when it lists destructive statements. The command only reads the text (`crates/core/src/risk.rs` for SQL, `DocumentAdapter::risks` for documents). It only warns and never refuses a run: a check that fails or times out lets the run go ahead. The decision is in `lib/destructiveWarning.ts`, the dialog in `components/Modals/DestructiveWarningModal.tsx`, and the `warnDestructive` setting turns it off.
+
 ## State
 
 There is no Redux, Zustand, or context store. Open-session UI state is `useState` in `App.tsx`: profiles, folders, introspected schemas, tabs, pane layout, pending row edits, staged schema changes, SQL-tab results, activity log.
@@ -199,6 +201,7 @@ Comment the constraint a reader cannot see in the next line: an engine rule, a T
 | User-typed SQL, run target, errors | `lib/runTarget.ts`, `lib/sqlQuery.ts`, `crates/core/src/sql.rs`, `crates/*/src/error.rs` |
 | Autocomplete | `lib/sqlContext.ts`, `lib/sqlComplete.ts` |
 | File import | `lib/import/`, `lib/pendingImport.ts`, `crates/import`, `src-tauri/src/import.rs` |
+| Warning before destructive commands | `crates/core/src/risk.rs`, `crates/mongo` (`risks`), `lib/destructiveWarning.ts`, `components/Modals/DestructiveWarningModal.tsx` |
 | Connection form, URI, SSL, SSH | `lib/connectionForm.ts`, `lib/connectionString.ts`, `src-tauri/src/ssh_tunnel.rs` |
 | Introspection | `crates/<engine>/src/objects.rs`, `schema_fingerprint` on the session |
 | Saved queries | `packages/storage`, `saved_queries_*` commands |

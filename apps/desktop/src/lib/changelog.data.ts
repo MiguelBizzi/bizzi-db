@@ -14,20 +14,20 @@ export const UPCOMING: UpcomingEntry | null = {
       "text": "Browse, search and edit JSON as a tree, on every database (⌘⇧J / Ctrl+Shift+J)."
     },
     {
+      "kind": "new",
+      "text": "Production connections warn before DROP, TRUNCATE, and UPDATE or DELETE without WHERE."
+    },
+    {
       "kind": "fixed",
       "text": "Edits with a multi-column key no longer change other rows, and rows without a key are read-only."
     },
     {
       "kind": "fixed",
-      "text": "Query columns that share a name now each show, copy and export their own value."
+      "text": "Turning on the system keychain now removes saved passwords from the local file."
     },
     {
       "kind": "fixed",
-      "text": "SQL Server: backslashes before line breaks are kept, and rows with your own ID are counted."
-    },
-    {
-      "kind": "fixed",
-      "text": "The Pending Changes button now shows on MongoDB connections."
+      "text": "Query columns sharing a name, SQL Server backslashes and MongoDB's Pending Changes button now work."
     }
   ]
 };

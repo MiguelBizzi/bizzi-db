@@ -3,6 +3,7 @@ import type { ConnectionProfile, DatabaseSchema } from '../types';
 import {
   connectionTarget,
   pointsElsewhere,
+  reachedProfile,
   targetLabel,
   unloadedByMove,
   withOpenedAddress,
@@ -146,5 +147,22 @@ describe('unloadedByMove', () => {
     expect(unloadedByMove({ moved: false, openId: 'c1', id: 'c1' })).toBe(false);
     expect(unloadedByMove({ moved: true, openId: 'c2', id: 'c1' })).toBe(false);
     expect(unloadedByMove({ moved: true, openId: null, id: 'c1' })).toBe(false);
+  });
+});
+
+describe('reachedProfile', () => {
+  test('takes labels from the saved profile while it still names the open database', () => {
+    const saved = { ...staging, name: 'Shop live', environment: 'production' } as ConnectionProfile;
+    expect(reachedProfile(staging, saved)).toBe(saved);
+  });
+
+  test('keeps the opened profile when the saved one points elsewhere or is gone', () => {
+    expect(reachedProfile(staging, { ...staging, host: 'production.local' })).toBe(staging);
+    expect(reachedProfile(staging, undefined)).toBe(staging);
+  });
+
+  test('falls back to the saved profile when none was opened', () => {
+    expect(reachedProfile(undefined, staging)).toBe(staging);
+    expect(reachedProfile(undefined, undefined)).toBeUndefined();
   });
 });

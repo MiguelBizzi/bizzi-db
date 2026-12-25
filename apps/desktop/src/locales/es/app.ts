@@ -38,6 +38,7 @@ export const app = {
     reconnect: 'Vuelve a conectarte a una base de datos para aplicar los cambios.',
     connectFailed: 'No se pudo conectar',
     keychainChangeFailed: 'No se pudo cambiar la configuración del llavero del sistema',
+    settingChangeFailed: 'No se pudo cambiar el ajuste',
     openLinkFailed: 'No se pudo abrir el enlace',
     loadDefinitionFailed: 'No se pudo cargar la definición',
     refreshSchemaFailed: 'No se pudo actualizar el esquema',

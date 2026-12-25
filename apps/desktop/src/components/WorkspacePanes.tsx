@@ -35,6 +35,7 @@ interface WorkspacePanesProps {
   onResizeSplit: (splitId: string, sizes: [number, number]) => void;
   renderTabContent: (tab: WorkspaceTab) => React.ReactNode;
   objectKindOf?: (tab: WorkspaceTab) => TabObjectKind | undefined;
+  isProductionTab?: (tab: WorkspaceTab) => boolean;
   paradigm?: Paradigm;
 }
 
@@ -94,6 +95,7 @@ function LeafPane({
   onOpenNewQueryTab,
   renderTabContent,
   objectKindOf,
+  isProductionTab,
   paradigm,
 }: WorkspacePanesProps & { pane: Extract<LayoutNode, { type: 'leaf' }> }) {
   const paneTabs = pane.tabIds
@@ -120,6 +122,7 @@ function LeafPane({
         onOpenNewQueryTab={() => onOpenNewQueryTab(pane.id)}
         onReorderTabs={(from, to) => onReorderTabs(pane.id, from, to)}
         objectKindOf={objectKindOf}
+        isProductionTab={isProductionTab}
       />
       <div className="flex-1 min-h-0 overflow-hidden relative">
         {/* Opacity only: a transform here would break the grid's sticky headers. */}

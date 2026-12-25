@@ -5,6 +5,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::adapter::{AdapterError, ConnectConfig};
 use crate::query_error::QueryError;
+use crate::risk::StatementRisk;
 use crate::sql::SqlRange;
 use crate::types::{DatabaseSchema, HistoryQueryType, TableFilter};
 
@@ -342,6 +343,8 @@ pub trait DocumentAdapter: Send + Sync {
     /// UTF-16 offsets, like `SqlDialect`.
     fn statement_ranges(&self, text: &str) -> Vec<SqlRange>;
     fn classify(&self, text: &str) -> HistoryQueryType;
+    /// Commands in `text` that destroy data or objects, so the app can warn first.
+    fn risks(&self, text: &str) -> Vec<StatementRisk>;
 }
 
 #[cfg(test)]
