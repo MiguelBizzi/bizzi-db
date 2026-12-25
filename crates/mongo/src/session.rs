@@ -680,6 +680,17 @@ mod tests {
     }
 
     #[test]
+    fn an_explicit_null_id_is_kept() {
+        let texts = [r#"{"_id": null}"#.to_string(), r#"{"a": 1}"#.to_string()];
+        let documents = documents_to_insert(&texts, Some("65a000000000000000000001")).unwrap();
+        assert_eq!(documents[0], doc! { "_id": Bson::Null });
+        assert_eq!(
+            documents[1].get_object_id("_id").unwrap().to_hex(),
+            "65a000000000000000000002"
+        );
+    }
+
+    #[test]
     fn unmatched_replace_tells_a_conflict_from_text_that_cannot_round_trip() {
         let stored = doc! { "_id": 1, "v": { "$oid": "65a0000000000000000000aa" } };
         let text = format_editable(&to_doc_value(&Bson::Document(stored.clone())));

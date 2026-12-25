@@ -69,6 +69,7 @@ export const errors = {
     noIdReplace: 'The loaded document has no _id, so it cannot be replaced.',
     idChanged: '_id cannot be changed. Insert a copy and delete the original instead.',
     idIndexDrop: 'The _id index cannot be dropped.',
+    documentTooLarge: 'This document is larger than 16 MB, the most a collection can store.',
     documentChanged: 'The document changed on the server after it was loaded. Reload it and apply your edit again.',
     unrepresentable:
       'This document cannot be saved from its text form: it contains a value that Extended JSON cannot express exactly (for example a sub-document whose only key is "$oid"). Edit it with a query instead.',

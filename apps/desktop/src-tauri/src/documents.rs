@@ -78,6 +78,10 @@ fn replace_description(ns: &Namespace) -> String {
     format!("replaceOne {} {{_id: …}}", ns_label(ns))
 }
 
+fn insert_many_description(ns: &Namespace, count: usize) -> String {
+    format!("insertMany {} ({count})", ns_label(ns))
+}
+
 /// Never includes document text or ids' values, only counts.
 fn op_description(ns: &Namespace, op: &DocumentOp) -> (HistoryQueryType, String) {
     match op {
@@ -93,7 +97,7 @@ fn op_description(ns: &Namespace, op: &DocumentOp) -> (HistoryQueryType, String)
         DocumentOp::Drop => (HistoryQueryType::Ddl, format!("drop {}", ns_label(ns))),
         DocumentOp::InsertMany { documents, .. } => (
             HistoryQueryType::Insert,
-            format!("insertMany {} ({})", ns_label(ns), documents.len()),
+            insert_many_description(ns, documents.len()),
         ),
     }
 }
@@ -122,6 +126,34 @@ fn op_history_item(
         item.error_message = Some("Operation failed".to_string());
     }
     item
+}
+
+/// The batches of an import are one entry, with all of its documents.
+fn apply_history(
+    profile: &ConnectionProfile,
+    ns: &Namespace,
+    ops: &[DocumentOp],
+    results: &[DocumentOpResult],
+    started: Instant,
+) -> Vec<ActivityLogItem> {
+    let mut items: Vec<ActivityLogItem> = Vec::new();
+    let mut run = 0;
+    for (op, result) in ops.iter().zip(results) {
+        let mut item = op_history_item(profile, ns, op, result, started);
+        let inserted = match op {
+            DocumentOp::InsertMany { documents, .. } if result.ok => documents.len(),
+            _ => 0,
+        };
+        if run > 0 && inserted > 0 {
+            if let Some(batch) = items.pop() {
+                item.query = insert_many_description(ns, run + inserted);
+                item.rows_affected += batch.rows_affected;
+            }
+        }
+        run = if inserted > 0 { run + inserted } else { 0 };
+        items.push(item);
+    }
+    items
 }
 
 fn insert_history(state: &AppState, item: &ActivityLogItem) -> Result<(), String> {
@@ -279,9 +311,9 @@ pub async fn documents_apply(
     let (session, profile) = session_and_profile(&state, &connection_id).await?;
     let started = Instant::now();
     let results = session.apply(&ns, &ops).await.map_err(map_err)?;
-    for (op, result) in ops.iter().zip(&results) {
+    for item in apply_history(&profile, &ns, &ops, &results, started) {
         // The ops already ran, so a history failure must not hide their results.
-        let _ = insert_history(&state, &op_history_item(&profile, &ns, op, result, started));
+        let _ = insert_history(&state, &item);
     }
     Ok(results)
 }
@@ -599,6 +631,49 @@ mod tests {
         assert_eq!(item.status, HistoryStatus::Error);
         assert_eq!(item.rows_affected, 499);
         assert_eq!(item.error_message.as_deref(), Some("Operation failed"));
+    }
+
+    #[test]
+    fn a_run_of_inserted_batches_is_one_history_entry() {
+        let ns = Namespace {
+            database: "shop".into(),
+            collection: "users".into(),
+        };
+        let insert = |count: usize| DocumentOp::InsertMany {
+            documents: vec!["{}".into(); count],
+            first_id: None,
+        };
+        let done = |affected: u64| DocumentOpResult {
+            ok: true,
+            affected: Some(affected),
+            error: None,
+        };
+        let failed = DocumentOpResult {
+            ok: false,
+            affected: Some(3),
+            error: Some("boom".into()),
+        };
+        let ops = [
+            DocumentOp::DeleteAll,
+            insert(1000),
+            insert(1000),
+            insert(500),
+            insert(9),
+        ];
+        let results = [done(4), done(1000), done(1000), done(500), failed];
+        let items = apply_history(&profile(), &ns, &ops, &results, Instant::now());
+        let seen: Vec<_> = items
+            .iter()
+            .map(|item| (item.query.as_str(), item.rows_affected, item.status))
+            .collect();
+        assert_eq!(
+            seen,
+            [
+                ("deleteMany shop.users ({})", 4, HistoryStatus::Success),
+                ("insertMany shop.users (2500)", 2500, HistoryStatus::Success),
+                ("insertMany shop.users (9)", 3, HistoryStatus::Error),
+            ]
+        );
     }
 
     #[test]

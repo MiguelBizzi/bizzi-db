@@ -74,6 +74,7 @@ export const errors = {
     noIdReplace: 'El documento cargado no tiene _id, así que no se puede reemplazar.',
     idChanged: 'El _id no se puede cambiar. Inserta una copia y elimina el original.',
     idIndexDrop: 'El índice _id no se puede eliminar.',
+    documentTooLarge: 'Este documento supera los 16 MB, el máximo que puede guardar una colección.',
     documentChanged:
       'El documento cambió en el servidor después de cargarse. Vuelve a cargarlo y aplica tu edición otra vez.',
     unrepresentable:

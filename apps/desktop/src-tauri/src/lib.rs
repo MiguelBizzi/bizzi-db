@@ -753,12 +753,16 @@ async fn query_execute(
             items = merge_insert_runs(items);
         }
         for item in &items {
-            state
+            let logged = state
                 .storage
                 .lock()
                 .map_err(map_err)?
                 .insert_history(item)
-                .map_err(map_err)?;
+                .map_err(map_err);
+            // An import has already run: an error here would read as if it had not, and invite a second one.
+            if input.echo_limit.is_none() {
+                logged?;
+            }
         }
     }
     Ok(QueryExecuteResponse { results })

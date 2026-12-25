@@ -89,19 +89,28 @@ const ONE_BATCH_BYTES: usize = 40_000_000;
 /// when the error does not say.
 pub(crate) fn inserted_before_failure(err: &Error, documents: &[Document]) -> Option<u64> {
     let ErrorKind::InsertMany(many) = err.kind.as_ref() else {
-        return None;
+        // Refused before it ran, unless the driver had already sent a batch before this one.
+        let refused = query_error(err).category == QueryErrorCategory::Permission;
+        return (refused && fits_one_batch(documents)).then_some(0);
     };
     // The driver has already added the batches before this one to the index.
     if let Some(refused) = many.write_errors.as_ref().and_then(|e| e.first()) {
         return Some(refused.index as u64);
     }
+    many.write_concern_error.as_ref()?;
     // A write concern error alone means the batch was stored but not confirmed.
     // The driver stops there and does not say which batch it was.
+    fits_one_batch(documents).then_some(documents.len() as u64)
+}
+
+fn fits_one_batch(documents: &[Document]) -> bool {
     let mut bytes = 0;
-    for document in documents {
-        bytes += mongodb::bson::to_vec(document).ok()?.len();
-    }
-    (bytes <= ONE_BATCH_BYTES).then_some(documents.len() as u64)
+    documents.iter().all(|document| {
+        mongodb::bson::to_vec(document).is_ok_and(|bson| {
+            bytes += bson.len();
+            bytes <= ONE_BATCH_BYTES
+        })
+    })
 }
 
 /// `ShellError.offset` counts UTF-16 units, so the column does too: the editor
@@ -184,6 +193,22 @@ mod tests {
         let io = std::io::Error::new(std::io::ErrorKind::ConnectionReset, "reset");
         let lost = ErrorKind::Io(std::sync::Arc::new(io)).into();
         assert_eq!(inserted_before_failure(&lost, &[doc! {}]), None);
+    }
+
+    #[test]
+    fn a_failure_with_no_reason_does_not_say_what_was_stored() {
+        let unexplained = insert_many_error(doc! {});
+        assert_eq!(inserted_before_failure(&unexplained, &[doc! {}]), None);
+    }
+
+    #[test]
+    fn a_refused_permission_stored_nothing() {
+        let refused = command_error(13, "Unauthorized");
+        assert_eq!(inserted_before_failure(&refused, &[doc! {}]), Some(0));
+        let several_batches = vec![doc! { "a": "x".repeat(12_000_000) }; 5];
+        assert_eq!(inserted_before_failure(&refused, &several_batches), None);
+        let interrupted = command_error(11602, "InterruptedDueToReplStateChange");
+        assert_eq!(inserted_before_failure(&interrupted, &[doc! {}]), None);
     }
 
     #[test]
