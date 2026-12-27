@@ -19,6 +19,7 @@ export const commands = {
     newBucket: 'Nuevo bucket de almacenamiento…',
     newTheme: 'Tema nuevo',
     saveQuery: 'Guardar consulta…',
+    import: 'Importar…',
     export: 'Exportar resultados…',
     closeTab: 'Cerrar pestaña',
     closeOthers: 'Cerrar otras pestañas',

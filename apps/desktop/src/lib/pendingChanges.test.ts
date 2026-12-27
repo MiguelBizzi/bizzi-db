@@ -57,6 +57,7 @@ function bundle(extras: Partial<TablePendingBundle> = {}): TablePendingBundle {
     inserts: [],
     updateRows: [],
     deletes: [],
+    imports: [],
     ...extras,
   };
 }

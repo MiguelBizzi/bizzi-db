@@ -7,6 +7,7 @@ import type {
   QueryExecutionResult,
 } from '@db/shared';
 import { tEn, type T } from '../../i18n';
+import type { LoadedPage } from '../tablePaging';
 import { documentId, formatEditable } from './docTree';
 
 export const DEFAULT_DOCUMENT_PAGE_SIZE = 50;
@@ -172,4 +173,32 @@ export function enableAdvanced(prev: AdvancedState, draft: string): AdvancedStat
 export function disableAdvanced(prev: AdvancedState): AdvancedState {
   if (!prev.enabled) return prev;
   return { ...prev, enabled: false, applied: prev.draft, revision: prev.revision + 1 };
+}
+
+export interface LoadedDocuments<R = FindRequest> {
+  page: DocumentPage;
+  request: R;
+  /** The grid's filters, which `request` holds in another form. */
+  filters: FilterClause[];
+  revision: number;
+  /** `AdvancedState.revision` the page was asked for with. */
+  advancedRevision: number;
+}
+
+/**
+ * What the grid may say about the loaded page. It cannot see an Advanced filter, so a page loaded
+ * for another one is left out, or its end would be taken for the new filter's.
+ */
+export function gridPage(
+  loaded: LoadedDocuments<Pick<FindRequest, 'limit' | 'skip'>> | null,
+  advancedRevision: number,
+): { total?: number; loadedPage?: LoadedPage } {
+  if (!loaded || loaded.advancedRevision !== advancedRevision) return {};
+  const { page, request, filters, revision } = loaded;
+  return {
+    total: page.total ?? undefined,
+    loadedPage: page.error
+      ? undefined
+      : { limit: request.limit, offset: request.skip, filters, rowCount: page.documents.length, revision },
+  };
 }

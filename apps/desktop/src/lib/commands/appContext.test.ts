@@ -80,6 +80,11 @@ describe('deriveCommandContext', () => {
     expect(deriveCommandContext({ ...base, platformOverview: true }).capabilities.platformOverview).toBe(true);
   });
 
+  test('tableReadOnly passes through and is off by default', () => {
+    expect(deriveCommandContext(base).tableReadOnly).toBe(false);
+    expect(deriveCommandContext({ ...base, tableReadOnly: true }).tableReadOnly).toBe(true);
+  });
+
   test('structureLocked passes through and is off by default', () => {
     expect(deriveCommandContext(base).structureLocked).toBe(false);
     expect(deriveCommandContext({ ...base, structureLocked: true }).structureLocked).toBe(true);

@@ -14,6 +14,7 @@ const SOURCES = [
   'crates/postgres/src/connect_error.rs',
   'crates/postgres/src/tls.rs',
   'apps/desktop/src-tauri/src/lib.rs',
+  'apps/desktop/src-tauri/src/import.rs',
   'apps/desktop/src-tauri/src/ssh_tunnel.rs',
   'apps/desktop/src-tauri/src/crash_log.rs',
   ...[...new Bun.Glob('*.rs').scanSync(join(REPO_ROOT, 'crates/mongo/src'))].map((file) => `crates/mongo/src/${file}`),

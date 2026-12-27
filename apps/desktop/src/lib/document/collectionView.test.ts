@@ -6,6 +6,7 @@ import { findCommandText } from './findCommand';
 import {
   advancedDraftOnEnable,
   copyQueryFilter,
+  gridPage,
   latestRequest,
   disableAdvanced,
   enableAdvanced,
@@ -197,6 +198,34 @@ describe('copyQueryFilter', () => {
     const unparsed = () => Promise.reject(new Error('bad'));
     expect(await copyQueryFilter(advanced, bar, barToPaste, unparsed)).toBe('{ url: /x/ }');
     expect(await copyQueryFilter({ enabled: true, draft: '  ' }, bar, barToPaste, unparsed)).toBe('');
+  });
+});
+
+describe('gridPage', () => {
+  const loaded = {
+    page: { documents: [{ t: 'null' }] as DocValue[], total: 107, executionTimeMs: 1 } as DocumentPage,
+    request: { limit: 50, skip: 100 },
+    filters: [],
+    revision: 2,
+    advancedRevision: 1,
+  };
+
+  test('describes the loaded page to the grid', () => {
+    expect(gridPage(loaded, 1)).toEqual({
+      total: 107,
+      loadedPage: { limit: 50, offset: 100, filters: [], rowCount: 1, revision: 2 },
+    });
+  });
+
+  test('says nothing about a page loaded for another Advanced filter', () => {
+    expect(gridPage(loaded, 2)).toEqual({});
+    expect(gridPage(null, 0)).toEqual({});
+  });
+
+  test('a failed or uncounted page has no total, and a failed one is not a page', () => {
+    expect(gridPage({ ...loaded, page: { ...loaded.page, total: null } }, 1).total).toBeUndefined();
+    const failed = { ...loaded, page: { documents: [], executionTimeMs: 0, error: 'no' } };
+    expect(gridPage(failed, 1).loadedPage).toBeUndefined();
   });
 });
 

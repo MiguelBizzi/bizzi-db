@@ -1,4 +1,5 @@
 use db_core::{QueryError, QueryErrorCategory, QueryErrorPosition};
+use mongodb::bson::Document;
 use mongodb::error::{Error, ErrorKind, WriteFailure};
 
 use crate::shell::ShellError;
@@ -47,15 +48,24 @@ pub fn query_error(err: &Error) -> QueryError {
             w.message.clone(),
             KindClass::Server,
         ),
-        ErrorKind::InsertMany(many) => match many.write_errors.as_ref().and_then(|e| e.first()) {
-            Some(w) => (
-                Some(w.code),
-                w.code_name.clone(),
-                w.message.clone(),
-                KindClass::Server,
-            ),
-            None => (None, None, kind.to_string(), KindClass::Other),
-        },
+        ErrorKind::InsertMany(many) => {
+            let write = many.write_errors.as_ref().and_then(|e| e.first());
+            match (write, &many.write_concern_error) {
+                (Some(w), _) => (
+                    Some(w.code),
+                    w.code_name.clone(),
+                    w.message.clone(),
+                    KindClass::Server,
+                ),
+                (None, Some(w)) => (
+                    Some(w.code),
+                    Some(w.code_name.clone()),
+                    w.message.clone(),
+                    KindClass::Server,
+                ),
+                (None, None) => (None, None, kind.to_string(), KindClass::Other),
+            }
+        }
         ErrorKind::Io(_)
         | ErrorKind::ServerSelection { .. }
         | ErrorKind::DnsResolve { .. }
@@ -69,6 +79,38 @@ pub fn query_error(err: &Error) -> QueryError {
     error.code = code_name.filter(|name| !name.is_empty());
     error.vendor_code = code;
     error
+}
+
+/// Under the 48 MB a server takes in one message, with room for the command and
+/// the `_id`s the driver adds.
+const ONE_BATCH_BYTES: usize = 40_000_000;
+
+/// How many of `documents` an ordered `insert_many` stored before `err`; `None`
+/// when the error does not say.
+pub(crate) fn inserted_before_failure(err: &Error, documents: &[Document]) -> Option<u64> {
+    let ErrorKind::InsertMany(many) = err.kind.as_ref() else {
+        // Refused before it ran, unless the driver had already sent a batch before this one.
+        let refused = query_error(err).category == QueryErrorCategory::Permission;
+        return (refused && fits_one_batch(documents)).then_some(0);
+    };
+    // The driver has already added the batches before this one to the index.
+    if let Some(refused) = many.write_errors.as_ref().and_then(|e| e.first()) {
+        return Some(refused.index as u64);
+    }
+    many.write_concern_error.as_ref()?;
+    // A write concern error alone means the batch was stored but not confirmed.
+    // The driver stops there and does not say which batch it was.
+    fits_one_batch(documents).then_some(documents.len() as u64)
+}
+
+fn fits_one_batch(documents: &[Document]) -> bool {
+    let mut bytes = 0;
+    documents.iter().all(|document| {
+        mongodb::bson::to_vec(document).is_ok_and(|bson| {
+            bytes += bson.len();
+            bytes <= ONE_BATCH_BYTES
+        })
+    })
 }
 
 /// `ShellError.offset` counts UTF-16 units, so the column does too: the editor
@@ -135,6 +177,55 @@ mod tests {
         assert_eq!(err.code.as_deref(), Some("DuplicateKey"));
         assert_eq!(err.vendor_code, Some(11000));
         assert_eq!(err.message, "dup");
+    }
+
+    fn insert_many_error(error: Document) -> Error {
+        ErrorKind::InsertMany(from_document(error).unwrap()).into()
+    }
+
+    #[test]
+    fn inserted_before_failure_reads_the_first_write_error() {
+        let refused = doc! { "writeErrors": [{ "index": 3, "code": 11000, "errmsg": "dup" }] };
+        assert_eq!(
+            inserted_before_failure(&insert_many_error(refused), &[]),
+            Some(3)
+        );
+        let io = std::io::Error::new(std::io::ErrorKind::ConnectionReset, "reset");
+        let lost = ErrorKind::Io(std::sync::Arc::new(io)).into();
+        assert_eq!(inserted_before_failure(&lost, &[doc! {}]), None);
+    }
+
+    #[test]
+    fn a_failure_with_no_reason_does_not_say_what_was_stored() {
+        let unexplained = insert_many_error(doc! {});
+        assert_eq!(inserted_before_failure(&unexplained, &[doc! {}]), None);
+    }
+
+    #[test]
+    fn a_refused_permission_stored_nothing() {
+        let refused = command_error(13, "Unauthorized");
+        assert_eq!(inserted_before_failure(&refused, &[doc! {}]), Some(0));
+        let several_batches = vec![doc! { "a": "x".repeat(12_000_000) }; 5];
+        assert_eq!(inserted_before_failure(&refused, &several_batches), None);
+        let interrupted = command_error(11602, "InterruptedDueToReplStateChange");
+        assert_eq!(inserted_before_failure(&interrupted, &[doc! {}]), None);
+    }
+
+    #[test]
+    fn a_write_concern_error_means_the_documents_were_stored() {
+        let unconfirmed = insert_many_error(doc! {
+            "writeConcernError": { "code": 64, "codeName": "WriteConcernFailed", "errmsg": "waiting for replication timed out" },
+        });
+        let documents = [doc! { "a": 1 }, doc! { "a": 2 }];
+        assert_eq!(inserted_before_failure(&unconfirmed, &documents), Some(2));
+        let several_batches = vec![doc! { "a": "x".repeat(12_000_000) }; 5];
+        assert_eq!(
+            inserted_before_failure(&unconfirmed, &several_batches),
+            None
+        );
+        let err = query_error(&unconfirmed);
+        assert_eq!(err.message, "waiting for replication timed out");
+        assert_eq!(err.vendor_code, Some(64));
     }
 
     #[test]

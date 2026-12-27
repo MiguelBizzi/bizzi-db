@@ -16,6 +16,7 @@ export const commands = {
     newBucket: 'New Storage Bucket…',
     newTheme: 'New Theme',
     saveQuery: 'Save Query…',
+    import: 'Import…',
     export: 'Export Results…',
     closeTab: 'Close Tab',
     closeOthers: 'Close Other Tabs',

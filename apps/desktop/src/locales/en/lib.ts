@@ -45,6 +45,8 @@ export const lib = {
       noRows: 'No rows',
       selected: { one: '{selected} selected', other: '{selected} selected' },
       range: 'Showing {start}–{end} of {total}',
+      rangeOnly: 'Showing {start}–{end}, total unknown',
+      emptyPage: 'No rows on this page',
     },
   },
   query: {
@@ -142,6 +144,12 @@ export const lib = {
   },
   pending: {
     unidentifiedRows: '{table} has no primary key that identifies these rows, so nothing was applied. Discard its changes to continue.',
+    emptiedBeforeFailure: { one: 'The table {tables} was already emptied.', other: 'These tables were already emptied: {tables}.' },
+    emptyDiscardsImport:
+      'Emptying also removes the import staged here. To run both, import the file again after this step.',
+    appliedBeforeFailure: 'The changes before this error were already applied.',
+    importUnconfirmed:
+      'The server did not confirm the import, so its rows may already be saved. Check the table before approving again.',
     relational: {
       dropGroup: 'Drop table',
       dropTitle: 'Delete table',
@@ -241,6 +249,9 @@ export const lib = {
     noPrimaryKey: 'The table has no primary key, so rows cannot be identified.',
     compositeKey: 'Tables with a composite primary key cannot be edited yet.',
     selectKey: 'Select the primary key column ({name}) to edit rows.',
+  },
+  import: {
+    incomplete: 'Some rows of the file could not be read, so nothing was imported. Choose the file again.',
   },
   completion: {
     table: 'table',

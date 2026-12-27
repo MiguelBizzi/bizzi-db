@@ -19,6 +19,7 @@ export interface AppContextInput {
   paradigm?: Paradigm;
   platformOverview?: boolean;
   structureLocked?: boolean;
+  tableReadOnly?: boolean;
   policyTarget?: boolean;
   dashboardLink?: boolean;
 }
@@ -36,6 +37,7 @@ export function deriveCommandContext(input: AppContextInput): CommandContext {
     connectionOpen: Boolean(input.currentDbId),
     paradigm: input.paradigm ?? null,
     structureLocked: Boolean(input.structureLocked),
+    tableReadOnly: Boolean(input.tableReadOnly),
     policyTarget: Boolean(input.policyTarget),
     dashboardLink: Boolean(input.dashboardLink),
     modalOpen: Object.values(input.modals).some(Boolean),

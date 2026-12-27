@@ -59,6 +59,7 @@ export const RUST_MESSAGES: Record<string, RustKey> = {
   'The loaded document has no _id, so it cannot be replaced.': 'errors.rust.noIdReplace',
   '_id cannot be changed. Insert a copy and delete the original instead.': 'errors.rust.idChanged',
   'The _id index cannot be dropped.': 'errors.rust.idIndexDrop',
+  'This document is larger than 16 MB, the most a collection can store.': 'errors.rust.documentTooLarge',
   'The document changed on the server after it was loaded. Reload it and apply your edit again.':
     'errors.rust.documentChanged',
   'This document cannot be saved from its text form: it contains a value that Extended JSON cannot express exactly (for example a sub-document whose only key is "$oid"). Edit it with a query instead.':
@@ -66,6 +67,7 @@ export const RUST_MESSAGES: Record<string, RustKey> = {
   'No database is selected. Run use <database> first.': 'errors.rust.noDatabaseSelected',
   'A filter needs a field name.': 'errors.rust.filterNeedsField',
   'This database has no project overview': 'errors.rust.noProjectOverview',
+  'The import file is no longer open': 'errors.rust.importFileClosed',
   'No user has exactly this email or phone, and looking for it inside longer ones took too long, so the search was stopped. Type the whole email, phone or ID.':
     'errors.rust.userSearchTooSlow',
   'Connected ({version})': 'errors.rust.connected',

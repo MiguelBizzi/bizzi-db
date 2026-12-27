@@ -9,6 +9,7 @@ use db_core::{
     QueryError, QueryErrorCategory, QueryExecutionResult, RoutineSource, Session, TableFilter,
 };
 use deadpool_postgres::{ManagerConfig, Pool, PoolError, RecyclingMethod, Runtime};
+use tokio_postgres::error::SqlState;
 use tokio_postgres::types::{FromSql, ToSql, Type};
 use tokio_postgres::{
     config::SslMode, error::Severity, Error as PgError, NoTls, Row, SimpleQueryMessage,
@@ -409,7 +410,7 @@ async fn run_statement(
     let timestamp = Utc::now().to_rfc3339();
     if let Some(page) = page {
         if let Some(paged) = paged_select_sql(stmt, page.limit, page.offset) {
-            let bool_columns = bool_column_flags(client, &paged).await;
+            let bool_columns = bool_column_flags(client, &paged).await.unwrap_or_default();
             if let Ok(messages) = client.simple_query(&paged).await {
                 let mut result = success_result(stmt, timestamp, started, messages, &bool_columns);
                 result.page_size = Some(page.limit.max(1));
@@ -426,8 +427,21 @@ async fn run_statement(
     }
     let bool_columns = bool_column_flags(client, stmt).await;
     match client.simple_query(stmt).await {
-        Ok(messages) => success_result(stmt, timestamp, started, messages, &bool_columns),
-        Err(err) => error_result(stmt, timestamp, started, query_error_from(&err, stmt)),
+        Ok(messages) => success_result(
+            stmt,
+            timestamp,
+            started,
+            messages,
+            &bool_columns.unwrap_or_default(),
+        ),
+        Err(err) => {
+            // Inside a transaction a failed prepare aborts it, and `simple_query` then only says so.
+            let cause = match bool_columns {
+                Err(cause) if err.code() == Some(&SqlState::IN_FAILED_SQL_TRANSACTION) => cause,
+                _ => err,
+            };
+            error_result(stmt, timestamp, started, query_error_from(&cause, stmt))
+        }
     }
 }
 
@@ -437,17 +451,18 @@ async fn count_rows(client: &deadpool_postgres::Client, stmt: &str) -> Option<u6
 }
 
 /// The simple query protocol returns untyped text, so prepare the statement to
-/// learn which result columns are `bool`. Any prepare failure (multi-statement
-/// text, syntax error) just yields no flags; `simple_query` reports the error.
-async fn bool_column_flags(client: &deadpool_postgres::Client, sql: &str) -> Vec<bool> {
-    match client.prepare(sql).await {
-        Ok(stmt) => stmt
-            .columns()
-            .iter()
-            .map(|c| *c.type_() == tokio_postgres::types::Type::BOOL)
-            .collect(),
-        Err(_) => Vec::new(),
-    }
+/// learn which result columns are `bool`. Some statements run but can't be prepared,
+/// so an error here is not a failure of the statement.
+async fn bool_column_flags(
+    client: &deadpool_postgres::Client,
+    sql: &str,
+) -> Result<Vec<bool>, tokio_postgres::Error> {
+    let stmt = client.prepare(sql).await?;
+    Ok(stmt
+        .columns()
+        .iter()
+        .map(|c| *c.type_() == tokio_postgres::types::Type::BOOL)
+        .collect())
 }
 
 fn success_result(

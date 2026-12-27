@@ -69,6 +69,7 @@ describe('EMPTY_CONTEXT', () => {
       collectionIndexesReadOnly: false,
       fieldExpandable: false,
       structureLocked: false,
+      tableReadOnly: false,
       policyTarget: false,
       dashboardLink: false,
       capabilities: { routines: true, platformOverview: false },

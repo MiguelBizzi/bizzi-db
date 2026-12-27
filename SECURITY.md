@@ -21,6 +21,12 @@ The updater plugin is an approved exception to “no extra network plugins.” I
 
 On Unix (macOS and Linux), `Storage::open` sets the app-data directory to `0700` and `workspace.sqlite` to `0600`. On Windows the app-data folder relies on the user-profile ACL instead, which already limits it to the user, SYSTEM and administrators. The database itself is not encrypted at rest (SQLCipher is a future option). Other local OS users must not be able to read the file; a process running as the same user still can.
 
+## Imported files
+
+The import commands take no file path, only ids the app issued for files the user picked in the file dialog or dropped on the window. The app reads nothing else on their behalf, and only regular files. A file is limited to 50 MB, 100,000 rows and 4,096 columns.
+
+File contents are not logged, and the app's own import errors carry no text from the file. Applying an import to a SQL database is recorded in query history like other SQL, with each entry cut to 2,000 characters, so it can hold values from the file, as can an error message from the server. On MongoDB history records only the number of documents.
+
 ## Transit
 
 TLS is optional and the same three modes apply to PostgreSQL, MySQL, SQL Server, MongoDB, and Supabase. `Disabled` is plain TCP. `Require` is TLS that accepts any certificate. `Enabled` verifies the certificate chain and host name (which roots it trusts is listed below). New connections default SSL on for non-loopback hosts and off for `127.0.0.1` / `localhost` / `::1`. Disabling SSL for a remote host shows a warning in the connection form.

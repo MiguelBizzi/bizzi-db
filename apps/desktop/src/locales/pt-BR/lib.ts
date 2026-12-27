@@ -48,6 +48,8 @@ export const lib = {
       noRows: 'Nenhuma linha',
       selected: { one: '{selected} selecionada', other: '{selected} selecionadas' },
       range: 'Mostrando {start}–{end} de {total}',
+      rangeOnly: 'Mostrando {start}–{end}, total desconhecido',
+      emptyPage: 'Nenhuma linha nesta página',
     },
   },
   query: {
@@ -147,6 +149,12 @@ export const lib = {
   },
   pending: {
     unidentifiedRows: '{table} não tem uma chave primária que identifique estas linhas, então nada foi aplicado. Descarte as alterações dela para continuar.',
+    emptiedBeforeFailure: { one: 'A tabela {tables} já foi esvaziada.', other: 'Estas tabelas já foram esvaziadas: {tables}.' },
+    emptyDiscardsImport:
+      'Esvaziar também remove a importação pendente aqui. Para executar as duas ações, importe o arquivo de novo depois desta etapa.',
+    appliedBeforeFailure: 'As alterações antes deste erro já foram aplicadas.',
+    importUnconfirmed:
+      'O servidor não confirmou a importação, então as linhas podem já ter sido salvas. Verifique a tabela antes de aprovar novamente.',
     relational: {
       dropGroup: 'Excluir tabela',
       dropTitle: 'Excluir tabela',
@@ -248,6 +256,9 @@ export const lib = {
     noPrimaryKey: 'A tabela não tem chave primária, então as linhas não podem ser identificadas.',
     compositeKey: 'Tabelas com chave primária composta ainda não podem ser editadas.',
     selectKey: 'Selecione a coluna da chave primária ({name}) para editar as linhas.',
+  },
+  import: {
+    incomplete: 'Não foi possível ler algumas linhas do arquivo, então nada foi importado. Escolha o arquivo novamente.',
   },
   completion: {
     table: 'tabela',

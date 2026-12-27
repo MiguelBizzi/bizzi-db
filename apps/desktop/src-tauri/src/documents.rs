@@ -5,8 +5,8 @@ use std::time::Instant;
 use db_core::{
     ActivityLogItem, CollectionValidator, ConnectionProfile, DocValue, DocumentAdapter,
     DocumentCommandResult, DocumentExportFormat, DocumentExportRequest, DocumentOp,
-    DocumentOpResult, DocumentPage, DocumentSession, FieldSample, FindRequest, HistoryQueryType,
-    HistoryStatus, IndexDraft, Namespace, SqlRange, TableFilter,
+    DocumentOpResult, DocumentPage, DocumentProblem, DocumentSession, FieldSample, FindRequest,
+    HistoryQueryType, HistoryStatus, IndexDraft, Namespace, SqlRange, TableFilter,
 };
 use tauri::State;
 use uuid::Uuid;
@@ -78,6 +78,10 @@ fn replace_description(ns: &Namespace) -> String {
     format!("replaceOne {} {{_id: …}}", ns_label(ns))
 }
 
+fn insert_many_description(ns: &Namespace, count: usize) -> String {
+    format!("insertMany {} ({count})", ns_label(ns))
+}
+
 /// Never includes document text or ids' values, only counts.
 fn op_description(ns: &Namespace, op: &DocumentOp) -> (HistoryQueryType, String) {
     match op {
@@ -91,6 +95,10 @@ fn op_description(ns: &Namespace, op: &DocumentOp) -> (HistoryQueryType, String)
             format!("deleteMany {} ({{}})", ns_label(ns)),
         ),
         DocumentOp::Drop => (HistoryQueryType::Ddl, format!("drop {}", ns_label(ns))),
+        DocumentOp::InsertMany { documents, .. } => (
+            HistoryQueryType::Insert,
+            insert_many_description(ns, documents.len()),
+        ),
     }
 }
 
@@ -114,10 +122,38 @@ fn op_history_item(
     );
     if !result.ok {
         item.status = HistoryStatus::Error;
-        item.rows_affected = 0;
+        item.rows_affected = result.affected.unwrap_or(0);
         item.error_message = Some("Operation failed".to_string());
     }
     item
+}
+
+/// The batches of an import are one entry, with all of its documents.
+fn apply_history(
+    profile: &ConnectionProfile,
+    ns: &Namespace,
+    ops: &[DocumentOp],
+    results: &[DocumentOpResult],
+    started: Instant,
+) -> Vec<ActivityLogItem> {
+    let mut items: Vec<ActivityLogItem> = Vec::new();
+    let mut run = 0;
+    for (op, result) in ops.iter().zip(results) {
+        let mut item = op_history_item(profile, ns, op, result, started);
+        let inserted = match op {
+            DocumentOp::InsertMany { documents, .. } if result.ok => documents.len(),
+            _ => 0,
+        };
+        if run > 0 && inserted > 0 {
+            if let Some(batch) = items.pop() {
+                item.query = insert_many_description(ns, run + inserted);
+                item.rows_affected += batch.rows_affected;
+            }
+        }
+        run = if inserted > 0 { run + inserted } else { 0 };
+        items.push(item);
+    }
+    items
 }
 
 fn insert_history(state: &AppState, item: &ActivityLogItem) -> Result<(), String> {
@@ -275,11 +311,27 @@ pub async fn documents_apply(
     let (session, profile) = session_and_profile(&state, &connection_id).await?;
     let started = Instant::now();
     let results = session.apply(&ns, &ops).await.map_err(map_err)?;
-    for (op, result) in ops.iter().zip(&results) {
+    for item in apply_history(&profile, &ns, &ops, &results, started) {
         // The ops already ran, so a history failure must not hide their results.
-        let _ = insert_history(&state, &op_history_item(&profile, &ns, op, result, started));
+        let _ = insert_history(&state, &item);
     }
     Ok(results)
+}
+
+fn check_documents(documents: &[String]) -> Vec<Option<DocumentProblem>> {
+    documents
+        .iter()
+        .map(|text| db_mongo::values::document_problem(text))
+        .collect()
+}
+
+#[tauri::command]
+pub async fn documents_check(
+    documents: Vec<String>,
+) -> Result<Vec<Option<DocumentProblem>>, String> {
+    tokio::task::spawn_blocking(move || check_documents(&documents))
+        .await
+        .map_err(map_err)
 }
 
 #[tauri::command]
@@ -551,6 +603,92 @@ mod tests {
             op_description(&ns, &DocumentOp::Drop),
             (HistoryQueryType::Ddl, "drop shop.users".to_string())
         );
+    }
+
+    #[test]
+    fn insert_many_description_has_only_the_count() {
+        let ns = Namespace {
+            database: "shop".into(),
+            collection: "users".into(),
+        };
+        let op = DocumentOp::InsertMany {
+            documents: vec![r#"{"password": "hunter2"}"#.into(); 1000],
+            first_id: Some("65a000000000000000000001".into()),
+        };
+        assert_eq!(
+            op_description(&ns, &op),
+            (
+                HistoryQueryType::Insert,
+                "insertMany shop.users (1000)".to_string()
+            )
+        );
+        let failed = DocumentOpResult {
+            ok: false,
+            affected: Some(499),
+            error: Some("E11000 dup key: { email: \"ada@example.com\" }".into()),
+        };
+        let item = op_history_item(&profile(), &ns, &op, &failed, Instant::now());
+        assert_eq!(item.status, HistoryStatus::Error);
+        assert_eq!(item.rows_affected, 499);
+        assert_eq!(item.error_message.as_deref(), Some("Operation failed"));
+    }
+
+    #[test]
+    fn a_run_of_inserted_batches_is_one_history_entry() {
+        let ns = Namespace {
+            database: "shop".into(),
+            collection: "users".into(),
+        };
+        let insert = |count: usize| DocumentOp::InsertMany {
+            documents: vec!["{}".into(); count],
+            first_id: None,
+        };
+        let done = |affected: u64| DocumentOpResult {
+            ok: true,
+            affected: Some(affected),
+            error: None,
+        };
+        let failed = DocumentOpResult {
+            ok: false,
+            affected: Some(3),
+            error: Some("boom".into()),
+        };
+        let ops = [
+            DocumentOp::DeleteAll,
+            insert(1000),
+            insert(1000),
+            insert(500),
+            insert(9),
+        ];
+        let results = [done(4), done(1000), done(1000), done(500), failed];
+        let items = apply_history(&profile(), &ns, &ops, &results, Instant::now());
+        let seen: Vec<_> = items
+            .iter()
+            .map(|item| (item.query.as_str(), item.rows_affected, item.status))
+            .collect();
+        assert_eq!(
+            seen,
+            [
+                ("deleteMany shop.users ({})", 4, HistoryStatus::Success),
+                ("insertMany shop.users (2500)", 2500, HistoryStatus::Success),
+                ("insertMany shop.users (9)", 3, HistoryStatus::Error),
+            ]
+        );
+    }
+
+    #[test]
+    fn check_reports_each_document_on_its_own() {
+        let problems = check_documents(&[
+            r#"{"_id": {"$oid": "65a000000000000000000001"}}"#.into(),
+            "{\n  \"n\": 1,\n  \"_id\": {\"$oid\": \"nope\"}\n}".into(),
+            "[1]".into(),
+        ]);
+        assert_eq!(problems.len(), 3);
+        assert_eq!(problems[0], None);
+        let bad_id = problems[1].as_ref().unwrap();
+        assert_eq!(bad_id.line, Some(3));
+        assert!(!bad_id.message.contains("at line"), "{}", bad_id.message);
+        assert_eq!(problems[2].as_ref().unwrap().line, None);
     }
 
     #[test]

@@ -27,8 +27,8 @@ impl ShellError {
         }
     }
 
-    /// The message with a 1-based line and column (Unicode scalars) in `text`.
-    pub fn describe(&self, text: &str) -> String {
+    /// The 1-based line and column (Unicode scalars) in `text`.
+    pub fn position(&self, text: &str) -> (usize, usize) {
         let mut units = 0;
         let at = text
             .char_indices()
@@ -38,7 +38,12 @@ impl ShellError {
                 reached
             })
             .map_or(text.len(), |(i, _)| i);
-        let (line, column) = json::line_column(text, at);
+        json::line_column(text, at)
+    }
+
+    /// The message with its position in `text`.
+    pub fn describe(&self, text: &str) -> String {
+        let (line, column) = self.position(text);
         format!("{} at line {line}, column {column}", self.message)
     }
 }

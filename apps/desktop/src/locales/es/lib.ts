@@ -48,6 +48,8 @@ export const lib = {
       noRows: 'Sin filas',
       selected: { one: '{selected} seleccionada', other: '{selected} seleccionadas' },
       range: 'Mostrando {start}–{end} de {total}',
+      rangeOnly: 'Mostrando {start}–{end}, total desconocido',
+      emptyPage: 'Sin filas en esta página',
     },
   },
   query: {
@@ -147,6 +149,12 @@ export const lib = {
   },
   pending: {
     unidentifiedRows: '{table} no tiene una clave primaria que identifique estas filas, así que no se aplicó nada. Descarta sus cambios para continuar.',
+    emptiedBeforeFailure: { one: 'La tabla {tables} ya se vació.', other: 'Estas tablas ya se vaciaron: {tables}.' },
+    emptyDiscardsImport:
+      'Vaciar también quita la importación pendiente aquí. Para ejecutar ambas acciones, vuelve a importar el archivo después de este paso.',
+    appliedBeforeFailure: 'Los cambios anteriores a este error ya se aplicaron.',
+    importUnconfirmed:
+      'El servidor no confirmó la importación, así que es posible que sus filas ya se hayan guardado. Revisa la tabla antes de aprobar de nuevo.',
     relational: {
       dropGroup: 'Eliminar tabla',
       dropTitle: 'Eliminar tabla',
@@ -248,6 +256,9 @@ export const lib = {
     noPrimaryKey: 'La tabla no tiene clave primaria, así que no se pueden identificar las filas.',
     compositeKey: 'Las tablas con clave primaria compuesta todavía no se pueden editar.',
     selectKey: 'Selecciona la columna de la clave primaria ({name}) para editar las filas.',
+  },
+  import: {
+    incomplete: 'No se pudieron leer algunas filas del archivo, así que no se importó nada. Elige el archivo de nuevo.',
   },
   completion: {
     table: 'tabla',

@@ -288,6 +288,24 @@ export interface PendingRowDelete {
   rowData: Record<string, unknown>;
 }
 
+export type ImportPayload =
+  | { kind: 'sql'; statements: string[]; identityInsert: boolean }
+  /** `idPrefix` is an ObjectId without its counter, for the documents that have no `_id`. */
+  | { kind: 'documents'; documents: string[]; idPrefix?: string };
+
+/** `null` is NULL; `default` is the DEFAULT keyword, not a text that reads like it. */
+export type ImportSampleValue = string | null | { default: true };
+
+/** A checked file waiting in Pending Changes. `payload` holds every row; `sample` only the first ones. */
+export interface PendingImport {
+  id: string;
+  fileName: string;
+  rowCount: number;
+  columns: string[];
+  sample: Record<string, ImportSampleValue>[];
+  payload: ImportPayload;
+}
+
 export interface PendingModifications {
   updates: PendingCellUpdate[];
   inserts: PendingRowInsert[];
@@ -299,6 +317,7 @@ export interface PendingModifications {
    * never refreshed while the edit is staged.
    */
   documentOriginals?: Record<string, DocValue>;
+  imports?: PendingImport[];
 }
 
 export interface FilterClause {
@@ -510,6 +529,8 @@ export interface ExecuteQueryRequest {
   recordHistory?: boolean;
   /** Pages single read-only statements; omitted, every row is returned. */
   pageSize?: number;
+  /** Cuts the statement and error text in the response and in history to this many characters. */
+  echoLimit?: number;
 }
 
 export interface QueryPageRequest {
@@ -628,12 +649,21 @@ export type DocumentOp =
   | { kind: 'replace'; original: string; replacement: string }
   | { kind: 'delete'; ids: string[] }
   | { kind: 'deleteAll' }
-  | { kind: 'drop' };
+  | { kind: 'drop' }
+  /** Document i gets the ObjectId `firstId` + i when it has no `_id`; without `firstId` the driver picks one. */
+  | { kind: 'insertMany'; documents: string[]; firstId?: string };
 
 export interface DocumentOpResult {
   ok: boolean;
+  /** For a failed `insertMany`, the documents inserted before the failure; absent when that is not known. */
   affected?: number | null;
   error?: string | null;
+}
+
+/** Why a text cannot be inserted as a document. `line` is 1-based, within the document's own text. */
+export interface DocumentProblem {
+  message: string;
+  line?: number;
 }
 
 export interface IndexDraft {
@@ -710,4 +740,75 @@ export interface DocumentExportRequest {
   /** When non-empty they replace `filter`, as in `FindRequest`. */
   filters?: FilterClause[];
   filterTypes?: Record<string, string[]>;
+}
+
+export type ImportFormat = 'csv' | 'json';
+
+export type ImportEncoding = 'utf-8' | 'utf-16le' | 'utf-16be' | 'windows-1252';
+
+export interface ImportFileInfo {
+  id: string;
+  name: string;
+  sizeBytes: number;
+}
+
+/** `null` means detect from the file. */
+export interface ImportOptions {
+  format: ImportFormat | null;
+  encoding: ImportEncoding | null;
+  delimiter: string | null;
+  hasHeader: boolean;
+}
+
+export interface ImportSummary {
+  format: ImportFormat;
+  encoding: ImportEncoding;
+  delimiter: string | null;
+  columns: string[];
+  rowCount: number;
+  replacedCharacters: boolean;
+}
+
+export type ImportErrorCode =
+  | 'empty'
+  | 'tooLarge'
+  | 'tooManyRows'
+  | 'tooManyColumns'
+  | 'unreadable'
+  | 'unclosedQuote'
+  | 'syntax'
+  | 'notObject';
+
+export interface ImportParseResult {
+  summary?: ImportSummary;
+  error?: { code: ImportErrorCode; line?: number };
+}
+
+/** `missing` means the record has no value for that column, unlike `null`. */
+export type ImportCell =
+  | null
+  | boolean
+  | string
+  | { number: string }
+  | { json: string }
+  | { missing: true };
+
+export interface ImportRow {
+  line: number;
+  cells: ImportCell[];
+  /** The record's own text, for JSON files. */
+  raw?: string;
+  extraCells: boolean;
+  /** Text follows a closing quote. Absent when there is none. */
+  strayQuote?: boolean;
+}
+
+/** `x` and `y` are CSS pixels. Only a `drop` has a `file` (the first one) and a `fileCount`. */
+export interface ImportDragEvent {
+  phase: 'enter' | 'over' | 'leave' | 'drop';
+  x: number;
+  y: number;
+  file?: ImportFileInfo;
+  /** Known on `enter` and `drop`; 0 when text is dragged. */
+  fileCount: number;
 }

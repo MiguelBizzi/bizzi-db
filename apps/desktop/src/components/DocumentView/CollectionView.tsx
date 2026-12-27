@@ -28,11 +28,13 @@ import {
   enableAdvanced,
   documentSelectionKey,
   findRequestFor,
+  gridPage,
   insertFieldFilter,
   latestRequest,
   pageErrorResult,
   readOnlyBadge,
   type AdvancedState,
+  type LoadedDocuments,
 } from '../../lib/document/collectionView';
 import { findCommandText } from '../../lib/document/findCommand';
 import {
@@ -97,16 +99,13 @@ interface CollectionViewProps {
   /** The sidebar's Insert Document… opened this tab; the grid opens its insert drawer once. */
   insertRequested?: boolean;
   onInsertRequestHandled?: () => void;
+  onImport: () => void;
+  importBlockedReason: string | null;
   pendingModifications: PendingModifications;
   /** Changes this collection's staged edits; the update must not throw. */
   onStagePending: (update: (pending: PendingModifications) => PendingModifications) => void;
   /** Bumped after staged changes to this collection are applied, so the page loads again. */
   dataRevision: number;
-}
-
-interface Loaded {
-  page: DocumentPage;
-  request: FindRequest;
 }
 
 // Rows keep `_id` as a DocValue; staged changes carry its editable text, which `rowKey` maps both to.
@@ -125,6 +124,8 @@ export function CollectionView({
   onSchemaChanged,
   insertRequested,
   onInsertRequestHandled,
+  onImport,
+  importBlockedReason,
   pendingModifications,
   onStagePending,
   dataRevision,
@@ -133,7 +134,7 @@ export function CollectionView({
   const insertExtraFields = useMemo(() => ({ types: insertValueTypes(t) }), [t]);
   // Fields of every page loaded in this tab, so a column never disappears because the current page lacks it.
   const [seen, setSeen] = useState(NO_FIELDS_SEEN);
-  const [loaded, setLoaded] = useState<Loaded | null>(null);
+  const [loaded, setLoaded] = useState<LoadedDocuments | null>(null);
   const [loading, setLoading] = useState(true);
   const [sample, setSample] = useState<FieldSample | null>(null);
   const [viewMode, setViewMode] = useState<DocumentViewMode>('grid');
@@ -188,12 +189,12 @@ export function CollectionView({
     const columns = [...built.topColumns, ...built.table.columns.filter((column) => !topNames.has(column.name))];
     return { ...built.table, columns };
   }, [built.table, built.topColumns, topNames]);
-  const total = loaded?.page.total ?? undefined;
+  const { total, loadedPage } = useMemo(() => gridPage(loaded, advanced.revision), [loaded, advanced.revision]);
   // The page's own count also covers an Advanced filter, which the grid knows nothing about.
-  const table = useMemo(
-    () => (total == null ? built.table : { ...built.table, rowCount: total }),
-    [built.table, total],
-  );
+  const table = useMemo(() => {
+    const estimate = advanced.enabled ? -1 : (collection.documentCount ?? -1);
+    return { ...built.table, rowCount: total ?? estimate };
+  }, [built.table, total, advanced.enabled, collection.documentCount]);
   const fields = useMemo(() => filterColumns(fieldTable, sample), [fieldTable, sample]);
   const shellFields = useMemo(
     () => Object.entries(filterTypes(fieldTable, sample, seen)).map(([path, types]) => ({ path, types })),
@@ -207,10 +208,15 @@ export function CollectionView({
   const latest = useRef({ table: fieldTable, sample, seen, advanced });
   latest.current = { table: fieldTable, sample, seen, advanced };
 
-  const runFind = useCallback(async (request: FindRequest) => {
+  // The latest find asked for, which `loaded` holds only once it is answered.
+  const lastFind = useRef<Omit<LoadedDocuments, 'page' | 'revision'> | null>(null);
+  const reloads = useRef(0);
+
+  const runFind = useCallback(async (find: Omit<LoadedDocuments, 'page' | 'revision'>) => {
     const id = ++requestRef.current;
+    lastFind.current = find;
     setLoading(true);
-    const page = await documentsFind(request).catch(
+    const page = await documentsFind(find.request).catch(
       (err: unknown): DocumentPage => ({
         documents: [],
         executionTimeMs: 0,
@@ -219,7 +225,7 @@ export function CollectionView({
     );
     // A slower earlier request must not overwrite the page the user asked for last.
     if (id !== requestRef.current) return;
-    setLoaded({ page, request });
+    setLoaded({ page, ...find, revision: reloads.current });
     setSeen((prev) => mergeSeenFields(prev, page.documents));
     setLoading(false);
   }, [t]);
@@ -233,15 +239,16 @@ export function CollectionView({
         { enabled: adv.enabled, text: adv.applied },
       );
       if (!adv.enabled) setBarFilters(filters);
-      return runFind(request);
+      return runFind({ request, filters, advancedRevision: adv.revision });
     },
     [collection, connectionId, runFind],
   );
 
-  const lastRequest = loaded?.request;
   const reload = useCallback(() => {
-    if (lastRequest) void runFind(lastRequest);
-  }, [lastRequest, runFind]);
+    if (!lastFind.current) return;
+    reloads.current += 1;
+    void runFind(lastFind.current);
+  }, [runFind]);
   const reloadRef = useRef(reload);
   reloadRef.current = reload;
   const firstRevision = useRef(dataRevision);
@@ -521,7 +528,10 @@ export function CollectionView({
   }
 
   return (
-    <div className="flex h-full min-h-0 min-w-0 bg-background overflow-hidden">
+    <div
+      className="flex h-full min-h-0 min-w-0 bg-background overflow-hidden"
+      data-import-target={collection.id}
+    >
       <div className="flex flex-col flex-1 min-w-0 min-h-0">
         <TableDataGrid
           key={advanced.enabled ? `advanced:${advanced.revision}` : 'grid'}
@@ -533,6 +543,7 @@ export function CollectionView({
           cellCodec={documentCellCodec}
           nestedColumns={built.nested}
           isLoading={loading}
+          loadedPage={loadedPage}
           matchCount={total}
           pendingModifications={pendingModifications}
           tables={[]}
@@ -540,6 +551,8 @@ export function CollectionView({
           onUpdateCell={stageCell}
           onDeleteSelectedRows={stageDeletes}
           onInsertRow={insertDocument}
+          onImport={onImport}
+          importBlockedReason={importBlockedReason}
           insertTable={insertTable}
           insertRequested={insertRequested}
           onInsertRequestHandled={onInsertRequestHandled}

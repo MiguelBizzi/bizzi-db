@@ -11,6 +11,8 @@ export const pending = {
   },
   schemaCommitNotice:
     'As alterações de schema são confirmadas na hora neste servidor e não podem ser desfeitas. As edições de linhas continuam em uma única transação.',
+  emptyCommitNotice:
+    'Esvaziar uma tabela é confirmado na hora neste servidor. Se a importação falhar depois, a tabela continua vazia.',
   modeVisual: 'Visual',
   modeQuery: 'Consulta',
   close: 'Fechar alterações pendentes',
@@ -20,14 +22,19 @@ export const pending = {
   fullScript: 'Script completo',
   copyScript: 'Copiar script',
   copySql: 'Copiar SQL',
+  scriptPreview: 'Prévia do script',
+  copyPreview: 'Copiar prévia, só com as primeiras linhas importadas',
+  previewNote: 'As importações mostram aqui só as primeiras linhas. Ao aprovar, todas são inseridas.',
   schemaChanges: 'Alterações de schema · {count}',
   groups: {
     inserts: 'Inserções · {count}',
     updates: 'Atualizações · {count}',
     deletes: 'Exclusões · {count}',
+    imports: 'Importações · {count}',
   },
   newRow: 'Nova linha',
   emptyRow: 'Linha vazia',
+  importTitle: { one: '{amount} linha de {file}', other: '{amount} linhas de {file}' },
   confirmOnce: 'Confirme mais uma vez para aplicar',
   cancelAll: 'Cancelar tudo',
   confirmDiscard: 'Confirmar descarte',
@@ -37,6 +44,7 @@ export const pending = {
   discardTitle: 'Descartar esta alteração',
   clickAgain: 'Clique novamente para aplicar',
   approveTitle: 'Aprovar esta alteração',
+  approveAllToEmpty: 'Aprove tudo para esvaziar a tabela primeiro',
   confirm: 'Confirmar',
   approve: 'Aprovar',
   runsOutside: 'Executa fora de uma transação, depois das outras alterações.',
@@ -63,5 +71,6 @@ export const pending = {
     alter: 'alterar',
     replace: 'substituir',
     recreate: 'recriar',
+    import: 'importar',
   },
 } satisfies Translation<typeof en>;

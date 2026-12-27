@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState, type RefObject } from 'react';
-import { Check, Filter, Plus, Trash2, Search, RefreshCw, X } from 'lucide-react';
+import { Check, FileInput, Filter, Plus, Trash2, Search, RefreshCw, X } from 'lucide-react';
 import { dialectModule } from '@db/database';
 import { TableSchema, FilterClause, type ColumnDefinition, type DatabaseDialect } from '../../types';
 import { Select, SelectOption } from '../ui/Select';
@@ -43,6 +43,10 @@ interface TableToolbarProps {
   leading?: React.ReactNode;
   trailing?: React.ReactNode;
   onInsertRow: () => void;
+  /** Absent hides the button. */
+  onImport?: () => void;
+  /** Why rows cannot be imported now. */
+  importBlockedReason?: string | null;
   onDeleteSelectedRows: () => void;
   exportRows: Record<string, unknown>[];
   /** See `DataExportInput.columnNames`. */
@@ -94,6 +98,8 @@ export const TableToolbar: React.FC<TableToolbarProps> = ({
   leading,
   trailing,
   onInsertRow,
+  onImport,
+  importBlockedReason,
   onDeleteSelectedRows,
   exportRows,
   exportColumnNames,
@@ -246,6 +252,18 @@ export const TableToolbar: React.FC<TableToolbarProps> = ({
             <Plus className="w-3.5 h-3.5" />
             <span>{workspaceCopy(paradigm, t).insert}</span>
           </button>
+
+          {!isQuery && onImport && (
+            <button
+              onClick={onImport}
+              disabled={Boolean(importBlockedReason)}
+              title={importBlockedReason ?? t('import.buttonTitle', { shortcut: shortcutLabel('file.import') })}
+              className="pressable flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-background hover:bg-accent text-muted-foreground hover:text-foreground border border-border text-xs font-medium transition-colors disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-background"
+            >
+              <FileInput className="w-3.5 h-3.5" />
+              <span>{t('import.button')}</span>
+            </button>
+          )}
 
           {selectedRowsCount > 0 && (
             <button

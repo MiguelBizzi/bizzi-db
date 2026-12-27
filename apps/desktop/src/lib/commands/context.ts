@@ -36,6 +36,8 @@ export interface CommandContext {
   fieldExpandable: boolean;
   /** The active tab shows a table whose structure the platform owns. */
   structureLocked: boolean;
+  /** The active tab shows a view, or a table whose rows the platform owns. */
+  tableReadOnly: boolean;
   /** The active tab shows a table that policies can be written for. */
   policyTarget: boolean;
   /** The connection's address tells which hosted project it is, so its dashboard can be opened. */
@@ -63,6 +65,7 @@ export const EMPTY_CONTEXT: CommandContext = {
   collectionIndexesReadOnly: false,
   fieldExpandable: false,
   structureLocked: false,
+  tableReadOnly: false,
   policyTarget: false,
   dashboardLink: false,
   capabilities: { routines: true, platformOverview: false },

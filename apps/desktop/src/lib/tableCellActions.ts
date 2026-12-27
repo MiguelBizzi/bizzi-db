@@ -1,5 +1,5 @@
 import { tEn, type T } from '../i18n';
-import { SYSTEM_FORMAT } from './format';
+import { knownRowCount, SYSTEM_FORMAT } from './format';
 import type { Formatters } from '@db/i18n';
 import type { ColumnDefinition, FilterClause } from '../types';
 import type { CellCodec } from './cellCodec';
@@ -119,25 +119,30 @@ export function canSetDefault(column: ColumnDefinition, ctx: SetAsContext): bool
 
 export function tableFooterRange(
   opts: {
-    rowCount: number;
+    /** null or negative when the end is not known. */
+    rowCount: number | null;
     rangeStart: number;
     rangeEnd: number;
     selectedCount: number;
+    emptyPage?: boolean;
   },
   t: T = tEn,
   systemFormat: Formatters = SYSTEM_FORMAT
 ): string {
   const selected = () =>
     t('lib.stats.footer.selected', { count: opts.selectedCount, selected: String(opts.selectedCount) });
-  if (!Number.isFinite(opts.rowCount) || opts.rowCount < 0) {
+  const total = knownRowCount(opts.rowCount ?? NaN);
+  if (total === 0) return t('lib.stats.footer.noRows');
+  if (opts.emptyPage) return t('lib.stats.footer.emptyPage');
+  if (total === null && opts.rangeEnd < opts.rangeStart) {
     return opts.selectedCount > 0 ? selected() : '';
   }
-  if (opts.rowCount === 0) return t('lib.stats.footer.noRows');
-  const range = t('lib.stats.footer.range', {
-    start: systemFormat.number(opts.rangeStart),
-    end: systemFormat.number(opts.rangeEnd),
-    total: systemFormat.number(opts.rowCount),
-  });
+  const start = systemFormat.number(opts.rangeStart);
+  const end = systemFormat.number(opts.rangeEnd);
+  const range =
+    total === null
+      ? t('lib.stats.footer.rangeOnly', { start, end })
+      : t('lib.stats.footer.range', { start, end, total: systemFormat.number(total) });
   if (opts.selectedCount > 0) return `${range} (${selected()})`;
   return range;
 }

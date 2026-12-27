@@ -44,6 +44,7 @@ commands.allow = [
   "documents_insert",
   "documents_replace",
   "documents_apply",
+  "documents_check",
   "documents_delete",
   "documents_export",
   "document_statement_ranges",
@@ -54,6 +55,10 @@ commands.allow = [
   "collection_drop",
   "collection_index_create",
   "collection_index_drop",
+  "import_pick_file",
+  "import_parse",
+  "import_rows",
+  "import_release",
   "log_client_error",
   "main_window_show"
 ]

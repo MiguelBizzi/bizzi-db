@@ -22,8 +22,10 @@ export function createApplyReport(
 ) {
   let told = false;
 
-  const failed = (message: string) => {
-    const notice = applyErrorNotice(hold, name, openConnectionId(), localizeApplyError(message, t));
+  /** `note` says what the failed apply left behind. */
+  const failed = (message: string, note?: string) => {
+    const error = localizeApplyError(message, t);
+    const notice = applyErrorNotice(hold, name, openConnectionId(), note ? `${note} ${error}` : error);
     show[notice.surface === 'drawer' ? 'drawer' : 'error'](notice.message);
   };
 

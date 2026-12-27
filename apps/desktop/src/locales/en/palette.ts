@@ -13,6 +13,8 @@ export const palette = {
     newView: 'Create New View',
     newFunction: 'Create New Function',
     newBucket: 'Create New Storage Bucket',
+    importTable: 'Import a File into the Open Table',
+    importCollection: 'Import a File into the Open Collection',
     toggleSidebar: 'Toggle Sidebar',
     erd: 'Open Interactive Visual Schema ERD',
     platform: 'Open Project Overview',

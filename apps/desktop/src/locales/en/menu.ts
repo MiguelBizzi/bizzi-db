@@ -32,6 +32,7 @@ export const menu = {
   },
   context: {
     open: 'Open',
+    import: 'Import…',
     create: {
       table: 'New Table',
       view: 'New View',

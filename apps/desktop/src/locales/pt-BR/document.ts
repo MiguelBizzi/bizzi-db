@@ -44,6 +44,7 @@ export const document = {
     range: '{label} deve estar entre {min} e {max}.',
     date: 'A data deve estar em ISO 8601, como 2024-01-31 ou 2024-01-31T12:00:00Z.',
     double: 'Double deve ser um número finito, NaN, Infinity ou -Infinity.',
+    doubleChanges: 'Este número mudaria se fosse salvo como Double.',
     decimal: 'Decimal128 deve ser um número, como 12.50 ou 1.5E+3.',
     bool: 'Boolean deve ser true ou false.',
     objectId: 'ObjectId deve ter 24 caracteres hexadecimais.',
@@ -51,6 +52,8 @@ export const document = {
     fieldNeedsName: 'Novos campos precisam de um nome.',
     fieldTaken: '{name} já é um campo.',
     notAnObject: '{parent} não é um objeto neste documento, então {column} não pode ser definido.',
+    emptyPathPart: 'O caminho do campo "{path}" tem uma parte vazia.',
+    dollarPathPart: 'O caminho do campo "{path}" tem uma parte que começa com $, reservado pelo MongoDB.',
     notADocument: 'O valor carregado não é um documento.',
     mustBeObject: 'Um documento deve ser um objeto, como { name: "Ada" }.',
     dottedKey:
@@ -202,6 +205,15 @@ export const document = {
     stagedConflict:
       'O documento foi alterado no servidor depois que você o editou. Descarte esta alteração e edite o documento recarregado.',
     collectionGone: '{id}: a coleção não existe mais. Descarte as alterações dela.',
+    inserted: { one: '{count} documento inserido', other: '{count} documentos inseridos' },
+    partlyInserted: {
+      one: '{count} documento foi salvo. O restante continua em Alterações pendentes.',
+      other: '{count} documentos foram salvos. O restante continua em Alterações pendentes.',
+    },
+    alreadyInserted:
+      'Uma tentativa anterior já salvou alguns destes documentos. Verifique a coleção antes de aprovar novamente.',
+    maybeInserted:
+      'A inserção parou sem informar quantos documentos foram salvos, então alguns podem já estar gravados. Verifique a coleção antes de tentar novamente.',
   },
   complete: {
     snippet: 'trecho',

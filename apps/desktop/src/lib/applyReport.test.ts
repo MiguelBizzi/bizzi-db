@@ -49,6 +49,12 @@ describe('an apply on a connection that stays open', () => {
     expect(shown).toEqual(['drawer: denied', 'drawer: timed out']);
   });
 
+  test('puts what was left behind before the error', () => {
+    const { report, shown } = applying();
+    report.failed('denied', 'The table was already emptied.');
+    expect(shown).toEqual(['drawer: The table was already emptied. denied']);
+  });
+
   test('passes on a call that was rejected', async () => {
     const { report } = applying();
     const lost = async () => Promise.reject(new Error('lost'));

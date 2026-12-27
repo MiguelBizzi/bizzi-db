@@ -148,6 +148,7 @@ describe('buildMenuModel', () => {
       { kind: 'item', commandId: 'file.newTheme' },
       { kind: 'separator' },
       { kind: 'item', commandId: 'file.saveQuery' },
+      { kind: 'item', commandId: 'file.import' },
       { kind: 'item', commandId: 'file.export' },
       { kind: 'separator' },
       { kind: 'item', commandId: 'file.closeTab' },

@@ -156,6 +156,26 @@ describe('tableFooterRange', () => {
   });
 });
 
+describe('tableFooterRange without a known end', () => {
+  const page = { rowCount: null, rangeStart: 51, rangeEnd: 100, selectedCount: 0 };
+
+  test('says the total is unknown', () => {
+    expect(tableFooterRange(page)).toBe('Showing 51–100, total unknown');
+    expect(tableFooterRange({ ...page, selectedCount: 2 })).toBe('Showing 51–100, total unknown (2 selected)');
+    expect(tableFooterRange(page, translatorFor('pt-BR').t)).toBe('Mostrando 51–100, total desconhecido');
+    expect(tableFooterRange(page, translatorFor('es').t)).toBe('Mostrando 51–100, total desconocido');
+  });
+
+  test('says so for a page past the end', () => {
+    expect(tableFooterRange({ ...page, rangeEnd: 50, emptyPage: true })).toBe('No rows on this page');
+    expect(tableFooterRange({ ...page, rowCount: 40, emptyPage: true })).toBe('No rows on this page');
+  });
+
+  test('gives no range while the page loads', () => {
+    expect(tableFooterRange({ ...page, rangeEnd: 50 })).toBe('');
+  });
+});
+
 describe('tableFooterRange localized', () => {
   test('English counts group like the old toLocaleString() call', () => {
     expect(tableFooterRange({ rowCount: 5000, rangeStart: 1000, rangeEnd: 1050, selectedCount: 0 })).toBe(

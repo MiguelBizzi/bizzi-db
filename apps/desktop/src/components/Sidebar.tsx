@@ -97,6 +97,7 @@ interface SidebarProps {
   onOpenPlatformOverview?: () => void;
   onOpenSchemaDesigner?: (table: TableSchema) => void;
   onNewIndex?: (table: TableSchema) => void;
+  onImportTable?: (table: TableSchema) => void;
   onOpenRoutine?: (routine: RoutineDefinition) => void;
   routineHandlers?: RoutineMenuHandlers;
   onNewRoutine?: () => void;
@@ -124,6 +125,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   onOpenPlatformOverview,
   onOpenSchemaDesigner,
   onNewIndex,
+  onImportTable,
   onOpenRoutine,
   routineHandlers,
   onNewRoutine,
@@ -239,6 +241,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
     onOpenSql: onOpenTableSql,
     onEdit: onOpenSchemaDesigner,
     onNewIndex,
+    onImport: onImportTable,
     onCopySchema: onCopyTableSchema,
     onEmpty: onEmptyTable,
     onDelete: onDeleteTable,

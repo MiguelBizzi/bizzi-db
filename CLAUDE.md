@@ -29,6 +29,7 @@ The marketing site is `apps/web`. It does not talk to databases.
 - `crates/postgres`, `crates/mysql`, `crates/mssql` — sessions. Catalog SQL, filters, value decoding, driver errors mapped to `QueryError`.
 - `crates/supabase` — `SupabaseAdapter`, which wraps the Postgres adapter and session: endpoint rules, managed schemas, row level security, project overview.
 - `crates/storage` — `workspace.sqlite` and secrets (keychain or `secrets.json`).
+- `crates/import` — CSV, JSON and NDJSON files to rows. Commands in `src-tauri/src/import.rs`, conversion in `lib/import/`.
 - `apps/desktop/src/lib/document/`, `components/DocumentView/` — everything MongoDB-specific in the UI: the typed document tree, shell-syntax parsing helpers, the document tab. Shared UI never branches on an engine name.
 - `crates/mongo` — `MongoAdapter` and its `DocumentSession`: introspection, find, edit, indexes, export, shell-syntax parser. BSON never leaves this crate; documents cross IPC as a typed ordered tree.
 - `docker/` — Postgres 16 on 127.0.0.1:5433 (`postgres`/`postgres`), MySQL 8.4 on 127.0.0.1:3307 (`root`/`mysql`), SQL Server 2022 on 127.0.0.1:1434 (`sa` / `Mssql_dev_1`, database `shop`), and MongoDB 8.0 on 127.0.0.1:27018 (`root`/`mongo`, databases `shop` and `analytics`; `reader` and `limited` are least-privilege users). A Supabase-shaped Postgres 17 is on 127.0.0.1:5434 (`postgres`/`postgres`); no Supabase service runs behind it. The SQL Server image is x86-64 only.
@@ -41,7 +42,7 @@ UI state is React `useState` in `App.tsx`. Do not add a store.
 
 Persisted: connection profiles and workspace tabs in SQLite (`workspace_load` / `workspace_save`); passwords and SSH secrets only in `DualSecretStore`; sidebar width and appearance in `localStorage`. Appearance (theme, custom themes, mode, fonts, sizes) is the one external store, `lib/appearance/appearance.ts`, because it must apply before React renders.
 
-In memory until the user applies them: pending cell edits and row inserts/deletes (`lib/pendingChanges.ts`), staged schema alters and drops (`lib/schemaQueue.ts`). New objects run immediately. Apply sends one script through `query_execute`.
+In memory until the user applies them: pending cell edits, row inserts/deletes and file imports (`lib/pendingChanges.ts`, `lib/pendingImport.ts`), staged schema alters and drops (`lib/schemaQueue.ts`). New objects run immediately. Apply sends one script through `query_execute`.
 
 The native menu reads a derived `CommandContext`, not React state. Focused grids and editors register a command-bus scope once and keep mutable handlers in refs. Dialogs must be in the modal gate or shortcuts hit the window underneath.
 

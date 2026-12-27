@@ -121,7 +121,7 @@ pub struct CollectionValidator {
     pub action: String,
 }
 
-/// `original`, `replacement` and `ids` are editable text.
+/// `original`, `replacement`, `ids` and `documents` are editable text.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub enum DocumentOp {
@@ -134,14 +134,33 @@ pub enum DocumentOp {
     },
     DeleteAll,
     Drop,
+    /// Document i gets the ObjectId `first_id` + i when it has no `_id`, so
+    /// sending the op again cannot store it twice.
+    #[serde(rename_all = "camelCase")]
+    InsertMany {
+        documents: Vec<String>,
+        first_id: Option<String>,
+    },
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct DocumentOpResult {
     pub ok: bool,
+    /// For a failed `InsertMany`, the documents inserted before the failure;
+    /// `None` when that is not known.
     pub affected: Option<u64>,
     pub error: Option<String>,
+}
+
+/// Why a text cannot be inserted as a document.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct DocumentProblem {
+    pub message: String,
+    /// 1-based, within the document's own text.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub line: Option<usize>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -355,6 +374,26 @@ mod tests {
             serde_json::to_value(DocValue::MinKey).unwrap(),
             json!({"t":"minKey"})
         );
+    }
+
+    #[test]
+    fn insert_many_reads_with_and_without_a_first_id() {
+        let op = |first_id: Option<&str>| DocumentOp::InsertMany {
+            documents: vec!["{}".into()],
+            first_id: first_id.map(str::to_string),
+        };
+        for (json, expected) in [
+            (json!({"kind":"insertMany","documents":["{}"]}), op(None)),
+            (
+                json!({"kind":"insertMany","documents":["{}"],"firstId":"65a000000000000000000001"}),
+                op(Some("65a000000000000000000001")),
+            ),
+        ] {
+            assert_eq!(
+                serde_json::from_value::<DocumentOp>(json).unwrap(),
+                expected
+            );
+        }
     }
 
     #[test]

@@ -18,12 +18,16 @@ import {
   ArrowRight,
   Table2,
   Eraser,
+  FileInput,
   Layers,
   AlertTriangle,
 } from 'lucide-react';
-import type { DatabaseDialect, Environment, PendingModifications, TableSchema } from '../../types';
+import type { DatabaseDialect, Environment, PendingImport, PendingModifications, TableSchema } from '../../types';
 import { useI18n, type T } from '../../i18n';
 import { dialectModule, engineMeta } from '@db/database';
+import { cutText, sampleCell } from '../../lib/import/previewRows';
+import { PreviewValue } from '../Import/ImportPreview';
+import { COLUMN_WIDTH, useColumnWindow } from '../Import/useColumnWindow';
 import { EnvironmentBadge } from '../ui/EnvironmentBadge';
 import {
   PendingChangeRef,
@@ -34,17 +38,21 @@ import {
   flattenPending,
   formatCellValue,
   pendingSummary,
-  rowStatementsForAll,
-  sqlForChange,
+  previewForAll,
+  previewForChange,
   tableActionCopy,
+  type PendingChangeKind,
   type PendingConfirm,
 } from '../../lib/pendingChanges';
+import { emptyOutlivesImport } from '../../lib/pendingImport';
 import { rowKeyEntries, rowKeyLabel, rowKeyText } from '../../lib/rowKey';
 import {
   applyAllScripts,
   schemaChangeScript,
   type StagedSchemaChange,
 } from '../../lib/schemaQueue';
+
+const DOUBLE_CLICK_MS = 500;
 
 type ReviewMode = 'visual' | 'query';
 
@@ -98,12 +106,13 @@ const PendingChangesDrawerBody: React.FC<PendingChangesDrawerProps> = ({
   scriptPreview,
   formatValue = formatCellValue,
 }) => {
-  const { t } = useI18n();
+  const { t, format } = useI18n();
   const [mode, setMode] = useState<ReviewMode>('visual');
   const [copied, setCopied] = useState(false);
   // The body mounts afresh on every opening (OverlayPresence), so this reads the request once.
   const [initialArmed] = useState(() => armedKeyForConfirm(initialConfirm));
   const [armed, setArmed] = useState<string | null>(initialArmed);
+  const [openedAt] = useState(() => performance.now());
 
   const bundles = useMemo(
     () => flattenPending(pendingByTable, tables, dialect ? dialectModule(dialect)?.defaultSchema : undefined),
@@ -114,13 +123,14 @@ const PendingChangesDrawerBody: React.FC<PendingChangesDrawerProps> = ({
   const allSql = useMemo(() => {
     if (scriptPreview) return scriptPreview(bundles);
     if (!dialect) return '';
-    return applyAllScripts(rowStatementsForAll(bundles, dialect), schemaChanges, {
+    return applyAllScripts(previewForAll(bundles, dialect), schemaChanges, {
       transactionalDdl,
       dialect,
     }).join('\n\n');
   }, [bundles, schemaChanges, dialect, transactionalDdl, scriptPreview]);
   const preview = (bundle: TablePendingBundle, ref: PendingChangeRef): string =>
-    (changePreview ? changePreview(bundle, ref) : dialect && sqlForChange(bundle, ref, dialect)) || '';
+    (changePreview ? changePreview(bundle, ref) : dialect && previewForChange(bundle, ref, dialect)) || '';
+  const hasImport = bundles.some((bundle) => bundle.imports.length > 0);
   const busy = applyingAll || applyingKey !== null;
 
   useEffect(() => {
@@ -161,7 +171,12 @@ const PendingChangesDrawerBody: React.FC<PendingChangesDrawerProps> = ({
   };
 
   return (
-    <Drawer onScrimClick={onClose}>
+    <Drawer
+      onScrimClick={() => {
+        // The second click of a double click that staged an import lands here, and must not close this.
+        if (performance.now() - openedAt > DOUBLE_CLICK_MS) onClose();
+      }}
+    >
       <DrawerPanel className="fixed inset-y-0 right-0 z-50 w-full max-w-xl bg-popover border-l border-border shadow-2xl flex flex-col font-sans select-none text-popover-foreground">
         <header className="px-4 py-3 border-b border-border bg-background/60 flex items-center justify-between gap-3 shrink-0">
           <div className="flex items-center gap-2 min-w-0">
@@ -178,6 +193,9 @@ const PendingChangesDrawerBody: React.FC<PendingChangesDrawerProps> = ({
                 <p className="text-[0.625rem] text-amber-400 mt-1">
                   {t('pending.schemaCommitNotice')}
                 </p>
+              )}
+              {dialect && emptyOutlivesImport(bundles, dialect) && (
+                <p className="text-[0.625rem] text-amber-400 mt-1">{t('pending.emptyCommitNotice')}</p>
               )}
             </div>
           </div>
@@ -240,9 +258,16 @@ const PendingChangesDrawerBody: React.FC<PendingChangesDrawerProps> = ({
           {mode === 'query' && total > 0 && (
             <div className="p-3 rounded-xl bg-background border border-amber-500/20 space-y-1.5">
               <div className="flex items-center justify-between text-[0.625rem] font-bold uppercase tracking-wider text-amber-400">
-                <span>{t('pending.fullScript')}</span>
-                <CopyButton text={allSql} label={t('pending.copyScript')} className="-my-1 -mr-1" />
+                <span>{t(hasImport ? 'pending.scriptPreview' : 'pending.fullScript')}</span>
+                <CopyButton
+                  text={allSql}
+                  label={t(hasImport ? 'pending.copyPreview' : 'pending.copyScript')}
+                  className="-my-1 -mr-1"
+                />
               </div>
+              {hasImport && (
+                <p className="text-[0.625rem] text-muted-foreground font-label">{t('pending.previewNote')}</p>
+              )}
               <pre className="select-text text-data-sm font-mono text-foreground/90 whitespace-pre-wrap break-all leading-relaxed">
                 {allSql}
               </pre>
@@ -410,6 +435,47 @@ const PendingChangesDrawerBody: React.FC<PendingChangesDrawerProps> = ({
                   nouns={dialect ? engineMeta(dialect)?.nouns : undefined}
                 />
               ) : null}
+
+              {bundle.imports.length > 0 && (
+                <KindGroup
+                  kind="import"
+                  label={t('pending.groups.imports', { count: String(bundle.imports.length) })}
+                >
+                  {bundle.imports.map((item) => {
+                    const ref: PendingChangeRef = {
+                      kind: 'import',
+                      tableId: bundle.tableId,
+                      importId: item.id,
+                    };
+                    return (
+                      <ChangeCard
+                        key={changeKey(ref)}
+                        kind="import"
+                        title={t('pending.importTitle', {
+                          count: item.rowCount,
+                          amount: format.number(item.rowCount),
+                          file: item.fileName,
+                        })}
+                        sql={preview(bundle, ref)}
+                        copyLabel={t('pending.copyPreview')}
+                        approveBlocked={
+                          bundle.tableAction === 'truncate' ? t('pending.approveAllToEmpty') : undefined
+                        }
+                        mode={mode}
+                        busy={busy}
+                        applying={applyingKey === changeKey(ref)}
+                        armed={armed === changeKey(ref)}
+                        onArmApprove={() =>
+                          armOrRun(changeKey(ref), () => onApprove(ref))
+                        }
+                        onCancel={() => onCancel(ref)}
+                      >
+                        <ImportVisual item={item} />
+                      </ChangeCard>
+                    );
+                  })}
+                </KindGroup>
+              )}
             </section>
           ))}
         </div>
@@ -420,6 +486,7 @@ const PendingChangesDrawerBody: React.FC<PendingChangesDrawerProps> = ({
               <button
                 type="button"
                 onClick={handleCopy}
+                title={hasImport ? t('pending.copyPreview') : undefined}
                 className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-muted hover:bg-accent text-foreground text-xs font-label border border-border transition-colors"
               >
                 {copied ? (
@@ -564,12 +631,12 @@ function KindGroup({
   label,
   children,
 }: {
-  kind: 'insert' | 'update' | 'delete' | 'truncate' | 'drop';
+  kind: PendingChangeKind;
   label: string;
   children: React.ReactNode;
 }) {
   const tone =
-    kind === 'insert'
+    kind === 'insert' || kind === 'import'
       ? 'text-emerald-400'
       : kind === 'delete' || kind === 'truncate' || kind === 'drop'
         ? 'text-rose-400'
@@ -577,11 +644,13 @@ function KindGroup({
   const Icon =
     kind === 'insert'
       ? Plus
-      : kind === 'delete' || kind === 'drop'
-        ? Trash2
-        : kind === 'truncate'
-          ? Eraser
-          : Pencil;
+      : kind === 'import'
+        ? FileInput
+        : kind === 'delete' || kind === 'drop'
+          ? Trash2
+          : kind === 'truncate'
+            ? Eraser
+            : Pencil;
   return (
     <div className="space-y-1.5">
       <div className={`flex items-center gap-1 px-1 text-[0.625rem] font-bold uppercase tracking-wider font-label ${tone}`}>
@@ -598,6 +667,8 @@ function ChangeCard({
   badge: badgeLabel,
   title,
   sql,
+  copyLabel,
+  approveBlocked,
   mode,
   busy,
   applying,
@@ -606,11 +677,14 @@ function ChangeCard({
   onCancel,
   children,
 }: {
-  kind: 'insert' | 'update' | 'delete' | 'truncate' | 'drop';
+  kind: PendingChangeKind;
   /** Badge text when it differs from `kind`. */
   badge?: string;
   title: React.ReactNode;
   sql: string;
+  copyLabel?: string;
+  /** Why this change cannot be approved on its own. */
+  approveBlocked?: string;
   mode: ReviewMode;
   busy: boolean;
   applying: boolean;
@@ -621,18 +695,17 @@ function ChangeCard({
 }) {
   const { t } = useI18n();
   const destructive = kind === 'delete' || kind === 'truncate' || kind === 'drop';
-  const ring =
-    kind === 'insert'
-      ? 'border-emerald-500/30'
-      : destructive
-        ? 'border-rose-500/30'
-        : 'border-amber-500/30';
-  const badge =
-    kind === 'insert'
-      ? 'bg-emerald-500/15 text-emerald-300'
-      : destructive
-        ? 'bg-rose-500/15 text-rose-300'
-        : 'bg-amber-500/15 text-amber-300';
+  const adds = kind === 'insert' || kind === 'import';
+  const ring = adds
+    ? 'border-emerald-500/30'
+    : destructive
+      ? 'border-rose-500/30'
+      : 'border-amber-500/30';
+  const badge = adds
+    ? 'bg-emerald-500/15 text-emerald-300'
+    : destructive
+      ? 'bg-rose-500/15 text-rose-300'
+      : 'bg-amber-500/15 text-amber-300';
 
   return (
     <article className={`rounded-xl border bg-background ${ring} overflow-hidden`}>
@@ -653,7 +726,7 @@ function ChangeCard({
           )}
         </div>
         <div className="flex items-center gap-1 shrink-0">
-          {sql && <CopyButton text={sql} label={t('pending.copySql')} className="p-1.5" />}
+          {sql && <CopyButton text={sql} label={copyLabel ?? t('pending.copySql')} className="p-1.5" />}
           <button
             type="button"
             disabled={busy}
@@ -665,9 +738,9 @@ function ChangeCard({
           </button>
           <button
             type="button"
-            disabled={busy}
+            disabled={busy || approveBlocked !== undefined}
             onClick={onArmApprove}
-            title={armed ? t('pending.clickAgain') : t('pending.approveTitle')}
+            title={approveBlocked ?? (armed ? t('pending.clickAgain') : t('pending.approveTitle'))}
             className={`px-2 py-1 rounded-lg text-[0.625rem] font-bold transition-colors disabled:opacity-50 ${
               armed
                 ? 'bg-amber-400 text-amber-950'
@@ -702,6 +775,48 @@ function InsertVisual({
           <span className="text-emerald-300 break-all">{formatValue(value)}</span>
         </div>
       ))}
+    </div>
+  );
+}
+
+function ImportVisual({ item }: { item: PendingImport }) {
+  const { start, end, onScroll, windowed, before, after } = useColumnWindow(item.columns.length);
+  // The sampled documents were inserted before the import failed.
+  if (item.sample.length === 0) return null;
+  const columns = item.columns.slice(start, end);
+  const width = windowed ? COLUMN_WIDTH : undefined;
+  return (
+    <div className="overflow-x-auto" onScroll={onScroll}>
+      <table className="font-mono text-data-sm">
+        <thead>
+          <tr>
+            {before}
+            {columns.map((column) => (
+              <th
+                key={column}
+                style={width}
+                className="pr-3 text-left font-normal text-muted-foreground whitespace-nowrap truncate"
+              >
+                {cutText(column)}
+              </th>
+            ))}
+            {after}
+          </tr>
+        </thead>
+        <tbody>
+          {item.sample.map((row, index) => (
+            <tr key={index}>
+              {before}
+              {columns.map((column) => (
+                <td key={column} style={width} className="pr-3 max-w-80 text-emerald-300 whitespace-nowrap truncate">
+                  <PreviewValue cell={sampleCell(row, column)} />
+                </td>
+              ))}
+              {after}
+            </tr>
+          ))}
+        </tbody>
+      </table>
     </div>
   );
 }

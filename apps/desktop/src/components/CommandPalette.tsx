@@ -16,6 +16,7 @@ import {
   SquareFunction,
   Workflow,
   ExternalLink,
+  FileInput,
   Eye,
   HardDrive,
   PanelLeft,
@@ -68,6 +69,7 @@ interface CommandPaletteProps {
   onNewRoutine?: () => void;
   onNewView?: () => void;
   onNewBucket?: () => void;
+  onImport?: { target: 'importTable' | 'importCollection'; run: () => void };
   onToggleSidebar?: () => void;
   onOpenSettings: () => void;
   appearanceCommands: Record<AppearanceCommandId, () => void>;
@@ -97,6 +99,7 @@ const CommandPaletteBody: React.FC<CommandPaletteProps> = ({
   onNewRoutine,
   onNewView,
   onNewBucket,
+  onImport,
   onToggleSidebar,
   onOpenSettings,
   appearanceCommands,
@@ -167,6 +170,21 @@ const CommandPaletteBody: React.FC<CommandPaletteProps> = ({
                 shortcut: shortcutLabel('file.newBucket'),
                 run: () => {
                   onNewBucket();
+                  onClose();
+                },
+              },
+            ]
+          : []),
+        ...(onImport
+          ? [
+              {
+                id: 'action-import',
+                label: t(`palette.actions.${onImport.target}`),
+                icon: FileInput,
+                iconClass: 'text-emerald-400',
+                shortcut: shortcutLabel('file.import'),
+                run: () => {
+                  onImport.run();
                   onClose();
                 },
               },
@@ -306,6 +324,7 @@ const CommandPaletteBody: React.FC<CommandPaletteProps> = ({
       onNewRoutine,
       onNewView,
       onNewBucket,
+      onImport,
       onToggleSidebar,
       onOpenSettings,
       appearanceCommands,

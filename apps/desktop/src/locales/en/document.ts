@@ -41,6 +41,7 @@ export const document = {
     range: '{label} must be between {min} and {max}.',
     date: 'Date must be ISO 8601, like 2024-01-31 or 2024-01-31T12:00:00Z.',
     double: 'Double must be a finite number, NaN, Infinity or -Infinity.',
+    doubleChanges: 'This number would change if saved as a Double.',
     decimal: 'Decimal128 must be a number, like 12.50 or 1.5E+3.',
     bool: 'Boolean must be true or false.',
     objectId: 'ObjectId must be 24 hexadecimal characters.',
@@ -48,6 +49,8 @@ export const document = {
     fieldNeedsName: 'New fields need a name.',
     fieldTaken: '{name} is already a field.',
     notAnObject: '{parent} is not an object in this document, so {column} cannot be set.',
+    emptyPathPart: 'The field path "{path}" has an empty part.',
+    dollarPathPart: 'The field path "{path}" has a part that starts with $, which MongoDB reserves.',
     notADocument: 'The loaded value is not a document.',
     mustBeObject: 'A document must be an object, such as { name: "Ada" }.',
     dottedKey:
@@ -195,6 +198,15 @@ export const document = {
     stagedConflict:
       'The document changed on the server after you edited it. Discard this change, then edit the reloaded document.',
     collectionGone: '{id}: Collection no longer exists. Discard its changes.',
+    inserted: { one: '{count} document inserted', other: '{count} documents inserted' },
+    partlyInserted: {
+      one: '{count} document was saved. The rest are still in Pending Changes.',
+      other: '{count} documents were saved. The rest are still in Pending Changes.',
+    },
+    alreadyInserted:
+      'An earlier attempt already saved some of these documents. Check the collection before approving again.',
+    maybeInserted:
+      'The insert stopped without saying how many documents were saved, so some may already be stored. Check the collection before retrying.',
   },
   complete: {
     snippet: 'snippet',
