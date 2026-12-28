@@ -253,7 +253,7 @@ import {
   type PendingByTable,
 } from "./lib/pendingByConnection";
 import {
-  applyAllScripts,
+  planApply,
   dropConnectionsSchemaChanges,
   removeSchemaChange,
   schemaChangeScript,
@@ -2301,18 +2301,12 @@ export default function App() {
     }
     const rowSql = rowStatementsForAll(bundles, currentDatabase.dialect);
     const schemaChanges = currentSchemaChanges;
-    const scripts = applyAllScripts(rowSql, schemaChanges, {
+    const plan = planApply(rowSql, schemaChanges, {
       transactionalDdl: dialectModule(currentDatabase.dialect)?.capabilities
         .transactionalDdl,
       dialect: currentDatabase.dialect,
     });
-    const total = countPendingChanges(pendingByTable) + schemaChanges.length;
-    if (scripts.length === 0 || total === 0) return;
-    const transactional = schemaChanges.filter(
-      (change) => change.transactional,
-    );
-    const separate = schemaChanges.filter((change) => !change.transactional);
-    const hasTransaction = Boolean(rowSql.trim()) || transactional.length > 0;
+    if (plan.transaction === null && plan.separate.length === 0) return;
     const applied: StagedSchemaChange[] = [];
     let rowsApplied = false;
     let importCounts: ImportedCounts = {};
@@ -2373,9 +2367,9 @@ export default function App() {
     setApplyingAllChanges(true);
     setPendingError(null);
     try {
-      let next = 0;
-      if (hasTransaction) {
-        const error = await execute(scripts[next++], echoLimitFor(bundles));
+      if (plan.transaction) {
+        const { sql, changes } = plan.transaction;
+        const error = await execute(sql, echoLimitFor(bundles));
         if (error) {
           const committed = committedBeforeFailure(bundles, results, currentDatabase.dialect);
           report.failed(error, committedNote(committed, bundles, t));
@@ -2383,7 +2377,7 @@ export default function App() {
             Object.entries(pendingByTable).filter(([id]) => committed.applied.includes(id)),
           );
           if (!hold.canSend())
-            report.interrupted({ applied: countPendingChanges(sent), unsent: separate.length });
+            report.interrupted({ applied: countPendingChanges(sent), unsent: plan.separate.length });
           await showCommitted(committed, sent);
           return;
         }
@@ -2392,22 +2386,22 @@ export default function App() {
           results,
           rowStatementCount(bundles, currentDatabase.dialect),
         );
-        counts.applied = countPendingChanges(pendingByTable) + transactional.length;
+        counts.applied = countPendingChanges(pendingByTable) + changes.length;
         reloadOverview();
         const tableIds = bundles.map((bundle) => bundle.tableId);
         importCounts = importedCounts(bundles, { emptied: tableIds, applied: tableIds });
         addImportedCounts(importCounts);
-        applied.push(...transactional);
+        applied.push(...changes);
         if (!hold.moved())
           setPendingByTable((prev) => withoutApplied(prev, pendingByTable));
         setSchemaQueue((prev) =>
-          prev.filter((change) => !transactional.includes(change)),
+          prev.filter((change) => !changes.includes(change)),
         );
       }
       const { failure, unsent } = await sendInOrder(
-        separate,
+        plan.separate,
         async (change) => {
-          const error = await execute(scripts[next++]);
+          const error = await execute(change.sql);
           return error ? `${change.title}: ${error}` : null;
         },
         hold.canSend,
