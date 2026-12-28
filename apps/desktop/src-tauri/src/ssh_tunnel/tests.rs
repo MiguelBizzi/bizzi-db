@@ -52,7 +52,7 @@ impl SshServer {
         config.auth_rejection_time = Duration::ZERO;
         configure(&mut config);
         let config = Arc::new(config);
-        let refusals = Arc::new(AtomicU32::new(behaviour.refused_channels));
+        let refusals = Arc::new(Mutex::new(behaviour.refused_channels));
         let sockets = Arc::new(Mutex::new(Vec::new()));
         let opened = sockets.clone();
         let logins = Arc::new(AtomicU32::new(0));
@@ -126,7 +126,7 @@ struct Behaviour {
 struct Forwarder {
     logins: Arc<AtomicU32>,
     channel_delay: Duration,
-    refusals: Arc<AtomicU32>,
+    refusals: Arc<Mutex<u32>>,
 }
 
 impl Handler for Forwarder {
@@ -165,12 +165,12 @@ impl Handler for Forwarder {
         _session: &mut Session,
     ) -> Result<(), Self::Error> {
         sleep(self.channel_delay).await;
-        let refused = self
-            .refusals
-            .fetch_update(Ordering::SeqCst, Ordering::SeqCst, |left| {
-                left.checked_sub(1)
-            })
-            .is_ok();
+        let refused = {
+            let mut left = self.refusals.lock().unwrap();
+            let refused = *left > 0;
+            *left = left.saturating_sub(1);
+            refused
+        };
         if refused {
             reply.reject(ChannelOpenFailure::ConnectFailed).await;
             return Ok(());
