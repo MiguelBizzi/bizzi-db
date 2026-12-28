@@ -869,20 +869,41 @@ async fn a_module_the_form_cannot_rebuild_keeps_its_full_text() {
     assert!(ids.contains("RETURNS TABLE"), "{ids}");
 
     let clean_up =
-        "DROP PROCEDURE IF EXISTS dbo.zz_nulls, dbo.zz_quotes, dbo.zz_no_quotes, dbo.zz_default";
+        "DROP PROCEDURE IF EXISTS dbo.zz_nulls, dbo.zz_quotes, dbo.zz_no_quotes, dbo.zz_default, dbo.zz_numbered";
     run_all(session, clean_up).await;
     for sql in [
         "SET ANSI_NULLS OFF\nGO\nCREATE PROCEDURE dbo.zz_nulls AS SELECT 1 AS n\nGO\nSET ANSI_NULLS ON",
         "SET QUOTED_IDENTIFIER OFF\nGO\nCREATE PROCEDURE dbo.zz_quotes AS SELECT \"text\" AS n\nGO\nCREATE PROCEDURE dbo.zz_no_quotes AS SELECT 1 AS n\nGO\nSET QUOTED_IDENTIFIER ON",
+        "CREATE PROCEDURE dbo.zz_numbered AS SELECT 1 AS n\nGO\nCREATE PROCEDURE dbo.zz_numbered;2 AS SELECT 2 AS n",
         "CREATE PROCEDURE dbo.zz_default @a int = 5 AS SELECT @a AS n",
     ] {
         run_all(session, sql).await;
     }
-    for name in ["zz_nulls", "zz_quotes", "zz_default"] {
+    for name in ["zz_nulls", "zz_quotes", "zz_default", "zz_numbered"] {
         let (text, _) = module_text(session, "dbo", name).await;
         assert!(text.starts_with("CREATE PROCEDURE"), "{name}: {text}");
     }
     let (text, _) = module_text(session, "dbo", "zz_no_quotes").await;
     assert_eq!(text, "SELECT 1 AS n");
     run_all(session, clean_up).await;
+}
+
+#[tokio::test]
+#[ignore = "requires local SQL Server (bun run db:up)"]
+async fn a_change_to_a_view_text_changes_the_fingerprint() {
+    let _guard = schema_lock().await;
+    let session = connect(None).await;
+    let session = session.as_ref();
+    let mut fingerprints = Vec::new();
+    for minimum in [1, 1, 2] {
+        run_all(
+            session,
+            &format!("CREATE OR ALTER VIEW dbo.zz_print AS SELECT id FROM dbo.users WHERE id > {minimum}"),
+        )
+        .await;
+        fingerprints.push(session.schema_fingerprint().await.expect("fingerprint"));
+    }
+    run_all(session, "DROP VIEW dbo.zz_print").await;
+    assert_eq!(fingerprints[0], fingerprints[1]);
+    assert_ne!(fingerprints[1], fingerprints[2]);
 }

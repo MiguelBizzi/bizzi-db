@@ -183,7 +183,7 @@ pub async fn routine_source(
         .parse()
         .map_err(|_| AdapterError::msg("This routine no longer exists. Refresh the schema."))?;
     let mut query = tiberius::Query::new(format!(
-        "SELECT m.definition, {FORM_KEEPS_SETTINGS} FROM sys.sql_modules m WHERE m.object_id = @P1"
+        "SELECT m.definition, {KEEPS_SETTINGS} FROM sys.sql_modules m WHERE m.object_id = @P1"
     ));
     query.bind(object_id);
     let stream = query
@@ -201,21 +201,36 @@ pub async fn routine_source(
         .unwrap_or_default();
     let definition = cell(&row, 0)
         .ok_or_else(|| AdapterError::msg("This routine no longer exists. Refresh the schema."))?;
+    let can_rebuild = flag(&row, 1) && !has_numbered_procedures(client, object_id).await?;
     Ok(RoutineSource {
         definition: definition.to_string(),
-        body: form_text(definition, flag(&row, 1)),
+        body: form_text(definition, can_rebuild),
     })
 }
 
 /// 0 when the module was saved with a `SET` option that rewriting it from this
 /// connection, which has both on, would change. `QUOTED_IDENTIFIER` only
 /// matters to a module that has a double quote in it.
-const FORM_KEEPS_SETTINGS: &str = "CASE WHEN m.uses_ansi_nulls = 0 OR (m.uses_quoted_identifier = 0 AND CHARINDEX(N'\"', m.definition) > 0) THEN 0 ELSE 1 END";
+const KEEPS_SETTINGS: &str = "CASE WHEN m.uses_ansi_nulls = 0 OR (m.uses_quoted_identifier = 0 AND CHARINDEX(N'\"', m.definition) > 0) THEN 0 ELSE 1 END";
+
+/// Whether the procedure heads a numbered group (`CREATE PROC p;2`), whose other
+/// members `sys.sql_modules` leaves out. Azure SQL Database does not document the
+/// catalog view, so the query only names it where it exists.
+async fn has_numbered_procedures(
+    client: &mut SqlClient,
+    object_id: i32,
+) -> Result<bool, AdapterError> {
+    let found = scalar(client, &format!(
+        "IF OBJECT_ID(N'sys.numbered_procedures') IS NOT NULL EXEC sys.sp_executesql N'SELECT TOP (1) 1 FROM sys.numbered_procedures WHERE object_id = @id', N'@id int', @id = {object_id}"
+    ))
+    .await?;
+    Ok(!found.is_empty())
+}
 
 /// The text a designer edits. It is the whole definition when the designer
 /// cannot write the header back, and the designer then refuses the edit.
-fn form_text(definition: &str, keeps_settings: bool) -> String {
-    keeps_settings
+fn form_text(definition: &str, can_rebuild: bool) -> String {
+    can_rebuild
         .then(|| plain_body(definition))
         .flatten()
         .unwrap_or_else(|| definition.to_string())
@@ -238,7 +253,7 @@ struct TableBuild {
 
 async fn tables_from(client: &mut SqlClient) -> Result<HashMap<i64, TableBuild>, AdapterError> {
     let rows = fetch(client, &format!(
-        "SELECT o.object_id, s.name, o.name, RTRIM(o.type), CONVERT(varchar(33), o.create_date, 127), CONVERT(varchar(33), o.modify_date, 127), CAST(ep.value AS nvarchar(4000)), m.definition, {FORM_KEEPS_SETTINGS}
+        "SELECT o.object_id, s.name, o.name, RTRIM(o.type), CONVERT(varchar(33), o.create_date, 127), CONVERT(varchar(33), o.modify_date, 127), CAST(ep.value AS nvarchar(4000)), m.definition, {KEEPS_SETTINGS}
          FROM sys.objects o
          JOIN sys.schemas s ON s.schema_id = o.schema_id
          LEFT JOIN sys.sql_modules m ON m.object_id = o.object_id
