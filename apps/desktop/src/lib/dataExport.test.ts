@@ -159,6 +159,30 @@ describe('inferQualifiedTable', () => {
       table: 'query_result',
     });
   });
+
+  test.each([
+    ["SELECT 'mail from bob' AS x FROM orders", '', 'orders'],
+    ['SELECT (SELECT max(id) FROM logs) AS m, id FROM orders', '', 'orders'],
+    ['SELECT extract(year FROM d) FROM orders', '', 'orders'],
+    ['SELECT * FROM [dbo].[order items]', 'dbo', 'order items'],
+    ['SELECT * FROM (SELECT * FROM a) t', '', 'query_result'],
+    ['WITH recent AS (SELECT * FROM logs) SELECT * FROM orders', '', 'orders'],
+    ['SELECT "from x" FROM orders', '', 'orders'],
+    ['SELECT `from x` FROM orders', '', 'orders'],
+    ['SELECT [from x] FROM orders', '', 'orders'],
+    ['SELECT "a)", `b(`, [it\'s] FROM orders', '', 'orders'],
+    ["SELECT 'it''s from bob', '--', '/*' FROM orders", '', 'orders'],
+    ['SELECT $$from a$$, $t$ ( $t$ FROM orders', '', 'orders'],
+    ["SELECT 1 -- it's from a\n/* from b */ FROM /* c */ orders", '', 'orders'],
+    ['SELECT a IS DISTINCT FROM b FROM orders', '', 'orders'],
+    ['SELECT * FROM pedidos_ação', '', 'pedidos_ação'],
+    ['SELECT * FROM shop.dbo.orders', '', 'query_result'],
+    ['SELECT * FROM shop..orders', '', 'query_result'],
+    ['SELECT * FROM [a]]b]', '', 'query_result'],
+    ["SELECT 'it\\'s from bob' AS x FROM orders", '', 'query_result'],
+  ])('names the outer table of %s', (sql, schema, table) => {
+    expect(inferQualifiedTable(sql)).toEqual({ schema, table });
+  });
 });
 
 describe('copyCsvShortcut', () => {

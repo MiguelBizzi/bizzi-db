@@ -27,7 +27,7 @@ export const UPCOMING: UpcomingEntry | null = {
     },
     {
       "kind": "fixed",
-      "text": "Paging now reaches every row, and same-named query columns and SQL Server backslashes work."
+      "text": "Fixed paging, same-named columns, SQL export table names, and SQL Server backslashes and brackets."
     }
   ]
 };

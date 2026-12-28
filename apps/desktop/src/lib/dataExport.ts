@@ -102,15 +102,45 @@ export function documentExportRequest(
   };
 }
 
+const COMMENT_OR_LITERAL_OR_QUOTED_NAME =
+  /(--[^\n]*|\/\*[\s\S]*?(?:\*\/|$)|'(?:[^']|'')*'|(?<![\p{L}\p{N}_$])\$([\p{L}_][\p{L}\p{N}_]*|)\$[\s\S]*?\$\2\$)|"[^"]*"|`[^`]*`|\[(?:[^\]]|\]\])*\]/gu;
+const QUOTED_NAME = /"[^"]*"|`[^`]*`|\[(?:[^\]]|\]\])*\]/g;
+const PARENTHESIS_OR_FROM = /[()]|(?<![\p{L}\p{N}_$.]|\bdistinct\s+)from(?![\p{L}\p{N}_$])/giu;
+const NAME = String.raw`(?:"([^"]+)"|\x60([^\x60]+)\x60|\[([^\]]+)\]|([\p{L}_][\p{L}\p{N}_$]*))`;
+// The lookahead refuses a name cut short or a third part, either of which would name another table.
+const TABLE_AFTER_FROM = new RegExp(
+  String.raw`\s*${NAME}(?:\s*\.\s*${NAME})?(?![\p{L}\p{N}_$"\x60\]]|\s*\.)`,
+  'uy',
+);
+
+const blank = (text: string) => ' '.repeat(text.length);
+
+function outerFromEnd(code: string): number | null {
+  let depth = 0;
+  for (const match of code.matchAll(PARENTHESIS_OR_FROM)) {
+    if (match[0] === '(') depth += 1;
+    else if (match[0] === ')') depth -= 1;
+    else if (depth === 0) return match.index + match[0].length;
+  }
+  return null;
+}
+
 export function inferQualifiedTable(sql?: string): { schema: string; table: string } {
-  if (!sql) return { schema: '', table: 'query_result' };
-  const stripped = sql.replace(/--[^\n]*/g, ' ').replace(/\/\*[\s\S]*?\*\//g, ' ');
-  const match = stripped.match(
-    /\bfrom\s+(?:"([^"]+)"|`([^`]+)`|([A-Za-z_][\w$]*))(?:\s*\.\s*(?:"([^"]+)"|`([^`]+)`|([A-Za-z_][\w$]*)))?/i
+  const fallback = { schema: '', table: 'query_result' };
+  if (!sql) return fallback;
+  const readable = sql.replace(COMMENT_OR_LITERAL_OR_QUOTED_NAME, (text, hidden) =>
+    hidden ? blank(text) : text,
   );
-  if (!match) return { schema: '', table: 'query_result' };
-  const first = match[1] || match[2] || match[3];
-  const second = match[4] || match[5] || match[6];
+  const code = readable.replace(QUOTED_NAME, blank);
+  // A quote left over means the literals were misread, as with MySQL's \' escape.
+  if (code.includes("'")) return fallback;
+  const from = outerFromEnd(code);
+  if (from === null) return fallback;
+  TABLE_AFTER_FROM.lastIndex = from;
+  const match = TABLE_AFTER_FROM.exec(readable);
+  if (!match) return fallback;
+  const first = match[1] || match[2] || match[3] || match[4];
+  const second = match[5] || match[6] || match[7] || match[8];
   if (second) return { schema: first, table: second };
   return { schema: '', table: first };
 }
