@@ -79,16 +79,16 @@ function bodySql(body: string): string {
   return `BEGIN\n${trimmed}\nEND`;
 }
 
-function createStatement(draft: RoutineDraft): string {
+function createStatement(draft: RoutineDraft, verb = 'CREATE OR ALTER'): string {
   const qualified = qualify(draft.schema.trim(), draft.name.trim());
   const params = paramSql(draft);
   const executeAs = draft.securityDefiner ? '\nWITH EXECUTE AS OWNER' : '';
   if (draft.kind === 'procedure') {
     const list = params ? `\n  ${params}` : '';
-    return `CREATE OR ALTER PROCEDURE ${qualified}${list}${executeAs}\nAS\n${bodySql(draft.body)}`;
+    return `${verb} PROCEDURE ${qualified}${list}${executeAs}\nAS\n${bodySql(draft.body)}`;
   }
   const returns = draft.returns.kind === 'type' ? draft.returns.type.trim() : 'int';
-  return `CREATE OR ALTER FUNCTION ${qualified}(${params})\nRETURNS ${returns}${executeAs}\nAS\n${bodySql(draft.body)}`;
+  return `${verb} FUNCTION ${qualified}(${params})\nRETURNS ${returns}${executeAs}\nAS\n${bodySql(draft.body)}`;
 }
 
 function dropSql(routine: RoutineDefinition): string {
@@ -114,13 +114,13 @@ export function planRoutineChange(
     return { ok: true, mode: 'none', statements: [], transactional: true, warnings: [] };
   }
   if (draft.schema.trim() !== original.schema) {
-    // sp_rename stays in the current schema.
+    // sp_rename stays in the current schema. CREATE, so an object already there is not overwritten.
     return {
       ok: true,
       mode: 'recreate',
-      statements: [dropSql(original), createStatement(draft)],
+      statements: [dropSql(original), createStatement(draft, 'CREATE')],
       transactional: true,
-      warnings: [],
+      warnings: [t('schema.ddl.routine.moveDropsGrants')],
     };
   }
   const statements = [createStatement(draft)];

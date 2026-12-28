@@ -61,9 +61,11 @@ describe('sqlserver view ddl', () => {
     });
     expect(plan.ok).toBe(true);
     if (!plan.ok) return;
-    expect(plan.statements[0]).toBe('DROP VIEW [dbo].[open_orders];');
-    expect(plan.statements[1]).toContain('CREATE OR ALTER VIEW [sales].[open_orders]');
-    expect(plan.statements.join('\n')).not.toContain('sp_rename');
+    expect(plan.statements).toEqual([
+      'DROP VIEW [dbo].[open_orders];',
+      'CREATE VIEW [sales].[open_orders]\nAS\nSELECT id FROM orders;',
+    ]);
+    expect(plan.warnings).toEqual(['Permissions granted on this view are removed when it moves to another schema.']);
   });
 
   test('an untouched view stages nothing', () => {
@@ -98,6 +100,7 @@ describe('sqlserver view ddl', () => {
     if (!plan.ok) return;
     expect(plan.statements).toEqual(["EXEC sp_rename N'[dbo].[v]', N'w', N'OBJECT';"]);
     expect(plan.mode).toBe('alter');
+    expect(plan.warnings).toEqual([]);
   });
 
   test('replaces the view under its old name before renaming it', () => {
@@ -113,5 +116,6 @@ describe('sqlserver view ddl', () => {
       "EXEC sp_rename N'[dbo].[v]', N'w', N'OBJECT';",
     ]);
     expect(plan.mode).toBe('replace');
+    expect(plan.warnings).toEqual([]);
   });
 });

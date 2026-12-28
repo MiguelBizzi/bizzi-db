@@ -41,8 +41,8 @@ export function validateView(draft: ViewDraft, t: T = tEn): string[] {
   return errors;
 }
 
-function createStatement(draft: ViewDraft): string {
-  return `CREATE OR ALTER VIEW ${qualify(draft.schema.trim(), draft.name.trim())}\nAS\n${clean(draft.definition)};`;
+function createStatement(draft: ViewDraft, verb = 'CREATE OR ALTER'): string {
+  return `${verb} VIEW ${qualify(draft.schema.trim(), draft.name.trim())}\nAS\n${clean(draft.definition)};`;
 }
 
 export function createView(draft: ViewDraft, t: T = tEn): DdlResult {
@@ -55,13 +55,13 @@ export function planViewChange(view: TableSchema, draft: ViewDraft, t: T = tEn):
   const errors = validateView(draft, t);
   if (errors.length > 0) return { ok: false, reason: errors[0] };
   if (draft.schema.trim() !== view.schema) {
-    // sp_rename stays in the current schema.
+    // sp_rename stays in the current schema. CREATE, so an object already there is not overwritten.
     return {
       ok: true,
       mode: 'recreate',
-      statements: [`DROP VIEW ${qualify(view.schema, view.name)};`, createStatement(draft)],
+      statements: [`DROP VIEW ${qualify(view.schema, view.name)};`, createStatement(draft, 'CREATE')],
       transactional: true,
-      warnings: [],
+      warnings: [t('schema.ddl.view.moveDropsGrants')],
     };
   }
   const statements: string[] = [];

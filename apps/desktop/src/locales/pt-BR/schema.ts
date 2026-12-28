@@ -374,6 +374,7 @@ export const schema = {
         'Um servidor com log binário rejeita esta função (errno 1418), a menos que ela seja DETERMINISTIC, NO SQL ou READS SQL DATA.',
       inputOnly: 'Os parâmetros de função são somente de entrada. Use uma procedure para OUTPUT.',
       tsqlOnly: 'As rotinas do SQL Server neste app são em T-SQL.',
+      moveDropsGrants: 'As permissões concedidas nesta rotina são removidas quando ela muda de esquema.',
     },
     view: {
       recreateMaterialized:
@@ -395,6 +396,7 @@ export const schema = {
       noComment: 'Views do MySQL não têm comentário. O comentário não é salvo.',
       replaceCommits: 'CREATE OR REPLACE VIEW é confirmado imediatamente.',
       indexedViews: 'Views indexadas não são editadas aqui.',
+      moveDropsGrants: 'As permissões concedidas nesta view são removidas quando ela muda de esquema.',
     },
   },
 } satisfies Translation<typeof en>;
