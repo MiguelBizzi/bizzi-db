@@ -86,6 +86,26 @@ describe('sqlDiagnostics with hash comments', () => {
     },
   );
 
+  test.each(['SELECT (`a#b`)', 'SELECT `a(b`', 'SELECT (`a)b`)', 'SELECT (`a``#(b`)', 'SELECT `a\'b`, "c`d"'])(
+    'a backtick name is text: %s',
+    (sql) => {
+      expect(sqlDiagnostics(sql, mysql)).toEqual([]);
+    },
+  );
+
+  test.each([
+    ['SELECT (`a)b`', 7, 'Unbalanced parentheses'],
+    ['SELECT (`a``)`', 7, 'Unbalanced parentheses'],
+    ['SELECT `a``', 7, 'Unclosed identifier quote'],
+  ])('a delimiter left open around a backtick name is flagged: %s', (sql, from, message) => {
+    expect(sqlDiagnostics(sql, mysql)).toEqual([{ from, to: sql.length, severity: 'error', message }]);
+  });
+
+  test('a backtick is not a quote when hash comments are off', () => {
+    expect(sqlDiagnostics('SELECT 1 ` (').map((d) => d.message)).toEqual(['Unbalanced parentheses']);
+    expect(sqlDiagnostics('SELECT 1 ` 2')).toEqual([]);
+  });
+
   test('# is an operator when hash comments are off', () => {
     expect(sqlDiagnostics('UPDATE t SET a = a # 1 WHERE id = 1')).toEqual([]);
   });

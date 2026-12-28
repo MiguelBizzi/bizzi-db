@@ -2,11 +2,13 @@ import { describe, expect, test } from 'bun:test';
 import { createFormatters } from '@db/i18n';
 import type { ColumnDefinition } from '../types';
 import { SET_COLUMN_DEFAULT } from './pendingChanges';
+import { sqlCellCodec } from './cellCodec';
 import {
   canSetDefault,
   canSetEmpty,
   canSetNull,
   cellClipboardText,
+  cellFilterChoices,
   cellFilterHint,
   filterFromCell,
   numericFilterOps,
@@ -103,6 +105,45 @@ describe('cellFilterHint', () => {
     };
     expect(cellFilterHint({ t: 'null' }, codec)).toBe('NULL');
     expect(cellFilterHint({ t: 'string', v: 'Ada' }, codec)).toBe('"Ada"');
+  });
+});
+
+describe('cellFilterChoices', () => {
+  const age = column('age', { type: 'int4' });
+  const enabled = (value: unknown, col: ColumnDefinition) =>
+    cellFilterChoices(value, col, sqlCellCodec).map(({ op, disabled }) => [op, !disabled]);
+
+  test('a staged DEFAULT has no value to filter by, in any comparison', () => {
+    expect(enabled(SET_COLUMN_DEFAULT, age)).toEqual([
+      ['equals', false],
+      ['notEquals', false],
+      ['contains', false],
+      ['gt', false],
+      ['lt', false],
+    ]);
+  });
+
+  test('a value can be compared, by size too in a numeric column', () => {
+    expect(enabled(35, age)).toEqual([
+      ['equals', true],
+      ['notEquals', true],
+      ['contains', true],
+      ['gt', true],
+      ['lt', true],
+    ]);
+    expect(enabled('Ada', column('name'))).toEqual([
+      ['equals', true],
+      ['notEquals', true],
+      ['contains', true],
+    ]);
+  });
+
+  test('NULL can only be equal or not', () => {
+    expect(enabled(null, age)).toEqual([
+      ['equals', true],
+      ['notEquals', true],
+      ['contains', false],
+    ]);
   });
 });
 

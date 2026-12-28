@@ -21,6 +21,11 @@ export function sqlDiagnostics(sql: string, options: SqlDiagnosticOptions = {}, 
   return diags;
 }
 
+/** Backtick names come with hash comments: MySQL is the engine that has either. */
+function isQuote(char: string, hashComments: boolean): boolean {
+  return char === "'" || char === '"' || (hashComments && char === '`');
+}
+
 function delimiterErrors(sql: string, options: SqlDiagnosticOptions, t: T): SqlDiagnostic[] {
   const dollarQuotes = options.dollarQuotes !== false;
   const hashComments = options.hashComments === true;
@@ -69,7 +74,7 @@ function delimiterErrors(sql: string, options: SqlDiagnosticOptions, t: T): SqlD
         continue;
       }
     }
-    if (c === '\'' || c === '"') {
+    if (isQuote(c, hashComments)) {
       const quote = c;
       const start = i;
       i += 1;
@@ -170,8 +175,7 @@ function stripStringsAndComments(sql: string, hashComments: boolean): string {
       i += 2;
       continue;
     }
-    // Backtick names come with hash comments (MySQL), and one may contain a #.
-    if (c === '\'' || c === '"' || (hashComments && c === '`')) {
+    if (isQuote(c, hashComments)) {
       const quote = c;
       i += 1;
       while (i < chars.length) {
