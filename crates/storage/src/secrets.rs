@@ -2,7 +2,15 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
+use keyring_core::api::CredentialStoreApi;
 use thiserror::Error;
+
+#[cfg(target_os = "macos")]
+use apple_native_keyring_store::keychain::Store as PlatformStore;
+#[cfg(windows)]
+use windows_native_keyring_store::Store as PlatformStore;
+#[cfg(all(unix, not(target_os = "macos")))]
+use zbus_secret_service_keyring_store::Store as PlatformStore;
 
 #[derive(Debug, Error)]
 pub enum StorageError {
@@ -47,12 +55,12 @@ pub fn keychain_unavailable_message() -> &'static str {
     }
 }
 
-// keyring surfaces raw D-Bus strings on Linux when no Secret Service is running. `None` keeps the error's own text.
-pub fn keychain_error_message(e: &keyring::Error) -> Option<String> {
+// The keyring stores surface raw D-Bus strings on Linux when no Secret Service is running. `None` keeps the error's own text.
+pub fn keychain_error_message(e: &keyring_core::Error) -> Option<String> {
     if cfg!(target_os = "linux")
         && matches!(
             e,
-            keyring::Error::NoStorageAccess(_) | keyring::Error::PlatformFailure(_)
+            keyring_core::Error::NoStorageAccess(_) | keyring_core::Error::PlatformFailure(_)
         )
     {
         Some(KEYCHAIN_UNAVAILABLE_LINUX.to_string())
@@ -61,11 +69,17 @@ pub fn keychain_error_message(e: &keyring::Error) -> Option<String> {
     }
 }
 
-fn keychain_err(e: keyring::Error) -> StorageError {
+fn keychain_err(e: keyring_core::Error) -> StorageError {
     StorageError::msg(keychain_error_message(&e).unwrap_or_else(|| e.to_string()))
 }
 
 impl KeychainSecrets {
+    // The Linux store holds a D-Bus connection. Opening one per call is what lets a keyring that
+    // starts, or restarts, after the app be found without relaunching it.
+    fn entry(&self, connection_id: &str) -> keyring_core::Result<keyring_core::Entry> {
+        PlatformStore::new()?.build(&self.service, connection_id, None)
+    }
+
     /// `Ok(None)` from the lookup means the keyring answered, so it is available.
     pub fn probe(&self) -> Result<(), StorageError> {
         self.get_password(PROBE_KEY).map(|_| ())
@@ -74,24 +88,24 @@ impl KeychainSecrets {
 
 impl SecretStore for KeychainSecrets {
     fn set_password(&self, connection_id: &str, password: &str) -> Result<(), StorageError> {
-        let entry = keyring::Entry::new(&self.service, connection_id).map_err(keychain_err)?;
+        let entry = self.entry(connection_id).map_err(keychain_err)?;
         entry.set_password(password).map_err(keychain_err)
     }
 
     fn get_password(&self, connection_id: &str) -> Result<Option<String>, StorageError> {
-        let entry = keyring::Entry::new(&self.service, connection_id).map_err(keychain_err)?;
+        let entry = self.entry(connection_id).map_err(keychain_err)?;
         match entry.get_password() {
             Ok(p) => Ok(Some(p)),
-            Err(keyring::Error::NoEntry) => Ok(None),
+            Err(keyring_core::Error::NoEntry) => Ok(None),
             Err(e) => Err(keychain_err(e)),
         }
     }
 
     fn delete_password(&self, connection_id: &str) -> Result<(), StorageError> {
-        let entry = keyring::Entry::new(&self.service, connection_id).map_err(keychain_err)?;
-        match entry.delete_password() {
+        let entry = self.entry(connection_id).map_err(keychain_err)?;
+        match entry.delete_credential() {
             Ok(()) => Ok(()),
-            Err(keyring::Error::NoEntry) => Ok(()),
+            Err(keyring_core::Error::NoEntry) => Ok(()),
             Err(e) => Err(keychain_err(e)),
         }
     }
@@ -448,13 +462,13 @@ mod tests {
     #[test]
     fn keyring_errors_read_as_one_message() {
         let expected = "The system keyring is not available. Unlock or start your keyring (GNOME Keyring or KWallet) and try again.";
-        let no_storage = keyring::Error::NoStorageAccess(Box::new(std::io::Error::other(
+        let no_storage = keyring_core::Error::NoStorageAccess(Box::new(std::io::Error::other(
             "org.freedesktop.DBus.Error.ServiceUnknown",
         )));
         let msg = keychain_error_message(&no_storage).unwrap();
         assert_eq!(msg, expected);
         assert!(!msg.contains("DBus"));
-        let platform = keyring::Error::PlatformFailure(Box::new(std::io::Error::other(
+        let platform = keyring_core::Error::PlatformFailure(Box::new(std::io::Error::other(
             "org.freedesktop.DBus.Error.NoReply",
         )));
         assert_eq!(keychain_error_message(&platform).as_deref(), Some(expected));
@@ -463,18 +477,18 @@ mod tests {
     #[cfg(not(target_os = "linux"))]
     #[test]
     fn keyring_errors_keep_their_text_off_linux() {
-        let e = keyring::Error::PlatformFailure(Box::new(std::io::Error::other("boom")));
+        let e = keyring_core::Error::PlatformFailure(Box::new(std::io::Error::other("boom")));
         assert_eq!(keychain_error_message(&e), None);
     }
 
     #[test]
     fn unrelated_keyring_errors_keep_their_text() {
         assert_eq!(
-            keychain_error_message(&keyring::Error::TooLong("user".into(), 10)),
+            keychain_error_message(&keyring_core::Error::TooLong("user".into(), 10)),
             None
         );
         assert_eq!(
-            keychain_error_message(&keyring::Error::Invalid("a".into(), "b".into())),
+            keychain_error_message(&keyring_core::Error::Invalid("a".into(), "b".into())),
             None
         );
     }
