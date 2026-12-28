@@ -68,6 +68,29 @@ describe('sqlDiagnostics and comments', () => {
   });
 });
 
+describe('sqlDiagnostics with hash comments', () => {
+  const mysql = { hashComments: true };
+
+  test.each([
+    ['DELETE', 'DELETE FROM t # WHERE id = 1'],
+    ['UPDATE', 'UPDATE t SET a = 1 # WHERE id = 1'],
+    ['DELETE', '# cleanup\nDELETE FROM t'],
+  ])('%s still warns: %j', (keyword, sql) => {
+    expect(sqlDiagnostics(sql, mysql).map((d) => d.message)).toEqual([`${keyword} without WHERE`]);
+  });
+
+  test.each(['DELETE FROM `a#b` WHERE id = 1', "DELETE FROM t WHERE a = '#'"])(
+    'a # inside a name or a string is not a comment: %s',
+    (sql) => {
+      expect(sqlDiagnostics(sql, mysql)).toEqual([]);
+    },
+  );
+
+  test('# is an operator when hash comments are off', () => {
+    expect(sqlDiagnostics('UPDATE t SET a = a # 1 WHERE id = 1')).toEqual([]);
+  });
+});
+
 describe('sqlDiagnostics localized', () => {
   test('messages follow the locale, SQL keywords stay', () => {
     const es = translatorFor('es').t;

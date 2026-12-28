@@ -17,7 +17,7 @@ export interface SqlDiagnosticOptions {
 export function sqlDiagnostics(sql: string, options: SqlDiagnosticOptions = {}, t: T = tEn): SqlDiagnostic[] {
   const diags: SqlDiagnostic[] = [];
   diags.push(...delimiterErrors(sql, options, t));
-  diags.push(...logicWarnings(sql, t));
+  diags.push(...logicWarnings(sql, options, t));
   return diags;
 }
 
@@ -120,9 +120,9 @@ function delimiterErrors(sql: string, options: SqlDiagnosticOptions, t: T): SqlD
   return diags;
 }
 
-function logicWarnings(sql: string, t: T): SqlDiagnostic[] {
+function logicWarnings(sql: string, options: SqlDiagnosticOptions, t: T): SqlDiagnostic[] {
   const diags: SqlDiagnostic[] = [];
-  const upper = stripStringsAndComments(sql).toUpperCase();
+  const upper = stripStringsAndComments(sql, options.hashComments === true).toUpperCase();
   const first = firstKeyword(upper);
   if (
     (first === 'UPDATE' || first === 'DELETE' || first === 'TRUNCATE') &&
@@ -154,13 +154,13 @@ function readDollarTag(chars: string[], start: number): string | null {
   return null;
 }
 
-function stripStringsAndComments(sql: string): string {
+function stripStringsAndComments(sql: string, hashComments: boolean): string {
   const chars = [...sql];
   let out = '';
   let i = 0;
   while (i < chars.length) {
     const c = chars[i];
-    if (c === '-' && chars[i + 1] === '-') {
+    if ((c === '-' && chars[i + 1] === '-') || (hashComments && c === '#')) {
       while (i < chars.length && chars[i] !== '\n') i += 1;
       continue;
     }
@@ -170,7 +170,8 @@ function stripStringsAndComments(sql: string): string {
       i += 2;
       continue;
     }
-    if (c === '\'' || c === '"') {
+    // Backtick names come with hash comments (MySQL), and one may contain a #.
+    if (c === '\'' || c === '"' || (hashComments && c === '`')) {
       const quote = c;
       i += 1;
       while (i < chars.length) {
