@@ -9,6 +9,7 @@ commands.allow = [
   "connections_test",
   "connections_connect",
   "connections_disconnect",
+  "ssh_host_key_trust",
   "folders_list",
   "folders_save",
   "folders_delete",

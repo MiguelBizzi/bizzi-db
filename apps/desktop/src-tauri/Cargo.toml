@@ -19,8 +19,10 @@ db-mysql = { path = "../../../crates/mysql" }
 db-postgres = { path = "../../../crates/postgres" }
 db-storage = { path = "../../../crates/storage" }
 db-supabase = { path = "../../../crates/supabase" }
+base64.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+sha2.workspace = true
 tauri = { version = "=2.2.0", features = [] }
 tauri-utils = "=2.2.0"
 # The runtime crates tauri 2.2.0 was released with. tauri-runtime-wry 2.4 uses webview2-com 0.36 while
@@ -62,4 +64,4 @@ objc2-app-kit = { version = "0.2", features = ["NSWindow", "NSView", "NSButton",
 [dev-dependencies]
 async-trait.workspace = true
 # The SSH server the tunnel tests connect to. The app itself uses ssh2.
-russh = { version = "=0.67.1", default-features = false, features = ["ring"] }
+russh = { version = "=0.67.1", default-features = false, features = ["ring", "key-ecdsa"] }

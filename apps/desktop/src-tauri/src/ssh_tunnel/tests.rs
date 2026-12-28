@@ -1,12 +1,13 @@
 use std::future::Future;
 use std::net::Shutdown;
+use std::path::PathBuf;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use db_core::{SshTunnelAuth, SshTunnelConfig};
+use db_core::{SshHostKeyQuestion, SshTunnelAuth, SshTunnelConfig};
 use russh::keys::ssh_key::private::Ed25519Keypair;
-use russh::keys::ssh_key::LineEnding;
+use russh::keys::ssh_key::{Algorithm, EcdsaCurve, HashAlg, LineEnding};
 use russh::keys::PrivateKey;
 use russh::server::{Auth, ChannelOpenHandle, Config, Handler, Msg, Session, VerifiedPublicKey};
 use russh::{Channel, ChannelOpenFailure};
@@ -15,7 +16,7 @@ use tokio::net::{TcpListener, TcpStream};
 use tokio::task::{JoinHandle, JoinSet};
 use tokio::time::{sleep, timeout};
 
-use super::{Limits, SshTunnel};
+use super::{HostKey, HostKeys, Limits, OpenError, SshTunnel};
 
 const USER: &str = "tunnel";
 const PASSWORD: &str = "tunnel-test";
@@ -26,6 +27,7 @@ struct SshServer {
     port: u16,
     task: JoinHandle<()>,
     sockets: Arc<Mutex<Vec<std::net::TcpStream>>>,
+    logins: Arc<AtomicU32>,
 }
 
 impl Drop for SshServer {
@@ -46,13 +48,15 @@ impl SshServer {
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let port = listener.local_addr().unwrap().port();
         let mut config = Config::default();
-        config.keys = vec![PrivateKey::from(Ed25519Keypair::from_seed(&[7; 32]))];
+        config.keys = vec![server_key()];
         config.auth_rejection_time = Duration::ZERO;
         configure(&mut config);
         let config = Arc::new(config);
         let refusals = Arc::new(AtomicU32::new(behaviour.refused_channels));
         let sockets = Arc::new(Mutex::new(Vec::new()));
         let opened = sockets.clone();
+        let logins = Arc::new(AtomicU32::new(0));
+        let tried = logins.clone();
         let task = tokio::spawn(async move {
             while let Ok((stream, _)) = listener.accept().await {
                 let stream = stream.into_std().unwrap();
@@ -62,6 +66,7 @@ impl SshServer {
                 let forwarder = Forwarder {
                     refusals: refusals.clone(),
                     channel_delay: behaviour.channel_delay,
+                    logins: tried.clone(),
                 };
                 tokio::spawn(async move {
                     if let Ok(session) = russh::server::run_stream(config, stream, forwarder).await
@@ -75,6 +80,7 @@ impl SshServer {
             port,
             task,
             sockets,
+            logins,
         }
     }
 
@@ -83,9 +89,31 @@ impl SshServer {
     }
 
     async fn tunnel_to(&self, destination: u16) -> SshTunnel {
-        SshTunnel::open(&self.config(PASSWORD), "127.0.0.1", destination)
-            .await
-            .unwrap()
+        SshTunnel::open(
+            &self.config(PASSWORD),
+            trusting(server_key()),
+            "127.0.0.1",
+            destination,
+        )
+        .await
+        .unwrap()
+    }
+
+    /// Tries to log in and returns the question about the key, or `None` when the login went through.
+    async fn question(&self, host_keys: HostKeys) -> Option<SshHostKeyQuestion> {
+        let opened = SshTunnel::open(&self.config(PASSWORD), host_keys, "127.0.0.1", 1).await;
+        match opened {
+            Ok(_) => None,
+            Err(OpenError::HostKey { question, offered }) => {
+                assert_eq!(question.offered, offered.info());
+                Some(*question)
+            }
+            Err(OpenError::Failed(message)) => panic!("{message}"),
+        }
+    }
+
+    fn logins(&self) -> u32 {
+        self.logins.load(Ordering::SeqCst)
     }
 }
 
@@ -96,6 +124,7 @@ struct Behaviour {
 }
 
 struct Forwarder {
+    logins: Arc<AtomicU32>,
     channel_delay: Duration,
     refusals: Arc<AtomicU32>,
 }
@@ -104,6 +133,7 @@ impl Handler for Forwarder {
     type Error = russh::Error;
 
     async fn auth_password(&mut self, user: &str, password: &str) -> Result<Auth, Self::Error> {
+        self.logins.fetch_add(1, Ordering::SeqCst);
         if user == USER && password == PASSWORD {
             Ok(Auth::Accept)
         } else {
@@ -116,6 +146,7 @@ impl Handler for Forwarder {
         user: &str,
         key: VerifiedPublicKey<'_>,
     ) -> Result<Auth, Self::Error> {
+        self.logins.fetch_add(1, Ordering::SeqCst);
         if user == USER && key.public_key.key_data() == client_key().public_key().key_data() {
             Ok(Auth::Accept)
         } else {
@@ -151,6 +182,53 @@ impl Handler for Forwarder {
             let _ = tokio::io::copy_bidirectional(&mut channel, &mut destination).await;
         });
         Ok(())
+    }
+}
+
+fn server_key() -> PrivateKey {
+    PrivateKey::from(Ed25519Keypair::from_seed(&[7; 32]))
+}
+
+fn other_key() -> PrivateKey {
+    PrivateKey::from(Ed25519Keypair::from_seed(&[8; 32]))
+}
+
+fn fingerprint(key: &PrivateKey) -> String {
+    key.fingerprint(HashAlg::Sha256).to_string()
+}
+
+fn public_text(key: &PrivateKey) -> String {
+    let text = key.public_key().to_openssh().unwrap();
+    text.split(' ').take(2).collect::<Vec<_>>().join(" ")
+}
+
+fn trusting(key: PrivateKey) -> HostKeys {
+    HostKeys {
+        saved: Some(HostKey::parse(&public_text(&key)).unwrap()),
+        known_hosts: None,
+    }
+}
+
+struct KnownHostsFile(PathBuf);
+
+impl KnownHostsFile {
+    fn listing(port: u16, key: &PrivateKey) -> Self {
+        let path = std::env::temp_dir().join(format!("bizzi-known-hosts-{}", uuid::Uuid::new_v4()));
+        std::fs::write(&path, format!("[127.0.0.1]:{port} {}\n", public_text(key))).unwrap();
+        Self(path)
+    }
+}
+
+impl Drop for KnownHostsFile {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_file(&self.0);
+    }
+}
+
+fn failure(error: OpenError) -> String {
+    match error {
+        OpenError::Failed(message) => message,
+        OpenError::HostKey { question, .. } => panic!("{question:?}"),
     }
 }
 
@@ -440,10 +518,16 @@ async fn losing_the_ssh_server_closes_the_connections() {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_wrong_password_is_reported() {
     let server = SshServer::start().await;
-    let error = SshTunnel::open(&server.config("wrong"), "127.0.0.1", 1)
-        .await
-        .err()
-        .unwrap();
+    let error = SshTunnel::open(
+        &server.config("wrong"),
+        trusting(server_key()),
+        "127.0.0.1",
+        1,
+    )
+    .await
+    .err()
+    .unwrap();
+    let error = failure(error);
     assert!(error.starts_with("SSH password auth failed: "), "{error}");
 }
 
@@ -461,7 +545,13 @@ async fn a_private_key_logs_in() {
         ..server.config("")
     };
 
-    let opened = SshTunnel::open(&config, "127.0.0.1", destination(echo).await).await;
+    let opened = SshTunnel::open(
+        &config,
+        trusting(server_key()),
+        "127.0.0.1",
+        destination(echo).await,
+    )
+    .await;
     std::fs::remove_file(&path).unwrap();
     round_trip(&mut connect(&opened.unwrap()).await, b"hello").await;
 }
@@ -490,11 +580,90 @@ async fn a_server_that_never_answers_is_given_up_on() {
 
     let opened = timeout(
         PATIENCE,
-        SshTunnel::open_within(limits, &config, "127.0.0.1", 1),
+        SshTunnel::open_within(limits, &config, HostKeys::default(), "127.0.0.1", 1),
     )
     .await;
     // Frees the blocking thread, or a failure here would hang the test run.
     drop(silent);
-    let error = opened.expect("still waiting for the server").err().unwrap();
+    let error = failure(opened.expect("still waiting for the server").err().unwrap());
     assert!(error.starts_with("SSH handshake failed: "), "{error}");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_server_seen_for_the_first_time_gets_no_login() {
+    let server = SshServer::start().await;
+    let question = server.question(HostKeys::default()).await.unwrap();
+    assert_eq!(question.host, "127.0.0.1");
+    assert_eq!(question.port, server.port);
+    assert_eq!(question.offered.algorithm, "ssh-ed25519");
+    assert_eq!(question.offered.fingerprint, fingerprint(&server_key()));
+    assert_eq!(question.trusted, None);
+    assert_eq!(server.logins(), 0);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_changed_key_gets_no_login_and_names_the_old_one() {
+    let server = SshServer::start().await;
+    let question = server.question(trusting(other_key())).await.unwrap();
+    assert_eq!(question.offered.fingerprint, fingerprint(&server_key()));
+    assert_eq!(
+        question.trusted.unwrap().fingerprint,
+        fingerprint(&other_key())
+    );
+    assert_eq!(server.logins(), 0);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_key_in_known_hosts_is_trusted() {
+    let server = SshServer::start().await;
+    let file = KnownHostsFile::listing(server.port, &server_key());
+    let host_keys = HostKeys {
+        saved: None,
+        known_hosts: Some(file.0.clone()),
+    };
+    assert_eq!(server.question(host_keys).await, None);
+    assert_eq!(server.logins(), 1);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn another_key_in_known_hosts_counts_as_changed() {
+    let server = SshServer::start().await;
+    let file = KnownHostsFile::listing(server.port, &other_key());
+    let host_keys = HostKeys {
+        saved: None,
+        known_hosts: Some(file.0.clone()),
+    };
+    let question = server.question(host_keys).await.unwrap();
+    assert_eq!(
+        question.trusted.unwrap().fingerprint,
+        fingerprint(&other_key())
+    );
+    assert_eq!(server.logins(), 0);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn known_hosts_cannot_bring_back_a_replaced_key() {
+    let server = SshServer::start().await;
+    let file = KnownHostsFile::listing(server.port, &server_key());
+    let host_keys = HostKeys {
+        known_hosts: Some(file.0.clone()),
+        ..trusting(other_key())
+    };
+    assert!(server.question(host_keys).await.is_some());
+    assert_eq!(server.logins(), 0);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_server_with_keys_of_several_types_is_asked_for_the_trusted_one() {
+    let ecdsa = PrivateKey::random(
+        &mut russh::keys::key::safe_rng(),
+        Algorithm::Ecdsa {
+            curve: EcdsaCurve::NistP256,
+        },
+    )
+    .unwrap();
+    let keys = vec![ecdsa.clone(), server_key()];
+    let server = SshServer::with(Behaviour::default(), |config| config.keys = keys).await;
+    assert_eq!(server.question(trusting(ecdsa)).await, None);
+    assert_eq!(server.question(trusting(server_key())).await, None);
 }

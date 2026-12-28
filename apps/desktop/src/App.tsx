@@ -170,6 +170,8 @@ import {
   DestructiveWarningModal,
   type DestructiveWarning,
 } from "./components/Modals/DestructiveWarningModal";
+import { SshHostKeyModal } from "./components/Modals/SshHostKeyModal";
+import { useHostKeyCheck } from "./lib/useHostKeyCheck";
 import { CollectionActionModal } from "./components/DocumentView/CollectionActionModal";
 import { collectionDatabases } from "./lib/document/explorer";
 import { CollectionView } from "./components/DocumentView/CollectionView";
@@ -592,6 +594,12 @@ export default function App() {
   const [runWarning, setRunWarning] = useState<DestructiveWarning | null>(null);
   const [runQuestions] = useState(() => createRunQuestions(setRunWarning));
   const cancelRun = useCallback(() => runQuestions.answer(false), [runQuestions]);
+  const {
+    question: hostKeyQuestion,
+    check: checkingHostKey,
+    trust: trustHostKey,
+    refuse: refuseHostKey,
+  } = useHostKeyCheck();
 
   const workspaceGuard = useRef(createWorkspaceGuard(workspaceSave));
   const workspaceRef = useRef<WorkspaceState | null>(null);
@@ -2739,7 +2747,7 @@ export default function App() {
           await connectionsDisconnect(currentDbId).catch(() => undefined);
         }
         if (isReplaced()) return;
-        const opened = await connectionsConnect(id);
+        const opened = await checkingHostKey(() => connectionsConnect(id));
         if (isReplaced()) return;
         // Compared on connect, not on save: until then the open session still
         // reaches the old database and its changes can be applied there.
@@ -2823,6 +2831,7 @@ export default function App() {
     },
     [
       activeTabId,
+      checkingHostKey,
       currentDbId,
       loadSchema,
       refreshHistory,
@@ -3620,7 +3629,8 @@ export default function App() {
     Boolean(tableActionConfirm) ||
     Boolean(routineToDrop) ||
     Boolean(collectionActionConfirm) ||
-    Boolean(runWarning);
+    Boolean(runWarning) ||
+    Boolean(hostKeyQuestion);
   const commandContext = useMemo(
     () =>
       deriveCommandContext({
@@ -4351,10 +4361,17 @@ export default function App() {
           defaultFolderId={defaultFolderId}
           keychainEnabled={appSettings.keychainEnabled}
           onClose={closeConnectionModal}
-          onTest={async (input) => connectionsTest(input)}
+          onTest={(input) => checkingHostKey(() => connectionsTest(input))}
           onSave={handleSaveConnection}
           onEnableKeychain={() => handleToggleKeychain(true)}
           onPickPrivateKey={() => sshPickPrivateKey(t('lib.dialogs.sshKeyTitle'))}
+        />
+
+        {/* After the connection form, whose test can raise the question. */}
+        <SshHostKeyModal
+          question={hostKeyQuestion}
+          onTrust={trustHostKey}
+          onCancel={refuseHostKey}
         />
         <AnimatePresence>
           {shouldShowUpdateBanner(updateStatus, dismissedUpdateVersion) ? (

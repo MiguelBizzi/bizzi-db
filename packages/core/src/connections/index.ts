@@ -31,6 +31,11 @@ export function connectionsDisconnect(id: string): Promise<void> {
   return invoke('connections_disconnect', { id });
 }
 
+/** Fails when the server has shown another key since `fingerprint` was read. */
+export function sshHostKeyTrust(host: string, port: number, fingerprint: string): Promise<void> {
+  return invoke('ssh_host_key_trust', { host, port, fingerprint });
+}
+
 export function connectionsMove(
   id: string,
   folderId: string | null,

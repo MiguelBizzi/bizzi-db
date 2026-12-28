@@ -61,6 +61,8 @@ export const errors = {
     sshPasswordAuthFailed: 'SSH password auth failed: {e}',
     sshKeyAuthFailed: 'SSH key auth failed: {e}',
     sshAuthFailed: 'SSH authentication failed',
+    sshHostKeyChangedAgain: "The SSH server's key changed again. Connect to check it.",
+    sshNoHostKey: 'The SSH server did not identify itself',
     srvHostNoPort: 'SRV needs a host name without a port, such as cluster0.example.net',
     unknownReadPreference: 'Unknown read preference {other}',
     ttlSeconds: 'The TTL must be zero or more seconds.',

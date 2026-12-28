@@ -7,6 +7,7 @@ const OUTSIDE_WORKSPACE = [
   'DocumentView/CollectionActionModal.tsx',
   'Modals/DestructiveWarningModal.tsx',
   'Modals/ShortcutsModal.tsx',
+  'Modals/SshHostKeyModal.tsx',
   'Modals/WhatsNewDrawer.tsx',
   'Navbar.tsx',
   'PendingChanges/PendingChangesDrawer.tsx',

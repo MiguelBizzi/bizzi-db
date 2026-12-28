@@ -513,6 +513,21 @@ export interface TestConnectionResult {
   message: string;
 }
 
+export interface SshHostKeyInfo {
+  algorithm: string;
+  /** `SHA256:` and unpadded base64, the way `ssh` prints it. */
+  fingerprint: string;
+}
+
+/** An SSH server showed a key that is not trusted yet, so nothing was sent to it. */
+export interface SshHostKeyQuestion {
+  host: string;
+  port: number;
+  offered: SshHostKeyInfo;
+  /** The key trusted until now. `null` the first time the server is seen. */
+  trusted: SshHostKeyInfo | null;
+}
+
 export interface TablePreviewRequest {
   connectionId: string;
   schema: string;

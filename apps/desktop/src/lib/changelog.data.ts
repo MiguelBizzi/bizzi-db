@@ -23,7 +23,7 @@ export const UPCOMING: UpcomingEntry | null = {
     },
     {
       "kind": "fixed",
-      "text": "SSH tunnels now work with distant servers, large results and several connections at once."
+      "text": "SSH tunnels now check the server's key, and handle large results and several connections."
     },
     {
       "kind": "fixed",

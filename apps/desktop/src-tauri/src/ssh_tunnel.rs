@@ -2,14 +2,16 @@ use std::net::{TcpStream, ToSocketAddrs};
 use std::path::Path;
 use std::time::Duration;
 
-use db_core::{SshTunnelAuth, SshTunnelConfig};
+use db_core::{SshHostKeyQuestion, SshTunnelAuth, SshTunnelConfig};
 use ssh2::Session;
 use tokio::net::TcpListener;
 use tokio::sync::oneshot;
 
 mod forward;
+mod host_key;
 
 use forward::Forwarder;
+pub use host_key::{HostKey, HostKeys};
 
 struct Limits {
     connect: Duration,
@@ -24,6 +26,22 @@ const LIMITS: Limits = Limits {
     authenticate: Duration::from_secs(90),
 };
 
+#[derive(Debug)]
+pub enum OpenError {
+    Failed(String),
+    /// The server's key is new or changed. The login was not sent.
+    HostKey {
+        question: Box<SshHostKeyQuestion>,
+        offered: HostKey,
+    },
+}
+
+impl From<String> for OpenError {
+    fn from(message: String) -> Self {
+        Self::Failed(message)
+    }
+}
+
 /// Dropping it stops new connections; the ones already open keep working until they close.
 pub struct SshTunnel {
     local_port: u16,
@@ -37,22 +55,25 @@ impl SshTunnel {
 
     pub async fn open(
         ssh: &SshTunnelConfig,
+        host_keys: HostKeys,
         dest_host: &str,
         dest_port: u16,
-    ) -> Result<Self, String> {
-        Self::open_within(LIMITS, ssh, dest_host, dest_port).await
+    ) -> Result<Self, OpenError> {
+        Self::open_within(LIMITS, ssh, host_keys, dest_host, dest_port).await
     }
 
     async fn open_within(
         limits: Limits,
         ssh: &SshTunnelConfig,
+        host_keys: HostKeys,
         dest_host: &str,
         dest_port: u16,
-    ) -> Result<Self, String> {
+    ) -> Result<Self, OpenError> {
         let ssh = ssh.clone();
-        let (session, socket) = tokio::task::spawn_blocking(move || log_in(&ssh, &limits))
-            .await
-            .map_err(|e| format!("SSH tunnel task failed: {e}"))??;
+        let (session, socket) =
+            tokio::task::spawn_blocking(move || log_in(&ssh, &host_keys, &limits))
+                .await
+                .map_err(|e| format!("SSH tunnel task failed: {e}"))??;
 
         let listener = TcpListener::bind("127.0.0.1:0")
             .await
@@ -79,7 +100,11 @@ impl SshTunnel {
     }
 }
 
-fn log_in(ssh: &SshTunnelConfig, limits: &Limits) -> Result<(Session, TcpStream), String> {
+fn log_in(
+    ssh: &SshTunnelConfig,
+    host_keys: &HostKeys,
+    limits: &Limits,
+) -> Result<(Session, TcpStream), OpenError> {
     let socket = connect(&ssh.host, ssh.port, limits.connect)
         .map_err(|e| format!("SSH connect failed: {e}"))?;
     let shared = socket
@@ -88,9 +113,19 @@ fn log_in(ssh: &SshTunnelConfig, limits: &Limits) -> Result<(Session, TcpStream)
     let mut session = Session::new().map_err(|e| format!("SSH session failed: {e}"))?;
     session.set_tcp_stream(socket);
     session.set_timeout(limits.handshake.as_millis() as u32);
+    let trusted = host_keys.for_server(&session, &ssh.host, ssh.port);
+    host_key::prefer_trusted(&session, &trusted).map_err(|e| format!("SSH session failed: {e}"))?;
     session
         .handshake()
         .map_err(|e| format!("SSH handshake failed: {e}"))?;
+    let offered = host_key::offered_key(&session)
+        .ok_or_else(|| "The SSH server did not identify itself".to_string())?;
+    if let Some(question) = host_key::question(&ssh.host, ssh.port, &offered, &trusted) {
+        return Err(OpenError::HostKey {
+            question: Box::new(question),
+            offered,
+        });
+    }
     session.set_timeout(limits.authenticate.as_millis() as u32);
     authenticate(&session, ssh)?;
     Ok((session, shared))

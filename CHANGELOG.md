@@ -15,7 +15,7 @@ Import files, work with JSON as a tree, and edit rows more safely.
 
 ### Fixed
 - Edits with a multi-column key no longer change other rows, and paging now reaches every row.
-- SSH tunnels now work with distant servers, large results and several connections at once.
+- SSH tunnels now check the server's key, and handle large results and several connections.
 - Turning on the system keychain now removes saved passwords from the local file.
 
 ## [0.1.33] - 2026-12-24 - Themes

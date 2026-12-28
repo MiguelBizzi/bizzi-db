@@ -92,6 +92,21 @@ export const connection = {
     passphrase: 'Passphrase',
     keepPassphrase: 'Leave blank to keep the current passphrase',
   },
+  hostKey: {
+    title: 'Trust this SSH server?',
+    intro:
+      'Bizzi DB does not know {server} yet. Check that this fingerprint is the one your server has. Your login is only sent if you trust it.',
+    changedTitle: 'The key of this SSH server changed',
+    changedIntro:
+      '{server} showed a different key from the one you trust. The server may have been reinstalled, or someone may be intercepting the connection. Your login was not sent.',
+    fingerprint: 'Fingerprint ({algorithm})',
+    trustedKey: 'Trusted key ({algorithm})',
+    newKey: 'New key ({algorithm})',
+    checked: 'I checked the new key with the person who runs the server',
+    trust: 'Trust and connect',
+    replace: 'Replace key and connect',
+    notAccepted: 'Not connected, because the key of the SSH server was not accepted.',
+  },
   actions: {
     test: 'Test Connection',
     testing: 'Testing...',
