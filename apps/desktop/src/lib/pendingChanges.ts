@@ -207,7 +207,7 @@ export function countPendingChanges(
   return Object.values(pendingByTable).reduce((total, mods) => {
     return (
       total +
-      groupUpdateRows(mods.updates).length +
+      sentUpdateRows({ updateRows: groupUpdateRows(mods.updates), deletes: mods.deletes }).length +
       mods.inserts.length +
       mods.deletes.length +
       (mods.imports?.length ?? 0) +
@@ -362,10 +362,13 @@ export function previewForChange(
 }
 
 /**
- * The updates an apply sends: none for a row that is also deleted. An edited key would no longer match
- * the DELETE, which runs afterwards.
+ * The updates an apply sends, and so the ones listed and counted: none for a row that is also deleted.
+ * An edited key would no longer match the DELETE, which runs afterwards.
  */
-export function sentUpdateRows({ updateRows, deletes }: TablePendingBundle): UpdateRowChange[] {
+export function sentUpdateRows({
+  updateRows,
+  deletes,
+}: Pick<TablePendingBundle, 'updateRows' | 'deletes'>): UpdateRowChange[] {
   const deleted = new Set(deletes.map((row) => rowKeyText(row.primaryKeyValue)));
   return updateRows.filter((row) => !deleted.has(row.rowId));
 }
@@ -435,7 +438,10 @@ export function removeChange(
   };
 }
 
-/** The part of `pending` that approving `ref` sends to the database. */
+/**
+ * The part of `pending` that approving `ref` settles. A delete settles the row's edits too: sent later,
+ * they would change another row that took the key.
+ */
 export function changePart(pending: PendingModifications, ref: PendingChangeRef): PendingModifications {
   switch (ref.kind) {
     case 'insert':
@@ -448,6 +454,7 @@ export function changePart(pending: PendingModifications, ref: PendingChangeRef)
     case 'delete':
       return {
         ...emptyPending(),
+        updates: pending.updates.filter((cell) => rowKeyText(cell.primaryKeyValue) === ref.rowId),
         deletes: pending.deletes.filter((row) => rowKeyText(row.primaryKeyValue) === ref.rowId),
       };
     case 'import':

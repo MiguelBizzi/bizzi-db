@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import type { TableSchema } from '../types';
+import type { PendingModifications, TableSchema } from '../types';
 import {
   armedKeyForConfirm,
   changeKey,
@@ -13,6 +13,7 @@ import {
   hasPending,
   isSetColumnDefault,
   removeChange,
+  sentUpdateRows,
   SET_COLUMN_DEFAULT,
   sqlForChange,
   sqlForDelete,
@@ -28,6 +29,7 @@ import {
   tableActionCopy,
   withoutApplied,
 } from './pendingChanges';
+import { primaryKeyColumns, rowKeyOf, rowKeyText } from './rowKey';
 import { applyAllScripts } from './schemaQueue';
 import { rowStatementCount } from './pendingImport';
 import { translatorFor } from '../i18n';
@@ -249,6 +251,12 @@ describe('rows of a table with a composite key', () => {
       { name: 'qty', type: 'int4' },
     ],
   });
+  const users = table('users', {
+    columns: [
+      { name: 'id', type: 'int4', isPrimary: true },
+      { name: 'name', type: 'text' },
+    ],
+  });
   const rows = [
     { order_id: 1, product_id: 10, qty: 1 },
     { order_id: 1, product_id: 11, qty: 1 },
@@ -293,6 +301,43 @@ describe('rows of a table with a composite key', () => {
       'DELETE FROM "public"."order_items" WHERE "order_id" = 1 AND "product_id" = 10;',
     ]);
     expect(rowStatementCount([bundleOf(pending)], 'PostgreSQL')).toBe(2);
+  });
+
+  test.each([
+    ['one-column', users, [{ id: 5, name: 'a' }, { id: 6, name: 'b' }], 'id', 'UPDATE "public"."users" SET "name" = \'c\' WHERE "id" = 6;'],
+    [
+      'composite',
+      items,
+      rows,
+      'product_id',
+      `UPDATE "public"."order_items" SET "qty" = 'c' WHERE "order_id" = 1 AND "product_id" = 11;`,
+    ],
+  ] as const)('deleting an edited row leaves one change, with a %s key', (_, owner, stored, keyColumn, otherEdit) => {
+    const [gone, kept] = stored.map((row) => rowKeyOf(primaryKeyColumns(owner), row));
+    const other = owner === users ? 'name' : 'qty';
+    const edited = stageCellUpdate(
+      stageCellUpdate(emptyPending(), gone, keyColumn, 5, '50'),
+      kept,
+      other,
+      'b',
+      'c',
+    );
+    const pending = stageRowDeletes(edited, owner, [gone], [...stored]);
+    const bundleFor = (mods: PendingModifications) => flattenPending({ [owner.id]: mods }, [owner])[0];
+    const remove = { kind: 'delete', tableId: owner.id, rowId: rowKeyText(gone) } as const;
+
+    expect(countPendingChanges({ [owner.id]: edited })).toBe(2);
+    expect(countPendingChanges({ [owner.id]: pending })).toBe(2);
+    expect(sentUpdateRows(bundleFor(pending)).map((row) => row.primaryKeyValue)).toEqual([kept]);
+
+    // The edited key is one the server may give to another row, so no UPDATE for it may outlive the DELETE.
+    const left = withoutApplied({ [owner.id]: pending }, { [owner.id]: changePart(pending, remove) });
+    expect(rowStatementsForAll(flattenPending(left, [owner]), 'PostgreSQL')).toBe(otherEdit);
+
+    const restored = removeChange(pending, remove);
+    expect(restored).toEqual(edited);
+    expect(countPendingChanges({ [owner.id]: restored })).toBe(2);
+    expect(sentUpdateRows(bundleFor(restored)).map((row) => row.primaryKeyValue)).toEqual([gone, kept]);
   });
 
   test('changes to rows that share a key column stay separate', () => {

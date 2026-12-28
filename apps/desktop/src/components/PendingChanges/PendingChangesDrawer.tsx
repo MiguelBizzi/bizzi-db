@@ -40,6 +40,7 @@ import {
   pendingSummary,
   previewForAll,
   previewForChange,
+  sentUpdateRows,
   tableActionCopy,
   type PendingChangeKind,
   type PendingConfirm,
@@ -347,12 +348,12 @@ const PendingChangesDrawerBody: React.FC<PendingChangesDrawerProps> = ({
                 </KindGroup>
               )}
 
-              {bundle.updateRows.length > 0 && (
+              {sentUpdateRows(bundle).length > 0 && (
                 <KindGroup
                   kind="update"
-                  label={t('pending.groups.updates', { count: String(bundle.updateRows.length) })}
+                  label={t('pending.groups.updates', { count: String(sentUpdateRows(bundle).length) })}
                 >
-                  {bundle.updateRows.map((row) => {
+                  {sentUpdateRows(bundle).map((row) => {
                     const ref: PendingChangeRef = {
                       kind: 'update',
                       tableId: bundle.tableId,

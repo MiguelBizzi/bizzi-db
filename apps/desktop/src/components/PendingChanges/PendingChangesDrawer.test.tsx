@@ -1,8 +1,9 @@
 import { describe, expect, test } from 'bun:test';
 import { renderToString } from 'react-dom/server';
 import type { DatabaseDialect, PendingImport, PendingModifications } from '../../types';
-import { I18nProvider } from '../../i18n';
+import { I18nProvider, tEn } from '../../i18n';
 import { documentChangePreview, documentScriptPreview } from '../../lib/document/documentPlan';
+import { emptyPending, pendingSummary, removeChange } from '../../lib/pendingChanges';
 import { PendingChangesDrawer } from './PendingChangesDrawer';
 
 const noop = () => {};
@@ -86,5 +87,33 @@ describe('PendingChangesDrawer', () => {
     expect(html).toContain('1,200 rows from users.csv');
     expect(html).toContain('Approve all to empty the table first');
     expect(html).toContain('Emptying a table commits immediately');
+  });
+
+  test('an edit of a row staged for delete has no card until the delete is cancelled', () => {
+    const edit = (key: number, newValue: string) => ({
+      rowId: key,
+      primaryKeyValue: key,
+      columnName: 'name',
+      oldValue: 'a',
+      newValue,
+    });
+    const pending = {
+      ...emptyPending(),
+      updates: [edit(5, 'hidden-edit'), edit(6, 'other-edit')],
+      deletes: [{ rowId: 5, primaryKeyValue: 5, rowData: {} }],
+    };
+    const group = (count: number) => tEn('pending.groups.updates', { count: String(count) });
+    const html = render('PostgreSQL', { users: pending });
+    expect(html).not.toContain('hidden-edit');
+    expect(html).toContain('other-edit');
+    expect(html).toContain(group(1));
+    expect(html).toContain(pendingSummary(2));
+
+    const cancelled = render('PostgreSQL', {
+      users: removeChange(pending, { kind: 'delete', tableId: 'users', rowId: '5' }),
+    });
+    expect(cancelled).toContain('hidden-edit');
+    expect(cancelled).toContain(group(2));
+    expect(cancelled).toContain(pendingSummary(2));
   });
 });
