@@ -91,10 +91,6 @@ function createStatement(draft: RoutineDraft): string {
   return `CREATE OR ALTER FUNCTION ${qualified}(${params})\nRETURNS ${returns}${executeAs}\nAS\n${bodySql(draft.body)}`;
 }
 
-export function planCreateRoutine(draft: RoutineDraft, _orReplace: boolean, t: T = tEn): DdlResult {
-  return createRoutine(draft, t);
-}
-
 export function createRoutine(draft: RoutineDraft, t: T = tEn): DdlResult {
   const errors = validateRoutine(draft, t);
   if (errors.length > 0) return { ok: false, reason: errors[0] };

@@ -75,4 +75,12 @@ describe('mysql view ddl', () => {
     const plan = planViewChange(view, draft);
     expect(plan.ok && plan.mode).toBe('replace');
   });
+
+  test('renames a view without rewriting it', () => {
+    const plan = planViewChange(view, { ...viewDraftFrom(view), name: 'active_people' });
+    expect(plan.ok).toBe(true);
+    if (!plan.ok) return;
+    expect(plan.statements).toEqual(['RENAME TABLE `shop`.`active_users` TO `shop`.`active_people`;']);
+    expect(plan.mode).toBe('alter');
+  });
 });

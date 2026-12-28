@@ -120,10 +120,6 @@ export function buildCreateIndexSql(table: TableSchema, draft: IndexDraft): stri
   return `${head} (${keys})${include}${where}${withOptions(draft)};`;
 }
 
-export function planCreateIndex(table: TableSchema, draft: IndexDraft, t: T = tEn): DdlResult {
-  return createIndex(draft, { table, tables: [table] }, t);
-}
-
 export function createIndex(draft: IndexDraft, ctx: IndexContext, t: T = tEn): DdlResult {
   const errors = validateIndex(draft, ctx, undefined, t);
   if (errors.length > 0) return { ok: false, reason: errors[0] };

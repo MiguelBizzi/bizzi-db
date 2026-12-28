@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import type { RoutineDefinition } from '../../../types';
-import { planCreateRoutine, planRoutineChange, routineDraftFrom } from './routineDdl';
+import { createRoutine, planRoutineChange, routineDraftFrom } from './routineDdl';
 import type { RoutineDraft } from '../types';
 
 function draft(overrides: Partial<RoutineDraft> = {}): RoutineDraft {
@@ -26,7 +26,7 @@ function draft(overrides: Partial<RoutineDraft> = {}): RoutineDraft {
 
 describe('sqlserver routine ddl', () => {
   test('emits CREATE OR ALTER PROCEDURE with OUTPUT and EXECUTE AS', () => {
-    const plan = planCreateRoutine(draft(), true);
+    const plan = createRoutine(draft());
     expect(plan.ok).toBe(true);
     if (!plan.ok) return;
     expect(plan.statements[0]).toContain('CREATE OR ALTER PROCEDURE [dbo].[touch]');
@@ -36,9 +36,8 @@ describe('sqlserver routine ddl', () => {
   });
 
   test('emits OUTPUT for an inout parameter', () => {
-    const plan = planCreateRoutine(
+    const plan = createRoutine(
       draft({ parameters: [{ name: 'id', dataType: 'int', mode: 'inout', default: '' }] }),
-      true,
     );
     expect(plan.ok).toBe(true);
     if (!plan.ok) return;
@@ -46,7 +45,7 @@ describe('sqlserver routine ddl', () => {
   });
 
   test('emits a scalar function', () => {
-    const plan = planCreateRoutine(
+    const plan = createRoutine(
       draft({
         kind: 'function',
         name: 'twice',
@@ -54,7 +53,6 @@ describe('sqlserver routine ddl', () => {
         body: 'RETURN @n * 2',
         securityDefiner: false,
       }),
-      true,
     );
     expect(plan.ok).toBe(true);
     if (!plan.ok) return;

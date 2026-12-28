@@ -45,10 +45,6 @@ function createStatement(draft: ViewDraft): string {
   return `CREATE OR ALTER VIEW ${qualify(draft.schema.trim(), draft.name.trim())}\nAS\n${clean(draft.definition)};`;
 }
 
-export function planCreateView(draft: ViewDraft, _orReplace: boolean, t: T = tEn): DdlResult {
-  return createView(draft, t);
-}
-
 export function createView(draft: ViewDraft, t: T = tEn): DdlResult {
   const errors = validateView(draft, t);
   if (errors.length > 0) return { ok: false, reason: errors[0] };
