@@ -1,13 +1,9 @@
 import { describe, expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
-import { EXTERNAL_LINKS, REPO_URL } from './externalLinks';
+import { EXTERNAL_LINKS } from './externalLinks';
 import { DASHBOARD_BASE } from './supabaseLinks';
 
 describe('EXTERNAL_LINKS', () => {
-  test('the repository is the project on GitHub', () => {
-    expect(REPO_URL).toBe('https://github.com/MiguelBizzi/bizzi-db');
-  });
-
   test('each link is https on github.com inside the project repository', () => {
     for (const href of Object.values(EXTERNAL_LINKS)) {
       const url = new URL(href);

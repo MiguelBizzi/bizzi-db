@@ -41,7 +41,7 @@ export function wrapTransaction(dialect: DatabaseDialect, body: string): string 
   return `${tx.begin}\n${body}\n${tx.commit}`;
 }
 
-/** A text value, or `X'..'` / `'\\x..'` when the cell is hex from a binary column. */
+/** A text value, or `X'..'` / `'\x..'` when the cell is hex from a binary column. */
 export function stringLiteral(dialect: DatabaseDialect, text: string): string {
   const hex = /^\\x([0-9A-Fa-f]+)$/.exec(text);
   if (hex) return moduleFor(dialect).byteaLiteral(hex[1]);

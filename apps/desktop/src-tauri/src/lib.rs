@@ -1493,11 +1493,13 @@ mod tests {
             input.password = "old".into();
             input.ssh_password = "p".into();
             store_secrets(&secrets, "c1", &input, keychain_enabled).unwrap();
-            delete_secrets(&secrets, "c1", keychain_enabled).unwrap();
+            let keys = ["c1".to_string(), ssh_secret_key("c1")];
+            // Compared as booleans, so that a failure does not print a secret.
+            let present = |key: &String| secrets.get(keychain_enabled, key).unwrap().is_some();
+            assert_eq!(keys.each_ref().map(present), [true, true]);
 
-            for key in ["c1".to_string(), ssh_secret_key("c1")] {
-                assert_eq!(secrets.get(keychain_enabled, &key).unwrap(), None);
-            }
+            delete_secrets(&secrets, "c1", keychain_enabled).unwrap();
+            assert_eq!(keys.each_ref().map(present), [false, false]);
         }
     }
 

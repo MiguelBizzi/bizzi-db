@@ -6,6 +6,7 @@ import { localizeInvokeError, RUST_MESSAGES } from './rustMessages';
 const REPO_ROOT = join(import.meta.dir, '../../../..');
 
 const SOURCES = [
+  'crates/core/src/adapter.rs',
   'crates/core/src/profiles.rs',
   'crates/core/src/engines.rs',
   'crates/storage/src/secrets.rs',
@@ -26,6 +27,8 @@ const NOT_USER_FACING = new Set([
   'Unknown',
   // A developer error of the Rust API, never reachable from the UI.
   'SRV connections are resolved through DNS; use resolve_options',
+  // The trait's default, which every engine overrides.
+  'Viewing routine source is not supported for this database',
   'Export payload must be raw bytes',
   'Missing {name} header',
   'Invalid header encoding',
@@ -85,6 +88,13 @@ describe('app-authored Rust messages', () => {
       expect(unmapped).toEqual([]);
     });
   }
+
+  test('every mapped message is one the Rust source still writes', async () => {
+    const sources = await Promise.all(SOURCES.map((path) => Bun.file(join(REPO_ROOT, path)).text()));
+    const code = sources.map(withoutTests).join('\n');
+    const stale = Object.keys(RUST_MESSAGES).filter((message) => !code.includes(`"${message.replace(/"/g, '\\"')}"`));
+    expect(stale).toEqual([]);
+  });
 
   test('every mapped message exists in the English catalog', () => {
     const t = translatorFor('en');

@@ -242,6 +242,7 @@ describe('changing how the file is read', () => {
     session.setEmptyAsNull(false);
     expect(hasTimer()).toBe(false);
     await fire();
+    await nextTurn();
     expect(pages).toHaveLength(before);
   });
 

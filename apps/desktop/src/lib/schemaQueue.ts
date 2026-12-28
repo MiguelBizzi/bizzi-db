@@ -142,7 +142,10 @@ export function planApply(
   };
 }
 
-/** The scripts of `planApply`, in the order "Approve all" runs them. */
+/**
+ * The scripts of `planApply` in order, for the drawer's preview. "Approve all" does not run this text:
+ * it sends the plan itself, and `rowStatements` here holds only the first rows of an import.
+ */
 export function applyAllScripts(
   rowStatements: string,
   queue: StagedSchemaChange[],

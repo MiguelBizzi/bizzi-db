@@ -14,7 +14,7 @@ import { cellFilterHint, filterFromCell } from './tableCellActions';
 const column: ColumnDefinition = { name: 'c', type: 'text' };
 const long = 'y'.repeat(200);
 
-describe('sqlCellCodec matches legacy grid behaviour', () => {
+describe('sqlCellCodec', () => {
   const longJson = `{"key":"${long}"}`;
   const cases: Array<{
     name: string;
