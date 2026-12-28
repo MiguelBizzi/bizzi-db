@@ -111,14 +111,10 @@ mod tests {
     use super::*;
 
     #[test]
-    fn coerces_primitives() {
-        assert_eq!(coerce_text("true"), json!(true));
-        assert_eq!(coerce_text("FALSE"), json!(false));
-        assert_eq!(coerce_text("42"), json!(42));
-        assert_eq!(coerce_text("2.75"), json!(2.75));
-        assert_eq!(coerce_text("1e3"), json!(1000.0));
-        assert_eq!(coerce_text("007"), json!("007"));
-        assert_eq!(coerce_text("hello"), json!("hello"));
+    fn text_is_never_read_as_another_type() {
+        for text in ["true", "FALSE", "42", "1.50", "1e3", "007", "hello"] {
+            assert_eq!(simple_cell(Some(text), false), json!(text));
+        }
         assert_eq!(simple_cell(None, false), json!(null));
     }
 

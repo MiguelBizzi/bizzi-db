@@ -1052,3 +1052,15 @@ async fn a_value_refused_in_a_transaction_reports_its_own_error() {
         Some(8)
     );
 }
+
+#[tokio::test]
+#[ignore = "requires local Postgres (bun run db:up)"]
+async fn cells_round_trip() {
+    let _guard = FINGERPRINT_DDL.lock().await;
+    let session = connect().await;
+    if let Err(problems) =
+        db_core::conformance::assert_cell_scripts(session.as_ref(), "PostgreSQL").await
+    {
+        panic!("{problems}");
+    }
+}

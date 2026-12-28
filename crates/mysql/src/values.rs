@@ -163,6 +163,38 @@ mod tests {
     }
 
     #[test]
+    fn text_is_never_read_as_a_number() {
+        for text in ["42", "1.50", "1e3", "007", "hello"] {
+            for kind in [
+                ColumnType::MYSQL_TYPE_VAR_STRING,
+                ColumnType::MYSQL_TYPE_STRING,
+                ColumnType::MYSQL_TYPE_BLOB,
+            ] {
+                assert_eq!(bytes_json(text.as_bytes(), Some(kind), false), json!(text));
+            }
+        }
+    }
+
+    #[test]
+    fn catalog_text_keeps_its_digits() {
+        let value = Value::Bytes(b"1.50".to_vec());
+        assert_eq!(cell_string(&value).as_deref(), Some("1.50"));
+    }
+
+    #[test]
+    fn fixed_and_variable_binary_columns_are_hex() {
+        for kind in [
+            ColumnType::MYSQL_TYPE_STRING,
+            ColumnType::MYSQL_TYPE_VAR_STRING,
+        ] {
+            assert_eq!(
+                bytes_json(&[0xC3, 0x00], Some(kind), true),
+                json!("\\xC300")
+            );
+        }
+    }
+
+    #[test]
     fn json_is_parsed_and_binary_is_hex() {
         assert_eq!(
             bytes_json(br#"{"a":1}"#, Some(ColumnType::MYSQL_TYPE_JSON), false),

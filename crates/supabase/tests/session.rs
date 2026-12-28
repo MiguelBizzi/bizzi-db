@@ -1604,3 +1604,15 @@ async fn import_script_round_trips() {
         }
     }
 }
+
+#[tokio::test]
+#[ignore = "requires local Supabase (bun run db:up)"]
+async fn cells_round_trip() {
+    let _guard = CATALOG.lock().await;
+    let session = connect().await;
+    if let Err(problems) =
+        db_core::conformance::assert_cell_scripts(session.as_ref(), "Supabase").await
+    {
+        panic!("{problems}");
+    }
+}
