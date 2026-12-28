@@ -195,6 +195,35 @@ describe('sqlserver table ddl', () => {
     ]);
   });
 
+  test.each(['[dbo].[fn]()', 'NEXT VALUE FOR [dbo].[seq]'])(
+    'an unchanged %s default is put back as the server wrote it',
+    (expression) => {
+      const current = column({ defaultValue: expression, defaultConstraint: 'df_users_email' });
+      const next = draft({ length: 80, defaultValue: expression });
+      expect(buildAlterColumnSql(table, current, next, types).split('\n')).toEqual([
+        'ALTER TABLE [dbo].[users] DROP CONSTRAINT [df_users_email];',
+        'ALTER TABLE [dbo].[users] ALTER COLUMN [email] nvarchar(80) NULL;',
+        `ALTER TABLE [dbo].[users] ADD CONSTRAINT [df_users_email] DEFAULT (${expression}) FOR [email];`,
+      ]);
+    },
+  );
+
+  test('a rename with a re-added default and removed uniqueness names the right column in each statement', () => {
+    const unique = {
+      ...table,
+      indexes: [{ name: 'uq_email', columns: ['email'], isUnique: true, type: 'nonclustered' }],
+    } as TableSchema;
+    const current = column({ isUnique: true, defaultValue: "N'new'", defaultConstraint: 'df_users_email' });
+    const next = draft({ name: 'mail', length: 20, unique: false, defaultValue: "N'new'" });
+    expect(buildAlterColumnSql(unique, current, next, types).split('\n')).toEqual([
+      "EXEC sp_rename N'[dbo].[users].[email]', N'mail', N'COLUMN';",
+      'ALTER TABLE [dbo].[users] DROP CONSTRAINT [df_users_email];',
+      'DROP INDEX [uq_email] ON [dbo].[users];',
+      'ALTER TABLE [dbo].[users] ALTER COLUMN [mail] nvarchar(20) NULL;',
+      "ALTER TABLE [dbo].[users] ADD CONSTRAINT [df_users_email] DEFAULT (N'new') FOR [mail];",
+    ]);
+  });
+
   const constrained = {
     unique: true,
     checkExpression: 'org_id > 0',

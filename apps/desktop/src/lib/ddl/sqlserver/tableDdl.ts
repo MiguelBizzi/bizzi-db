@@ -134,7 +134,8 @@ export function buildAlterColumnSql(
   }
   if ((defaultChanged || dropsDefault) && draft.defaultValue.trim()) {
     const name = current.defaultConstraint || `df_${table.name}_${nextName}`;
-    const expr = defaultExpr(draft.defaultValue);
+    // An untouched default is the server's own SQL; defaultExpr would quote what it does not recognize.
+    const expr = defaultChanged ? defaultExpr(draft.defaultValue) : `(${draft.defaultValue.trim()})`;
     statements.push(
       `ALTER TABLE ${qualified} ADD CONSTRAINT ${quoteIdent(name)} DEFAULT ${expr} FOR ${working};`,
     );
