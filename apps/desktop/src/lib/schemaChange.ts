@@ -214,6 +214,27 @@ export function draftFromColumn(column: ColumnDefinition, types: ColumnTypeDef[]
   };
 }
 
+function changesCompositeKey(
+  draft: ColumnDraft,
+  table: TableSchema,
+  columnName: string | undefined
+): boolean {
+  const current = table.columns.find((column) => column.name === columnName)?.foreignKey;
+  if (!current?.name) return false;
+  const shared = table.columns.some(
+    (column) => column.name !== columnName && column.foreignKey?.name === current.name
+  );
+  if (!shared) return false;
+  const next = draft.foreignKey;
+  return (
+    !next ||
+    next.targetSchema !== (current.targetSchema ?? '') ||
+    next.targetTable !== current.targetTable ||
+    next.targetColumn !== current.targetColumn ||
+    next.onDelete !== (current.onDelete ?? '')
+  );
+}
+
 export function validateColumnDraft(
   draft: ColumnDraft,
   table: TableSchema,
@@ -263,7 +284,9 @@ export function validateColumnDraft(
     }
   }
 
-  if (draft.foreignKey) {
+  if (changesCompositeKey(draft, table, options?.excludeName)) {
+    errors.foreignKey = t('lib.columnDraft.compositeForeignKey');
+  } else if (draft.foreignKey) {
     const tables = options?.tables ?? [];
     const target = tables.find(
       (candidate) =>

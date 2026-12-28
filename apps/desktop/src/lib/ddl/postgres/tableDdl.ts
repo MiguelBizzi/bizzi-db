@@ -22,7 +22,9 @@ function defaultSql(value: string): string | undefined {
 function referencesClause(fk: ForeignKeyDraft): string {
   const target = qualify(fk.targetSchema, fk.targetTable);
   const onDelete = fk.onDelete.trim() ? ` ON DELETE ${fk.onDelete.trim()}` : '';
-  return ` REFERENCES ${target} (${quoteIdent(fk.targetColumn)})${onDelete}`;
+  const rule = fk.onUpdate?.trim();
+  const onUpdate = rule && rule !== 'NO ACTION' ? ` ON UPDATE ${rule}` : '';
+  return ` REFERENCES ${target} (${quoteIdent(fk.targetColumn)})${onDelete}${onUpdate}`;
 }
 
 function columnDefinitionParts(draft: ColumnDraft, types: ColumnTypeDef[]): string[] {
@@ -148,6 +150,11 @@ export function buildAlterColumnSql(
 
   if (draft.foreignKey && !fkEqual(current.foreignKey, draft.foreignKey)) {
     const existing = current.foreignKey?.name?.trim();
+    // The form does not show ON UPDATE, so re-picking a target leaves the draft without it.
+    const replacement = {
+      ...draft.foreignKey,
+      onUpdate: draft.foreignKey.onUpdate || current.foreignKey?.onUpdate,
+    };
     if (existing) {
       statements.push(`ALTER TABLE ${qualified} DROP CONSTRAINT ${quoteIdent(existing)};`);
     }
@@ -155,7 +162,7 @@ export function buildAlterColumnSql(
       ? quoteIdent(existing)
       : constraintIdent(table.name, working, 'fkey');
     statements.push(
-      `ALTER TABLE ${qualified} ADD CONSTRAINT ${constraint} FOREIGN KEY (${quoteIdent(working)})${referencesClause(draft.foreignKey)};`
+      `ALTER TABLE ${qualified} ADD CONSTRAINT ${constraint} FOREIGN KEY (${quoteIdent(working)})${referencesClause(replacement)};`
     );
   }
 

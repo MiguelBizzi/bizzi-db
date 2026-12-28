@@ -80,7 +80,7 @@ pub async fn introspect(
     let foreign_keys = fetch(
         conn,
         &format!(
-            "SELECT k.TABLE_SCHEMA, k.TABLE_NAME, k.COLUMN_NAME, k.REFERENCED_TABLE_SCHEMA, k.REFERENCED_TABLE_NAME, k.REFERENCED_COLUMN_NAME, r.DELETE_RULE, k.CONSTRAINT_NAME
+            "SELECT k.TABLE_SCHEMA, k.TABLE_NAME, k.COLUMN_NAME, k.REFERENCED_TABLE_SCHEMA, k.REFERENCED_TABLE_NAME, k.REFERENCED_COLUMN_NAME, r.DELETE_RULE, k.CONSTRAINT_NAME, r.UPDATE_RULE
              FROM information_schema.KEY_COLUMN_USAGE k
              JOIN information_schema.REFERENTIAL_CONSTRAINTS r
                ON r.CONSTRAINT_SCHEMA = k.CONSTRAINT_SCHEMA AND r.CONSTRAINT_NAME = k.CONSTRAINT_NAME AND r.TABLE_NAME = k.TABLE_NAME
@@ -155,7 +155,7 @@ pub async fn introspect(
                 target_table: cell(row, 4).unwrap_or_default(),
                 target_column: cell(row, 5).unwrap_or_default(),
                 on_delete: cell(row, 6),
-                on_update: None,
+                on_update: cell(row, 8),
                 name: cell(row, 7).filter(|value| !value.is_empty()),
             });
         }

@@ -519,7 +519,7 @@ fn error_result(
     }
 }
 
-fn on_delete_from_confdeltype(code: &str) -> Option<String> {
+fn referential_action(code: &str) -> Option<String> {
     match code {
         "a" => Some("NO ACTION".into()),
         "r" => Some("RESTRICT".into()),
@@ -744,7 +744,9 @@ SELECT
   tn.nspname::text,
   tgt.relname::text,
   tgt_att.attname::text,
-  COALESCE(confdeltype::text, '')
+  COALESCE(confdeltype::text, ''),
+  con.conname::text,
+  COALESCE(confupdtype::text, '')
 FROM pg_constraint con
 JOIN pg_class src ON src.oid = con.conrelid
 JOIN pg_namespace n ON n.oid = src.relnamespace
@@ -756,6 +758,8 @@ JOIN pg_attribute src_att ON src_att.attrelid = src.oid AND src_att.attnum = src
 JOIN pg_attribute tgt_att ON tgt_att.attrelid = tgt.oid AND tgt_att.attnum = tgt_cols.attnum
 WHERE con.contype = 'f'
   AND n.nspname NOT IN ('pg_catalog', 'information_schema', 'pg_toast')
+-- The last row for a column wins: a composite key must beat a single-column one on the same column.
+ORDER BY cardinality(con.conkey), con.conname
 "#;
 
 /// The reads that need no other's answer, sent together. The ones with a default do not fail the
@@ -890,6 +894,8 @@ async fn introspect(session: &PostgresSession) -> Result<DatabaseSchema, Adapter
         let target_table: String = row.get(4);
         let target_column: String = row.get(5);
         let confdeltype: String = row.get(6);
+        let name: String = row.get(7);
+        let confupdtype: String = row.get(8);
         fks.insert(
             (schema, table, col),
             ForeignKeyRef {
@@ -900,9 +906,9 @@ async fn introspect(session: &PostgresSession) -> Result<DatabaseSchema, Adapter
                 } else {
                     Some(target_schema)
                 },
-                on_delete: on_delete_from_confdeltype(confdeltype.trim()),
-                on_update: None,
-                name: None,
+                on_delete: referential_action(confdeltype.trim()),
+                on_update: referential_action(confupdtype.trim()),
+                name: Some(name),
             },
         );
     }
@@ -1050,25 +1056,18 @@ mod tests {
     use tokio_postgres::config::SslMode;
 
     use super::{
-        create_pool, on_delete_from_confdeltype, tokio_ssl_mode, PostgresSession,
-        SCHEMA_FINGERPRINT_SQL,
+        create_pool, referential_action, tokio_ssl_mode, PostgresSession, SCHEMA_FINGERPRINT_SQL,
     };
 
     #[test]
-    fn maps_confdeltype_codes() {
-        assert_eq!(
-            on_delete_from_confdeltype("a").as_deref(),
-            Some("NO ACTION")
-        );
-        assert_eq!(on_delete_from_confdeltype("r").as_deref(), Some("RESTRICT"));
-        assert_eq!(on_delete_from_confdeltype("c").as_deref(), Some("CASCADE"));
-        assert_eq!(on_delete_from_confdeltype("n").as_deref(), Some("SET NULL"));
-        assert_eq!(
-            on_delete_from_confdeltype("d").as_deref(),
-            Some("SET DEFAULT")
-        );
-        assert_eq!(on_delete_from_confdeltype(""), None);
-        assert_eq!(on_delete_from_confdeltype("x"), None);
+    fn maps_referential_action_codes() {
+        assert_eq!(referential_action("a").as_deref(), Some("NO ACTION"));
+        assert_eq!(referential_action("r").as_deref(), Some("RESTRICT"));
+        assert_eq!(referential_action("c").as_deref(), Some("CASCADE"));
+        assert_eq!(referential_action("n").as_deref(), Some("SET NULL"));
+        assert_eq!(referential_action("d").as_deref(), Some("SET DEFAULT"));
+        assert_eq!(referential_action(""), None);
+        assert_eq!(referential_action("x"), None);
     }
 
     #[test]

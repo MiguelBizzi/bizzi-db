@@ -97,7 +97,7 @@ pub struct ForeignKeyRef {
     /// `ON UPDATE` action, such as `CASCADE`. Distinct from a column's `ON UPDATE` expression.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub on_update: Option<String>,
-    /// Constraint name when the engine reports one. MySQL needs it to drop the key.
+    /// Constraint name, needed to drop the key. Columns sharing one belong to a multi-column key.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub name: Option<String>,
 }

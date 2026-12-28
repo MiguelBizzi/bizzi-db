@@ -60,7 +60,7 @@ function fkEqual(
     current.targetTable === draft.targetTable &&
     current.targetColumn === draft.targetColumn &&
     (current.onDelete ?? '') === (draft.onDelete ?? '') &&
-    (current.onUpdate ?? '') === (draft.onUpdate ?? '')
+    (current.onUpdate ?? '') === (draft.onUpdate || current.onUpdate || '')
   );
 }
 
@@ -153,9 +153,14 @@ export function buildAlterColumnSql(
   }
   if (draft.foreignKey && !fkEqual(current.foreignKey, draft.foreignKey)) {
     const existing = current.foreignKey?.name?.trim();
+    // The form does not show ON UPDATE, so re-picking a target leaves the draft without it.
+    const replacement = {
+      ...draft.foreignKey,
+      onUpdate: draft.foreignKey.onUpdate || current.foreignKey?.onUpdate,
+    };
     if (existing) statements.push(`ALTER TABLE ${qualified} DROP CONSTRAINT ${quoteIdent(existing)};`);
     statements.push(
-      `ALTER TABLE ${qualified} ADD CONSTRAINT ${quoteIdent(existing || `${table.name}_${nextName}_fkey`)} FOREIGN KEY (${working})${referencesClause(draft.foreignKey)};`,
+      `ALTER TABLE ${qualified} ADD CONSTRAINT ${quoteIdent(existing || `${table.name}_${nextName}_fkey`)} FOREIGN KEY (${working})${referencesClause(replacement)};`,
     );
   }
   return statements.join('\n');

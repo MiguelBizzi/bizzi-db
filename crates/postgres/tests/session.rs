@@ -1052,3 +1052,52 @@ async fn a_value_refused_in_a_transaction_reports_its_own_error() {
         Some(8)
     );
 }
+
+#[tokio::test]
+#[ignore = "requires local Postgres (bun run db:up / TEST_PG=1)"]
+async fn introspection_reports_foreign_key_names_and_actions() {
+    let _guard = FINGERPRINT_DDL.lock().await;
+    let session = connect().await;
+    let drop = "DROP SCHEMA IF EXISTS zz_fk_names CASCADE";
+    session.execute(drop, None).await.expect("clean up");
+    let setup = "CREATE SCHEMA zz_fk_names;
+        CREATE TABLE zz_fk_names.tenants (id int PRIMARY KEY);
+        CREATE TABLE zz_fk_names.members (tenant_id int, id int, PRIMARY KEY (tenant_id, id));
+        CREATE TABLE zz_fk_names.notes (
+            owner_id int CONSTRAINT notes_owner_fk REFERENCES zz_fk_names.tenants (id)
+                ON DELETE CASCADE ON UPDATE CASCADE,
+            tenant_id int,
+            member_id int,
+            CONSTRAINT a_member_fk FOREIGN KEY (tenant_id, member_id)
+                REFERENCES zz_fk_names.members (tenant_id, id),
+            CONSTRAINT z_tenant_fk FOREIGN KEY (tenant_id) REFERENCES zz_fk_names.tenants (id)
+        )";
+    for result in session.execute(setup, None).await.expect("setup") {
+        assert!(result.error.is_none(), "{:?}", result.error);
+    }
+    let schema = session.introspect().await.expect("introspect");
+    session.execute(drop, None).await.expect("clean up");
+
+    let notes = schema
+        .tables
+        .iter()
+        .find(|table| table.schema == "zz_fk_names" && table.name == "notes")
+        .expect("notes");
+    let key = |name: &str| {
+        notes
+            .columns
+            .iter()
+            .find(|column| column.name == name)
+            .and_then(|column| column.foreign_key.as_ref())
+            .expect("foreign key")
+    };
+    let owner = key("owner_id");
+    assert_eq!(owner.name.as_deref(), Some("notes_owner_fk"));
+    assert_eq!(owner.on_delete.as_deref(), Some("CASCADE"));
+    assert_eq!(owner.on_update.as_deref(), Some("CASCADE"));
+    assert_eq!(key("member_id").on_update.as_deref(), Some("NO ACTION"));
+    // A column in both a composite and a single-column key reports the composite one,
+    // or the other columns of the composite key would look like single-column keys.
+    assert_eq!(key("tenant_id").name.as_deref(), Some("a_member_fk"));
+    assert_eq!(key("member_id").name.as_deref(), Some("a_member_fk"));
+}

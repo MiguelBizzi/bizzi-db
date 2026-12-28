@@ -653,3 +653,37 @@ async fn import_script_keeps_backslashes_in_every_string_mode() {
         assert_eq!(row["kind"], r"a\b", "{mode}");
     }
 }
+
+#[tokio::test]
+#[ignore = "requires local MySQL (bun run db:up / TEST_MYSQL=1)"]
+async fn introspection_reports_the_on_update_action_of_a_foreign_key() {
+    let _guard = schema_lock().await;
+    let session = connect().await;
+    let drop_child = "DROP TABLE IF EXISTS zz_fk_notes";
+    let drop_parent = "DROP TABLE IF EXISTS zz_fk_owners";
+    for sql in [
+        drop_child,
+        drop_parent,
+        "CREATE TABLE zz_fk_owners (id int PRIMARY KEY)",
+        "CREATE TABLE zz_fk_notes (owner_id int, CONSTRAINT zz_fk_notes_owner FOREIGN KEY (owner_id)
+            REFERENCES zz_fk_owners (id) ON DELETE CASCADE ON UPDATE CASCADE)",
+    ] {
+        for result in session.execute(sql, None).await.expect("setup") {
+            assert!(result.error.is_none(), "{:?}", result.error);
+        }
+    }
+    let schema = session.introspect().await.expect("introspect");
+    for sql in [drop_child, drop_parent] {
+        session.execute(sql, None).await.expect("clean up");
+    }
+    let key = schema
+        .tables
+        .iter()
+        .find(|table| table.schema == "shop" && table.name == "zz_fk_notes")
+        .and_then(|table| table.columns.first())
+        .and_then(|column| column.foreign_key.as_ref())
+        .expect("foreign key");
+    assert_eq!(key.name.as_deref(), Some("zz_fk_notes_owner"));
+    assert_eq!(key.on_delete.as_deref(), Some("CASCADE"));
+    assert_eq!(key.on_update.as_deref(), Some("CASCADE"));
+}
