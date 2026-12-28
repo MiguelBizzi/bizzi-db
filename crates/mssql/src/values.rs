@@ -1,4 +1,5 @@
 use chrono::{Duration, NaiveDate, NaiveTime};
+use db_core::integer_json;
 use serde_json::{Map, Value as Json};
 use tiberius::time::{Date, DateTime, DateTime2, DateTimeOffset, SmallDateTime};
 use tiberius::xml::XmlData;
@@ -18,6 +19,13 @@ pub fn row_object(row: &Row, keys: &[String]) -> Json {
         map.insert(key.clone(), cell_json(column, data));
     }
     Json::Object(map)
+}
+
+pub fn is_binary(column: &Column) -> bool {
+    matches!(
+        column.column_type(),
+        ColumnType::BigVarBin | ColumnType::BigBinary | ColumnType::Image
+    )
 }
 
 pub fn cell_json(column: &Column, data: &ColumnData<'_>) -> Json {
@@ -99,7 +107,7 @@ fn value_json(data: &ColumnData<'_>) -> Json {
         ColumnData::U8(Some(value)) => Json::from(*value),
         ColumnData::I16(Some(value)) => Json::from(*value),
         ColumnData::I32(Some(value)) => Json::from(*value),
-        ColumnData::I64(Some(value)) => Json::from(*value),
+        ColumnData::I64(Some(value)) => integer_json(*value),
         ColumnData::F32(Some(value)) => json_float(f64::from(*value)),
         ColumnData::F64(Some(value)) => json_float(*value),
         ColumnData::Bit(Some(value)) => Json::from(*value),
@@ -274,6 +282,15 @@ mod tests {
                 XmlData::new("<a/>")
             )))),
             Json::String("<a/>".into())
+        );
+    }
+
+    #[test]
+    fn a_bigint_past_the_safe_range_is_digits() {
+        assert_eq!(value_json(&ColumnData::I64(Some(7))), Json::from(7));
+        assert_eq!(
+            value_json(&ColumnData::I64(Some(9_007_199_254_740_993))),
+            Json::String("9007199254740993".into())
         );
     }
 

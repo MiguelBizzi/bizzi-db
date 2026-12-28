@@ -1,6 +1,6 @@
 import { tEn, type T } from '../i18n';
 import type { ColumnDefinition, DatabaseDialect, TableSchema } from '../types';
-import { ident, moduleFor, qualify, stringLiteral } from './dialectQuote';
+import { binaryColumnNames, ident, moduleFor, qualify, sqlLiteral } from './dialectQuote';
 
 export type InsertFieldMode = 'default' | 'null' | 'now' | 'value';
 
@@ -164,7 +164,8 @@ export function validateFields(
 function coerceValue(column: ColumnDefinition, input: string): unknown {
   const type = typeName(column);
   if (isBooleanType(type)) return input === 'true';
-  if (isIntegerType(type)) return Number.parseInt(input, 10);
+  // A `number` would round a bigint past 2^53.
+  if (isIntegerType(type)) return /^-?\d+$/.test(input.trim()) ? BigInt(input.trim()) : input;
   if (isJsonType(type)) {
     try {
       return JSON.parse(input);
@@ -192,18 +193,7 @@ export function assignmentFromField(
   }
 }
 
-function sqlLiteral(dialect: DatabaseDialect, value: unknown): string {
-  if (value === null || value === undefined) return 'NULL';
-  if (typeof value === 'boolean') return moduleFor(dialect).booleanLiteral(value);
-  if (typeof value === 'number' && Number.isFinite(value)) return String(value);
-  if (typeof value === 'bigint') return String(value);
-  if (typeof value === 'object') {
-    return moduleFor(dialect).quoteLiteral(JSON.stringify(value));
-  }
-  return stringLiteral(dialect, String(value));
-}
-
-function formatAssignment(dialect: DatabaseDialect, value: InsertSqlValue): string | null {
+function formatAssignment(dialect: DatabaseDialect, value: InsertSqlValue, binary: boolean): string | null {
   switch (value.kind) {
     case 'omit':
       return null;
@@ -212,7 +202,7 @@ function formatAssignment(dialect: DatabaseDialect, value: InsertSqlValue): stri
     case 'expr':
       return value.sql;
     case 'literal':
-      return sqlLiteral(dialect, value.value);
+      return sqlLiteral(value.value, dialect, binary);
   }
 }
 
@@ -223,9 +213,11 @@ export function buildInsertSql(
 ): string {
   const qualified = qualify(dialect, table.schema, table.name);
   const included: { column: string; sql: string }[] = [];
+  const binary = binaryColumnNames(dialect, table.columns);
   for (const column of table.columns) {
     const field = fields[column.name] ?? initialFieldState(column);
-    const formatted = formatAssignment(dialect, assignmentFromField(column, field, dialect));
+    const assignment = assignmentFromField(column, field, dialect);
+    const formatted = formatAssignment(dialect, assignment, binary.has(column.name));
     if (formatted === null) continue;
     included.push({ column: column.name, sql: formatted });
   }

@@ -1,10 +1,11 @@
+use db_core::integer_json;
 use mysql_async::consts::ColumnType;
 use mysql_async::{Column, Row, Value};
 use serde_json::{json, Map, Value as Json};
 
 /// One cell of a text or binary result, as JSON.
 ///
-/// `DECIMAL` stays a string. Binary and geometry become `\x` hex, the same
+/// `DECIMAL` stays a string, and so does text that looks like a number. Binary and geometry become `\x` hex, the same
 /// shape Postgres uses for `bytea`. `JSON` is parsed. `TINYINT` stays a number,
 /// including `TINYINT(1)`, which MySQL uses as a boolean but still returns as
 /// an integer.
@@ -12,14 +13,8 @@ pub fn cell_json(value: &Value, column: Option<&Column>) -> Json {
     let kind = column.map(|c| c.column_type());
     match value {
         Value::NULL => Json::Null,
-        Value::Int(n) => json!(n),
-        Value::UInt(n) => {
-            if *n <= i64::MAX as u64 {
-                json!(*n as i64)
-            } else {
-                json!(n.to_string())
-            }
-        }
+        Value::Int(n) => integer_json(*n),
+        Value::UInt(n) => integer_json(*n),
         Value::Float(n) => json!(n),
         Value::Double(n) => json!(n),
         Value::Bytes(bytes) => bytes_json(bytes, kind, column.map(is_binary).unwrap_or(false)),
@@ -51,33 +46,33 @@ pub fn cell_json(value: &Value, column: Option<&Column>) -> Json {
     }
 }
 
-/// Text columns travel as blob types. Charset 63 is the binary charset, so
-/// only that (plus geometry and bit) is hex. `SHOW CREATE` and `TEXT` stay text.
-fn is_binary(column: &Column) -> bool {
-    column.character_set() == 63
-        || matches!(
-            column.column_type(),
-            ColumnType::MYSQL_TYPE_GEOMETRY | ColumnType::MYSQL_TYPE_BIT
-        )
+/// Whether a column holds bytes, which are shown as hex. Text travels under the same types as
+/// binary, so only charset 63, the binary one, tells them apart. Numbers and dates have it too.
+pub fn is_binary(column: &Column) -> bool {
+    holds_bytes(column.column_type(), column.character_set() == 63)
+}
+
+fn holds_bytes(kind: ColumnType, binary_charset: bool) -> bool {
+    match kind {
+        ColumnType::MYSQL_TYPE_GEOMETRY | ColumnType::MYSQL_TYPE_BIT => true,
+        ColumnType::MYSQL_TYPE_STRING
+        | ColumnType::MYSQL_TYPE_VAR_STRING
+        | ColumnType::MYSQL_TYPE_VARCHAR
+        | ColumnType::MYSQL_TYPE_BLOB
+        | ColumnType::MYSQL_TYPE_TINY_BLOB
+        | ColumnType::MYSQL_TYPE_MEDIUM_BLOB
+        | ColumnType::MYSQL_TYPE_LONG_BLOB => binary_charset,
+        _ => false,
+    }
 }
 
 fn bytes_json(bytes: &[u8], kind: Option<ColumnType>, binary: bool) -> Json {
-    match kind {
-        Some(ColumnType::MYSQL_TYPE_JSON) => {
-            serde_json::from_slice(bytes).unwrap_or_else(|_| json!(lossy(bytes)))
-        }
-        Some(
-            ColumnType::MYSQL_TYPE_BLOB
-            | ColumnType::MYSQL_TYPE_TINY_BLOB
-            | ColumnType::MYSQL_TYPE_MEDIUM_BLOB
-            | ColumnType::MYSQL_TYPE_LONG_BLOB,
-        ) if binary => json!(hex_literal(bytes)),
-        Some(ColumnType::MYSQL_TYPE_GEOMETRY | ColumnType::MYSQL_TYPE_BIT) => {
-            json!(hex_literal(bytes))
-        }
-        Some(ColumnType::MYSQL_TYPE_DECIMAL | ColumnType::MYSQL_TYPE_NEWDECIMAL) => {
-            json!(lossy(bytes))
-        }
+    if binary {
+        return json!(hex_literal(bytes));
+    }
+    let text = lossy(bytes);
+    let typed = match kind {
+        Some(ColumnType::MYSQL_TYPE_JSON) => serde_json::from_slice(bytes).ok(),
         Some(
             ColumnType::MYSQL_TYPE_TINY
             | ColumnType::MYSQL_TYPE_SHORT
@@ -85,14 +80,13 @@ fn bytes_json(bytes: &[u8], kind: Option<ColumnType>, binary: bool) -> Json {
             | ColumnType::MYSQL_TYPE_LONGLONG
             | ColumnType::MYSQL_TYPE_INT24
             | ColumnType::MYSQL_TYPE_YEAR,
-        ) => {
-            let text = lossy(bytes);
-            text.parse::<i64>()
-                .map(|n| json!(n))
-                .unwrap_or_else(|_| json!(text))
+        ) => text.parse::<i128>().ok().map(integer_json),
+        Some(ColumnType::MYSQL_TYPE_FLOAT | ColumnType::MYSQL_TYPE_DOUBLE) => {
+            text.parse::<f64>().ok().map(Json::from)
         }
-        _ => coerce_text(&lossy(bytes)),
-    }
+        _ => None,
+    };
+    typed.unwrap_or_else(|| json!(text))
 }
 
 fn hex_literal(bytes: &[u8]) -> String {
@@ -105,20 +99,6 @@ fn hex_literal(bytes: &[u8]) -> String {
 
 fn lossy(bytes: &[u8]) -> String {
     String::from_utf8_lossy(bytes).into_owned()
-}
-
-fn coerce_text(s: &str) -> Json {
-    if let Ok(n) = s.parse::<i64>() {
-        if n.to_string() == s {
-            return json!(n);
-        }
-    }
-    if let Ok(n) = s.parse::<f64>() {
-        if n.is_finite() && (s.contains('.') || s.contains('e') || s.contains('E')) {
-            return json!(n);
-        }
-    }
-    json!(s)
 }
 
 pub fn column_names(row: &Row) -> Vec<String> {
@@ -192,6 +172,28 @@ mod tests {
                 json!("\\xC300")
             );
         }
+    }
+
+    #[test]
+    fn numbers_follow_the_column_type() {
+        let cell = |text: &str, kind| bytes_json(text.as_bytes(), Some(kind), false);
+        assert_eq!(cell("7", ColumnType::MYSQL_TYPE_LONG), json!(7));
+        assert_eq!(
+            cell("18446744073709551615", ColumnType::MYSQL_TYPE_LONGLONG),
+            json!("18446744073709551615")
+        );
+        assert_eq!(cell("0.1", ColumnType::MYSQL_TYPE_DOUBLE), json!(0.1));
+        assert_eq!(cell("1e30", ColumnType::MYSQL_TYPE_FLOAT), json!(1e30));
+    }
+
+    #[test]
+    fn only_byte_types_with_the_binary_charset_are_hex() {
+        assert!(holds_bytes(ColumnType::MYSQL_TYPE_STRING, true));
+        assert!(!holds_bytes(ColumnType::MYSQL_TYPE_STRING, false));
+        assert!(holds_bytes(ColumnType::MYSQL_TYPE_BIT, false));
+        assert!(!holds_bytes(ColumnType::MYSQL_TYPE_LONG, true));
+        assert!(!holds_bytes(ColumnType::MYSQL_TYPE_DATETIME, true));
+        assert!(!holds_bytes(ColumnType::MYSQL_TYPE_JSON, true));
     }
 
     #[test]

@@ -96,6 +96,7 @@ import {
   type CellFilterOp,
 } from "../../lib/tableCellActions";
 import { copyExport, DATA_EXPORT_FORMATS } from "../../lib/dataExport";
+import { binaryColumnNames } from "../../lib/dialectQuote";
 import { MessageError } from "../../lib/messageError";
 import {
   isReadOnlyColumn,
@@ -208,6 +209,8 @@ interface TableDataGridProps {
   readOnlyColumns?: ReadonlySet<string>;
   /** See `DataExportInput.columnNames`. */
   columnNames?: ReadonlyMap<string, string>;
+  /** The query's binary columns; a table's are known from their types. */
+  binaryColumns?: readonly string[];
   dialect: DatabaseDialect;
   /** Table that Add Row inserts into when `table` is only a projection of it. */
   insertTable?: TableSchema;
@@ -327,6 +330,7 @@ export const TableDataGrid: React.FC<TableDataGridProps> = ({
   readOnlyReason,
   readOnlyColumns,
   columnNames,
+  binaryColumns,
   dialect,
   insertTable,
   toolbarLeading,
@@ -582,8 +586,13 @@ export const TableDataGrid: React.FC<TableDataGridProps> = ({
 
   // Scrolling re-renders this component, so the filtered rows stay memoised.
   const filteredRows = useMemo(
-    () => applyTableView(rows, { searchTerm, sort }, cellCodec),
-    [rows, searchTerm, sort, cellCodec],
+    () =>
+      applyTableView(rows, { searchTerm, sort, columns: table.columns }, cellCodec),
+    [rows, searchTerm, sort, table.columns, cellCodec],
+  );
+  const exportBinaryColumns = useMemo(
+    () => new Set([...binaryColumnNames(dialect, table.columns), ...(binaryColumns ?? [])]),
+    [dialect, table.columns, binaryColumns],
   );
 
   const rowKey = cellCodec.rowKey ?? rowKeyText;
@@ -1002,6 +1011,7 @@ export const TableDataGrid: React.FC<TableDataGridProps> = ({
           t,
           table,
           columnNames,
+          binaryColumns: exportBinaryColumns,
           column: contextMenu.column,
           displayValue: contextMenu.displayValue,
           rowPk: contextMenu.rowPk,
@@ -1198,6 +1208,7 @@ export const TableDataGrid: React.FC<TableDataGridProps> = ({
         onDeleteSelectedRows={handleDeleteSelected}
         exportRows={exportRows}
         exportColumnNames={columnNames}
+        exportBinaryColumns={exportBinaryColumns}
         fetchAllRows={onFetchAllRows}
         onRefresh={() => {
           void handleRefresh();
@@ -1740,6 +1751,7 @@ function cellMenuItems(opts: {
   t: T;
   table: TableSchema;
   columnNames?: ReadonlyMap<string, string>;
+  binaryColumns: ReadonlySet<string>;
   column: ColumnDefinition;
   displayValue: unknown;
   rowPk: unknown;
@@ -1777,6 +1789,7 @@ function cellMenuItems(opts: {
   const exportInput = {
     columns: opts.table.columns.map((column) => column.name),
     columnNames: opts.columnNames,
+    binaryColumns: opts.binaryColumns,
     rows: [exportRow],
     tableName: opts.table.name,
     schema: opts.table.schema,

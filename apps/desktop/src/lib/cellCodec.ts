@@ -31,7 +31,7 @@ export interface CellCodec {
   /** JSON cells show their `display` text, so column widths measure it instead of a fixed preview. */
   previewsJsonInline?: boolean;
   searchText(value: unknown): string;
-  sortKey(value: unknown): string | number | null;
+  sortKey(value: unknown, column?: ColumnDefinition): string | number | null;
   filterText(value: unknown): string;
   clipboardText(value: unknown): string;
   /** Text of a staged, not yet applied, inserted row's cell (never null or undefined). */
@@ -99,6 +99,13 @@ export function canOpenJson(value: unknown, column: ColumnDefinition, codec: Pic
   return (/^\{\s*["}]/.test(text) && text.endsWith('}')) || (text.startsWith('[') && text.endsWith(']'));
 }
 
+/** Exact numbers arrive as text, where `10` sorts before `9`. PostgreSQL puts NaN above every number. */
+function numericSortKey(text: string): string | number {
+  if (text === 'NaN') return Infinity;
+  const number = text.trim() === '' ? NaN : Number(text);
+  return Number.isNaN(number) ? text : number;
+}
+
 /**
  * The grid's behaviour before engines had codecs. Edited text is staged as
  * typed (the database casts it), and search/compare use `String()`, so a JSON
@@ -134,8 +141,9 @@ export const sqlCellCodec: CellCodec = {
   },
   // Mirrors what `<` does on the raw values: booleans compare as numbers and
   // objects as their `String()` form.
-  sortKey(value) {
+  sortKey(value, column) {
     if (value === null || value === undefined) return null;
+    if (typeof value === 'string' && column && isNumericColumn(column)) return numericSortKey(value);
     if (typeof value === 'number' || typeof value === 'string') return value;
     if (typeof value === 'boolean') return value ? 1 : 0;
     return String(value);

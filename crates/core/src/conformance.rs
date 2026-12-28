@@ -386,6 +386,19 @@ async fn check_cell_script(
         .query_page(&read, 10, 0, true)
         .await
         .map_err(|err| err.to_string())?;
+    let hex = match name {
+        "cell_hashes" => Some(vec!["k".to_string()]),
+        "cell_codes" => Some(vec!["data".to_string()]),
+        _ => None,
+    };
+    for (step, found) in [
+        ("preview", &preview.binary_columns),
+        ("query page", &paged.binary_columns),
+    ] {
+        if *found != hex {
+            problems.push(format!("{step}: binary columns are {found:?}"));
+        }
+    }
     compare("preview", preview.rows, rows("rows"), &mut problems);
     compare("query page", paged.rows, rows("rows"), &mut problems);
 

@@ -19,7 +19,7 @@ export const UPCOMING: UpcomingEntry | null = {
     },
     {
       "kind": "fixed",
-      "text": "Edits with a multi-column key no longer change other rows, and rows without a key are read-only."
+      "text": "Edits no longer change other rows with a similar key, and rows without a key are read-only."
     },
     {
       "kind": "fixed",
@@ -27,7 +27,7 @@ export const UPCOMING: UpcomingEntry | null = {
     },
     {
       "kind": "fixed",
-      "text": "Paging now reaches every row, and same-named query columns and SQL Server backslashes work."
+      "text": "Paging reaches every row, and long numbers, text like 1.50 and same-named columns show correctly."
     }
   ]
 };
