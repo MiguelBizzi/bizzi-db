@@ -27,7 +27,7 @@ export const UPCOMING: UpcomingEntry | null = {
     },
     {
       "kind": "fixed",
-      "text": "Fixed paging, same-named columns, SQL export table names, and SQL Server backslashes and brackets."
+      "text": "MySQL now applies every staged schema change; SQL Server column edits keep their defaults."
     }
   ]
 };

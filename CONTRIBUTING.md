@@ -22,6 +22,7 @@ bun run dev     # launch the desktop app
 
 ```sh
 bun run test       # frontend and Rust unit tests
+bun run test:app   # builds the frontend and tests the Tauri crate; run after touching src-tauri
 bun run test:all   # also runs the Postgres integration tests; needs bun run db:up
 ```
 

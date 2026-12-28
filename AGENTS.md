@@ -163,6 +163,7 @@ bun run db:up     # Postgres 127.0.0.1:5433 postgres/postgres
 bun run dev       # desktop
 bun run dev:web   # landing page
 bun run test      # TS tests + cargo test --workspace --exclude db-desktop
+bun run test:app  # frontend build, then the Tauri crate tests; run after touching src-tauri
 bun run test:all  # db:up, then the same tests plus #[ignore] live tests
 ```
 

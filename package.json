@@ -12,6 +12,7 @@
     "changelog:generate": "bun apps/web/scripts/generate-changelog.ts",
     "lint": "turbo run lint",
     "test": "turbo run test && cargo test --workspace --exclude db-desktop --locked",
+    "test:app": "bun run --cwd apps/desktop build && cargo test -p db-desktop --locked",
     "test:watch": "bun test --watch",
     "test:all": "bun run db:up && turbo run test && cargo test --workspace --exclude db-desktop --locked -- --include-ignored",
     "db:up": "docker compose up -d --wait",

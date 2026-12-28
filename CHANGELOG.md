@@ -16,7 +16,7 @@ Import files, work with JSON as a tree, and edit rows more safely.
 ### Fixed
 - Edits with a multi-column key no longer change other rows, and rows without a key are read-only.
 - Turning on the system keychain now removes saved passwords from the local file.
-- Fixed paging, same-named columns, SQL export table names, and SQL Server backslashes and brackets.
+- MySQL now applies every staged schema change; SQL Server column edits keep their defaults.
 
 ## [0.1.33] - 2026-12-24 - Themes
 
