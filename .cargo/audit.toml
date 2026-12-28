@@ -7,6 +7,13 @@
 # `extract()` runs only on update archives the plugin has already checked against the minisign
 # public key in tauri.conf.json. macOS updates are .tar.gz, not zip. App code never calls zip.
 # Drop these ignores once the updater pin can move to a release that depends on zip >= 9.
+#
+# RUSTSEC-2026-0724 (zbus): a D-Bus message with an unknown header field ends the receiver's connection. Linux only.
+# Only zbus 3.15.2 is still affected. keyring 2.3.3 pulls it through secret-service 3, and neither zbus 3 nor zbus 4
+# (used by keyring 3) has a fixed release. keyring opens a connection for each password it reads or stores, so the
+# operation fails with an error and the next one starts clean.
+# The ignore covers every version of zbus: rfd and the opener and single-instance plugins must stay on 5.19.1 or later.
+# Drop it once keyring moves to 4 or later, whose Secret Service store uses zbus 5.
 [advisories]
 ignore = [
   "RUSTSEC-2026-0367",
@@ -15,4 +22,5 @@ ignore = [
   "RUSTSEC-2026-0429",
   "RUSTSEC-2026-0545",
   "RUSTSEC-2026-0548",
+  "RUSTSEC-2026-0724",
 ]
