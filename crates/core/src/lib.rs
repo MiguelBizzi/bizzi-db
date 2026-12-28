@@ -1,4 +1,5 @@
 mod adapter;
+mod cell;
 mod column_keys;
 #[cfg(feature = "conformance")]
 pub mod conformance;
@@ -14,6 +15,7 @@ pub use adapter::{
     schema_cache_is_fresh, Adapter, AdapterError, ConnectConfig, Session, SshTunnelAuth,
     SshTunnelConfig,
 };
+pub use cell::integer_json;
 pub use column_keys::column_keys;
 pub use document::{
     CollectionKind, CollectionSchema, CollectionValidator, DocValue, DocumentAdapter,

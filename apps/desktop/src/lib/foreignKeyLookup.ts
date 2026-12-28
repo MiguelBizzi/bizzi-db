@@ -1,7 +1,6 @@
 import { dialectMeta } from '@db/database';
 import type { ColumnDefinition, DatabaseDialect, FilterClause, TableSchema } from '../types';
-import { sqlLiteral as typedSqlLiteral } from './dataExport';
-import { ident, pagedSql, qualify } from './dialectQuote';
+import { binaryColumnNames, ident, pagedSql, qualify, sqlLiteral } from './dialectQuote';
 import { filterFromCell } from './tableCellActions';
 
 function sameIgnoringCase(a: string, b: string): boolean {
@@ -41,7 +40,8 @@ export function foreignKeyPreviewSql(
   dialect: DatabaseDialect,
 ): string {
   const qualified = qualify(dialect, table.schema, table.name);
-  return `${pagedSql(dialect, `SELECT * FROM ${qualified} WHERE ${ident(dialect, targetColumn)} = ${typedSqlLiteral(value, dialect)}`, 1, 0)};`;
+  const literal = sqlLiteral(value, dialect, binaryColumnNames(dialect, table.columns).has(targetColumn));
+  return `${pagedSql(dialect, `SELECT * FROM ${qualified} WHERE ${ident(dialect, targetColumn)} = ${literal}`, 1, 0)};`;
 }
 
 export function columnsForForeignRow(

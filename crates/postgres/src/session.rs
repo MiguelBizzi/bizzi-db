@@ -77,6 +77,7 @@ impl PostgresAdapter {
                 matched_rows: None,
                 columns: None,
                 column_keys: None,
+                binary_columns: None,
                 rows: None,
                 error: Some("empty result".into()),
                 error_info: None,
@@ -410,9 +411,9 @@ async fn run_statement(
     let timestamp = Utc::now().to_rfc3339();
     if let Some(page) = page {
         if let Some(paged) = paged_select_sql(stmt, page.limit, page.offset) {
-            let bool_columns = bool_column_flags(client, &paged).await.unwrap_or_default();
+            let types = column_types(client, &paged).await.unwrap_or_default();
             if let Ok(messages) = client.simple_query(&paged).await {
-                let mut result = success_result(stmt, timestamp, started, messages, &bool_columns);
+                let mut result = success_result(stmt, timestamp, started, messages, &types);
                 result.page_size = Some(page.limit.max(1));
                 result.page_offset = Some(page.offset.max(0));
                 // A page's own row count says nothing about the query as a whole.
@@ -425,18 +426,18 @@ async fn run_statement(
             }
         }
     }
-    let bool_columns = bool_column_flags(client, stmt).await;
+    let types = column_types(client, stmt).await;
     match client.simple_query(stmt).await {
         Ok(messages) => success_result(
             stmt,
             timestamp,
             started,
             messages,
-            &bool_columns.unwrap_or_default(),
+            &types.unwrap_or_default(),
         ),
         Err(err) => {
             // Inside a transaction a failed prepare aborts it, and `simple_query` then only says so.
-            let cause = match bool_columns {
+            let cause = match types {
                 Err(cause) if err.code() == Some(&SqlState::IN_FAILED_SQL_TRANSACTION) => cause,
                 _ => err,
             };
@@ -451,18 +452,14 @@ async fn count_rows(client: &deadpool_postgres::Client, stmt: &str) -> Option<u6
 }
 
 /// The simple query protocol returns untyped text, so prepare the statement to
-/// learn which result columns are `bool`. Some statements run but can't be prepared,
+/// learn the type of each result column. Some statements run but can't be prepared,
 /// so an error here is not a failure of the statement.
-async fn bool_column_flags(
+async fn column_types(
     client: &deadpool_postgres::Client,
     sql: &str,
-) -> Result<Vec<bool>, tokio_postgres::Error> {
+) -> Result<Vec<Type>, tokio_postgres::Error> {
     let stmt = client.prepare(sql).await?;
-    Ok(stmt
-        .columns()
-        .iter()
-        .map(|c| *c.type_() == tokio_postgres::types::Type::BOOL)
-        .collect())
+    Ok(stmt.columns().iter().map(|c| c.type_().clone()).collect())
 }
 
 fn success_result(
@@ -470,9 +467,9 @@ fn success_result(
     timestamp: String,
     started: Instant,
     messages: Vec<tokio_postgres::SimpleQueryMessage>,
-    bool_columns: &[bool],
+    types: &[Type],
 ) -> QueryExecutionResult {
-    let collected = collect_simple(messages, bool_columns);
+    let collected = collect_simple(messages, types);
     QueryExecutionResult {
         id: format!("res_{}", Uuid::new_v4()),
         query: sql.to_string(),
@@ -486,6 +483,7 @@ fn success_result(
             Some(collected.columns)
         },
         column_keys: collected.column_keys,
+        binary_columns: collected.binary_columns,
         rows: Some(collected.rows),
         error: None,
         error_info: None,
@@ -510,6 +508,7 @@ fn error_result(
         matched_rows: None,
         columns: None,
         column_keys: None,
+        binary_columns: None,
         rows: None,
         error: Some(error.message.clone()),
         error_info: Some(error),

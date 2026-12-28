@@ -14,9 +14,9 @@ Import files, work with JSON as a tree, and edit rows more safely.
 - Production connections warn before DROP, TRUNCATE, and UPDATE or DELETE without WHERE.
 
 ### Fixed
-- Edits with a multi-column key no longer change other rows, and rows without a key are read-only.
+- Edits no longer change other rows with a similar key, and rows without a key are read-only.
 - Turning on the system keychain now removes saved passwords from the local file.
-- Paging now reaches every row, and same-named query columns and SQL Server backslashes work.
+- Paging reaches every row, and long numbers, text like 1.50 and same-named columns show correctly.
 
 ## [0.1.33] - 2026-12-24 - Themes
 

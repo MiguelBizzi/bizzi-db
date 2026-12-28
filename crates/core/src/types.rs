@@ -513,6 +513,9 @@ pub struct QueryExecutionResult {
     /// otherwise the names are the keys.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub column_keys: Option<Vec<String>>,
+    /// The keys in `rows` of the binary columns, whose cells are hex. Text can look the same.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub binary_columns: Option<Vec<String>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub rows: Option<Vec<Value>>,
     #[serde(skip_serializing_if = "Option::is_none")]
