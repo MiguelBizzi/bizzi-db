@@ -80,4 +80,38 @@ describe('sqlserver routine ddl', () => {
     const edited = planRoutineChange(original, body, { ...unchanged, body: 'RETURN @n * 3' });
     expect(edited.ok && edited.statements.length).toBe(1);
   });
+
+  const touchUser = {
+    schema: 'dbo',
+    name: 'touch_user',
+    kind: 'procedure',
+    parameters: [],
+    returnsSet: false,
+    securityDefiner: false,
+  } as unknown as RoutineDefinition;
+  const touchUserDraft = (overrides: Partial<RoutineDraft>) => ({
+    ...routineDraftFrom(touchUser, 'SELECT 1'),
+    ...overrides,
+  });
+
+  test('moves a routine to another schema', () => {
+    const plan = planRoutineChange(touchUser, 'SELECT 1', touchUserDraft({ schema: 'sales' }));
+    expect(plan.ok).toBe(true);
+    if (!plan.ok) return;
+    expect(plan.statements).toEqual([
+      'DROP PROCEDURE [dbo].[touch_user];',
+      'CREATE OR ALTER PROCEDURE [sales].[touch_user]\nAS\nBEGIN\nSELECT 1\nEND',
+    ]);
+    expect(plan.transactional).toBe(true);
+  });
+
+  test('renames a routine in place', () => {
+    const plan = planRoutineChange(touchUser, 'SELECT 1', touchUserDraft({ name: 'touch' }));
+    expect(plan.ok).toBe(true);
+    if (!plan.ok) return;
+    expect(plan.statements).toEqual([
+      "EXEC sp_rename N'[dbo].[touch_user]', N'touch', N'OBJECT';",
+      'CREATE OR ALTER PROCEDURE [dbo].[touch]\nAS\nBEGIN\nSELECT 1\nEND',
+    ]);
+  });
 });

@@ -91,6 +91,11 @@ function createStatement(draft: RoutineDraft): string {
   return `CREATE OR ALTER FUNCTION ${qualified}(${params})\nRETURNS ${returns}${executeAs}\nAS\n${bodySql(draft.body)}`;
 }
 
+function dropSql(routine: RoutineDefinition): string {
+  const kind = routine.kind === 'procedure' ? 'PROCEDURE' : 'FUNCTION';
+  return `DROP ${kind} ${qualify(routine.schema, routine.name)};`;
+}
+
 export function createRoutine(draft: RoutineDraft, t: T = tEn): DdlResult {
   const errors = validateRoutine(draft, t);
   if (errors.length > 0) return { ok: false, reason: errors[0] };
@@ -108,6 +113,16 @@ export function planRoutineChange(
   if (createStatement(draft) === createStatement(routineDraftFrom(original, body))) {
     return { ok: true, mode: 'none', statements: [], transactional: true, warnings: [] };
   }
+  if (draft.schema.trim() !== original.schema) {
+    // sp_rename stays in the current schema.
+    return {
+      ok: true,
+      mode: 'recreate',
+      statements: [dropSql(original), createStatement(draft)],
+      transactional: true,
+      warnings: [],
+    };
+  }
   const statements = [createStatement(draft)];
   if (draft.name.trim() !== original.name) {
     const old = `${quoteIdent(original.schema)}.${quoteIdent(original.name)}`;
@@ -117,11 +132,10 @@ export function planRoutineChange(
 }
 
 export function dropRoutine(routine: RoutineDefinition): DdlResult {
-  const kind = routine.kind === 'procedure' ? 'PROCEDURE' : 'FUNCTION';
   return {
     ok: true,
     mode: 'drop',
-    statements: [`DROP ${kind} ${qualify(routine.schema, routine.name)};`],
+    statements: [dropSql(routine)],
     transactional: true,
     warnings: [],
   };
