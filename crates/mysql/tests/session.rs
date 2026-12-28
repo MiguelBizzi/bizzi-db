@@ -653,3 +653,15 @@ async fn import_script_keeps_backslashes_in_every_string_mode() {
         assert_eq!(row["kind"], r"a\b", "{mode}");
     }
 }
+
+#[tokio::test]
+#[ignore = "requires local MySQL (bun run db:up)"]
+async fn cells_round_trip() {
+    let _guard = schema_lock().await;
+    let session = connect().await;
+    if let Err(problems) =
+        db_core::conformance::assert_cell_scripts(session.as_ref(), "MySQL").await
+    {
+        panic!("{problems}");
+    }
+}

@@ -603,3 +603,15 @@ async fn quoted_literals_keep_every_backslash_and_line_break() {
         }
     }
 }
+
+#[tokio::test]
+#[ignore = "requires local SQL Server (bun run db:up)"]
+async fn cells_round_trip() {
+    let _guard = schema_lock().await;
+    let session = connect(None).await;
+    if let Err(problems) =
+        db_core::conformance::assert_cell_scripts(session.as_ref(), "SQLServer").await
+    {
+        panic!("{problems}");
+    }
+}

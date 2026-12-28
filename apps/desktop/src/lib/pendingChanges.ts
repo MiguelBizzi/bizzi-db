@@ -9,7 +9,7 @@ import type {
 import type { DatabaseDialect } from '../types';
 import { tEn, type T } from '../i18n';
 import { tableDdlFor } from './ddl/registry';
-import { ident, moduleFor, qualify, stringLiteral, wrapTransaction } from './dialectQuote';
+import { binaryColumnNames, ident, moduleFor, qualify, sqlLiteral, wrapTransaction } from './dialectQuote';
 import { applyOrder, importPreviewSql, sqlForImport } from './pendingImport';
 import { primaryKeyColumns, rowKeyEntries, rowKeyOf, rowKeyText } from './rowKey';
 
@@ -237,16 +237,11 @@ export function formatCellValue(value: unknown): string {
   return text.length > 80 ? `${text.slice(0, 77)}…` : text;
 }
 
-function sqlLiteral(dialect: DatabaseDialect, value: unknown): string {
-  if (isSetColumnDefault(value)) return 'DEFAULT';
-  if (value === null || value === undefined) return 'NULL';
-  if (typeof value === 'boolean') return moduleFor(dialect).booleanLiteral(value);
-  if (typeof value === 'number' && Number.isFinite(value)) return String(value);
-  if (typeof value === 'bigint') return String(value);
-  if (typeof value === 'object') {
-    return moduleFor(dialect).quoteLiteral(JSON.stringify(value));
-  }
-  return stringLiteral(dialect, String(value));
+/** How `bundle`'s table writes the value of one of its columns. */
+function cellLiteral(bundle: TablePendingBundle, dialect: DatabaseDialect) {
+  const binary = binaryColumnNames(dialect, bundle.table?.columns ?? []);
+  return (column: string, value: unknown) =>
+    isSetColumnDefault(value) ? 'DEFAULT' : sqlLiteral(value, dialect, binary.has(column));
 }
 
 function qualifiedName(dialect: DatabaseDialect, bundle: TablePendingBundle): string {
@@ -266,7 +261,8 @@ export function sqlForInsert(
     return `INSERT INTO ${qualified} ${moduleFor(dialect).emptyInsert};`;
   }
   const cols = entries.map(([column]) => ident(dialect, column)).join(', ');
-  const vals = entries.map(([, value]) => sqlLiteral(dialect, value)).join(', ');
+  const literal = cellLiteral(bundle, dialect);
+  const vals = entries.map(([column, value]) => literal(column, value)).join(', ');
   const sql = `INSERT INTO ${qualified} (${cols}) VALUES (${vals});`;
   const explicitIdentity =
     moduleFor(dialect).capabilities.identityColumns &&
@@ -285,8 +281,9 @@ function whereRow(
 ): string | null {
   const entries = rowKeyEntries(bundle.table, key);
   if (!entries) return null;
+  const literal = cellLiteral(bundle, dialect);
   return entries
-    .map(([column, value]) => `${ident(dialect, column)} = ${sqlLiteral(dialect, value)}`)
+    .map(([column, value]) => `${ident(dialect, column)} = ${literal(column, value)}`)
     .join(' AND ');
 }
 
@@ -297,8 +294,9 @@ export function sqlForUpdateRow(
 ): string {
   const where = whereRow(bundle, row.primaryKeyValue, dialect);
   if (!where) return '';
+  const literal = cellLiteral(bundle, dialect);
   const sets = row.cells
-    .map((cell) => `${ident(dialect, cell.columnName)} = ${sqlLiteral(dialect, cell.newValue)}`)
+    .map((cell) => `${ident(dialect, cell.columnName)} = ${literal(cell.columnName, cell.newValue)}`)
     .join(', ');
   return `UPDATE ${qualifiedName(dialect, bundle)} SET ${sets} WHERE ${where};`;
 }

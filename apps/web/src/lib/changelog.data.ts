@@ -19,7 +19,7 @@ export const UPCOMING: UpcomingEntry | null = {
     },
     {
       "kind": "fixed",
-      "text": "Edits with a multi-column key no longer change other rows, and paging now reaches every row."
+      "text": "Edits no longer change other rows, paging reaches every row, and long numbers show correctly."
     },
     {
       "kind": "fixed",

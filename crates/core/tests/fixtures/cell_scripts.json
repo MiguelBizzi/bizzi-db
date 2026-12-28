@@ -1,0 +1,878 @@
+{
+  "PostgreSQL": {
+    "cell_amounts": {
+      "schema": "public",
+      "columns": [
+        {
+          "name": "k",
+          "type": "numeric(30,2)"
+        },
+        {
+          "name": "note",
+          "type": "text"
+        }
+      ],
+      "setup": [
+        "CREATE TABLE \"public\".\"cell_amounts\" (\"k\" numeric(30,2) PRIMARY KEY, \"note\" text)",
+        "INSERT INTO \"public\".\"cell_amounts\" VALUES ('12345678901234567.89', 'a'), ('12345678901234567.90', 'b')"
+      ],
+      "rows": [
+        {
+          "k": "12345678901234567.89",
+          "note": "a"
+        },
+        {
+          "k": "12345678901234567.90",
+          "note": "b"
+        }
+      ],
+      "edit": {
+        "note": "edited"
+      },
+      "update": "UPDATE \"public\".\"cell_amounts\" SET \"note\" = 'edited' WHERE \"k\" = '12345678901234567.89';",
+      "delete": "DELETE FROM \"public\".\"cell_amounts\" WHERE \"k\" = '12345678901234567.89';",
+      "after": [
+        {
+          "k": "12345678901234567.89",
+          "note": "edited"
+        },
+        {
+          "k": "12345678901234567.90",
+          "note": "b"
+        }
+      ]
+    },
+    "cell_hashes": {
+      "schema": "public",
+      "columns": [
+        {
+          "name": "k",
+          "type": "bytea"
+        },
+        {
+          "name": "note",
+          "type": "text"
+        }
+      ],
+      "setup": [
+        "CREATE TABLE \"public\".\"cell_hashes\" (\"k\" bytea PRIMARY KEY, \"note\" text)",
+        "INSERT INTO \"public\".\"cell_hashes\" VALUES ('\\xdeadbeef', 'a'), ('\\xdeadbeff', 'b')"
+      ],
+      "rows": [
+        {
+          "k": "\\xdeadbeef",
+          "note": "a"
+        },
+        {
+          "k": "\\xdeadbeff",
+          "note": "b"
+        }
+      ],
+      "edit": {
+        "note": "edited"
+      },
+      "update": "UPDATE \"public\".\"cell_hashes\" SET \"note\" = 'edited' WHERE \"k\" = '\\xdeadbeef';",
+      "delete": "DELETE FROM \"public\".\"cell_hashes\" WHERE \"k\" = '\\xdeadbeef';",
+      "after": [
+        {
+          "k": "\\xdeadbeef",
+          "note": "edited"
+        },
+        {
+          "k": "\\xdeadbeff",
+          "note": "b"
+        }
+      ]
+    },
+    "cell_codes": {
+      "schema": "public",
+      "columns": [
+        {
+          "name": "k",
+          "type": "text"
+        },
+        {
+          "name": "yes",
+          "type": "text"
+        },
+        {
+          "name": "exponent",
+          "type": "text"
+        },
+        {
+          "name": "digits",
+          "type": "text"
+        },
+        {
+          "name": "hex",
+          "type": "text"
+        },
+        {
+          "name": "amount",
+          "type": "numeric(30,2)"
+        },
+        {
+          "name": "big",
+          "type": "bigint"
+        },
+        {
+          "name": "small",
+          "type": "int"
+        },
+        {
+          "name": "ratio",
+          "type": "double precision"
+        },
+        {
+          "name": "data",
+          "type": "bytea"
+        }
+      ],
+      "setup": [
+        "CREATE TABLE \"public\".\"cell_codes\" (\"k\" text PRIMARY KEY, \"yes\" text, \"exponent\" text, \"digits\" text, \"hex\" text, \"amount\" numeric(30,2), \"big\" bigint, \"small\" int, \"ratio\" double precision, \"data\" bytea)",
+        "INSERT INTO \"public\".\"cell_codes\" VALUES ('1.50', 'true', '1e3', '42', '\\x41', 1.50, 9007199254740993, 7, 0.1, '\\xc3000001'), ('1.5', 'true', '1e3', '42', '\\x41', 1.50, 9007199254740993, 7, 0.1, '\\xc3000001'), ('1.5abc', 'true', '1e3', '42', '0x41', 1.50, 9007199254740993, 7, 0.1, '\\xc3000001')"
+      ],
+      "rows": [
+        {
+          "k": "1.50",
+          "yes": "true",
+          "exponent": "1e3",
+          "digits": "42",
+          "hex": "\\x41",
+          "amount": "1.50",
+          "big": "9007199254740993",
+          "small": 7,
+          "ratio": 0.1,
+          "data": "\\xc3000001"
+        },
+        {
+          "k": "1.5",
+          "yes": "true",
+          "exponent": "1e3",
+          "digits": "42",
+          "hex": "\\x41",
+          "amount": "1.50",
+          "big": "9007199254740993",
+          "small": 7,
+          "ratio": 0.1,
+          "data": "\\xc3000001"
+        },
+        {
+          "k": "1.5abc",
+          "yes": "true",
+          "exponent": "1e3",
+          "digits": "42",
+          "hex": "0x41",
+          "amount": "1.50",
+          "big": "9007199254740993",
+          "small": 7,
+          "ratio": 0.1,
+          "data": "\\xc3000001"
+        }
+      ],
+      "edit": {
+        "yes": "false",
+        "hex": "\\xDEAD",
+        "amount": "12345678901234567.89",
+        "data": "\\xbeef0002"
+      },
+      "update": "UPDATE \"public\".\"cell_codes\" SET \"yes\" = 'false', \"hex\" = '\\xDEAD', \"amount\" = '12345678901234567.89', \"data\" = '\\xbeef0002' WHERE \"k\" = '1.50';",
+      "delete": "DELETE FROM \"public\".\"cell_codes\" WHERE \"k\" = '1.50';",
+      "after": [
+        {
+          "k": "1.50",
+          "yes": "false",
+          "exponent": "1e3",
+          "digits": "42",
+          "hex": "\\xDEAD",
+          "amount": "12345678901234567.89",
+          "big": "9007199254740993",
+          "small": 7,
+          "ratio": 0.1,
+          "data": "\\xbeef0002"
+        },
+        {
+          "k": "1.5",
+          "yes": "true",
+          "exponent": "1e3",
+          "digits": "42",
+          "hex": "\\x41",
+          "amount": "1.50",
+          "big": "9007199254740993",
+          "small": 7,
+          "ratio": 0.1,
+          "data": "\\xc3000001"
+        },
+        {
+          "k": "1.5abc",
+          "yes": "true",
+          "exponent": "1e3",
+          "digits": "42",
+          "hex": "0x41",
+          "amount": "1.50",
+          "big": "9007199254740993",
+          "small": 7,
+          "ratio": 0.1,
+          "data": "\\xc3000001"
+        }
+      ]
+    }
+  },
+  "Supabase": {
+    "cell_amounts": {
+      "schema": "public",
+      "columns": [
+        {
+          "name": "k",
+          "type": "numeric(30,2)"
+        },
+        {
+          "name": "note",
+          "type": "text"
+        }
+      ],
+      "setup": [
+        "CREATE TABLE \"public\".\"cell_amounts\" (\"k\" numeric(30,2) PRIMARY KEY, \"note\" text)",
+        "INSERT INTO \"public\".\"cell_amounts\" VALUES ('12345678901234567.89', 'a'), ('12345678901234567.90', 'b')"
+      ],
+      "rows": [
+        {
+          "k": "12345678901234567.89",
+          "note": "a"
+        },
+        {
+          "k": "12345678901234567.90",
+          "note": "b"
+        }
+      ],
+      "edit": {
+        "note": "edited"
+      },
+      "update": "UPDATE \"public\".\"cell_amounts\" SET \"note\" = 'edited' WHERE \"k\" = '12345678901234567.89';",
+      "delete": "DELETE FROM \"public\".\"cell_amounts\" WHERE \"k\" = '12345678901234567.89';",
+      "after": [
+        {
+          "k": "12345678901234567.89",
+          "note": "edited"
+        },
+        {
+          "k": "12345678901234567.90",
+          "note": "b"
+        }
+      ]
+    },
+    "cell_hashes": {
+      "schema": "public",
+      "columns": [
+        {
+          "name": "k",
+          "type": "bytea"
+        },
+        {
+          "name": "note",
+          "type": "text"
+        }
+      ],
+      "setup": [
+        "CREATE TABLE \"public\".\"cell_hashes\" (\"k\" bytea PRIMARY KEY, \"note\" text)",
+        "INSERT INTO \"public\".\"cell_hashes\" VALUES ('\\xdeadbeef', 'a'), ('\\xdeadbeff', 'b')"
+      ],
+      "rows": [
+        {
+          "k": "\\xdeadbeef",
+          "note": "a"
+        },
+        {
+          "k": "\\xdeadbeff",
+          "note": "b"
+        }
+      ],
+      "edit": {
+        "note": "edited"
+      },
+      "update": "UPDATE \"public\".\"cell_hashes\" SET \"note\" = 'edited' WHERE \"k\" = '\\xdeadbeef';",
+      "delete": "DELETE FROM \"public\".\"cell_hashes\" WHERE \"k\" = '\\xdeadbeef';",
+      "after": [
+        {
+          "k": "\\xdeadbeef",
+          "note": "edited"
+        },
+        {
+          "k": "\\xdeadbeff",
+          "note": "b"
+        }
+      ]
+    },
+    "cell_codes": {
+      "schema": "public",
+      "columns": [
+        {
+          "name": "k",
+          "type": "text"
+        },
+        {
+          "name": "yes",
+          "type": "text"
+        },
+        {
+          "name": "exponent",
+          "type": "text"
+        },
+        {
+          "name": "digits",
+          "type": "text"
+        },
+        {
+          "name": "hex",
+          "type": "text"
+        },
+        {
+          "name": "amount",
+          "type": "numeric(30,2)"
+        },
+        {
+          "name": "big",
+          "type": "bigint"
+        },
+        {
+          "name": "small",
+          "type": "int"
+        },
+        {
+          "name": "ratio",
+          "type": "double precision"
+        },
+        {
+          "name": "data",
+          "type": "bytea"
+        }
+      ],
+      "setup": [
+        "CREATE TABLE \"public\".\"cell_codes\" (\"k\" text PRIMARY KEY, \"yes\" text, \"exponent\" text, \"digits\" text, \"hex\" text, \"amount\" numeric(30,2), \"big\" bigint, \"small\" int, \"ratio\" double precision, \"data\" bytea)",
+        "INSERT INTO \"public\".\"cell_codes\" VALUES ('1.50', 'true', '1e3', '42', '\\x41', 1.50, 9007199254740993, 7, 0.1, '\\xc3000001'), ('1.5', 'true', '1e3', '42', '\\x41', 1.50, 9007199254740993, 7, 0.1, '\\xc3000001'), ('1.5abc', 'true', '1e3', '42', '0x41', 1.50, 9007199254740993, 7, 0.1, '\\xc3000001')"
+      ],
+      "rows": [
+        {
+          "k": "1.50",
+          "yes": "true",
+          "exponent": "1e3",
+          "digits": "42",
+          "hex": "\\x41",
+          "amount": "1.50",
+          "big": "9007199254740993",
+          "small": 7,
+          "ratio": 0.1,
+          "data": "\\xc3000001"
+        },
+        {
+          "k": "1.5",
+          "yes": "true",
+          "exponent": "1e3",
+          "digits": "42",
+          "hex": "\\x41",
+          "amount": "1.50",
+          "big": "9007199254740993",
+          "small": 7,
+          "ratio": 0.1,
+          "data": "\\xc3000001"
+        },
+        {
+          "k": "1.5abc",
+          "yes": "true",
+          "exponent": "1e3",
+          "digits": "42",
+          "hex": "0x41",
+          "amount": "1.50",
+          "big": "9007199254740993",
+          "small": 7,
+          "ratio": 0.1,
+          "data": "\\xc3000001"
+        }
+      ],
+      "edit": {
+        "yes": "false",
+        "hex": "\\xDEAD",
+        "amount": "12345678901234567.89",
+        "data": "\\xbeef0002"
+      },
+      "update": "UPDATE \"public\".\"cell_codes\" SET \"yes\" = 'false', \"hex\" = '\\xDEAD', \"amount\" = '12345678901234567.89', \"data\" = '\\xbeef0002' WHERE \"k\" = '1.50';",
+      "delete": "DELETE FROM \"public\".\"cell_codes\" WHERE \"k\" = '1.50';",
+      "after": [
+        {
+          "k": "1.50",
+          "yes": "false",
+          "exponent": "1e3",
+          "digits": "42",
+          "hex": "\\xDEAD",
+          "amount": "12345678901234567.89",
+          "big": "9007199254740993",
+          "small": 7,
+          "ratio": 0.1,
+          "data": "\\xbeef0002"
+        },
+        {
+          "k": "1.5",
+          "yes": "true",
+          "exponent": "1e3",
+          "digits": "42",
+          "hex": "\\x41",
+          "amount": "1.50",
+          "big": "9007199254740993",
+          "small": 7,
+          "ratio": 0.1,
+          "data": "\\xc3000001"
+        },
+        {
+          "k": "1.5abc",
+          "yes": "true",
+          "exponent": "1e3",
+          "digits": "42",
+          "hex": "0x41",
+          "amount": "1.50",
+          "big": "9007199254740993",
+          "small": 7,
+          "ratio": 0.1,
+          "data": "\\xc3000001"
+        }
+      ]
+    }
+  },
+  "MySQL": {
+    "cell_amounts": {
+      "schema": "shop",
+      "columns": [
+        {
+          "name": "k",
+          "type": "decimal(30,2)"
+        },
+        {
+          "name": "note",
+          "type": "varchar(40)"
+        }
+      ],
+      "setup": [
+        "CREATE TABLE `shop`.`cell_amounts` (`k` decimal(30,2) PRIMARY KEY, `note` varchar(40))",
+        "INSERT INTO `shop`.`cell_amounts` VALUES ('12345678901234567.89', 'a'), ('12345678901234567.90', 'b')"
+      ],
+      "rows": [
+        {
+          "k": "12345678901234567.89",
+          "note": "a"
+        },
+        {
+          "k": "12345678901234567.90",
+          "note": "b"
+        }
+      ],
+      "edit": {
+        "note": "edited"
+      },
+      "update": "UPDATE `shop`.`cell_amounts` SET `note` = 'edited' WHERE `k` = '12345678901234567.89';",
+      "delete": "DELETE FROM `shop`.`cell_amounts` WHERE `k` = '12345678901234567.89';",
+      "after": [
+        {
+          "k": "12345678901234567.89",
+          "note": "edited"
+        },
+        {
+          "k": "12345678901234567.90",
+          "note": "b"
+        }
+      ]
+    },
+    "cell_hashes": {
+      "schema": "shop",
+      "columns": [
+        {
+          "name": "k",
+          "type": "binary(4)"
+        },
+        {
+          "name": "note",
+          "type": "varchar(40)"
+        }
+      ],
+      "setup": [
+        "CREATE TABLE `shop`.`cell_hashes` (`k` binary(4) PRIMARY KEY, `note` varchar(40))",
+        "INSERT INTO `shop`.`cell_hashes` VALUES (X'DEADBEEF', 'a'), (X'DEADBEFF', 'b')"
+      ],
+      "rows": [
+        {
+          "k": "\\xDEADBEEF",
+          "note": "a"
+        },
+        {
+          "k": "\\xDEADBEFF",
+          "note": "b"
+        }
+      ],
+      "edit": {
+        "note": "edited"
+      },
+      "update": "UPDATE `shop`.`cell_hashes` SET `note` = 'edited' WHERE `k` = X'DEADBEEF';",
+      "delete": "DELETE FROM `shop`.`cell_hashes` WHERE `k` = X'DEADBEEF';",
+      "after": [
+        {
+          "k": "\\xDEADBEEF",
+          "note": "edited"
+        },
+        {
+          "k": "\\xDEADBEFF",
+          "note": "b"
+        }
+      ]
+    },
+    "cell_codes": {
+      "schema": "shop",
+      "columns": [
+        {
+          "name": "k",
+          "type": "varchar(20)"
+        },
+        {
+          "name": "yes",
+          "type": "varchar(40)"
+        },
+        {
+          "name": "exponent",
+          "type": "varchar(40)"
+        },
+        {
+          "name": "digits",
+          "type": "varchar(40)"
+        },
+        {
+          "name": "hex",
+          "type": "varchar(40)"
+        },
+        {
+          "name": "amount",
+          "type": "decimal(30,2)"
+        },
+        {
+          "name": "big",
+          "type": "bigint"
+        },
+        {
+          "name": "small",
+          "type": "int"
+        },
+        {
+          "name": "ratio",
+          "type": "double"
+        },
+        {
+          "name": "data",
+          "type": "binary(4)"
+        }
+      ],
+      "setup": [
+        "CREATE TABLE `shop`.`cell_codes` (`k` varchar(20) PRIMARY KEY, `yes` varchar(40), `exponent` varchar(40), `digits` varchar(40), `hex` varchar(40), `amount` decimal(30,2), `big` bigint, `small` int, `ratio` double, `data` binary(4))",
+        "INSERT INTO `shop`.`cell_codes` VALUES ('1.50', 'true', '1e3', '42', '\\\\x41', 1.50, 9007199254740993, 7, 0.1, X'C3000001'), ('1.5', 'true', '1e3', '42', '\\\\x41', 1.50, 9007199254740993, 7, 0.1, X'C3000001'), ('1.5abc', 'true', '1e3', '42', '0x41', 1.50, 9007199254740993, 7, 0.1, X'C3000001')"
+      ],
+      "rows": [
+        {
+          "k": "1.50",
+          "yes": "true",
+          "exponent": "1e3",
+          "digits": "42",
+          "hex": "\\x41",
+          "amount": "1.50",
+          "big": "9007199254740993",
+          "small": 7,
+          "ratio": 0.1,
+          "data": "\\xC3000001"
+        },
+        {
+          "k": "1.5",
+          "yes": "true",
+          "exponent": "1e3",
+          "digits": "42",
+          "hex": "\\x41",
+          "amount": "1.50",
+          "big": "9007199254740993",
+          "small": 7,
+          "ratio": 0.1,
+          "data": "\\xC3000001"
+        },
+        {
+          "k": "1.5abc",
+          "yes": "true",
+          "exponent": "1e3",
+          "digits": "42",
+          "hex": "0x41",
+          "amount": "1.50",
+          "big": "9007199254740993",
+          "small": 7,
+          "ratio": 0.1,
+          "data": "\\xC3000001"
+        }
+      ],
+      "edit": {
+        "yes": "false",
+        "hex": "\\xDEAD",
+        "amount": "12345678901234567.89",
+        "data": "\\xBEEF0002"
+      },
+      "update": "UPDATE `shop`.`cell_codes` SET `yes` = 'false', `hex` = '\\\\xDEAD', `amount` = '12345678901234567.89', `data` = X'BEEF0002' WHERE `k` = '1.50';",
+      "delete": "DELETE FROM `shop`.`cell_codes` WHERE `k` = '1.50';",
+      "after": [
+        {
+          "k": "1.50",
+          "yes": "false",
+          "exponent": "1e3",
+          "digits": "42",
+          "hex": "\\xDEAD",
+          "amount": "12345678901234567.89",
+          "big": "9007199254740993",
+          "small": 7,
+          "ratio": 0.1,
+          "data": "\\xBEEF0002"
+        },
+        {
+          "k": "1.5",
+          "yes": "true",
+          "exponent": "1e3",
+          "digits": "42",
+          "hex": "\\x41",
+          "amount": "1.50",
+          "big": "9007199254740993",
+          "small": 7,
+          "ratio": 0.1,
+          "data": "\\xC3000001"
+        },
+        {
+          "k": "1.5abc",
+          "yes": "true",
+          "exponent": "1e3",
+          "digits": "42",
+          "hex": "0x41",
+          "amount": "1.50",
+          "big": "9007199254740993",
+          "small": 7,
+          "ratio": 0.1,
+          "data": "\\xC3000001"
+        }
+      ]
+    }
+  },
+  "SQLServer": {
+    "cell_amounts": {
+      "schema": "dbo",
+      "columns": [
+        {
+          "name": "k",
+          "type": "decimal(30,2)"
+        },
+        {
+          "name": "note",
+          "type": "nvarchar(40)"
+        }
+      ],
+      "setup": [
+        "CREATE TABLE [dbo].[cell_amounts] ([k] decimal(30,2) PRIMARY KEY, [note] nvarchar(40))",
+        "INSERT INTO [dbo].[cell_amounts] VALUES (N'12345678901234567.89', N'a'), (N'12345678901234567.90', N'b')"
+      ],
+      "rows": [
+        {
+          "k": "12345678901234567.89",
+          "note": "a"
+        },
+        {
+          "k": "12345678901234567.90",
+          "note": "b"
+        }
+      ],
+      "edit": {
+        "note": "edited"
+      },
+      "update": "UPDATE [dbo].[cell_amounts] SET [note] = N'edited' WHERE [k] = N'12345678901234567.89';",
+      "delete": "DELETE FROM [dbo].[cell_amounts] WHERE [k] = N'12345678901234567.89';",
+      "after": [
+        {
+          "k": "12345678901234567.89",
+          "note": "edited"
+        },
+        {
+          "k": "12345678901234567.90",
+          "note": "b"
+        }
+      ]
+    },
+    "cell_hashes": {
+      "schema": "dbo",
+      "columns": [
+        {
+          "name": "k",
+          "type": "binary(4)"
+        },
+        {
+          "name": "note",
+          "type": "nvarchar(40)"
+        }
+      ],
+      "setup": [
+        "CREATE TABLE [dbo].[cell_hashes] ([k] binary(4) PRIMARY KEY, [note] nvarchar(40))",
+        "INSERT INTO [dbo].[cell_hashes] VALUES (0xDEADBEEF, N'a'), (0xDEADBEFF, N'b')"
+      ],
+      "rows": [
+        {
+          "k": "0xDEADBEEF",
+          "note": "a"
+        },
+        {
+          "k": "0xDEADBEFF",
+          "note": "b"
+        }
+      ],
+      "edit": {
+        "note": "edited"
+      },
+      "update": "UPDATE [dbo].[cell_hashes] SET [note] = N'edited' WHERE [k] = 0xDEADBEEF;",
+      "delete": "DELETE FROM [dbo].[cell_hashes] WHERE [k] = 0xDEADBEEF;",
+      "after": [
+        {
+          "k": "0xDEADBEEF",
+          "note": "edited"
+        },
+        {
+          "k": "0xDEADBEFF",
+          "note": "b"
+        }
+      ]
+    },
+    "cell_codes": {
+      "schema": "dbo",
+      "columns": [
+        {
+          "name": "k",
+          "type": "varchar(20)"
+        },
+        {
+          "name": "yes",
+          "type": "nvarchar(40)"
+        },
+        {
+          "name": "exponent",
+          "type": "nvarchar(40)"
+        },
+        {
+          "name": "digits",
+          "type": "nvarchar(40)"
+        },
+        {
+          "name": "hex",
+          "type": "nvarchar(40)"
+        },
+        {
+          "name": "amount",
+          "type": "decimal(30,2)"
+        },
+        {
+          "name": "big",
+          "type": "bigint"
+        },
+        {
+          "name": "small",
+          "type": "int"
+        },
+        {
+          "name": "ratio",
+          "type": "float"
+        },
+        {
+          "name": "data",
+          "type": "binary(4)"
+        }
+      ],
+      "setup": [
+        "CREATE TABLE [dbo].[cell_codes] ([k] varchar(20) PRIMARY KEY, [yes] nvarchar(40), [exponent] nvarchar(40), [digits] nvarchar(40), [hex] nvarchar(40), [amount] decimal(30,2), [big] bigint, [small] int, [ratio] float, [data] binary(4))",
+        "INSERT INTO [dbo].[cell_codes] VALUES (N'1.50', N'true', N'1e3', N'42', N'\\x41', 1.50, 9007199254740993, 7, 0.1, 0xC3000001), (N'1.5', N'true', N'1e3', N'42', N'\\x41', 1.50, 9007199254740993, 7, 0.1, 0xC3000001), (N'1.5abc', N'true', N'1e3', N'42', N'0x41', 1.50, 9007199254740993, 7, 0.1, 0xC3000001)"
+      ],
+      "rows": [
+        {
+          "k": "1.50",
+          "yes": "true",
+          "exponent": "1e3",
+          "digits": "42",
+          "hex": "\\x41",
+          "amount": "1.50",
+          "big": "9007199254740993",
+          "small": 7,
+          "ratio": 0.1,
+          "data": "0xC3000001"
+        },
+        {
+          "k": "1.5",
+          "yes": "true",
+          "exponent": "1e3",
+          "digits": "42",
+          "hex": "\\x41",
+          "amount": "1.50",
+          "big": "9007199254740993",
+          "small": 7,
+          "ratio": 0.1,
+          "data": "0xC3000001"
+        },
+        {
+          "k": "1.5abc",
+          "yes": "true",
+          "exponent": "1e3",
+          "digits": "42",
+          "hex": "0x41",
+          "amount": "1.50",
+          "big": "9007199254740993",
+          "small": 7,
+          "ratio": 0.1,
+          "data": "0xC3000001"
+        }
+      ],
+      "edit": {
+        "yes": "false",
+        "hex": "\\xDEAD",
+        "amount": "12345678901234567.89",
+        "data": "0xBEEF0002"
+      },
+      "update": "UPDATE [dbo].[cell_codes] SET [yes] = N'false', [hex] = N'\\xDEAD', [amount] = N'12345678901234567.89', [data] = 0xBEEF0002 WHERE [k] = N'1.50';",
+      "delete": "DELETE FROM [dbo].[cell_codes] WHERE [k] = N'1.50';",
+      "after": [
+        {
+          "k": "1.50",
+          "yes": "false",
+          "exponent": "1e3",
+          "digits": "42",
+          "hex": "\\xDEAD",
+          "amount": "12345678901234567.89",
+          "big": "9007199254740993",
+          "small": 7,
+          "ratio": 0.1,
+          "data": "0xBEEF0002"
+        },
+        {
+          "k": "1.5",
+          "yes": "true",
+          "exponent": "1e3",
+          "digits": "42",
+          "hex": "\\x41",
+          "amount": "1.50",
+          "big": "9007199254740993",
+          "small": 7,
+          "ratio": 0.1,
+          "data": "0xC3000001"
+        },
+        {
+          "k": "1.5abc",
+          "yes": "true",
+          "exponent": "1e3",
+          "digits": "42",
+          "hex": "0x41",
+          "amount": "1.50",
+          "big": "9007199254740993",
+          "small": 7,
+          "ratio": 0.1,
+          "data": "0xC3000001"
+        }
+      ]
+    }
+  }
+}

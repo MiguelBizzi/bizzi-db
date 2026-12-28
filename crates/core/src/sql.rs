@@ -433,6 +433,7 @@ mod tests {
             matched_rows: None,
             columns: None,
             column_keys: None,
+            binary_columns: None,
             rows: None,
             error: Some(message.into()),
             error_info: Some(info),

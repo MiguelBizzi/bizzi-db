@@ -410,6 +410,8 @@ export interface QueryExecutionResult {
   columns?: string[];
   /** The key of each of `columns` in `rows`. Set only when a name repeats; otherwise the names are the keys. */
   columnKeys?: string[];
+  /** The keys in `rows` of the binary columns, whose cells are hex. Text can look the same. */
+  binaryColumns?: string[];
   rows?: Record<string, unknown>[];
   error?: string;
   /** Structured form of `error`, when the database reported it. */

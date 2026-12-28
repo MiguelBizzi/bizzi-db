@@ -14,7 +14,7 @@ Import files, work with JSON as a tree, and edit rows more safely.
 - Production connections warn before DROP, TRUNCATE, and UPDATE or DELETE without WHERE.
 
 ### Fixed
-- Edits with a multi-column key no longer change other rows, and paging now reaches every row.
+- Edits no longer change other rows, paging reaches every row, and long numbers show correctly.
 - SSH tunnels now check the server's key, and handle large results and several connections.
 - Turning on the system keychain now removes saved passwords from the local file.
 

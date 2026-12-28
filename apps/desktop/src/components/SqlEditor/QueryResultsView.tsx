@@ -183,6 +183,7 @@ function ResultsToolbar({
         <DataExportMenu
           columns={result ? resultColumnKeys(result) : []}
           columnNames={result && resultColumnNames(result)}
+          binaryColumns={result?.binaryColumns && new Set(result.binaryColumns)}
           rows={result?.rows || []}
           loadAllRows={loadAllRows}
           tableName={sqlTarget.table}
@@ -365,6 +366,7 @@ function SingleResultView({
             readOnlyReason={analysis.readOnlyReason}
             readOnlyColumns={analysis.readOnlyColumns}
             columnNames={analysis.columnNames}
+            binaryColumns={result.binaryColumns}
             insertTable={sourceTable}
             pendingModifications={editable ? grid.getPending(table.id) : emptyPending()}
             tables={grid.tables}

@@ -1,4 +1,4 @@
-import type { FilterClause, SortClause } from '../types';
+import type { ColumnDefinition, FilterClause, SortClause } from '../types';
 import { sqlCellCodec, type CellCodec } from './cellCodec';
 
 export const DEFAULT_FILTER_OPERATOR: FilterClause['operator'] = '=';
@@ -49,13 +49,15 @@ export function filtersKey(filters: FilterClause[]): string {
 export function applySort<T extends Record<string, unknown>>(
   rows: T[],
   sort: SortClause | null,
-  codec: Pick<CellCodec, 'sortKey'> = sqlCellCodec
+  codec: Pick<CellCodec, 'sortKey'> = sqlCellCodec,
+  columns: readonly ColumnDefinition[] = []
 ): T[] {
   if (!sort) return rows;
   const copy = [...rows];
+  const column = columns.find(({ name }) => name === sort.column);
   copy.sort((a, b) => {
-    const valA = codec.sortKey(a[sort.column]);
-    const valB = codec.sortKey(b[sort.column]);
+    const valA = codec.sortKey(a[sort.column], column);
+    const valB = codec.sortKey(b[sort.column], column);
     if (valA === valB) return 0;
     if (valA == null) return sort.direction === 'ASC' ? -1 : 1;
     if (valB == null) return sort.direction === 'ASC' ? 1 : -1;
@@ -71,11 +73,12 @@ export function applyTableView<T extends Record<string, unknown>>(
   options: {
     searchTerm?: string;
     sort?: SortClause | null;
+    columns?: readonly ColumnDefinition[];
   },
   codec: Pick<CellCodec, 'searchText' | 'sortKey'> = sqlCellCodec
 ): T[] {
   const searched = applySearch(rows, options.searchTerm ?? '', codec);
-  return applySort(searched, options.sort ?? null, codec);
+  return applySort(searched, options.sort ?? null, codec, options.columns);
 }
 
 export function setFilterEnabled(
