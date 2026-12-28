@@ -11,6 +11,7 @@ import {
   type ImportSessionIo,
 } from './importSession';
 import type { ImportTarget } from './importTarget';
+import { handled, nextTurn, waitUntil } from '../waitUntil.testing';
 
 const COLUMNS: ColumnDefinition[] = [
   { name: 'id', type: 'integer', isNullable: false },
@@ -66,8 +67,8 @@ function deferred<T>(): Deferred<T> {
   return { promise, resolve, reject };
 }
 
-/** Lets every settled promise, and the scan's own pauses, run. */
-const settle = () => new Promise((resolve) => setTimeout(resolve, 5));
+type Session = ReturnType<typeof createImportSession>;
+const checked = (session: Session) => session.state().scan !== null || session.state().scanError !== null;
 
 interface Parse extends Deferred<ImportParseResult> {
   id: string;
@@ -110,17 +111,24 @@ function setup(target: ImportTarget = TABLE, overrides: Partial<ImportSessionIo>
   const fire = async () => {
     const run = timer;
     timer = null;
-    run?.();
-    await settle();
+    if (!run) return;
+    run();
+    await waitUntil(() => checked(session));
   };
   return { session, parses, pages, released, delays, fire, hasTimer: () => timer !== null };
 }
 
-async function opened(target?: ImportTarget, extra?: Partial<ImportSummary>, overrides?: Partial<ImportSessionIo>) {
+/** Returns once the rows are checked or the check waits on a timer, unless `until` says otherwise. */
+async function opened(
+  target?: ImportTarget,
+  extra?: Partial<ImportSummary>,
+  overrides?: Partial<ImportSessionIo>,
+  until?: () => boolean,
+) {
   const context = setup(target, overrides);
   context.session.start();
   context.parses[0].resolve({ summary: summary(extra) });
-  await settle();
+  await waitUntil(until ?? (() => checked(context.session) || context.hasTimer()));
   return context;
 }
 
@@ -132,7 +140,7 @@ describe('opening a file', () => {
     expect(parses[0].options).toEqual({ format: null, encoding: null, delimiter: null, hasHeader: true });
     expect(pages).toEqual([]);
     parses[0].resolve({ summary: summary() });
-    await settle();
+    await waitUntil(() => checked(session));
     expect(session.state()).toMatchObject({
       phase: 'ready',
       mapping: ['id', 'name'],
@@ -151,7 +159,7 @@ describe('opening a file', () => {
     const { session, parses, pages } = setup();
     session.start();
     parses[0].resolve({ error: { code: 'unclosedQuote', line: 7 } });
-    await settle();
+    await handled(parses[0].promise);
     expect(session.state()).toMatchObject({ phase: 'failed', error: { code: 'unclosedQuote', line: 7 } });
     expect(pages).toEqual([]);
   });
@@ -161,14 +169,14 @@ describe('opening a file', () => {
     session.start();
     expect(session.state().offersOptions).toBe(false);
     parses[0].resolve({ error: { code: 'unclosedQuote', line: 7 } });
-    await settle();
+    await waitUntil(() => session.state().phase === 'failed');
     expect(session.state().offersOptions).toBe(true);
     session.setOptions({ encoding: 'utf-16le' });
     expect(session.state()).toMatchObject({ phase: 'reading', offersOptions: true });
     const large = setup();
     large.session.start();
     large.parses[0].resolve({ error: { code: 'tooLarge' } });
-    await settle();
+    await waitUntil(() => large.session.state().phase === 'failed');
     expect(large.session.state().offersOptions).toBe(false);
   });
 
@@ -176,7 +184,7 @@ describe('opening a file', () => {
     const { session, parses } = setup();
     session.start();
     parses[0].reject('The import file is no longer open');
-    await settle();
+    await waitUntil(() => session.state().phase === 'failed');
     expect(session.state()).toMatchObject({ phase: 'failed', error: { message: 'The import file is no longer open' } });
   });
 });
@@ -200,13 +208,13 @@ describe('changing how the file is read', () => {
       const older = () => parses[1].resolve({ summary: summary({ delimiter: ';', columns: ['old'] }) });
       if (olderFirst) {
         older();
-        await settle();
+        await handled(parses[1].promise);
         expect(session.state().phase).toBe('reading');
         expect(pages).toHaveLength(before);
       }
       parses[2].resolve({ summary: summary({ delimiter: '|' }) });
       if (!olderFirst) older();
-      await settle();
+      await waitUntil(() => checked(session));
       expect(session.state()).toMatchObject({ phase: 'ready', summary: { delimiter: '|', columns: ['id', 'name'] } });
     }
   });
@@ -216,10 +224,10 @@ describe('changing how the file is read', () => {
     const { session, parses } = setup(TABLE, { rows: () => first.promise });
     session.start();
     parses[0].resolve({ summary: summary() });
-    await settle();
+    await handled(parses[0].promise);
     session.setOptions({ hasHeader: false });
     first.resolve(ROWS);
-    await settle();
+    await handled(first.promise);
     expect(session.state()).toMatchObject({ phase: 'reading', firstRows: [] });
   });
 
@@ -242,10 +250,10 @@ describe('changing how the file is read', () => {
     session.setMapping(1, null);
     session.setOptions({ encoding: 'windows-1252' });
     parses[1].resolve({ error: { code: 'empty' } });
-    await settle();
+    await waitUntil(() => session.state().phase === 'failed');
     session.setOptions({ encoding: 'utf-8' });
     parses[2].resolve({ summary: summary() });
-    await settle();
+    await waitUntil(() => checked(session));
     expect(session.state().mapping).toEqual(['id', null]);
     session.setEmptyAsNull(false);
     expect(session.state().mapping).toEqual(['id', null]);
@@ -256,7 +264,7 @@ describe('changing how the file is read', () => {
     session.setMapping(1, null);
     session.setOptions({ delimiter: ';' });
     parses[1].resolve({ summary: summary({ columns: ['name', 'id'] }) });
-    await settle();
+    await waitUntil(() => checked(session));
     expect(session.state().mapping).toEqual(['name', 'id']);
   });
 });
@@ -297,10 +305,10 @@ describe('checking the rows', () => {
         late.push(deferred());
         return late[0].promise;
       },
-    });
+    }, () => late.length === 1);
     session.setMapping(0, null);
     late[0].resolve(ROWS);
-    await settle();
+    await handled(late[0].promise);
     expect(session.state().scan).toBeNull();
     await fire();
     expect(session.state().scan).toMatchObject({ errorRows: 0 });
@@ -343,7 +351,7 @@ describe('a collection', () => {
     expect(pages).toHaveLength(1);
     expect(delays).toEqual([KNOWN_FIELDS_WAIT_MS]);
     known.resolve([{ name: 'zip', type: 'string' }]);
-    await settle();
+    await waitUntil(() => checked(session));
     expect(session.state().fields[0].type).toBe('string');
     await fire();
     expect(pendingImportOf(session)?.sample[0]).toEqual({ zip: '1', name: 'Ada' });
@@ -356,7 +364,7 @@ describe('a collection', () => {
       const { session, hasTimer } = await opened(COLLECTION, {}, { knownFields: () => known.promise });
       if (answer) known.resolve(answer);
       else known.reject('no');
-      await settle();
+      await waitUntil(() => checked(session));
       expect(session.state().scan).toMatchObject({ rowCount: 2 });
       expect(hasTimer()).toBe(false);
     }
@@ -372,18 +380,18 @@ describe('a collection', () => {
     });
     await session.chooseFile('');
     parses[1].resolve({ summary: summary({ format: 'json', columns: [], rowCount: 1 }) });
-    await settle();
+    await waitUntil(() => checked(session));
     const { scan } = session.state();
     expect(scan).toMatchObject({ rowCount: 1 });
     known.resolve([]);
-    await settle();
+    await handled(known.promise);
     expect(session.state().scan).toBe(scan);
     expect(pages).toEqual([]);
     expect(hasTimer()).toBe(false);
 
     const closing = await opened(COLLECTION, {}, { knownFields: () => new Promise(() => {}) });
     closing.session.stop();
-    await settle();
+    await nextTurn();
     expect(closing.hasTimer()).toBe(false);
   });
 
@@ -396,7 +404,7 @@ describe('a collection', () => {
     expect(session.state()).toMatchObject({ phase: 'ready', scan: { rowCount: 2 } });
     expect(session.state().fields[0].type).toBe('auto');
     known.resolve([{ name: 'zip', type: 'string' }]);
-    await settle();
+    await waitUntil(() => hasTimer());
     expect(session.state()).toMatchObject({ scan: null, fields: [{ type: 'string' }, { type: 'auto' }] });
     expect(pendingImportOf(session)).toBeNull();
     expect(hasTimer()).toBe(true);
@@ -417,7 +425,8 @@ describe('a collection', () => {
     const { scan } = same.session.state();
     expect(scan).not.toBeNull();
     known.resolve([{ name: 'id', type: 'string' }]);
-    await settle();
+    await handled(known.promise);
+    await waitUntil(() => checked(edited.session));
     expect(edited.session.state().fields.map(({ type }) => type)).toEqual(['auto', 'auto']);
     expect(edited.session.state().scan).toMatchObject({ rowCount: 2 });
     expect(same.session.state().scan).toBe(scan);
@@ -428,11 +437,11 @@ describe('a collection', () => {
     const { session, parses, hasTimer } = await opened(COLLECTION, {}, { knownFields: () => known.promise });
     session.setOptions({ delimiter: ';' });
     known.resolve([{ name: 'id', type: 'string' }]);
-    await settle();
+    await handled(known.promise);
     expect(session.state().phase).toBe('reading');
     expect(hasTimer()).toBe(false);
     parses[1].resolve({ summary: summary({ delimiter: ';' }) });
-    await settle();
+    await waitUntil(() => checked(session));
     expect(session.state()).toMatchObject({ phase: 'ready', scan: { rowCount: 2 }, fields: [{ type: 'string' }, {}] });
   });
 
@@ -468,9 +477,9 @@ describe('the file', () => {
     const { session, released, hasTimer } = await opened();
     session.setMapping(0, null);
     session.stop();
-    await settle();
+    await nextTurn();
     session.stop();
-    await settle();
+    await nextTurn();
     expect(released).toEqual(['f1']);
     expect(hasTimer()).toBe(false);
   });
@@ -480,7 +489,7 @@ describe('the file', () => {
     session.start();
     session.stop();
     session.start();
-    await settle();
+    await nextTurn();
     expect(released).toEqual([]);
     expect(parses).toHaveLength(1);
   });
@@ -489,9 +498,9 @@ describe('the file', () => {
     const { session, parses, pages } = setup();
     session.start();
     session.stop();
-    await settle();
+    await nextTurn();
     parses[0].resolve({ summary: summary() });
-    await settle();
+    await handled(parses[0].promise);
     expect(pages).toEqual([]);
     expect(session.state().phase).toBe('reading');
   });
@@ -505,10 +514,10 @@ describe('the file', () => {
     expect(released).toEqual(['f1']);
     expect(parses.at(-1)).toMatchObject({ id: 'f2', options: { delimiter: null } });
     parses.at(-1)!.resolve({ summary: summary() });
-    await settle();
+    await waitUntil(() => checked(session));
     expect(session.state()).toMatchObject({ file: other, emptyAsNull: true, mapping: ['id', 'name'] });
     session.stop();
-    await settle();
+    await nextTurn();
     expect(released).toEqual(['f1', 'f2']);
   });
 
@@ -524,7 +533,7 @@ describe('the file', () => {
     const { session, released } = await opened(TABLE, {}, { pick: () => picked.promise });
     const choosing = session.chooseFile('Choose');
     session.stop();
-    await settle();
+    await nextTurn();
     picked.resolve({ id: 'f2', name: 'u.csv', sizeBytes: 5 });
     await choosing;
     expect(released).toEqual(['f1', 'f2']);
@@ -577,7 +586,7 @@ describe('pendingImportOf', () => {
     const { session } = await opened();
     expect(pendingImportOf(session)).not.toBeNull();
     session.stop();
-    await settle();
+    await nextTurn();
     expect(pendingImportOf(session)).toBeNull();
   });
 });

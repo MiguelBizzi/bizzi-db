@@ -13,7 +13,7 @@ import {
   tableFooterRange,
   truncateLabel,
 } from './tableCellActions';
-import { translatorFor } from '../i18n';
+import { tEn, translatorFor } from '../i18n';
 
 function column(name: string, extras: Partial<ColumnDefinition> = {}): ColumnDefinition {
   return { name, type: 'text', ...extras };
@@ -138,20 +138,21 @@ describe('set-as eligibility', () => {
 
 describe('tableFooterRange', () => {
   test('keeps the existing range copy and appends a selection count', () => {
-    expect(tableFooterRange({ rowCount: 0, rangeStart: 0, rangeEnd: 0, selectedCount: 0 })).toBe(
+    const en = createFormatters('en');
+    expect(tableFooterRange({ rowCount: 0, rangeStart: 0, rangeEnd: 0, selectedCount: 0 }, tEn, en)).toBe(
       'No rows'
     );
     expect(
-      tableFooterRange({ rowCount: 5000, rangeStart: 1, rangeEnd: 50, selectedCount: 0 })
+      tableFooterRange({ rowCount: 5000, rangeStart: 1, rangeEnd: 50, selectedCount: 0 }, tEn, en)
     ).toBe('Showing 1–50 of 5,000');
     expect(
-      tableFooterRange({ rowCount: 5000, rangeStart: 1, rangeEnd: 50, selectedCount: 3 })
+      tableFooterRange({ rowCount: 5000, rangeStart: 1, rangeEnd: 50, selectedCount: 3 }, tEn, en)
     ).toBe('Showing 1–50 of 5,000 (3 selected)');
     expect(
-      tableFooterRange({ rowCount: -1, rangeStart: 1, rangeEnd: -1, selectedCount: 0 })
+      tableFooterRange({ rowCount: -1, rangeStart: 1, rangeEnd: -1, selectedCount: 0 }, tEn, en)
     ).toBe('');
     expect(
-      tableFooterRange({ rowCount: -1, rangeStart: 1, rangeEnd: -1, selectedCount: 2 })
+      tableFooterRange({ rowCount: -1, rangeStart: 1, rangeEnd: -1, selectedCount: 2 }, tEn, en)
     ).toBe('2 selected');
   });
 });

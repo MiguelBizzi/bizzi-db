@@ -340,7 +340,7 @@ describe('COMMANDS registry invariants', () => {
 
 describe('commandById', () => {
   test('returns the command', () => {
-    expect(commandLabel('file.newQuery', tEn)).toBe('New Query Tab');
+    expect(commandById('file.newQuery').id).toBe('file.newQuery');
   });
 
   test('throws for an unknown id', () => {

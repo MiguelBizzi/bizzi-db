@@ -232,12 +232,13 @@ describe('layoutErd on large schemas', () => {
 
   test('never overlaps nodes after wrapping', () => {
     const nodes = layoutErd(starSchema(600));
-    const seen = new Set<string>();
-    for (const n of nodes) {
-      const key = `${n.x}:${n.y}`;
-      expect(seen.has(key)).toBe(false);
-      seen.add(key);
-    }
+    const overlapping = nodes.flatMap((a, i) =>
+      nodes
+        .slice(i + 1)
+        .filter((b) => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height)
+        .map((b) => `${a.id} over ${b.id}`)
+    );
+    expect(overlapping).toEqual([]);
   });
 
   test('packs many isolated tables into a roughly square grid', () => {

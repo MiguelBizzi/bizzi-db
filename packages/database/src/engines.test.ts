@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test';
+import { readFileSync } from 'node:fs';
 import {
   DIALECTS,
   ENGINES,
@@ -9,15 +10,12 @@ import {
   isDocumentEngine,
 } from './index';
 
-const RUST_PARAM_ALLOWLIST = [
-  'srv',
-  'authSource',
-  'authMechanism',
-  'replicaSet',
-  'directConnection',
-  'readPreference',
-  'hosts',
-];
+function rustMongoParamKeys(): string[] {
+  const source = readFileSync(new URL('../../../crates/core/src/engines.rs', import.meta.url), 'utf8');
+  const block = /const MONGO_PARAMS: &\[ParamRule\] = &\[\n([\s\S]*?)\n\];/.exec(source.replaceAll('\r\n', '\n'));
+  if (!block) throw new Error('MONGO_PARAMS not found in crates/core/src/engines.rs');
+  return [...block[1].matchAll(/\bkey: "([^"]+)"/g)].map((match) => match[1]);
+}
 
 describe('engine registry', () => {
   test('MongoDB is a document engine with collection nouns', () => {
@@ -102,7 +100,7 @@ describe('engine registry', () => {
   });
 
   test('connectionParams keys equal the Rust allowlist', () => {
-    expect(ENGINES.MongoDB.connectionParams.map((p) => p.key)).toEqual(RUST_PARAM_ALLOWLIST);
+    expect(ENGINES.MongoDB.connectionParams.map((p) => p.key).sort()).toEqual(rustMongoParamKeys().sort());
     expect(ENGINES.MongoDB.portHiddenBy).toBe('srv');
   });
 

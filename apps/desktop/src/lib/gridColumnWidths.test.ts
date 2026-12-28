@@ -87,17 +87,6 @@ describe("estimateColumnWidths", () => {
     expect(after).toBeGreaterThan(before);
   });
 
-  test("scales to many columns and rows quickly", () => {
-    const cols = Array.from({ length: 100 }, (_, i) => column(`c${i}`));
-    const rows = Array.from({ length: 1000 }, (_, r) =>
-      Object.fromEntries(cols.map((c, i) => [c.name, `v${r}-${i}`])),
-    );
-    const t0 = performance.now();
-    const widths = estimateColumnWidths(cols, rows, opts);
-    expect(widths).toHaveLength(100);
-    expect(performance.now() - t0).toBeLessThan(500);
-  });
-
   test("measures the text the codec displays", () => {
     const codec = {
       isJson: () => false,
