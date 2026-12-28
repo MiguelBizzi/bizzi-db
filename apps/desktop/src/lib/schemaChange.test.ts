@@ -102,6 +102,13 @@ describe('validateColumnDraft', () => {
     ).toBeTruthy();
   });
 
+  test('accepts a scale equal to the precision and rejects one above it', () => {
+    const numeric = (scale: number) =>
+      validateColumnDraft(draft({ typeId: 'numeric', precision: 5, scale }), users, types);
+    expect(numeric(5)).toEqual({});
+    expect(numeric(6)).toEqual({ type: 'Scale must be between 0 and precision' });
+  });
+
   test('rejects a foreign key whose target does not exist', () => {
     const missing = validateColumnDraft(
       draft({
@@ -334,6 +341,26 @@ describe('draftFromColumn / uniqueIndexName / alterWarnings', () => {
     expect(warnings.some((line) => /data loss|cannot be cast/i.test(line))).toBe(true);
     expect(warnings.some((line) => /NOT NULL/i.test(line))).toBe(true);
     expect(warnings.some((line) => /default/i.test(line))).toBe(true);
+  });
+});
+
+describe('alterWarnings for a type change', () => {
+  const warningsFor = (dialect: string, from: string, typeId: string) => {
+    const current = column('value', { type: from });
+    return alterWarnings(current, draft({ name: 'value', typeId }), columnTypesFor(dialect)!);
+  };
+
+  test('integer to decimal warns of data loss', () => {
+    expect(warningsFor('MySQL', 'integer', 'decimal')).toEqual([
+      'Changing from integer to decimal(10,2) may result in data loss or fail if values cannot be cast.',
+    ]);
+  });
+
+  test.each([
+    ['json', 'jsonb'],
+    ['bytea', 'bytea'],
+  ])('%s to %s stays in its family and does not warn', (from, to) => {
+    expect(warningsFor('PostgreSQL', from, to)).toEqual([]);
   });
 });
 

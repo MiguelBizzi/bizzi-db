@@ -181,6 +181,20 @@ describe('applySort / applyTableView', () => {
   });
 });
 
+describe('applySort with nulls', () => {
+  const sorted = (values: (number | null)[], direction: 'ASC' | 'DESC') =>
+    applySort(
+      values.map((v) => ({ v })),
+      { column: 'v', direction },
+    ).map((row) => row.v);
+
+  // A negative number: `null < -1` is false, so only the null branches give this order.
+  test.each([[[null, -1]], [[-1, null]]])('puts nulls first ascending and last descending: %p', (values) => {
+    expect(sorted(values, 'ASC')).toEqual([null, -1]);
+    expect(sorted(values, 'DESC')).toEqual([-1, null]);
+  });
+});
+
 describe('isFilterIncomplete', () => {
   test('flags a rule that needs a value but has none', () => {
     expect(isFilterIncomplete(filter({ column: 'role', operator: '=' }))).toBe(true);

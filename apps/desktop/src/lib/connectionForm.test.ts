@@ -154,6 +154,32 @@ describe('connectionFormErrors', () => {
     expect(errors.poolSize).toBe('Enter a pool size from 1 to 32');
   });
 
+  test.each([
+    [1, undefined],
+    [32, undefined],
+    [0, 'Enter a pool size from 1 to 32'],
+    [33, 'Enter a pool size from 1 to 32'],
+    [Number.NaN, 'Enter a pool size from 1 to 32'],
+  ])('pool size %p gives %p', (poolSize, expected) => {
+    const errors = connectionFormErrors(
+      { ...defaultConnectionForm(), poolSize },
+      { passwordRequired: false, keychainEnabled: true },
+    );
+    expect(errors.poolSize).toBe(expected);
+  });
+
+  test.each([
+    [1, undefined],
+    [65535, undefined],
+    [65536, 'Enter a port from 1 to 65535'],
+  ])('SSH port %p gives %p', (sshPort, expected) => {
+    const errors = connectionFormErrors(
+      { ...defaultConnectionForm(), sshEnabled: true, sshPort },
+      { passwordRequired: false, keychainEnabled: true },
+    );
+    expect(errors.sshPort).toBe(expected);
+  });
+
   test('requires SSH host, port, and user when tunneling is on', () => {
     const errors = connectionFormErrors(
       {

@@ -45,6 +45,29 @@ describe('sqlDiagnostics', () => {
   });
 });
 
+describe('sqlDiagnostics and comments', () => {
+  test.each(['DELETE FROM t -- WHERE id = 1', 'DELETE FROM t /* WHERE */'])(
+    'a WHERE inside a comment does not silence the warning: %s',
+    (sql) => {
+      expect(sqlDiagnostics(sql)).toEqual([
+        { from: 0, to: 12, severity: 'warning', message: 'DELETE without WHERE' },
+      ]);
+    },
+  );
+
+  test('a WHERE after a comment counts', () => {
+    expect(sqlDiagnostics('DELETE FROM t /* note */ WHERE id = 1')).toEqual([]);
+  });
+
+  test.each(['SELECT 1 -- (', 'SELECT 1 /* ( */'])('a parenthesis inside a comment is not unbalanced: %s', (sql) => {
+    expect(sqlDiagnostics(sql)).toEqual([]);
+  });
+
+  test('quotes and parentheses inside a tagged dollar quote are text', () => {
+    expect(sqlDiagnostics("$tag$ it's ( $tag$")).toEqual([]);
+  });
+});
+
 describe('sqlDiagnostics localized', () => {
   test('messages follow the locale, SQL keywords stay', () => {
     const es = translatorFor('es').t;
