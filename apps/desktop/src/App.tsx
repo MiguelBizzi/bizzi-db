@@ -1510,6 +1510,10 @@ export default function App() {
       table.isView && ddl
         ? ddl.copyView(table, t)
         : undefined;
+    if (viewSql && !viewSql.ok) {
+      toast.error(viewSql.reason);
+      return;
+    }
     void navigator.clipboard
       .writeText(
         viewSql?.ok && dialect

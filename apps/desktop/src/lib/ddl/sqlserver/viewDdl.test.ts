@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import type { TableSchema } from '../../../types';
-import { createView, planViewChange, viewDraftFrom } from './viewDdl';
+import { copyView, createView, dropView, planViewChange, viewDraftFrom } from './viewDdl';
 
 describe('sqlserver view ddl', () => {
   test('emits CREATE OR ALTER VIEW as its own statement', () => {
@@ -117,5 +117,50 @@ describe('sqlserver view ddl', () => {
     ]);
     expect(plan.mode).toBe('replace');
     expect(plan.warnings).toEqual([]);
+  });
+
+  test('copies a view as a script that creates it', () => {
+    const plan = copyView(view);
+    expect(plan.ok && plan.statements).toEqual([
+      'CREATE OR ALTER VIEW [dbo].[v]\nAS\nSELECT id FROM orders;',
+    ]);
+  });
+
+  describe('when the header has options the form cannot keep', () => {
+    const REASON = "This view has options the form can't keep. Change it in a SQL query.";
+    const bound = {
+      ...view,
+      viewSql: '-- totals\nCREATE VIEW dbo.v WITH SCHEMABINDING AS SELECT id FROM dbo.orders;',
+    };
+
+    test('refuses an edit, a move and a copy', () => {
+      const draft = viewDraftFrom(bound);
+      for (const change of [
+        { definition: 'SELECT id, total FROM dbo.orders' },
+        { definition: 'SELECT id, total FROM dbo.orders', name: 'w' },
+        { schema: 'sales' },
+        { schema: 'sales', name: 'w' },
+      ]) {
+        expect(planViewChange(bound, { ...draft, ...change })).toEqual({ ok: false, reason: REASON });
+      }
+      expect(copyView(bound)).toEqual({ ok: false, reason: REASON });
+    });
+
+    test('refuses to replace a view whose definition the server hides', () => {
+      const hidden = { ...view, viewSql: undefined };
+      const draft = { ...viewDraftFrom(hidden), definition: 'SELECT 1 AS id' };
+      expect(planViewChange(hidden, draft)).toEqual({ ok: false, reason: REASON });
+      expect(copyView(hidden)).toEqual({ ok: false, reason: REASON });
+    });
+
+    test('still renames, drops and stages nothing when untouched', () => {
+      const draft = viewDraftFrom(bound);
+      const renamed = planViewChange(bound, { ...draft, name: 'w' });
+      expect(renamed.ok && renamed.statements).toEqual(["EXEC sp_rename N'[dbo].[v]', N'w', N'OBJECT';"]);
+      const dropped = dropView(bound);
+      expect(dropped.ok && dropped.statements).toEqual(['DROP VIEW [dbo].[v];']);
+      const untouched = planViewChange(bound, draft);
+      expect(untouched.ok && untouched.mode).toBe('none');
+    });
   });
 });

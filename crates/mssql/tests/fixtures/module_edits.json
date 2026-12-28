@@ -1,0 +1,101 @@
+[
+  {
+    "name": "zz_edit_view",
+    "create": "CREATE VIEW dbo.zz_edit_view AS -- the first id\nSELECT 1 AS n WHERE 1 = 1;",
+    "body": "-- the first id\nSELECT 1 AS n WHERE 1 = 1;",
+    "editedBody": "-- the first id\nSELECT 2 AS n WHERE 1 = 1",
+    "call": "SELECT n FROM {schema}.zz_edit_view",
+    "before": 1,
+    "after": 2,
+    "edit": "CREATE OR ALTER VIEW [dbo].[zz_edit_view]\nAS\n-- the first id\nSELECT 2 AS n WHERE 1 = 1;",
+    "move": "SET XACT_ABORT ON;\nBEGIN TRANSACTION;\nGO\nDROP VIEW [dbo].[zz_edit_view];\nGO\nCREATE VIEW [sales].[zz_edit_view]\nAS\n-- the first id\nSELECT 2 AS n WHERE 1 = 1;\nGO\nCOMMIT TRANSACTION;"
+  },
+  {
+    "name": "zz_edit_try",
+    "create": "CREATE PROCEDURE dbo.zz_edit_try @a int, @n int OUTPUT WITH EXECUTE AS OWNER AS\nBEGIN TRY\n  SET @n = @a / 0;\nEND TRY\nBEGIN CATCH\n  SET @n = 1;\nEND CATCH",
+    "body": "BEGIN TRY\n  SET @n = @a / 0;\nEND TRY\nBEGIN CATCH\n  SET @n = 1;\nEND CATCH",
+    "editedBody": "BEGIN TRY\n  SET @n = @a / 0;\nEND TRY\nBEGIN CATCH\n  SET @n = 2;\nEND CATCH",
+    "call": "DECLARE @n int EXEC {schema}.zz_edit_try 5, @n OUTPUT SELECT @n AS n",
+    "before": 1,
+    "after": 2,
+    "routine": {
+      "kind": "procedure",
+      "parameters": [
+        {
+          "name": "@a",
+          "dataType": "int",
+          "mode": "in"
+        },
+        {
+          "name": "@n",
+          "dataType": "int",
+          "mode": "out"
+        }
+      ],
+      "securityDefiner": true
+    },
+    "edit": "CREATE OR ALTER PROCEDURE [dbo].[zz_edit_try]\n  @a int, @n int OUTPUT\nWITH EXECUTE AS OWNER\nAS\nBEGIN TRY\n  SET @n = @a / 0;\nEND TRY\nBEGIN CATCH\n  SET @n = 2;\nEND CATCH",
+    "move": "SET XACT_ABORT ON;\nBEGIN TRANSACTION;\nGO\nDROP PROCEDURE [dbo].[zz_edit_try];\nGO\nCREATE PROCEDURE [sales].[zz_edit_try]\n  @a int, @n int OUTPUT\nWITH EXECUTE AS OWNER\nAS\nBEGIN TRY\n  SET @n = @a / 0;\nEND TRY\nBEGIN CATCH\n  SET @n = 2;\nEND CATCH\nGO\nCOMMIT TRANSACTION;"
+  },
+  {
+    "name": "zz_edit_two",
+    "create": "create proc [dbo].[zz_edit_two] (@a AS [nvarchar](20)) as\nBEGIN\n  SET NOCOUNT ON;\nEND\nSELECT LEN(@a) AS n;",
+    "body": "BEGIN\n  SET NOCOUNT ON;\nEND\nSELECT LEN(@a) AS n;",
+    "editedBody": "BEGIN\n  SET NOCOUNT ON;\nEND\nSELECT LEN(@a) + 1 AS n",
+    "call": "EXEC {schema}.zz_edit_two N'abc'",
+    "before": 3,
+    "after": 4,
+    "routine": {
+      "kind": "procedure",
+      "parameters": [
+        {
+          "name": "@a",
+          "dataType": "nvarchar(20)",
+          "mode": "in"
+        }
+      ],
+      "securityDefiner": false
+    },
+    "edit": "CREATE OR ALTER PROCEDURE [dbo].[zz_edit_two]\n  @a nvarchar(20)\nAS\nBEGIN\n  SET NOCOUNT ON;\nEND\nSELECT LEN(@a) + 1 AS n",
+    "move": "SET XACT_ABORT ON;\nBEGIN TRANSACTION;\nGO\nDROP PROCEDURE [dbo].[zz_edit_two];\nGO\nCREATE PROCEDURE [sales].[zz_edit_two]\n  @a nvarchar(20)\nAS\nBEGIN\n  SET NOCOUNT ON;\nEND\nSELECT LEN(@a) + 1 AS n\nGO\nCOMMIT TRANSACTION;"
+  },
+  {
+    "name": "zz_edit_plain",
+    "create": "CREATE PROC dbo.zz_edit_plain AS SET NOCOUNT ON; SELECT 1 AS n",
+    "body": "SET NOCOUNT ON; SELECT 1 AS n",
+    "editedBody": "SET NOCOUNT ON; SELECT 2 AS n",
+    "call": "EXEC {schema}.zz_edit_plain",
+    "before": 1,
+    "after": 2,
+    "routine": {
+      "kind": "procedure",
+      "parameters": [],
+      "securityDefiner": false
+    },
+    "edit": "CREATE OR ALTER PROCEDURE [dbo].[zz_edit_plain]\nAS\nBEGIN\nSET NOCOUNT ON; SELECT 2 AS n\nEND",
+    "move": "SET XACT_ABORT ON;\nBEGIN TRANSACTION;\nGO\nDROP PROCEDURE [dbo].[zz_edit_plain];\nGO\nCREATE PROCEDURE [sales].[zz_edit_plain]\nAS\nBEGIN\nSET NOCOUNT ON; SELECT 2 AS n\nEND\nGO\nCOMMIT TRANSACTION;"
+  },
+  {
+    "name": "zz_edit_scalar",
+    "create": "CREATE FUNCTION dbo.zz_edit_scalar(@n decimal(10, 2)) RETURNS int AS\n/* doubles */\nBEGIN\n  RETURN @n * 2;\nEND",
+    "body": "/* doubles */\nBEGIN\n  RETURN @n * 2;\nEND",
+    "editedBody": "/* doubles */\nBEGIN\n  RETURN @n * 3;\nEND",
+    "call": "SELECT {schema}.zz_edit_scalar(2) AS n",
+    "before": 4,
+    "after": 6,
+    "routine": {
+      "kind": "function",
+      "parameters": [
+        {
+          "name": "@n",
+          "dataType": "decimal(10,2)",
+          "mode": "in"
+        }
+      ],
+      "returnType": "int",
+      "securityDefiner": false
+    },
+    "edit": "CREATE OR ALTER FUNCTION [dbo].[zz_edit_scalar](@n decimal(10,2))\nRETURNS int\nAS\n/* doubles */\nBEGIN\n  RETURN @n * 3;\nEND",
+    "move": "SET XACT_ABORT ON;\nBEGIN TRANSACTION;\nGO\nDROP FUNCTION [dbo].[zz_edit_scalar];\nGO\nCREATE FUNCTION [sales].[zz_edit_scalar](@n decimal(10,2))\nRETURNS int\nAS\n/* doubles */\nBEGIN\n  RETURN @n * 3;\nEND\nGO\nCOMMIT TRANSACTION;"
+  }
+]

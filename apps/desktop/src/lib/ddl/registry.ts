@@ -131,7 +131,7 @@ const SQLSERVER: ObjectDdl = {
   viewDraftFrom: sqlServerViews.viewDraftFrom,
   validateView: sqlServerViews.validateView,
   createView: sqlServerViews.createView,
-  copyView: (view, t) => sqlServerViews.createView(sqlServerViews.viewDraftFrom(view), t),
+  copyView: sqlServerViews.copyView,
   planViewChange: sqlServerViews.planViewChange,
   dropView: sqlServerViews.dropView,
 };

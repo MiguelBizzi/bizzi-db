@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import type { RoutineDefinition } from '../../../types';
-import { createRoutine, planRoutineChange, routineDraftFrom } from './routineDdl';
+import { createRoutine, dropRoutine, planRoutineChange, routineDraftFrom } from './routineDdl';
 import type { RoutineDraft } from '../types';
 
 function draft(overrides: Partial<RoutineDraft> = {}): RoutineDraft {
@@ -125,5 +125,51 @@ describe('sqlserver routine ddl', () => {
       'CREATE OR ALTER PROCEDURE [dbo].[touch]\nAS\nBEGIN\nSELECT 1\nEND',
     ]);
     expect(plan.warnings).toEqual([]);
+  });
+
+  test.each([
+    'BEGIN TRY\nSELECT 1\nEND TRY\nBEGIN CATCH\nTHROW\nEND CATCH',
+    'BEGIN\nSELECT 1\nEND\nSELECT 2',
+    '-- first\n/* then /* nested */ */ begin\nSELECT 1\nEND',
+  ])('writes a body that opens with a block as it is: %s', (body) => {
+    const plan = createRoutine(draft({ body, parameters: [], securityDefiner: false }));
+    expect(plan.ok && plan.statements).toEqual([`CREATE OR ALTER PROCEDURE [dbo].[touch]\nAS\n${body}`]);
+  });
+
+  test('wraps a body whose first word only starts with begin', () => {
+    const plan = createRoutine(draft({ body: 'beginning: SELECT 1', parameters: [], securityDefiner: false }));
+    expect(plan.ok && plan.statements[0]).toContain('AS\nBEGIN\nbeginning: SELECT 1\nEND');
+  });
+
+  describe('when the header has options the form cannot keep', () => {
+    const REASON = "This routine has options the form can't keep. Change it in a SQL query.";
+    const source = 'CREATE PROCEDURE dbo.touch_user WITH RECOMPILE AS SELECT 1';
+    const opaque = routineDraftFrom(touchUser, source);
+
+    test('refuses an edit and a move', () => {
+      for (const change of [
+        { body: 'SELECT 2' },
+        { body: 'SELECT 2', name: 'touch' },
+        { securityDefiner: true },
+        { parameters: [{ name: 'id', dataType: 'int', mode: 'in' as const, default: '' }] },
+        { schema: 'sales' },
+      ]) {
+        expect(planRoutineChange(touchUser, source, { ...opaque, ...change })).toEqual({
+          ok: false,
+          reason: REASON,
+        });
+      }
+    });
+
+    test('still renames, drops and stages nothing when untouched', () => {
+      const renamed = planRoutineChange(touchUser, source, { ...opaque, name: 'touch' });
+      expect(renamed.ok && renamed.statements).toEqual([
+        "EXEC sp_rename N'[dbo].[touch_user]', N'touch', N'OBJECT';",
+      ]);
+      const dropped = dropRoutine(touchUser);
+      expect(dropped.ok && dropped.statements).toEqual(['DROP PROCEDURE [dbo].[touch_user];']);
+      const untouched = planRoutineChange(touchUser, source, opaque);
+      expect(untouched.ok && untouched.mode).toBe('none');
+    });
   });
 });

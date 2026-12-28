@@ -361,6 +361,7 @@ export const schema = {
       inputOnly: 'Function parameters are input only. Use a procedure for OUTPUT.',
       tsqlOnly: 'SQL Server routines in this app are T-SQL.',
       moveDropsGrants: 'Permissions granted on this routine are removed when it moves to another schema.',
+      optionsNotKept: "This routine has options the form can't keep. Change it in a SQL query.",
     },
     view: {
       recreateMaterialized:
@@ -382,6 +383,7 @@ export const schema = {
       replaceCommits: 'CREATE OR REPLACE VIEW commits immediately.',
       indexedViews: 'Indexed views are not edited here.',
       moveDropsGrants: 'Permissions granted on this view are removed when it moves to another schema.',
+      optionsNotKept: "This view has options the form can't keep. Change it in a SQL query.",
     },
   },
 } as const;

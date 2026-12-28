@@ -371,6 +371,7 @@ export const schema = {
       inputOnly: 'Los parámetros de función son solo de entrada. Usa un procedimiento para OUTPUT.',
       tsqlOnly: 'Las rutinas de SQL Server en esta app son en T-SQL.',
       moveDropsGrants: 'Los permisos concedidos sobre esta rutina se eliminan al moverla a otro esquema.',
+      optionsNotKept: 'Esta rutina tiene opciones que el formulario no puede conservar. Cámbiala en una consulta SQL.',
     },
     view: {
       recreateMaterialized:
@@ -393,6 +394,7 @@ export const schema = {
       replaceCommits: 'CREATE OR REPLACE VIEW se confirma de inmediato.',
       indexedViews: 'Las vistas indexadas no se editan aquí.',
       moveDropsGrants: 'Los permisos concedidos sobre esta vista se eliminan al moverla a otro esquema.',
+      optionsNotKept: 'Esta vista tiene opciones que el formulario no puede conservar. Cámbiala en una consulta SQL.',
     },
   },
 } satisfies Translation<typeof en>;
