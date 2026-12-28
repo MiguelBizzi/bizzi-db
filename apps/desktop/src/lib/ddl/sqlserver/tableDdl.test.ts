@@ -177,6 +177,24 @@ describe('sqlserver table ddl', () => {
     expect(buildAlterColumnSql(unique, column({ isUnique: true }), draft({ unique: false }), types)).toBe(expected);
   });
 
+  test.each([
+    ['a constraint', { constraint: { name: 'uq_email', kind: 'unique' } }, 'ALTER TABLE [dbo].[users] DROP CONSTRAINT [uq_email];'],
+    ['a plain index', {}, 'DROP INDEX [uq_email] ON [dbo].[users];'],
+  ])('uniqueness held by %s is dropped before the type changes', (_, extra, drop) => {
+    const unique = {
+      ...table,
+      indexes: [{ name: 'uq_email', columns: ['email'], isUnique: true, type: 'nonclustered', ...extra }],
+    } as TableSchema;
+    const current = column({ isUnique: true, defaultValue: "(N'new')", defaultConstraint: 'df_users_email' });
+    const next = draft({ length: 20, unique: false, defaultValue: "(N'new')" });
+    expect(buildAlterColumnSql(unique, current, next, types).split('\n')).toEqual([
+      'ALTER TABLE [dbo].[users] DROP CONSTRAINT [df_users_email];',
+      drop,
+      'ALTER TABLE [dbo].[users] ALTER COLUMN [email] nvarchar(20) NULL;',
+      "ALTER TABLE [dbo].[users] ADD CONSTRAINT [df_users_email] DEFAULT ((N'new')) FOR [email];",
+    ]);
+  });
+
   const constrained = {
     unique: true,
     checkExpression: 'org_id > 0',

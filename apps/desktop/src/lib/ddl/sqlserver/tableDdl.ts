@@ -115,18 +115,8 @@ export function buildAlterColumnSql(
   if (current.defaultConstraint && dropsDefault) {
     statements.push(`ALTER TABLE ${qualified} DROP CONSTRAINT ${quoteIdent(current.defaultConstraint)};`);
   }
-  if (typeChanged || nullChanged) {
-    const nullSql = draft.nullable ? 'NULL' : 'NOT NULL';
-    statements.push(`ALTER TABLE ${qualified} ALTER COLUMN ${working} ${nextType} ${nullSql};`);
-  }
-  if ((defaultChanged || dropsDefault) && draft.defaultValue.trim()) {
-    const name = current.defaultConstraint || `df_${table.name}_${nextName}`;
-    const expr = defaultExpr(draft.defaultValue);
-    statements.push(
-      `ALTER TABLE ${qualified} ADD CONSTRAINT ${quoteIdent(name)} DEFAULT ${expr} FOR ${working};`,
-    );
-  }
   const currentlyUnique = current.isUnique === true;
+  // ALTER COLUMN is refused while a unique constraint or index still covers the column.
   if (currentlyUnique && !draft.unique) {
     const indexName = uniqueIndexName(table, current.name);
     if (indexName && !current.isPrimary) {
@@ -137,6 +127,17 @@ export function buildAlterColumnSql(
           : `DROP INDEX ${quoteIdent(indexName)} ON ${qualified};`,
       );
     }
+  }
+  if (typeChanged || nullChanged) {
+    const nullSql = draft.nullable ? 'NULL' : 'NOT NULL';
+    statements.push(`ALTER TABLE ${qualified} ALTER COLUMN ${working} ${nextType} ${nullSql};`);
+  }
+  if ((defaultChanged || dropsDefault) && draft.defaultValue.trim()) {
+    const name = current.defaultConstraint || `df_${table.name}_${nextName}`;
+    const expr = defaultExpr(draft.defaultValue);
+    statements.push(
+      `ALTER TABLE ${qualified} ADD CONSTRAINT ${quoteIdent(name)} DEFAULT ${expr} FOR ${working};`,
+    );
   }
   if (!currentlyUnique && draft.unique) {
     statements.push(
