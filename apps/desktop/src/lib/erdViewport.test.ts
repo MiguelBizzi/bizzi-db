@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import {
   clampZoom,
   ERD_DEFAULT_ZOOM,
+  ERD_FIT_PADDING,
   ERD_MAX_ZOOM,
   ERD_MIN_ZOOM,
   centerOnWorld,
@@ -13,6 +14,7 @@ import {
   wheelZoomFactor,
   zoomAtPoint,
 } from './erdViewport';
+import { layoutBounds, layoutErd } from './erdLayout';
 
 describe('clampZoom', () => {
   test('clamps to the min/max zoom', () => {
@@ -67,14 +69,42 @@ describe('panViewport', () => {
 });
 
 describe('fitBounds', () => {
-  test('fits the graph inside the container with padding', () => {
-    const viewport = fitBounds(
-      { minX: 0, minY: 0, width: 400, height: 200 },
-      { width: 800, height: 400 }
+  test.each([
+    ['as laid out', {}],
+    ['with a table dragged past the top left', { 'public.t0': { x: -900, y: -600 } }],
+    ['with every table dragged away from the origin', Object.fromEntries(
+      Array.from({ length: 6 }, (_, i) => [`public.t${i}`, { x: 2000 + i * 400, y: 1500 + i * 300 }]),
+    )],
+  ])('fits the graph inside the container with padding, %s', (_, positions) => {
+    const nodes = layoutErd(
+      Array.from({ length: 6 }, (_, i) => ({
+        id: `public.t${i}`,
+        schema: 'public',
+        name: `t${i}`,
+        rowCount: 0,
+        sizeMb: 0,
+        tags: [],
+        columns: [{ name: 'id', type: 'int', isPrimary: true }],
+        indexes: [],
+        createdAt: '',
+        updatedAt: '',
+      })),
+      positions,
     );
-    expect(viewport.zoom).toBeGreaterThan(0);
-    expect(viewport.zoom).toBeLessThanOrEqual(ERD_MAX_ZOOM);
-    expect(viewport.zoom).toBeGreaterThanOrEqual(ERD_MIN_ZOOM);
+    const bounds = layoutBounds(nodes);
+    for (const container of [{ width: 800, height: 400 }, { width: 400, height: 900 }]) {
+      const viewport = fitBounds(bounds, container);
+      expect(viewport.zoom).toBeGreaterThan(ERD_MIN_ZOOM);
+      for (const node of nodes) {
+        // The canvas draws a node at its offset from the corner of the bounds.
+        const left = viewport.x + (node.x - bounds.minX) * viewport.zoom;
+        const top = viewport.y + (node.y - bounds.minY) * viewport.zoom;
+        expect(left).toBeGreaterThanOrEqual(ERD_FIT_PADDING);
+        expect(top).toBeGreaterThanOrEqual(ERD_FIT_PADDING);
+        expect(left + node.width * viewport.zoom).toBeLessThanOrEqual(container.width - ERD_FIT_PADDING);
+        expect(top + node.height * viewport.zoom).toBeLessThanOrEqual(container.height - ERD_FIT_PADDING);
+      }
+    }
   });
 
   test('does not exceed max zoom for a tiny graph', () => {
