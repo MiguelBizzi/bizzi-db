@@ -137,7 +137,21 @@ describe("code sizes", () => {
     column("meta", { type: "jsonb" }),
     column("x", { type: "unknown" }),
   ];
+  const row = {
+    id: 1,
+    customer_reference_id: "123456789012345678901",
+    created_at: "2026-01-01 00:00:00.000000+00",
+    ok: true,
+    meta: { a: 1 },
+    x: "long enough",
+  };
   const charWidth = (size: number) => 0.6 * size;
+
+  test("sizes every column type from its header, cell text, icons and cap", () => {
+    expect(estimateColumnWidths(columns, [row], { charWidth: 7.2, typeCharWidth, pending: [] })).toEqual([
+      140, 277, 236, 120, 240, 107,
+    ]);
+  });
 
   test.each([10, 12, 16, 20])("the header holds its name, type label and icons at %d", (size) => {
     const metrics = gridMetrics(size);

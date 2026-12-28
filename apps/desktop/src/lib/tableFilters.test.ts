@@ -7,6 +7,7 @@ import {
   applyTableView,
   createDefaultFilter,
   filtersKey,
+  filterRuleFieldsClass,
   isFilterIncomplete,
 } from './tableFilters';
 
@@ -86,6 +87,13 @@ describe('filtersKey', () => {
       filtersKey([]),
     ]);
     expect(keys.size).toBe(5);
+  });
+});
+
+describe('filterRuleFieldsClass', () => {
+  test('dims a disabled rule and not an active one', () => {
+    expect(filterRuleFieldsClass(false)).toContain('opacity');
+    expect(filterRuleFieldsClass(true)).not.toContain('opacity');
   });
 });
 
