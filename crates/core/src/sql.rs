@@ -529,6 +529,11 @@ mod tests {
         assert_eq!(classify_sql("UPDATE t SET a = 1"), QueryKind::Update);
         assert_eq!(classify_sql("DELETE FROM t"), QueryKind::Delete);
         assert_eq!(classify_sql("CREATE TABLE t (id int)"), QueryKind::Ddl);
+        assert_eq!(
+            classify_sql("ALTER TABLE t ADD COLUMN x int"),
+            QueryKind::Ddl
+        );
+        assert_eq!(classify_sql("COMMENT ON TABLE t IS 'x'"), QueryKind::Ddl);
         assert_eq!(classify_sql("EXPLAIN SELECT 1"), QueryKind::Explain);
     }
 

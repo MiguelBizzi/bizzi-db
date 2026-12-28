@@ -290,20 +290,20 @@ mod tests {
 
     #[test]
     fn every_dialect_variant_round_trips_through_its_label() {
+        // Saved connections store these labels, so a renamed one can no longer be read.
         let variants = [
-            DatabaseDialect::PostgreSQL,
-            DatabaseDialect::MySQL,
-            DatabaseDialect::SQLServer,
-            DatabaseDialect::SQLite,
-            DatabaseDialect::ClickHouse,
-            DatabaseDialect::DuckDB,
-            DatabaseDialect::MongoDB,
-            DatabaseDialect::Supabase,
+            (DatabaseDialect::PostgreSQL, "PostgreSQL"),
+            (DatabaseDialect::MySQL, "MySQL"),
+            (DatabaseDialect::SQLServer, "SQL Server"),
+            (DatabaseDialect::SQLite, "SQLite"),
+            (DatabaseDialect::ClickHouse, "ClickHouse"),
+            (DatabaseDialect::DuckDB, "DuckDB"),
+            (DatabaseDialect::MongoDB, "MongoDB"),
+            (DatabaseDialect::Supabase, "Supabase"),
         ];
         assert_eq!(engine_specs().len(), variants.len());
-        for dialect in variants {
-            let label = dialect_label(dialect);
-            assert_ne!(label, "Unknown");
+        for (dialect, label) in variants {
+            assert_eq!(dialect_label(dialect), label);
             assert_eq!(dialect_from_label(label).unwrap(), dialect);
         }
         assert_eq!(

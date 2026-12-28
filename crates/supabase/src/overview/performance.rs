@@ -356,7 +356,7 @@ mod tests {
         let sql = sql(&seed_shape().await);
         let sooner = sql.replace("interval '30 seconds'", "interval '1 second'");
         assert_ne!(sooner, sql);
-        let marker = format!("bizzi long query {}", std::process::id());
+        let marker = format!("bizzi long query {}.", std::process::id());
         let query = format!("SELECT pg_sleep(15), '{marker}'");
         let ours = |data: &Value| -> Vec<Value> {
             items(data, "longQuery")
@@ -579,7 +579,7 @@ mod tests {
     #[ignore = "requires the Supabase seed (docker compose up -d --wait supabase)"]
     async fn a_query_the_server_cut_short_is_marked() {
         let sql = sql(&seed_shape().await).replace("interval '30 seconds'", "interval '1 second'");
-        let marker = format!("bizzi cut {}", std::process::id());
+        let marker = format!("bizzi cut {}.", std::process::id());
         let long = format!("SELECT pg_sleep(15), '{marker} {}'", "x".repeat(2000));
         let data = while_running(&long, &marker, after("SELECT 1", &sql)).await;
         let found = items(&data, "longQuery")
