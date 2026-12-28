@@ -18,7 +18,7 @@ function sourceFiles(path: string): string[] {
 
 function offendersIn(path: string): string[] {
   return sourceFiles(path)
-    .map((file) => relative(SRC, file))
+    .map((file) => relative(SRC, file).replaceAll('\\', '/'))
     .filter((file) => SOURCE_FILE.test(file) && !NOT_CHECKED.test(file))
     .flatMap((file) =>
       findHardcodedCopy(readFileSync(join(SRC, file), 'utf8')).map(
@@ -38,7 +38,7 @@ describe('migrated paths hold no hard-coded copy', () => {
 describe('the whole source tree', () => {
   test('holds no hard-coded copy in any component file', () => {
     const offenders = sourceFiles(SRC)
-      .map((file) => relative(SRC, file))
+      .map((file) => relative(SRC, file).replaceAll('\\', '/'))
       .filter((file) => /\.tsx$/.test(file) && !NOT_CHECKED.test(file))
       .flatMap((file) =>
         findHardcodedCopy(readFileSync(join(SRC, file), 'utf8')).map(

@@ -16,7 +16,7 @@ function sourceFiles(path: string): string[] {
 
 test('the source tree holds no hard-coded copy', () => {
   const offenders = sourceFiles(SRC)
-    .map((file) => relative(SRC, file))
+    .map((file) => relative(SRC, file).replaceAll('\\', '/'))
     .filter((file) => SOURCE_FILE.test(file) && !NOT_CHECKED.test(file))
     .flatMap((file) =>
       findHardcodedCopy(readFileSync(join(SRC, file), 'utf8')).map(({ line, text }) => `${file}:${line} ${text}`)
