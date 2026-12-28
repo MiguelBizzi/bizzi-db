@@ -240,6 +240,34 @@ describe('buildAlterColumnSql', () => {
     );
   });
 
+  const organizationKey = {
+    targetSchema: 'shop',
+    targetTable: 'organizations',
+    targetColumn: 'id',
+  };
+
+  test('changing the delete rule replaces the foreign key', () => {
+    const current = column('org_id', {
+      type: 'integer',
+      foreignKey: { ...organizationKey, name: 'users_org_fk', onDelete: 'NO ACTION' },
+    });
+    const next = draftFromColumn(current, types);
+    next.foreignKey!.onDelete = 'CASCADE';
+    expect(buildAlterColumnSql(users, current, next, types)).toBe(
+      'ALTER TABLE "shop"."users" DROP CONSTRAINT "users_org_fk";\n' +
+        'ALTER TABLE "shop"."users" ADD CONSTRAINT "users_org_fk" FOREIGN KEY ("org_id") REFERENCES "shop"."organizations" ("id") ON DELETE CASCADE;'
+    );
+  });
+
+  test('a column gaining its first foreign key only adds it', () => {
+    const current = column('org_id', { type: 'integer' });
+    const next = draftFromColumn(current, types);
+    next.foreignKey = { ...organizationKey, onDelete: 'CASCADE' };
+    expect(buildAlterColumnSql(users, current, next, types)).toBe(
+      'ALTER TABLE "shop"."users" ADD CONSTRAINT "users_org_id_fkey" FOREIGN KEY ("org_id") REFERENCES "shop"."organizations" ("id") ON DELETE CASCADE;'
+    );
+  });
+
   test('returns empty when nothing changed', () => {
     const current = column('email', { type: 'text', isNullable: true });
     const sql = buildAlterColumnSql(users, current, draftFromColumn(current, types), types);

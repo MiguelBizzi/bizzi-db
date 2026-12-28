@@ -147,8 +147,15 @@ export function buildAlterColumnSql(
   }
 
   if (draft.foreignKey && !fkEqual(current.foreignKey, draft.foreignKey)) {
+    const existing = current.foreignKey?.name?.trim();
+    if (existing) {
+      statements.push(`ALTER TABLE ${qualified} DROP CONSTRAINT ${quoteIdent(existing)};`);
+    }
+    const constraint = existing
+      ? quoteIdent(existing)
+      : constraintIdent(table.name, working, 'fkey');
     statements.push(
-      `ALTER TABLE ${qualified} ADD CONSTRAINT ${constraintIdent(table.name, working, 'fkey')} FOREIGN KEY (${quoteIdent(working)})${referencesClause(draft.foreignKey)};`
+      `ALTER TABLE ${qualified} ADD CONSTRAINT ${constraint} FOREIGN KEY (${quoteIdent(working)})${referencesClause(draft.foreignKey)};`
     );
   }
 
