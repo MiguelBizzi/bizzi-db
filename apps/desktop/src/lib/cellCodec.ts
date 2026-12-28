@@ -20,6 +20,18 @@ export interface CellSetAction {
   value: unknown;
 }
 
+/**
+ * A number of any precision: `sign * 0.digits * 10^exponent`. `digits` has no
+ * leading or trailing zeros, so equal numbers have equal fields.
+ */
+export interface ExactDecimal {
+  sign: -1 | 0 | 1;
+  digits: string;
+  exponent: number;
+}
+
+export type SortKey = string | number | ExactDecimal;
+
 /** How one engine's grid cells are shown, edited and compared. */
 export interface CellCodec {
   display(value: unknown, column: ColumnDefinition): CellDisplay;
@@ -31,7 +43,8 @@ export interface CellCodec {
   /** JSON cells show their `display` text, so column widths measure it instead of a fixed preview. */
   previewsJsonInline?: boolean;
   searchText(value: unknown): string;
-  sortKey(value: unknown, column?: ColumnDefinition): string | number | null;
+  /** Ordered by `compareSortKeys`. */
+  sortKey(value: unknown, column?: ColumnDefinition): SortKey | null;
   filterText(value: unknown): string;
   clipboardText(value: unknown): string;
   /** Text of a staged, not yet applied, inserted row's cell (never null or undefined). */
@@ -99,11 +112,56 @@ export function canOpenJson(value: unknown, column: ColumnDefinition, codec: Pic
   return (/^\{\s*["}]/.test(text) && text.endsWith('}')) || (text.startsWith('[') && text.endsWith(']'));
 }
 
+function parseDecimal(text: string): ExactDecimal | null {
+  const match = /^([+-]?)(?=\.?\d)(\d*)\.?(\d*)(?:e([+-]?\d+))?$/i.exec(text.trim());
+  if (!match) return null;
+  const [, sign, integer, fraction, exponent] = match;
+  const all = integer + fraction;
+  const start = all.search(/[1-9]/);
+  if (start === -1) return { sign: 0, digits: '', exponent: 0 };
+  let end = all.length;
+  while (all[end - 1] === '0') end--;
+  return {
+    sign: sign === '-' ? -1 : 1,
+    digits: all.slice(start, end),
+    exponent: integer.length - start + Number(exponent ?? 0),
+  };
+}
+
+function compareDecimals(a: ExactDecimal, b: ExactDecimal): number {
+  if (a.sign !== b.sign) return a.sign - b.sign;
+  if (a.exponent !== b.exponent) return a.exponent < b.exponent ? -a.sign : a.sign;
+  // Both start at the same decimal place, so character order is numeric order.
+  if (a.digits !== b.digits) return a.digits < b.digits ? -a.sign : a.sign;
+  return 0;
+}
+
 /** Exact numbers arrive as text, where `10` sorts before `9`. PostgreSQL puts NaN above every number. */
-function numericSortKey(text: string): string | number {
+function numericSortKey(text: string): SortKey {
   if (text === 'NaN') return Infinity;
+  const decimal = parseDecimal(text);
+  if (decimal) return decimal;
   const number = text.trim() === '' ? NaN : Number(text);
   return Number.isNaN(number) ? text : number;
+}
+
+/**
+ * Negative when `a` sorts before `b`. One column can hold both forms of number:
+ * drivers send integers up to 2^53 - 1 as numbers and larger ones as text.
+ */
+export function compareSortKeys(a: SortKey, b: SortKey): number {
+  if (typeof a === 'object') return typeof b === 'object' ? compareDecimals(a, b) : compareDecimalTo(a, b);
+  if (typeof b === 'object') return -compareDecimalTo(b, a);
+  if (a < b) return -1;
+  return a > b ? 1 : 0;
+}
+
+/** Text is read as `<` reads it beside a number: empty is zero, and what is no number ties. */
+function compareDecimalTo(decimal: ExactDecimal, other: string | number): number {
+  const number = Number(other);
+  if (Number.isNaN(number)) return 0;
+  const exact = parseDecimal(String(number));
+  return exact ? compareDecimals(decimal, exact) : -Math.sign(number);
 }
 
 /**
