@@ -6,6 +6,8 @@ describe('sqlserver module header', () => {
     'CREATE VIEW v AS SELECT 1',
     '\r\n  create or alter procedure p AS SELECT 1',
     'ALTER PROC p AS SELECT 1',
+    ';CREATE PROC p AS SELECT 1',
+    ' ; -- a\n;; CREATE VIEW v AS SELECT 1',
     '-- CREATE TABLE\n/* a /* b */ c */ CREATE /* d */ FUNCTION f() RETURNS int',
   ])('finds the header in %s', (sql) => {
     expect(startsWithModuleHeader(sql)).toBe(true);

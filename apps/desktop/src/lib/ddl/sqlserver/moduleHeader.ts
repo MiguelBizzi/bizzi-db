@@ -30,7 +30,9 @@ export function skipGap(sql: string, from: number): number {
 
 function leadingWords(sql: string, count: number): string[] {
   const words: string[] = [];
-  let at = 0;
+  let at = skipGap(sql, 0);
+  // The server stores a semicolon in front of the statement as part of its text.
+  while (sql[at] === ';') at = skipGap(sql, at + 1);
   while (words.length < count) {
     const start = skipGap(sql, at);
     at = start;

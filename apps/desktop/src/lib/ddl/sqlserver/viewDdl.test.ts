@@ -146,6 +146,15 @@ describe('sqlserver view ddl', () => {
       expect(copyView(bound)).toEqual({ ok: false, reason: REASON });
     });
 
+    test('refuses a header the server stored after a semicolon', () => {
+      const stored = { ...view, viewSql: ';CREATE VIEW dbo.v AS SELECT id FROM orders' };
+      const draft = viewDraftFrom(stored);
+      for (const change of [{ definition: 'SELECT 1 AS id' }, { schema: 'sales' }]) {
+        expect(planViewChange(stored, { ...draft, ...change })).toEqual({ ok: false, reason: REASON });
+      }
+      expect(copyView(stored)).toEqual({ ok: false, reason: REASON });
+    });
+
     test('refuses to replace a view whose definition the server hides', () => {
       const hidden = { ...view, viewSql: undefined };
       const draft = { ...viewDraftFrom(hidden), definition: 'SELECT 1 AS id' };

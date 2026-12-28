@@ -161,6 +161,14 @@ describe('sqlserver routine ddl', () => {
       }
     });
 
+    test('refuses a header the server stored after a semicolon', () => {
+      const stored = ';CREATE PROC dbo.touch_user AS SELECT 1';
+      for (const change of [{ body: 'SELECT 2' }, { schema: 'sales' }]) {
+        const plan = planRoutineChange(touchUser, stored, { ...routineDraftFrom(touchUser, stored), ...change });
+        expect(plan).toEqual({ ok: false, reason: REASON });
+      }
+    });
+
     test('still renames, drops and stages nothing when untouched', () => {
       const renamed = planRoutineChange(touchUser, source, { ...opaque, name: 'touch' });
       expect(renamed.ok && renamed.statements).toEqual([
