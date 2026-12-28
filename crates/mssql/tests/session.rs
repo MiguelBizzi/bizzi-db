@@ -603,3 +603,38 @@ async fn quoted_literals_keep_every_backslash_and_line_break() {
         }
     }
 }
+
+#[tokio::test]
+#[ignore = "requires local SQL Server (bun run db:up)"]
+async fn a_type_change_keeps_the_default_and_a_unique_constraint_can_go() {
+    let _guard = schema_lock().await;
+    let session = connect(None).await;
+    for sql in [
+        "DROP TABLE IF EXISTS dbo.alter_probe",
+        "CREATE TABLE dbo.alter_probe (status nvarchar(50) NOT NULL CONSTRAINT df_probe DEFAULT (N'new'), code int CONSTRAINT uq_probe UNIQUE)",
+        "ALTER TABLE [dbo].[alter_probe] DROP CONSTRAINT [df_probe]",
+        "ALTER TABLE [dbo].[alter_probe] ALTER COLUMN [status] nvarchar(80) NOT NULL",
+        "ALTER TABLE [dbo].[alter_probe] ADD CONSTRAINT [df_probe] DEFAULT ((N'new')) FOR [status]",
+        "ALTER TABLE [dbo].[alter_probe] DROP CONSTRAINT [uq_probe]",
+        "INSERT INTO dbo.alter_probe (code) VALUES (1)",
+        "INSERT INTO dbo.alter_probe (code) VALUES (1)",
+    ] {
+        let results = session.execute(sql, None).await.expect("execute");
+        assert!(
+            results.iter().all(|result| result.error.is_none()),
+            "{sql}: {results:?}"
+        );
+    }
+    let found = session
+        .execute(
+            "SELECT code FROM dbo.alter_probe WHERE status = N'new'",
+            None,
+        )
+        .await
+        .expect("select");
+    assert_eq!(row_count(&found[0]), 2);
+    session
+        .execute("DROP TABLE dbo.alter_probe", None)
+        .await
+        .expect("drop");
+}

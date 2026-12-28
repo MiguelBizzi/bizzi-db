@@ -42,6 +42,10 @@ function columnSql(draft: ColumnDraft, types: ColumnTypeDef[]): string {
   const fallback = defaultExpr(draft.defaultValue);
   const parts = [`${quoteIdent(draft.name.trim())} ${typeSql} ${nullSql}`];
   if (fallback) parts.push(`DEFAULT ${fallback}`);
+  if (draft.unique) parts.push('UNIQUE');
+  const check = draft.checkExpression.trim();
+  if (check) parts.push(`CHECK (${check})`);
+  if (draft.foreignKey) parts.push(referencesClause(draft.foreignKey).trimStart());
   return parts.join(' ');
 }
 
@@ -107,14 +111,15 @@ export function buildAlterColumnSql(
   const qualified = qualify(table.schema, table.name);
   if (renamed) statements.push(renameColumn(table.schema, table.name, current.name, nextName));
   const working = quoteIdent(nextName);
-  if (current.defaultConstraint && (typeChanged || nullChanged || defaultChanged)) {
+  const dropsDefault = Boolean(current.defaultConstraint) && (typeChanged || nullChanged || defaultChanged);
+  if (current.defaultConstraint && dropsDefault) {
     statements.push(`ALTER TABLE ${qualified} DROP CONSTRAINT ${quoteIdent(current.defaultConstraint)};`);
   }
   if (typeChanged || nullChanged) {
     const nullSql = draft.nullable ? 'NULL' : 'NOT NULL';
     statements.push(`ALTER TABLE ${qualified} ALTER COLUMN ${working} ${nextType} ${nullSql};`);
   }
-  if (defaultChanged && draft.defaultValue.trim()) {
+  if ((defaultChanged || dropsDefault) && draft.defaultValue.trim()) {
     const name = current.defaultConstraint || `df_${table.name}_${nextName}`;
     const expr = defaultExpr(draft.defaultValue);
     statements.push(
@@ -125,12 +130,23 @@ export function buildAlterColumnSql(
   if (currentlyUnique && !draft.unique) {
     const indexName = uniqueIndexName(table, current.name);
     if (indexName && !current.isPrimary) {
-      statements.push(`DROP INDEX ${quoteIdent(indexName)} ON ${qualified};`);
+      const constraint = table.indexes.find((index) => index.name === indexName)?.constraint;
+      statements.push(
+        constraint
+          ? `ALTER TABLE ${qualified} DROP CONSTRAINT ${quoteIdent(constraint.name)};`
+          : `DROP INDEX ${quoteIdent(indexName)} ON ${qualified};`,
+      );
     }
   }
   if (!currentlyUnique && draft.unique) {
     statements.push(
       `ALTER TABLE ${qualified} ADD CONSTRAINT ${quoteIdent(`${table.name}_${nextName}_key`)} UNIQUE (${working});`,
+    );
+  }
+  const check = draft.checkExpression.trim();
+  if (check) {
+    statements.push(
+      `ALTER TABLE ${qualified} ADD CONSTRAINT ${quoteIdent(`${table.name}_${nextName}_check`)} CHECK (${check});`,
     );
   }
   if (draft.foreignKey && !fkEqual(current.foreignKey, draft.foreignKey)) {
