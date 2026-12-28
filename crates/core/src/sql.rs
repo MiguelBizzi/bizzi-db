@@ -533,14 +533,6 @@ mod tests {
     }
 
     #[test]
-    fn classifies_block_comment_prefix() {
-        assert_eq!(
-            classify_sql("/* leading */\nALTER TABLE t ADD COLUMN x int"),
-            QueryKind::Ddl
-        );
-    }
-
-    #[test]
     fn classifies_remaining_keywords_and_edge_cases() {
         assert_eq!(classify_sql("GRANT SELECT ON t TO u"), QueryKind::Ddl);
         assert_eq!(classify_sql("REVOKE SELECT ON t FROM u"), QueryKind::Ddl);

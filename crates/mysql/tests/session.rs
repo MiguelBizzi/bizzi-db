@@ -245,6 +245,13 @@ async fn introspection_keeps_constraint_names_generated_columns_and_view_options
 async fn fingerprint_changes_when_a_view_or_foreign_key_changes() {
     let _guard = schema_lock().await;
     let session = connect().await;
+    session
+        .execute(
+            "DROP VIEW IF EXISTS shop.fingerprint_probe; DROP TABLE IF EXISTS shop.fingerprint_child;",
+            None,
+        )
+        .await
+        .expect("clean up");
     let before = session.schema_fingerprint().await.expect("fingerprint");
     let created = session
         .execute(

@@ -869,11 +869,16 @@ mod tests {
 
     #[test]
     fn workspace_tab_type_snake_case() {
-        let json = r#"{"id":"t1","type":"sql_editor","title":"Query 1"}"#;
-        let tab: WorkspaceTab = serde_json::from_str(json).unwrap();
-        assert_eq!(tab.tab_type, TabType::SqlEditor);
-        let encoded = serde_json::to_value(&tab).unwrap();
-        assert_eq!(encoded["type"], "sql_editor");
+        for (name, tab_type) in [
+            ("sql_editor", TabType::SqlEditor),
+            ("platform_overview", TabType::PlatformOverview),
+        ] {
+            let json = format!(r#"{{"id":"t1","type":"{name}","title":"Tab"}}"#);
+            let tab: WorkspaceTab = serde_json::from_str(&json).unwrap();
+            assert_eq!(tab.tab_type, tab_type);
+            let encoded = serde_json::to_value(&tab).unwrap();
+            assert_eq!(encoded["type"], name);
+        }
     }
 
     #[test]
@@ -895,15 +900,6 @@ mod tests {
             details: BTreeMap::from([("phone".into(), "15550001".into())]),
         };
         assert_eq!(format!("{item:?}"), "PlatformItem { kind: \"user\", .. }");
-    }
-
-    #[test]
-    fn workspace_tab_type_platform_overview_round_trips() {
-        let json = r#"{"id":"t1","type":"platform_overview","title":"Project Overview"}"#;
-        let tab: WorkspaceTab = serde_json::from_str(json).unwrap();
-        assert_eq!(tab.tab_type, TabType::PlatformOverview);
-        let encoded = serde_json::to_value(&tab).unwrap();
-        assert_eq!(encoded["type"], "platform_overview");
     }
 
     #[test]

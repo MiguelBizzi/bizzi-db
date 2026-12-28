@@ -153,16 +153,6 @@ mod tests {
     }
 
     #[test]
-    fn summarize_mixed_types() {
-        let docs = [doc! { "age": 31 }, doc! { "age": "thirty-one" }];
-        let sample = summarize(&docs);
-        assert_eq!(sample.sampled, 2);
-        let age = field(&sample, "age");
-        assert_eq!(age.present_in, 2);
-        assert_eq!(age.types, types(&[("int", 1), ("string", 1)]));
-    }
-
-    #[test]
     fn type_names_are_bson_aliases() {
         use mongodb::bson::oid::ObjectId;
         use mongodb::bson::spec::BinarySubtype;

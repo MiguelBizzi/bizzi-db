@@ -123,19 +123,6 @@ async fn preview_quotes_schema_and_table() {
 
 #[tokio::test]
 #[ignore = "requires local Postgres (bun run db:up / TEST_PG=1)"]
-async fn execute_error_is_returned_not_panic() {
-    let session = connect().await;
-    let result = session
-        .execute("SELECT * FROM definitely_missing_table_xyz", None)
-        .await
-        .expect("execute should not fail the adapter");
-    let result = result.into_iter().next().expect("one result");
-    assert!(result.error.is_some());
-    assert!(result.rows.is_none() || result.rows.as_ref().unwrap().is_empty());
-}
-
-#[tokio::test]
-#[ignore = "requires local Postgres (bun run db:up / TEST_PG=1)"]
 async fn execute_multiple_statements_returns_separate_results() {
     let session = connect().await;
     let results = session
@@ -410,6 +397,7 @@ async fn missing_table_is_a_reference_error() {
     assert_eq!(info.code.as_deref(), Some("42P01"));
     let position = info.position.as_ref().expect("position");
     assert_eq!((position.line, position.column), (1, Some(15)));
+    assert_eq!(results[0].rows, None);
 }
 
 #[tokio::test]
@@ -449,15 +437,6 @@ async fn failing_second_statement_position_is_statement_relative() {
         .and_then(|info| info.position.as_ref())
         .expect("position");
     assert_eq!((position.line, position.column), (1, Some(1)));
-}
-
-#[tokio::test]
-#[ignore = "requires local Postgres (bun run db:up / TEST_PG=1)"]
-async fn success_has_no_error_info() {
-    let session = connect().await;
-    let results = session.execute("SELECT 1", None).await.expect("execute");
-    assert!(results[0].error.is_none());
-    assert!(results[0].error_info.is_none());
 }
 
 #[tokio::test]

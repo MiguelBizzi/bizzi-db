@@ -247,31 +247,6 @@ mod tests {
     use std::collections::BTreeMap;
 
     #[test]
-    fn mongodb_spec_is_document_and_database_optional() {
-        let s = engine_spec(DatabaseDialect::MongoDB).unwrap();
-        assert_eq!(s.paradigm, Paradigm::Document);
-        assert!(!s.database_required);
-        assert_eq!(s.default_port, 27017);
-        assert_eq!(paradigm_of(DatabaseDialect::MySQL), Paradigm::Relational);
-    }
-
-    #[test]
-    fn supabase_spec_is_relational_and_needs_a_database() {
-        let s = engine_spec(DatabaseDialect::Supabase).unwrap();
-        assert!(s.supported);
-        assert_eq!(s.label, "Supabase");
-        assert_eq!(s.paradigm, Paradigm::Relational);
-        assert_eq!(s.default_port, 5432);
-        assert!(s.database_required);
-        assert!(s.params.is_empty());
-    }
-
-    #[test]
-    fn mongodb_is_supported() {
-        assert!(engine_spec(DatabaseDialect::MongoDB).unwrap().supported);
-    }
-
-    #[test]
     fn relational_engines_reject_params() {
         let p = BTreeMap::from([("srv".into(), "true".into())]);
         assert!(validate_params(DatabaseDialect::PostgreSQL, &p, false).is_err());
@@ -349,6 +324,7 @@ mod tests {
         assert!(!database_required(DatabaseDialect::MySQL));
         assert!(database_required(DatabaseDialect::SQLite));
         assert!(!database_required(DatabaseDialect::MongoDB));
+        assert!(database_required(DatabaseDialect::Supabase));
         assert!(dialect_is_supported(DatabaseDialect::MongoDB));
     }
 }

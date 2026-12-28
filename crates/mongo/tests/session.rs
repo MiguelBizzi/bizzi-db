@@ -310,6 +310,17 @@ async fn find_with_filter_clauses() {
     let page = session.find(&req).await.unwrap();
     assert!(page.error.is_none(), "{:?}", page.error);
     assert!(!page.documents.is_empty());
+    for document in &page.documents {
+        let above = match entry(document, "age") {
+            DocValue::Int32 { v } => v.parse::<i32>().unwrap() > 30,
+            // MongoDB compares a string age with "30" as text.
+            DocValue::String { v } => v.as_str() > "30",
+            _ => false,
+        };
+        assert!(above, "{document:?}");
+    }
+    let everyone = session.find(&find_request(ns.clone(), "")).await.unwrap();
+    assert!(page.total.expect("total") < everyone.total.expect("total"));
 
     let mut req = find_request(ns.clone(), "");
     req.filters = vec![TableFilter {

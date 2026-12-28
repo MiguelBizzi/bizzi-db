@@ -205,6 +205,8 @@ async fn fingerprint_changes_with_rls_policy_and_publication() {
         ),
     ];
     for (change, undo) in changes {
+        // A run that was cut off leaves the change in place. Without one, some undos are refused.
+        let _ = session.execute(undo, None).await;
         let before = session.schema_fingerprint().await.expect("fingerprint");
         ddl(session, change).await;
         let after = session.schema_fingerprint().await;
@@ -1006,6 +1008,7 @@ async fn background_reads(session: &dyn Session) {
 const FIRST_NOTE: &str = "SELECT body FROM public.open_notes WHERE id = 1";
 const EDIT_FIRST_NOTE: &str =
     "UPDATE public.open_notes SET body = 'bizzi open transaction' WHERE id = 1";
+const RESTORE_FIRST_NOTE: &str = "UPDATE public.open_notes SET body = 'Mock note' WHERE id = 1";
 
 #[tokio::test]
 #[ignore = "requires the Supabase seed (docker compose up -d --wait supabase)"]
@@ -1013,6 +1016,7 @@ async fn background_reads_leave_an_open_transaction_to_the_user() {
     let _guard = CATALOG.lock().await;
     let outside = connect().await;
     let outside = outside.as_ref();
+    ddl(outside, RESTORE_FIRST_NOTE).await;
     let begin_and_edit = format!("BEGIN; {EDIT_FIRST_NOTE}");
     for pool_size in [1, 4] {
         for (opening, ending) in [
@@ -1031,11 +1035,7 @@ async fn background_reads_leave_an_open_transaction_to_the_user() {
             let mine = cell(session, FIRST_NOTE).await;
             ddl(session, ending).await;
             let after = cell(outside, FIRST_NOTE).await;
-            ddl(
-                outside,
-                "UPDATE public.open_notes SET body = 'Mock note' WHERE id = 1",
-            )
-            .await;
+            ddl(outside, RESTORE_FIRST_NOTE).await;
 
             let case = format!("pool of {pool_size}, {opening:?}, {ending}");
             assert_eq!(during, "Mock note", "{case}: committed too early");
@@ -1228,9 +1228,12 @@ async fn a_locked_user_table_is_left_out_of_the_performance_section() {
             "{lock}"
         );
         assert!(!items(performance).iter().any(|item| item.contains("todos")));
-        assert!(items(performance)
+        // Which tables they are depends on what earlier runs left for vacuum.
+        let largest = items(performance)
             .iter()
-            .any(|item| item.starts_with("largestTable public.users")));
+            .filter(|item| item.starts_with("largestTable "))
+            .count();
+        assert_eq!(largest, 5, "{lock}");
     }
     let sections = session
         .platform_overview(PlatformGroup::Details)
