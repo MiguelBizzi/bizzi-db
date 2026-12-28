@@ -626,6 +626,18 @@ async fn one_connection() -> Box<dyn Session> {
     with_pool(1).await
 }
 
+/// Waits for the server to end every backend that matches `condition`.
+async fn wait_until_gone(watcher: &dyn Session, condition: &str) {
+    let sql = format!("SELECT count(*) FROM pg_stat_activity WHERE {condition}");
+    for _ in 0..200 {
+        if cell(watcher, &sql).await == 0 {
+            return;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    panic!("still connected: {condition}");
+}
+
 const SLEEPING: &str = "state = 'active' AND query LIKE '%pg_sleep%'";
 
 #[tokio::test]
@@ -671,7 +683,7 @@ async fn the_overview_recovers_from_a_lost_connection() {
     session.schema_fingerprint().await.expect("fingerprint");
     let pid = catalog_pid(killer.as_ref(), user_pid).await;
     terminate(killer.as_ref(), pid, "state = 'idle'").await;
-    tokio::time::sleep(Duration::from_millis(200)).await;
+    wait_until_gone(killer.as_ref(), &format!("pid = {pid}")).await;
     let sections = session
         .platform_overview(PlatformGroup::Essentials)
         .await
@@ -1150,14 +1162,7 @@ async fn the_catalog_connection_opens_on_first_use_and_closes_with_the_session()
     assert_ne!(pid, user_pid);
 
     drop(session);
-    let left = format!("SELECT count(*) FROM pg_stat_activity WHERE pid IN ({pid}, {user_pid})");
-    for _ in 0..100 {
-        if cell(watcher, &left).await == 0 {
-            return;
-        }
-        tokio::time::sleep(Duration::from_millis(20)).await;
-    }
-    panic!("the session left a connection open");
+    wait_until_gone(watcher, &format!("pid IN ({pid}, {user_pid})")).await;
 }
 
 #[tokio::test]
@@ -1371,16 +1376,19 @@ async fn the_overview_says_why_a_lost_server_cannot_be_reached() {
         ..config()
     })
     .await;
+    let killer = connect().await;
+    let user_pid = backend_pid(session.as_ref()).await;
     let sections = session
         .platform_overview(PlatformGroup::Essentials)
         .await
         .unwrap()
         .sections;
     assert!(sections.iter().all(|section| section.error.is_none()));
+    let pid = catalog_pid(killer.as_ref(), user_pid).await;
 
     serving.abort();
     let _ = serving.await;
-    tokio::time::sleep(Duration::from_millis(200)).await;
+    wait_until_gone(killer.as_ref(), &format!("pid = {pid}")).await;
     let error = session
         .platform_overview(PlatformGroup::Essentials)
         .await

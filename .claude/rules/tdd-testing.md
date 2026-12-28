@@ -16,8 +16,8 @@ alwaysApply: true
 
 ## A test must be able to fail for a real reason
 
-- Do not assert on CSS or source text, class names, copy, or a constant's own value. Exceptions: guards that compare two real registries, and the shortcut and menu lists.
+- Do not assert on CSS or source text, class names, copy, or a constant's own value. Exceptions: guards that scan source, CSS or config for a required or banned pattern, the catalog and changelog copy checks, and the shortcut, menu and theme lists.
 - Do not test a function only tests call. Delete both.
 - Generated SQL is asserted as the whole statement, for every engine that builds it. Cover the unchanged, renamed and removed cases, not only the create.
-- No fixed sleeps and no elapsed-time limits. Wait for the condition, or count the work.
+- No fixed sleeps, and no elapsed-time limits unless a timeout is the behaviour under test. Wait for the condition, or count the work.
 - Live tests clean up at the start, so a failed run does not break the next one.

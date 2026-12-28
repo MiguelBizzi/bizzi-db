@@ -27,7 +27,7 @@ export const UPCOMING: UpcomingEntry | null = {
     },
     {
       "kind": "fixed",
-      "text": "MySQL now applies every staged schema change; SQL Server column edits keep their defaults."
+      "text": "MySQL no longer skips staged schema changes; SQL Server column edits keep their defaults."
     }
   ]
 };
