@@ -99,20 +99,21 @@ describe('sqlserver routine ddl', () => {
     expect(plan.ok).toBe(true);
     if (!plan.ok) return;
     expect(plan.statements).toEqual([
-      'DROP PROCEDURE [dbo].[touch_user];',
-      'CREATE PROCEDURE [sales].[touch_user]\nAS\nBEGIN\nSELECT 1\nEND',
+      'ALTER SCHEMA [sales] TRANSFER OBJECT::[dbo].[touch_user];',
+      'CREATE OR ALTER PROCEDURE [sales].[touch_user]\nAS\nBEGIN\nSELECT 1\nEND',
     ]);
     expect(plan.transactional).toBe(true);
     expect(plan.warnings).toEqual(['Permissions granted on this routine are removed when it moves to another schema.']);
   });
 
-  test('moves a function under a new name without altering an existing one', () => {
+  test('moves a function before renaming it', () => {
     const fn = { ...touchUser, name: 'twice', kind: 'function', returnType: 'int' } as RoutineDefinition;
     const draft = { ...routineDraftFrom(fn, 'RETURN 2'), schema: 'sales', name: 'double' };
     const plan = planRoutineChange(fn, 'RETURN 2', draft);
     expect(plan.ok && plan.statements).toEqual([
-      'DROP FUNCTION [dbo].[twice];',
-      'CREATE FUNCTION [sales].[double]()\nRETURNS int\nAS\nBEGIN\nRETURN 2\nEND',
+      'ALTER SCHEMA [sales] TRANSFER OBJECT::[dbo].[twice];',
+      'CREATE OR ALTER FUNCTION [sales].[twice]()\nRETURNS int\nAS\nBEGIN\nRETURN 2\nEND',
+      "EXEC sp_rename N'[sales].[twice]', N'double', N'OBJECT';",
     ]);
   });
 

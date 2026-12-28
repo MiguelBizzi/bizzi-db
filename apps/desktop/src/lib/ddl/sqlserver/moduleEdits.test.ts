@@ -92,17 +92,24 @@ const CASES: ModuleCase[] = [
   },
 ];
 
-function plan({ name, routine }: ModuleCase, body: string, change: { body?: string; schema?: string }): DdlResult {
+interface Change {
+  body?: string;
+  schema?: string;
+  name?: string;
+}
+
+function plan({ name, routine }: ModuleCase, body: string, change: Change, schema = 'dbo'): DdlResult {
   if (!routine) {
-    const view = { schema: 'dbo', name, viewSql: body } as TableSchema;
+    const view = { schema, name, viewSql: body } as TableSchema;
     const draft = viewDraftFrom(view);
     return planViewChange(view, {
       ...draft,
       schema: change.schema ?? draft.schema,
+      name: change.name ?? draft.name,
       definition: change.body ?? draft.definition,
     });
   }
-  const original = { schema: 'dbo', name, returnsSet: false, ...routine } as RoutineDefinition;
+  const original = { schema, name, returnsSet: false, ...routine } as RoutineDefinition;
   return planRoutineChange(original, body, { ...routineDraftFrom(original, body), ...change });
 }
 
@@ -117,13 +124,17 @@ describe('sqlserver module edits', () => {
     expect(result.ok && result.mode).toBe('none');
   });
 
-  // `a_plain_module_can_be_edited_and_moved` runs the same file live. Set UPDATE_MODULE_EDITS to rewrite it.
+  // The live test `a_plain_module_can_be_edited_and_moved` runs the same file live. Set UPDATE_MODULE_EDITS to rewrite it.
   test('are the scripts the live test runs', () => {
     const path = join(import.meta.dir, '../../../../../../crates/mssql/tests/fixtures/module_edits.json');
     const edits = CASES.map((item) => ({
       ...item,
       edit: script(plan(item, item.body, { body: item.editedBody })),
       move: script(plan(item, item.editedBody, { schema: 'sales' })),
+      brokenMove: script(plan(item, item.editedBody, { schema: 'sales', body: 'SELECT 1 +' })),
+      moveBackRenamed: script(
+        plan(item, item.editedBody, { schema: 'dbo', name: `${item.name}_new` }, 'sales')
+      ),
     }));
     if (process.env.UPDATE_MODULE_EDITS) writeFileSync(path, `${JSON.stringify(edits, null, 2)}\n`);
     expect(JSON.parse(readFileSync(path, 'utf8'))).toEqual(edits);

@@ -3,9 +3,9 @@ import { tEn, type T } from '../../../i18n';
 import type { RoutineDefinition, RoutineKind } from '../../../types';
 import { qualifyTable as qualifyQuoted } from '../../schemaChange';
 import type { DdlResult, RoutineDraft } from '../types';
-import { skipGap, startsWithModuleHeader } from './moduleHeader';
+import { renameSql, skipGap, startsWithModuleHeader, transferSql } from './moduleHeader';
 
-const { quoteIdent, quoteLiteral } = DIALECTS.SQLServer;
+const { quoteIdent } = DIALECTS.SQLServer;
 const qualify = (schema: string, name: string) => qualifyQuoted(schema, name, quoteIdent);
 const caps = DIALECTS.SQLServer.objects.routines;
 
@@ -81,16 +81,16 @@ function bodySql(body: string): string {
   return `BEGIN\n${trimmed}\nEND`;
 }
 
-function createStatement(draft: RoutineDraft, verb = 'CREATE OR ALTER'): string {
+function createStatement(draft: RoutineDraft): string {
   const qualified = qualify(draft.schema.trim(), draft.name.trim());
   const params = paramSql(draft);
   const executeAs = draft.securityDefiner ? '\nWITH EXECUTE AS OWNER' : '';
   if (draft.kind === 'procedure') {
     const list = params ? `\n  ${params}` : '';
-    return `${verb} PROCEDURE ${qualified}${list}${executeAs}\nAS\n${bodySql(draft.body)}`;
+    return `CREATE OR ALTER PROCEDURE ${qualified}${list}${executeAs}\nAS\n${bodySql(draft.body)}`;
   }
   const returns = draft.returns.kind === 'type' ? draft.returns.type.trim() : 'int';
-  return `${verb} FUNCTION ${qualified}(${params})\nRETURNS ${returns}${executeAs}\nAS\n${bodySql(draft.body)}`;
+  return `CREATE OR ALTER FUNCTION ${qualified}(${params})\nRETURNS ${returns}${executeAs}\nAS\n${bodySql(draft.body)}`;
 }
 
 function dropSql(routine: RoutineDefinition): string {
@@ -116,27 +116,29 @@ export function planRoutineChange(
   if (createStatement(draft) === current) {
     return { ok: true, mode: 'none', statements: [], transactional: true, warnings: [] };
   }
-  const old = `${quoteIdent(original.schema)}.${quoteIdent(original.name)}`;
-  const rename = `EXEC sp_rename ${quoteLiteral(old)}, ${quoteLiteral(draft.name.trim())}, N'OBJECT';`;
+  const schema = draft.schema.trim();
+  const name = draft.name.trim();
+  const rename = name === original.name ? [] : [renameSql(schema, original.name, name)];
   if (startsWithModuleHeader(body)) {
     if (createStatement({ ...draft, name: original.name }) !== current) {
       return { ok: false, reason: t('schema.ddl.routine.optionsNotKept') };
     }
-    return { ok: true, mode: 'alter', statements: [rename], transactional: true, warnings: [] };
+    return { ok: true, mode: 'alter', statements: rename, transactional: true, warnings: [] };
   }
-  if (draft.schema.trim() !== original.schema) {
-    // sp_rename stays in the current schema. CREATE, so an object already there is not overwritten.
+  if (schema !== original.schema) {
     return {
       ok: true,
       mode: 'recreate',
-      statements: [dropSql(original), createStatement(draft, 'CREATE')],
+      statements: [
+        transferSql(original.schema, original.name, schema),
+        createStatement({ ...draft, name: original.name }),
+        ...rename,
+      ],
       transactional: true,
       warnings: [t('schema.ddl.routine.moveDropsGrants')],
     };
   }
-  const statements = [createStatement(draft)];
-  if (draft.name.trim() !== original.name) statements.unshift(rename);
-  return { ok: true, mode: 'alter', statements, transactional: true, warnings: [] };
+  return { ok: true, mode: 'alter', statements: [...rename, createStatement(draft)], transactional: true, warnings: [] };
 }
 
 export function dropRoutine(routine: RoutineDefinition): DdlResult {

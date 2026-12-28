@@ -1,3 +1,17 @@
+import { DIALECTS } from '@db/database';
+
+const { quoteIdent, quoteLiteral } = DIALECTS.SQLServer;
+
+export function renameSql(schema: string, name: string, newName: string): string {
+  const old = `${quoteIdent(schema)}.${quoteIdent(name)}`;
+  return `EXEC sp_rename ${quoteLiteral(old)}, ${quoteLiteral(newName)}, N'OBJECT';`;
+}
+
+/** Unlike a drop and create, keeps the object's triggers and description. Its permissions are still lost. */
+export function transferSql(schema: string, name: string, newSchema: string): string {
+  return `ALTER SCHEMA ${quoteIdent(newSchema)} TRANSFER OBJECT::${quoteIdent(schema)}.${quoteIdent(name)};`;
+}
+
 /** The index of the first character past `from` that is not whitespace or a comment. T-SQL block comments nest. */
 export function skipGap(sql: string, from: number): number {
   let at = from;

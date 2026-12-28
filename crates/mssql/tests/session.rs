@@ -738,6 +738,30 @@ async fn module_text(
     (source.body, Some(described))
 }
 
+async fn assert_fails(session: &dyn Session, sql: &str) {
+    let results = session.execute(sql, None).await.expect("execute");
+    assert!(
+        results.iter().any(|result| result.error.is_some()),
+        "{sql}: {results:?}"
+    );
+}
+
+/// Every object with the name, in any schema, with what a drop would lose.
+async fn module_states(session: &dyn Session, name: &str) -> Vec<serde_json::Value> {
+    let sql = format!(
+        "SELECT o.object_id AS id, m.definition, CAST(ep.value AS nvarchar(100)) AS comment,
+            (SELECT STRING_AGG(t.name, N',') FROM sys.triggers t WHERE t.parent_id = o.object_id) AS triggers
+         FROM sys.objects o
+         JOIN sys.sql_modules m ON m.object_id = o.object_id
+         LEFT JOIN sys.extended_properties ep ON ep.class = 1 AND ep.major_id = o.object_id AND ep.minor_id = 0
+         WHERE o.name = N'{name}' ORDER BY SCHEMA_NAME(o.schema_id)"
+    );
+    let results = session.execute(&sql, None).await.expect("states");
+    assert!(results[0].error.is_none(), "{:?}", results[0].error);
+    let rows = serde_json::to_value(&results[0].rows).expect("serialize");
+    rows.as_array().expect("rows").clone()
+}
+
 #[tokio::test]
 #[ignore = "requires local SQL Server (bun run db:up)"]
 async fn a_plain_module_can_be_edited_and_moved() {
@@ -755,9 +779,11 @@ async fn a_plain_module_can_be_edited_and_moved() {
             Some(_) => "FUNCTION",
             None => "VIEW",
         };
-        let clean_up = format!("DROP {kind} IF EXISTS dbo.{name}, sales.{name}");
-        let value = |schema: &'static str| {
-            let call = field("call").replace("{schema}", schema);
+        let clean_up = format!("DROP {kind} IF EXISTS dbo.{name}, sales.{name}, dbo.{name}_new");
+        let value = |schema: &'static str, object: String| {
+            let call = field("call")
+                .replace("{schema}", schema)
+                .replace(&name, &object);
             async move {
                 let results = session.execute(&call, None).await.expect("call");
                 let last = results.last().expect("a result");
@@ -771,19 +797,61 @@ async fn a_plain_module_can_be_edited_and_moved() {
         let (body, routine) = module_text(session, "dbo", &name).await;
         assert_eq!(body, field("body"));
         assert_eq!(routine.as_ref(), case.get("routine"), "{name}");
-        assert_eq!(value("dbo").await, case["before"], "{name}");
+        assert_eq!(value("dbo", name.clone()).await, case["before"], "{name}");
 
         run_all(session, &field("edit")).await;
         let (text, routine) = module_text(session, "dbo", &name).await;
         assert!(!text.contains("CREATE"), "{text}");
         assert_eq!(routine.as_ref(), case.get("routine"), "{name}");
-        assert_eq!(value("dbo").await, case["after"], "{name}");
+        assert_eq!(value("dbo", name.clone()).await, case["after"], "{name}");
+
+        run_all(
+            session,
+            &format!("EXEC sys.sp_addextendedproperty N'MS_Description', N'note', N'SCHEMA', N'dbo', N'{kind}', N'{name}'"),
+        )
+        .await;
+        if kind == "VIEW" {
+            run_all(
+                session,
+                &format!("CREATE TRIGGER dbo.{name}_trg ON dbo.{name} INSTEAD OF INSERT AS SELECT 1 AS n"),
+            )
+            .await;
+        }
+        let before = module_states(session, &name).await;
+        assert_eq!(before.len(), 1, "{before:?}");
+        assert_eq!(before[0]["comment"], "note", "{before:?}");
+
+        assert_fails(session, &field("brokenMove")).await;
+        assert_eq!(module_states(session, &name).await, before);
+
+        run_all(session, &field("create").replace("dbo", "sales")).await;
+        let both = module_states(session, &name).await;
+        assert_eq!(both.len(), 2, "{both:?}");
+        assert_fails(session, &field("move")).await;
+        assert_eq!(module_states(session, &name).await, both);
+        run_all(session, &format!("DROP {kind} sales.{name}")).await;
 
         run_all(session, &field("move")).await;
+        let moved = module_states(session, &name).await;
+        assert_eq!(moved.len(), 1, "{moved:?}");
+        for key in ["id", "comment", "triggers"] {
+            assert_eq!(moved[0][key], before[0][key], "{name} {key}");
+        }
+        let stored = moved[0]["definition"].as_str().expect("definition");
+        assert!(stored.contains(&format!("[sales].[{name}]")), "{stored}");
         let (text, routine) = module_text(session, "sales", &name).await;
         assert!(!text.contains("CREATE"), "{text}");
         assert_eq!(routine.as_ref(), case.get("routine"), "{name}");
-        assert_eq!(value("sales").await, case["after"], "{name}");
+        assert_eq!(value("sales", name.clone()).await, case["after"], "{name}");
+
+        run_all(session, &field("moveBackRenamed")).await;
+        let renamed = format!("{name}_new");
+        let back = module_states(session, &renamed).await;
+        assert_eq!(back.len(), 1, "{back:?}");
+        for key in ["id", "comment", "triggers"] {
+            assert_eq!(back[0][key], before[0][key], "{renamed} {key}");
+        }
+        assert_eq!(value("dbo", renamed).await, case["after"], "{name}");
 
         run_all(session, &clean_up).await;
     }

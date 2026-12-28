@@ -3,9 +3,9 @@ import { tEn, type T } from '../../../i18n';
 import type { TableSchema } from '../../../types';
 import { qualifyTable as qualifyQuoted } from '../../schemaChange';
 import type { DdlResult, ViewDraft } from '../types';
-import { startsWithModuleHeader } from './moduleHeader';
+import { renameSql, startsWithModuleHeader, transferSql } from './moduleHeader';
 
-const { quoteIdent, quoteLiteral } = DIALECTS.SQLServer;
+const { quoteIdent } = DIALECTS.SQLServer;
 const qualify = (schema: string, name: string) => qualifyQuoted(schema, name, quoteIdent);
 
 export function emptyViewDraft(schema: string): ViewDraft {
@@ -42,8 +42,8 @@ export function validateView(draft: ViewDraft, t: T = tEn): string[] {
   return errors;
 }
 
-function createStatement(draft: ViewDraft, verb = 'CREATE OR ALTER'): string {
-  return `${verb} VIEW ${qualify(draft.schema.trim(), draft.name.trim())}\nAS\n${clean(draft.definition)};`;
+function createStatement(draft: ViewDraft): string {
+  return `CREATE OR ALTER VIEW ${qualify(draft.schema.trim(), draft.name.trim())}\nAS\n${clean(draft.definition)};`;
 }
 
 export function createView(draft: ViewDraft, t: T = tEn): DdlResult {
@@ -65,39 +65,34 @@ export function copyView(view: TableSchema, t: T = tEn): DdlResult {
 export function planViewChange(view: TableSchema, draft: ViewDraft, t: T = tEn): DdlResult {
   const errors = validateView(draft, t);
   if (errors.length > 0) return { ok: false, reason: errors[0] };
-  const moved = draft.schema.trim() !== view.schema;
+  const schema = draft.schema.trim();
+  const name = draft.name.trim();
+  const moved = schema !== view.schema;
   const redefined = clean(draft.definition) !== clean(view.viewSql ?? '');
   if ((moved || redefined) && !keepsHeader(view)) {
     return { ok: false, reason: t('schema.ddl.view.optionsNotKept') };
   }
+  const rename = name === view.name ? [] : [renameSql(schema, view.name, name)];
+  const redefine = createStatement({ ...draft, name: view.name });
   if (moved) {
-    // sp_rename stays in the current schema. CREATE, so an object already there is not overwritten.
     return {
       ok: true,
       mode: 'recreate',
-      statements: [`DROP VIEW ${qualify(view.schema, view.name)};`, createStatement(draft, 'CREATE')],
+      statements: [transferSql(view.schema, view.name, schema), redefine, ...rename],
       transactional: true,
       warnings: [t('schema.ddl.view.moveDropsGrants')],
     };
   }
-  const statements: string[] = [];
-  const renamed = draft.name.trim() !== view.name;
-  if (!renamed && !redefined) {
-    return { ok: true, mode: 'none', statements: [], transactional: true, warnings: [] };
+  if (redefined) {
+    return { ok: true, mode: 'replace', statements: [redefine, ...rename], transactional: true, warnings: [] };
   }
-  if (renamed && !redefined) {
-    const old = `${quoteIdent(view.schema)}.${quoteIdent(view.name)}`;
-    statements.push(
-      `EXEC sp_rename ${quoteLiteral(old)}, ${quoteLiteral(draft.name.trim())}, N'OBJECT';`,
-    );
-    return { ok: true, mode: 'alter', statements, transactional: true, warnings: [] };
-  }
-  statements.push(createStatement({ ...draft, schema: view.schema, name: view.name }));
-  if (renamed) {
-    const old = `${quoteIdent(view.schema)}.${quoteIdent(view.name)}`;
-    statements.push(`EXEC sp_rename ${quoteLiteral(old)}, ${quoteLiteral(draft.name.trim())}, N'OBJECT';`);
-  }
-  return { ok: true, mode: 'replace', statements, transactional: true, warnings: [] };
+  return {
+    ok: true,
+    mode: rename.length > 0 ? 'alter' : 'none',
+    statements: rename,
+    transactional: true,
+    warnings: [],
+  };
 }
 
 export function dropView(view: TableSchema): DdlResult {

@@ -35,7 +35,7 @@ describe('sqlserver view ddl', () => {
     expect(plan.ok).toBe(false);
   });
 
-  test('moves a view to another schema by dropping it and creating it there', () => {
+  test('moves a view to another schema by transferring it', () => {
     const view: TableSchema = {
       id: 'dbo.open_orders',
       schema: 'dbo',
@@ -62,8 +62,8 @@ describe('sqlserver view ddl', () => {
     expect(plan.ok).toBe(true);
     if (!plan.ok) return;
     expect(plan.statements).toEqual([
-      'DROP VIEW [dbo].[open_orders];',
-      'CREATE VIEW [sales].[open_orders]\nAS\nSELECT id FROM orders;',
+      'ALTER SCHEMA [sales] TRANSFER OBJECT::[dbo].[open_orders];',
+      'CREATE OR ALTER VIEW [sales].[open_orders]\nAS\nSELECT id FROM orders;',
     ]);
     expect(plan.warnings).toEqual(['Permissions granted on this view are removed when it moves to another schema.']);
   });
@@ -93,6 +93,15 @@ describe('sqlserver view ddl', () => {
   });
 
   const view = { schema: 'dbo', name: 'v', viewSql: 'SELECT id FROM orders' } as TableSchema;
+
+  test('moves a view before renaming it', () => {
+    const plan = planViewChange(view, { ...viewDraftFrom(view), schema: 'sales', name: 'w' });
+    expect(plan.ok && plan.statements).toEqual([
+      'ALTER SCHEMA [sales] TRANSFER OBJECT::[dbo].[v];',
+      'CREATE OR ALTER VIEW [sales].[v]\nAS\nSELECT id FROM orders;',
+      "EXEC sp_rename N'[sales].[v]', N'w', N'OBJECT';",
+    ]);
+  });
 
   test('renames a view without rewriting it', () => {
     const plan = planViewChange(view, { ...viewDraftFrom(view), name: 'w' });

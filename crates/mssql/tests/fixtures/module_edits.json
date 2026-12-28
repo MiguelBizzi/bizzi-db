@@ -8,7 +8,9 @@
     "before": 1,
     "after": 2,
     "edit": "CREATE OR ALTER VIEW [dbo].[zz_edit_view]\nAS\n-- the first id\nSELECT 2 AS n WHERE 1 = 1;",
-    "move": "SET XACT_ABORT ON;\nBEGIN TRANSACTION;\nGO\nDROP VIEW [dbo].[zz_edit_view];\nGO\nCREATE VIEW [sales].[zz_edit_view]\nAS\n-- the first id\nSELECT 2 AS n WHERE 1 = 1;\nGO\nCOMMIT TRANSACTION;"
+    "move": "SET XACT_ABORT ON;\nBEGIN TRANSACTION;\nGO\nALTER SCHEMA [sales] TRANSFER OBJECT::[dbo].[zz_edit_view];\nGO\nCREATE OR ALTER VIEW [sales].[zz_edit_view]\nAS\n-- the first id\nSELECT 2 AS n WHERE 1 = 1;\nGO\nCOMMIT TRANSACTION;",
+    "brokenMove": "SET XACT_ABORT ON;\nBEGIN TRANSACTION;\nGO\nALTER SCHEMA [sales] TRANSFER OBJECT::[dbo].[zz_edit_view];\nGO\nCREATE OR ALTER VIEW [sales].[zz_edit_view]\nAS\nSELECT 1 +;\nGO\nCOMMIT TRANSACTION;",
+    "moveBackRenamed": "SET XACT_ABORT ON;\nBEGIN TRANSACTION;\nGO\nALTER SCHEMA [dbo] TRANSFER OBJECT::[sales].[zz_edit_view];\nGO\nCREATE OR ALTER VIEW [dbo].[zz_edit_view]\nAS\n-- the first id\nSELECT 2 AS n WHERE 1 = 1;\nGO\nEXEC sp_rename N'[dbo].[zz_edit_view]', N'zz_edit_view_new', N'OBJECT';\nGO\nCOMMIT TRANSACTION;"
   },
   {
     "name": "zz_edit_try",
@@ -35,7 +37,9 @@
       "securityDefiner": true
     },
     "edit": "CREATE OR ALTER PROCEDURE [dbo].[zz_edit_try]\n  @a int, @n int OUTPUT\nWITH EXECUTE AS OWNER\nAS\nBEGIN TRY\n  SET @n = @a / 0;\nEND TRY\nBEGIN CATCH\n  SET @n = 2;\nEND CATCH",
-    "move": "SET XACT_ABORT ON;\nBEGIN TRANSACTION;\nGO\nDROP PROCEDURE [dbo].[zz_edit_try];\nGO\nCREATE PROCEDURE [sales].[zz_edit_try]\n  @a int, @n int OUTPUT\nWITH EXECUTE AS OWNER\nAS\nBEGIN TRY\n  SET @n = @a / 0;\nEND TRY\nBEGIN CATCH\n  SET @n = 2;\nEND CATCH\nGO\nCOMMIT TRANSACTION;"
+    "move": "SET XACT_ABORT ON;\nBEGIN TRANSACTION;\nGO\nALTER SCHEMA [sales] TRANSFER OBJECT::[dbo].[zz_edit_try];\nGO\nCREATE OR ALTER PROCEDURE [sales].[zz_edit_try]\n  @a int, @n int OUTPUT\nWITH EXECUTE AS OWNER\nAS\nBEGIN TRY\n  SET @n = @a / 0;\nEND TRY\nBEGIN CATCH\n  SET @n = 2;\nEND CATCH\nGO\nCOMMIT TRANSACTION;",
+    "brokenMove": "SET XACT_ABORT ON;\nBEGIN TRANSACTION;\nGO\nALTER SCHEMA [sales] TRANSFER OBJECT::[dbo].[zz_edit_try];\nGO\nCREATE OR ALTER PROCEDURE [sales].[zz_edit_try]\n  @a int, @n int OUTPUT\nWITH EXECUTE AS OWNER\nAS\nBEGIN\nSELECT 1 +\nEND\nGO\nCOMMIT TRANSACTION;",
+    "moveBackRenamed": "SET XACT_ABORT ON;\nBEGIN TRANSACTION;\nGO\nALTER SCHEMA [dbo] TRANSFER OBJECT::[sales].[zz_edit_try];\nGO\nCREATE OR ALTER PROCEDURE [dbo].[zz_edit_try]\n  @a int, @n int OUTPUT\nWITH EXECUTE AS OWNER\nAS\nBEGIN TRY\n  SET @n = @a / 0;\nEND TRY\nBEGIN CATCH\n  SET @n = 2;\nEND CATCH\nGO\nEXEC sp_rename N'[dbo].[zz_edit_try]', N'zz_edit_try_new', N'OBJECT';\nGO\nCOMMIT TRANSACTION;"
   },
   {
     "name": "zz_edit_two",
@@ -57,7 +61,9 @@
       "securityDefiner": false
     },
     "edit": "CREATE OR ALTER PROCEDURE [dbo].[zz_edit_two]\n  @a nvarchar(20)\nAS\nBEGIN\n  SET NOCOUNT ON;\nEND\nSELECT LEN(@a) + 1 AS n",
-    "move": "SET XACT_ABORT ON;\nBEGIN TRANSACTION;\nGO\nDROP PROCEDURE [dbo].[zz_edit_two];\nGO\nCREATE PROCEDURE [sales].[zz_edit_two]\n  @a nvarchar(20)\nAS\nBEGIN\n  SET NOCOUNT ON;\nEND\nSELECT LEN(@a) + 1 AS n\nGO\nCOMMIT TRANSACTION;"
+    "move": "SET XACT_ABORT ON;\nBEGIN TRANSACTION;\nGO\nALTER SCHEMA [sales] TRANSFER OBJECT::[dbo].[zz_edit_two];\nGO\nCREATE OR ALTER PROCEDURE [sales].[zz_edit_two]\n  @a nvarchar(20)\nAS\nBEGIN\n  SET NOCOUNT ON;\nEND\nSELECT LEN(@a) + 1 AS n\nGO\nCOMMIT TRANSACTION;",
+    "brokenMove": "SET XACT_ABORT ON;\nBEGIN TRANSACTION;\nGO\nALTER SCHEMA [sales] TRANSFER OBJECT::[dbo].[zz_edit_two];\nGO\nCREATE OR ALTER PROCEDURE [sales].[zz_edit_two]\n  @a nvarchar(20)\nAS\nBEGIN\nSELECT 1 +\nEND\nGO\nCOMMIT TRANSACTION;",
+    "moveBackRenamed": "SET XACT_ABORT ON;\nBEGIN TRANSACTION;\nGO\nALTER SCHEMA [dbo] TRANSFER OBJECT::[sales].[zz_edit_two];\nGO\nCREATE OR ALTER PROCEDURE [dbo].[zz_edit_two]\n  @a nvarchar(20)\nAS\nBEGIN\n  SET NOCOUNT ON;\nEND\nSELECT LEN(@a) + 1 AS n\nGO\nEXEC sp_rename N'[dbo].[zz_edit_two]', N'zz_edit_two_new', N'OBJECT';\nGO\nCOMMIT TRANSACTION;"
   },
   {
     "name": "zz_edit_plain",
@@ -73,7 +79,9 @@
       "securityDefiner": false
     },
     "edit": "CREATE OR ALTER PROCEDURE [dbo].[zz_edit_plain]\nAS\nBEGIN\nSET NOCOUNT ON; SELECT 2 AS n\nEND",
-    "move": "SET XACT_ABORT ON;\nBEGIN TRANSACTION;\nGO\nDROP PROCEDURE [dbo].[zz_edit_plain];\nGO\nCREATE PROCEDURE [sales].[zz_edit_plain]\nAS\nBEGIN\nSET NOCOUNT ON; SELECT 2 AS n\nEND\nGO\nCOMMIT TRANSACTION;"
+    "move": "SET XACT_ABORT ON;\nBEGIN TRANSACTION;\nGO\nALTER SCHEMA [sales] TRANSFER OBJECT::[dbo].[zz_edit_plain];\nGO\nCREATE OR ALTER PROCEDURE [sales].[zz_edit_plain]\nAS\nBEGIN\nSET NOCOUNT ON; SELECT 2 AS n\nEND\nGO\nCOMMIT TRANSACTION;",
+    "brokenMove": "SET XACT_ABORT ON;\nBEGIN TRANSACTION;\nGO\nALTER SCHEMA [sales] TRANSFER OBJECT::[dbo].[zz_edit_plain];\nGO\nCREATE OR ALTER PROCEDURE [sales].[zz_edit_plain]\nAS\nBEGIN\nSELECT 1 +\nEND\nGO\nCOMMIT TRANSACTION;",
+    "moveBackRenamed": "SET XACT_ABORT ON;\nBEGIN TRANSACTION;\nGO\nALTER SCHEMA [dbo] TRANSFER OBJECT::[sales].[zz_edit_plain];\nGO\nCREATE OR ALTER PROCEDURE [dbo].[zz_edit_plain]\nAS\nBEGIN\nSET NOCOUNT ON; SELECT 2 AS n\nEND\nGO\nEXEC sp_rename N'[dbo].[zz_edit_plain]', N'zz_edit_plain_new', N'OBJECT';\nGO\nCOMMIT TRANSACTION;"
   },
   {
     "name": "zz_edit_scalar",
@@ -96,6 +104,8 @@
       "securityDefiner": false
     },
     "edit": "CREATE OR ALTER FUNCTION [dbo].[zz_edit_scalar](@n decimal(10,2))\nRETURNS int\nAS\n/* doubles */\nBEGIN\n  RETURN @n * 3;\nEND",
-    "move": "SET XACT_ABORT ON;\nBEGIN TRANSACTION;\nGO\nDROP FUNCTION [dbo].[zz_edit_scalar];\nGO\nCREATE FUNCTION [sales].[zz_edit_scalar](@n decimal(10,2))\nRETURNS int\nAS\n/* doubles */\nBEGIN\n  RETURN @n * 3;\nEND\nGO\nCOMMIT TRANSACTION;"
+    "move": "SET XACT_ABORT ON;\nBEGIN TRANSACTION;\nGO\nALTER SCHEMA [sales] TRANSFER OBJECT::[dbo].[zz_edit_scalar];\nGO\nCREATE OR ALTER FUNCTION [sales].[zz_edit_scalar](@n decimal(10,2))\nRETURNS int\nAS\n/* doubles */\nBEGIN\n  RETURN @n * 3;\nEND\nGO\nCOMMIT TRANSACTION;",
+    "brokenMove": "SET XACT_ABORT ON;\nBEGIN TRANSACTION;\nGO\nALTER SCHEMA [sales] TRANSFER OBJECT::[dbo].[zz_edit_scalar];\nGO\nCREATE OR ALTER FUNCTION [sales].[zz_edit_scalar](@n decimal(10,2))\nRETURNS int\nAS\nBEGIN\nSELECT 1 +\nEND\nGO\nCOMMIT TRANSACTION;",
+    "moveBackRenamed": "SET XACT_ABORT ON;\nBEGIN TRANSACTION;\nGO\nALTER SCHEMA [dbo] TRANSFER OBJECT::[sales].[zz_edit_scalar];\nGO\nCREATE OR ALTER FUNCTION [dbo].[zz_edit_scalar](@n decimal(10,2))\nRETURNS int\nAS\n/* doubles */\nBEGIN\n  RETURN @n * 3;\nEND\nGO\nEXEC sp_rename N'[dbo].[zz_edit_scalar]', N'zz_edit_scalar_new', N'OBJECT';\nGO\nCOMMIT TRANSACTION;"
   }
 ]
