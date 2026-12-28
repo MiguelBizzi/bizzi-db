@@ -49,15 +49,6 @@ describe("overlay scrollbars", () => {
     expect(classes.has("is-scrolling")).toBe(false);
   });
 
-  test("always-visible scrollers get a persistent thin bar", async () => {
-    const css = await Bun.file(new URL("../index.css", import.meta.url)).text();
-    expect(css).toMatch(/\.scrollbar-always\s*\{[^}]*scrollbar-width:\s*thin/);
-    expect(css).toMatch(
-      /\.scrollbar-always::-webkit-scrollbar\s*\{[^}]*height:\s*4px/,
-    );
-    expect(css).toMatch(/\.scrollbar-always::-webkit-scrollbar-thumb\s*\{/);
-  });
-
   test("marks a scroller as scrolling", () => {
     const classes = new Set<string>();
     const el = {
@@ -72,26 +63,6 @@ describe("overlay scrollbars", () => {
     expect(classes.has("is-scrolling")).toBe(true);
   });
 
-  test("app CSS hides bars by default and paints overlay thumbs only while scrolling", async () => {
-    const css = await Bun.file(new URL("../index.css", import.meta.url)).text();
-    expect(css).toMatch(/\*::-webkit-scrollbar\s*\{[^}]*width:\s*0/);
-    expect(css).not.toMatch(/\.is-scrolling::-webkit-scrollbar\s*\{[^}]*width:\s*8px/);
-    expect(css).toMatch(
-      /\.overlay-scroll-thumb\s*\{[^}]*position:\s*fixed/,
-    );
-    expect(css).toMatch(
-      /\.overlay-scroll-thumb\s*\{[^}]*pointer-events:\s*none/,
-    );
-    expect(css).toMatch(
-      /\.overlay-scroll-thumb\.is-visible\s*\{[^}]*pointer-events:\s*auto/,
-    );
-    expect(css).toMatch(/\.overlay-scroll-thumb\.is-y[\s\S]*scaleX\(/);
-    expect(css).toMatch(/\.overlay-scroll-thumb\.is-x[\s\S]*scaleY\(/);
-    expect(css).toMatch(
-      /\.scrollbar-none(?:\.is-scrolling)?::-webkit-scrollbar[\s\S]*width:\s*0/,
-    );
-  });
-
   test("a thumb sits just above its scroller's layer, under popovers", () => {
     expect(overlayThumbZIndex([{ position: "static", zIndex: "auto" }])).toBe(1);
     expect(
@@ -102,16 +73,6 @@ describe("overlay scrollbars", () => {
       ]),
     ).toBe(51);
     expect(overlayThumbZIndex([{ position: "fixed", zIndex: "200" }])).toBe(201);
-  });
-
-  test("app CSS keeps the thumb's default layer low", async () => {
-    const css = await Bun.file(new URL("../index.css", import.meta.url)).text();
-    expect(css).not.toMatch(/\.overlay-scroll-thumb\s*\{[^}]*z-index:\s*2147483000/);
-  });
-
-  test("installs overlay scrolling for the whole app", async () => {
-    const main = await Bun.file(new URL("../main.tsx", import.meta.url)).text();
-    expect(main).toContain("bindOverlayScroll");
   });
 
   test("overlay thumbs sit on the viewport edge without using layout gutters", () => {

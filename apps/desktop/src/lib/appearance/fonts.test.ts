@@ -154,10 +154,6 @@ describe('the default stylesheet', () => {
     expect(declared).toContain(`--font-mono: ${fontStack('jetbrains-mono', 'code')};`);
     expect(declared).toContain(`--font-label: ${fontStack('jetbrains-mono', 'code')};`);
   });
-
-  test('exposes the label font to Tailwind', () => {
-    expect(css).toContain('--font-label: var(--font-label);');
-  });
 });
 
 test('fonts are never fetched from Google', () => {

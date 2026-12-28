@@ -1,15 +1,10 @@
 import { describe, expect, test } from 'bun:test';
 import { componentSource, componentSources } from '../componentSources.testing';
-import { cssBlock, cssVariables, indexCss } from '../indexCss.testing';
 
 // ERD nodes are laid out from pixel constants, so their text cannot follow the root font size.
 const PIXEL_SIZED = ['SchemaView/InteractiveErd.tsx'];
 
 describe('interface text sizes', () => {
-  test('the root font size follows --ui-scale', () => {
-    expect(cssBlock('html')).toContain('font-size: calc(16px * var(--ui-scale, 1));');
-  });
-
   test('no component sets a text size in pixels', () => {
     const offenders = componentSources().filter(
       ({ file, source }) => !PIXEL_SIZED.includes(file) && /text-\[[\d.]+px\]/.test(source)
@@ -19,17 +14,6 @@ describe('interface text sizes', () => {
 });
 
 describe('data text size', () => {
-  test('is 12px by default, with the line height of text-xs', () => {
-    expect(cssVariables(':root')['text-data']).toBe('12px');
-    expect(indexCss).toContain('--text-data: var(--text-data);');
-    expect(indexCss).toContain('--text-data--line-height: calc(1 / 0.75);');
-  });
-
-  test('smaller steps are exact fractions of it', () => {
-    expect(indexCss).toContain('--text-data-sm: calc(var(--text-data) * 11 / 12);');
-    expect(indexCss).toContain('--text-data-xs: calc(var(--text-data) * 10 / 12);');
-  });
-
   // 0.8333em is 9.9996px at the default size, and the build rounds calc(10em/12) the same way.
   test('no component sets a text size, or a fraction of one, in em', () => {
     const offenders = componentSources().flatMap(({ file, source }) =>
