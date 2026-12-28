@@ -65,6 +65,7 @@ describe('sqlserver view ddl', () => {
       'ALTER SCHEMA [sales] TRANSFER OBJECT::[dbo].[open_orders];',
       'CREATE OR ALTER VIEW [sales].[open_orders]\nAS\nSELECT id FROM orders;',
     ]);
+    expect(plan.mode).toBe('alter');
     expect(plan.warnings).toEqual(['Permissions granted on this view are removed when it moves to another schema.']);
   });
 

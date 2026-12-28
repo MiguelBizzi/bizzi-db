@@ -77,7 +77,7 @@ export function planViewChange(view: TableSchema, draft: ViewDraft, t: T = tEn):
   if (moved) {
     return {
       ok: true,
-      mode: 'recreate',
+      mode: 'alter',
       statements: [transferSql(view.schema, view.name, schema), redefine, ...rename],
       transactional: true,
       warnings: [t('schema.ddl.view.moveDropsGrants')],

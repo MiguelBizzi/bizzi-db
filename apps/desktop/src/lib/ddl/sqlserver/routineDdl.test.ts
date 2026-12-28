@@ -103,6 +103,7 @@ describe('sqlserver routine ddl', () => {
       'CREATE OR ALTER PROCEDURE [sales].[touch_user]\nAS\nBEGIN\nSELECT 1\nEND',
     ]);
     expect(plan.transactional).toBe(true);
+    expect(plan.mode).toBe('alter');
     expect(plan.warnings).toEqual(['Permissions granted on this routine are removed when it moves to another schema.']);
   });
 

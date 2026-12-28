@@ -386,6 +386,13 @@ export const RoutineDesigner: React.FC<RoutineDesignerProps> = ({
               </span>
             </div>
           )}
+          {plan && plan.mode !== "recreate" && plan.warnings.length > 0 && (
+            <ul className="text-[0.625rem] text-muted-foreground font-label space-y-0.5">
+              {plan.warnings.map((warning) => (
+                <li key={warning}>• {warning}</li>
+              ))}
+            </ul>
+          )}
           <div className="rounded-xl bg-background border border-primary/20 p-2.5 space-y-1">
             <div className="text-[0.625rem] font-bold uppercase tracking-wider text-primary">{t("routine.sqlPreview")}</div>
             {result && !result.ok ? (

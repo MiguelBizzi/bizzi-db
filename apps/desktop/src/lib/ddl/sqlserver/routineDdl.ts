@@ -128,7 +128,7 @@ export function planRoutineChange(
   if (schema !== original.schema) {
     return {
       ok: true,
-      mode: 'recreate',
+      mode: 'alter',
       statements: [
         transferSql(original.schema, original.name, schema),
         createStatement({ ...draft, name: original.name }),
