@@ -2,9 +2,9 @@ use std::collections::HashMap;
 
 use chrono::Utc;
 use db_core::{
-    AdapterError, ColumnDefinition, ConnectionStatus, DatabaseDialect, DatabaseSchema,
-    ForeignKeyRef, IndexConstraint, IndexConstraintKind, IndexDefinition, IndexKey, ParameterMode,
-    RoutineDefinition, RoutineKind, RoutineParameter, RoutineSource, TableSchema,
+    column_foreign_keys, AdapterError, ColumnDefinition, ConnectionStatus, DatabaseDialect,
+    DatabaseSchema, ForeignKeyRef, IndexConstraint, IndexConstraintKind, IndexDefinition, IndexKey,
+    ParameterMode, RoutineDefinition, RoutineKind, RoutineParameter, RoutineSource, TableSchema,
 };
 use mysql_async::prelude::*;
 use mysql_async::{Conn, Row, Value};
@@ -144,20 +144,27 @@ pub async fn introspect(
             .or_default()
             .push(column_from(row));
     }
-    for row in &foreign_keys {
-        let Some(cols) = columns_by.get_mut(&key2(row)) else {
-            continue;
-        };
-        let name = cell(row, 2).unwrap_or_default();
-        if let Some(column) = cols.iter_mut().find(|c| c.name == name) {
-            column.foreign_key = Some(ForeignKeyRef {
+    let key_rows = foreign_keys
+        .iter()
+        .map(|row| {
+            let key = ForeignKeyRef {
                 target_schema: cell(row, 3),
                 target_table: cell(row, 4).unwrap_or_default(),
                 target_column: cell(row, 5).unwrap_or_default(),
                 on_delete: cell(row, 6),
                 on_update: cell(row, 8),
                 name: cell(row, 7).filter(|value| !value.is_empty()),
-            });
+                composite: None,
+            };
+            (key2(row), cell(row, 2).unwrap_or_default(), key)
+        })
+        .collect();
+    for ((table, name), key) in column_foreign_keys(key_rows) {
+        let column = columns_by
+            .get_mut(&table)
+            .and_then(|cols| cols.iter_mut().find(|c| c.name == name));
+        if let Some(column) = column {
+            column.foreign_key = Some(key);
         }
     }
     let mut indexes_by: HashMap<String, Vec<IndexDefinition>> = HashMap::new();

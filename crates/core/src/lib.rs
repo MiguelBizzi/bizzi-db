@@ -4,6 +4,7 @@ mod column_keys;
 pub mod conformance;
 mod document;
 mod engines;
+mod foreign_keys;
 mod profiles;
 mod query_error;
 mod risk;
@@ -25,6 +26,7 @@ pub use engines::{
     dialect_from_label, engine_specs, paradigm_of, validate_params, EngineSpec, Paradigm,
     ParamKind, ParamRule,
 };
+pub use foreign_keys::column_foreign_keys;
 pub use profiles::{
     clamp_pool_size, connect_config_from_profile, database_required, dialect_is_supported,
     dialect_label, history_item_from_result, merge_insert_runs, new_connection_requires_password,

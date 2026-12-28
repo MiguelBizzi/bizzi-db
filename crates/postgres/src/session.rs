@@ -587,7 +587,8 @@ FROM (
       COALESCE(tn.nspname, ''),
       COALESCE(tgt.relname, ''),
       COALESCE(con.confkey::text, ''),
-      COALESCE(con.confdeltype::text, '')
+      COALESCE(con.confdeltype::text, ''),
+      COALESCE(con.confupdtype::text, '')
     )
   FROM pg_constraint con
   JOIN pg_class c ON c.oid = con.conrelid
@@ -758,8 +759,12 @@ JOIN pg_attribute src_att ON src_att.attrelid = src.oid AND src_att.attnum = src
 JOIN pg_attribute tgt_att ON tgt_att.attrelid = tgt.oid AND tgt_att.attnum = tgt_cols.attnum
 WHERE con.contype = 'f'
   AND n.nspname NOT IN ('pg_catalog', 'information_schema', 'pg_toast')
--- The last row for a column wins: a composite key must beat a single-column one on the same column.
-ORDER BY cardinality(con.conkey), con.conname
+  -- A key to a partitioned table adds one constraint per partition beside it, which cannot be
+  -- dropped. A partition child's own copy has its parent on another table and stays.
+  AND NOT EXISTS (
+    SELECT 1 FROM pg_constraint parent
+    WHERE parent.oid = con.conparentid AND parent.conrelid = con.conrelid
+  )
 "#;
 
 /// The reads that need no other's answer, sent together. The ones with a default do not fail the
@@ -874,7 +879,9 @@ async fn introspect(session: &PostgresSession) -> Result<DatabaseSchema, Adapter
     let routine_rows = routine_rows.map_err(driver_error)?;
     drop(client);
 
-    use db_core::{ColumnDefinition, ForeignKeyRef, IndexDefinition, TableSchema};
+    use db_core::{
+        column_foreign_keys, ColumnDefinition, ForeignKeyRef, IndexDefinition, TableSchema,
+    };
     use std::collections::HashMap;
 
     let mut pk_set: HashMap<(String, String, String), ()> = HashMap::new();
@@ -885,7 +892,7 @@ async fn introspect(session: &PostgresSession) -> Result<DatabaseSchema, Adapter
         pk_set.insert((schema, table, col), ());
     }
 
-    let mut fks: HashMap<(String, String, String), ForeignKeyRef> = HashMap::new();
+    let mut key_rows = Vec::new();
     for row in &fk_rows {
         let schema: String = row.get(0);
         let table: String = row.get(1);
@@ -896,8 +903,9 @@ async fn introspect(session: &PostgresSession) -> Result<DatabaseSchema, Adapter
         let confdeltype: String = row.get(6);
         let name: String = row.get(7);
         let confupdtype: String = row.get(8);
-        fks.insert(
-            (schema, table, col),
+        key_rows.push((
+            (schema, table),
+            col,
             ForeignKeyRef {
                 target_table,
                 target_column,
@@ -909,9 +917,11 @@ async fn introspect(session: &PostgresSession) -> Result<DatabaseSchema, Adapter
                 on_delete: referential_action(confdeltype.trim()),
                 on_update: referential_action(confupdtype.trim()),
                 name: Some(name),
+                composite: None,
             },
-        );
+        ));
     }
+    let fks = column_foreign_keys(key_rows);
 
     let mut indexes: HashMap<(String, String), Vec<IndexDefinition>> = HashMap::new();
     let mut unique_cols: HashMap<(String, String, String), ()> = HashMap::new();
@@ -970,7 +980,9 @@ async fn introspect(session: &PostgresSession) -> Result<DatabaseSchema, Adapter
                 } else {
                     Some(enum_values)
                 },
-                foreign_key: fks.get(&key).cloned(),
+                foreign_key: fks
+                    .get(&((key.0.clone(), key.1.clone()), key.2.clone()))
+                    .cloned(),
                 generated: None,
                 on_update: None,
                 identity: None,

@@ -4,10 +4,10 @@ use crate::driver::SqlClient;
 use crate::values::cell_string;
 use chrono::Utc;
 use db_core::{
-    AdapterError, ColumnDefinition, ColumnIdentity, ConnectionStatus, DatabaseDialect,
-    DatabaseSchema, ForeignKeyRef, IndexConstraint, IndexConstraintKind, IndexDefinition, IndexKey,
-    IndexStorageParam, ParameterMode, RoutineDefinition, RoutineKind, RoutineParameter,
-    RoutineSource, TableSchema,
+    column_foreign_keys, AdapterError, ColumnDefinition, ColumnIdentity, ConnectionStatus,
+    DatabaseDialect, DatabaseSchema, ForeignKeyRef, IndexConstraint, IndexConstraintKind,
+    IndexDefinition, IndexKey, IndexStorageParam, ParameterMode, RoutineDefinition, RoutineKind,
+    RoutineParameter, RoutineSource, TableSchema,
 };
 
 /// Schemas that are the engine's, not the user's. `db_*` names are the fixed
@@ -458,24 +458,27 @@ async fn attach_foreign_keys(
          ORDER BY fk.object_id, fkc.constraint_column_id",
     )
     .await?;
-    for row in rows {
-        let Some(table) = tables.get_mut(&number(&row, 0)) else {
-            continue;
-        };
-        let column = text(&row, 1);
-        let reference = ForeignKeyRef {
-            target_table: text(&row, 3),
-            target_column: text(&row, 4),
-            target_schema: cell(&row, 2).map(str::to_string),
-            on_delete: cell(&row, 5).map(referential_action),
-            on_update: cell(&row, 6).map(referential_action),
-            name: cell(&row, 7).map(str::to_string),
-        };
-        for definition in &mut table.columns {
-            if definition.name == column && definition.foreign_key.is_none() {
-                definition.foreign_key = Some(reference);
-                break;
-            }
+    let key_rows = rows
+        .iter()
+        .map(|row| {
+            let key = ForeignKeyRef {
+                target_table: text(row, 3),
+                target_column: text(row, 4),
+                target_schema: cell(row, 2).map(str::to_string),
+                on_delete: cell(row, 5).map(referential_action),
+                on_update: cell(row, 6).map(referential_action),
+                name: cell(row, 7).map(str::to_string),
+                composite: None,
+            };
+            (number(row, 0), text(row, 1), key)
+        })
+        .collect();
+    for ((object_id, column), key) in column_foreign_keys(key_rows) {
+        let definition = tables
+            .get_mut(&object_id)
+            .and_then(|table| table.columns.iter_mut().find(|c| c.name == column));
+        if let Some(definition) = definition {
+            definition.foreign_key = Some(key);
         }
     }
     Ok(())

@@ -482,6 +482,20 @@ describe('replacing a foreign key keeps its ON UPDATE rule', () => {
     expect(build(users, current, next, dialectTypes)).not.toContain('ON UPDATE');
   });
 
+  test('SQL Server leaves out NO ACTION after the target is picked again', () => {
+    const current = column('org_id', {
+      type: 'int',
+      foreignKey: { ...keyWithUpdateRule, onUpdate: 'NO ACTION' },
+    });
+    const dialectTypes = columnTypesFor('SQLServer')!;
+    const next = draftFromColumn(current, dialectTypes);
+    next.foreignKey = { ...next.foreignKey!, onDelete: 'CASCADE', onUpdate: '' };
+    expect(buildSqlServerAlter(users, current, next, dialectTypes)).toBe(
+      'ALTER TABLE [shop].[users] DROP CONSTRAINT [users_org_fk];\n' +
+        'ALTER TABLE [shop].[users] ADD CONSTRAINT [users_org_fk] FOREIGN KEY ([org_id]) REFERENCES [shop].[organizations] ([id]) ON DELETE CASCADE;'
+    );
+  });
+
   test('SQL Server does not recreate a key over a rule the form cannot show', () => {
     const current = column('org_id', {
       type: 'int',
@@ -495,16 +509,18 @@ describe('replacing a foreign key keeps its ON UPDATE rule', () => {
 });
 
 describe('a foreign key over several columns', () => {
-  const key = (targetColumn: string, name: string) => ({
+  const key = (targetColumn: string, name: string, composite?: boolean) => ({
     targetSchema: 'shop',
     targetTable: 'members',
     targetColumn,
     onDelete: 'NO ACTION',
     name,
+    composite,
   });
   const notes = table('notes', [
-    column('tenant_id', { type: 'int', foreignKey: key('tenant_id', 'notes_member_fk') }),
-    column('member_id', { type: 'int', foreignKey: key('id', 'notes_member_fk') }),
+    // Also in a single-column key, which is the one it reports.
+    column('tenant_id', { type: 'int', foreignKey: key('id', 'notes_tenant_fk') }),
+    column('member_id', { type: 'int', foreignKey: key('id', 'notes_member_fk', true) }),
     column('owner_id', { type: 'int', foreignKey: key('id', 'notes_owner_fk') }),
   ]);
   const members = table('members', [column('tenant_id'), column('id')]);
@@ -547,10 +563,12 @@ describe('a foreign key over several columns', () => {
     });
 
     test('leaves single-column keys editable', () => {
-      const errors = errorsFor(dialect, 'owner_id', (next) => {
-        next.foreignKey!.onDelete = 'CASCADE';
-      });
-      expect(errors).toEqual({});
+      for (const name of ['tenant_id', 'owner_id']) {
+        const errors = errorsFor(dialect, name, (next) => {
+          next.foreignKey!.onDelete = 'CASCADE';
+        });
+        expect(errors).toEqual({});
+      }
     });
   });
 });

@@ -214,17 +214,27 @@ export function draftFromColumn(column: ColumnDefinition, types: ColumnTypeDef[]
   };
 }
 
+/** The form does not show ON UPDATE, so re-picking a target leaves the draft without the rule. */
+export function keepUpdateRule(
+  next: ForeignKeyDraft,
+  current: ColumnDefinition['foreignKey']
+): ForeignKeyDraft {
+  return { ...next, onUpdate: next.onUpdate || current?.onUpdate };
+}
+
+/** NO ACTION is what a key gets without the clause. */
+export function onUpdateClause(rule: string | undefined): string {
+  const action = rule?.trim();
+  return action && action !== 'NO ACTION' ? ` ON UPDATE ${action}` : '';
+}
+
 function changesCompositeKey(
   draft: ColumnDraft,
   table: TableSchema,
   columnName: string | undefined
 ): boolean {
   const current = table.columns.find((column) => column.name === columnName)?.foreignKey;
-  if (!current?.name) return false;
-  const shared = table.columns.some(
-    (column) => column.name !== columnName && column.foreignKey?.name === current.name
-  );
-  if (!shared) return false;
+  if (!current?.composite) return false;
   const next = draft.foreignKey;
   return (
     !next ||

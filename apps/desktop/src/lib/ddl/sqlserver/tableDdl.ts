@@ -2,6 +2,8 @@ import { DIALECTS, type ColumnTypeDef } from '@db/database';
 import type { ColumnDefinition, TableSchema } from '../../../types';
 import {
   formatColumnType,
+  keepUpdateRule,
+  onUpdateClause,
   parseTypeSql,
   qualifyTable,
   uniqueIndexName,
@@ -67,8 +69,7 @@ function fkEqual(
 function referencesClause(fk: ForeignKeyDraft): string {
   const target = qualify(fk.targetSchema, fk.targetTable);
   const onDelete = fk.onDelete.trim() ? ` ON DELETE ${fk.onDelete.trim()}` : '';
-  const onUpdate = fk.onUpdate?.trim() ? ` ON UPDATE ${fk.onUpdate.trim()}` : '';
-  return ` REFERENCES ${target} (${quoteIdent(fk.targetColumn)})${onDelete}${onUpdate}`;
+  return ` REFERENCES ${target} (${quoteIdent(fk.targetColumn)})${onDelete}${onUpdateClause(fk.onUpdate)}`;
 }
 
 export function buildAddColumnSql(table: TableRef, draft: ColumnDraft, types: ColumnTypeDef[]): string {
@@ -153,11 +154,7 @@ export function buildAlterColumnSql(
   }
   if (draft.foreignKey && !fkEqual(current.foreignKey, draft.foreignKey)) {
     const existing = current.foreignKey?.name?.trim();
-    // The form does not show ON UPDATE, so re-picking a target leaves the draft without it.
-    const replacement = {
-      ...draft.foreignKey,
-      onUpdate: draft.foreignKey.onUpdate || current.foreignKey?.onUpdate,
-    };
+    const replacement = keepUpdateRule(draft.foreignKey, current.foreignKey);
     if (existing) statements.push(`ALTER TABLE ${qualified} DROP CONSTRAINT ${quoteIdent(existing)};`);
     statements.push(
       `ALTER TABLE ${qualified} ADD CONSTRAINT ${quoteIdent(existing || `${table.name}_${nextName}_fkey`)} FOREIGN KEY (${working})${referencesClause(replacement)};`,

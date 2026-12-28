@@ -1068,9 +1068,8 @@ async fn introspection_reports_foreign_key_names_and_actions() {
                 ON DELETE CASCADE ON UPDATE CASCADE,
             tenant_id int,
             member_id int,
-            CONSTRAINT a_member_fk FOREIGN KEY (tenant_id, member_id)
-                REFERENCES zz_fk_names.members (tenant_id, id),
-            CONSTRAINT z_tenant_fk FOREIGN KEY (tenant_id) REFERENCES zz_fk_names.tenants (id)
+            CONSTRAINT notes_member_fk FOREIGN KEY (tenant_id, member_id)
+                REFERENCES zz_fk_names.members (tenant_id, id)
         )";
     for result in session.execute(setup, None).await.expect("setup") {
         assert!(result.error.is_none(), "{:?}", result.error);
@@ -1096,8 +1095,122 @@ async fn introspection_reports_foreign_key_names_and_actions() {
     assert_eq!(owner.on_delete.as_deref(), Some("CASCADE"));
     assert_eq!(owner.on_update.as_deref(), Some("CASCADE"));
     assert_eq!(key("member_id").on_update.as_deref(), Some("NO ACTION"));
-    // A column in both a composite and a single-column key reports the composite one,
-    // or the other columns of the composite key would look like single-column keys.
-    assert_eq!(key("tenant_id").name.as_deref(), Some("a_member_fk"));
-    assert_eq!(key("member_id").name.as_deref(), Some("a_member_fk"));
+}
+
+#[tokio::test]
+#[ignore = "requires local Postgres (bun run db:up / TEST_PG=1)"]
+async fn introspection_marks_composite_keys_and_prefers_single_column_ones() {
+    let _guard = FINGERPRINT_DDL.lock().await;
+    let session = connect().await;
+    let drop = "DROP SCHEMA IF EXISTS zz_fk_overlap CASCADE";
+    session.execute(drop, None).await.expect("clean up");
+    let setup = "CREATE SCHEMA zz_fk_overlap;
+        CREATE TABLE zz_fk_overlap.tenants (id int PRIMARY KEY);
+        CREATE TABLE zz_fk_overlap.users (tenant_id int, user_id int, PRIMARY KEY (tenant_id, user_id));
+        CREATE TABLE zz_fk_overlap.projects (tenant_id int, project_id int, PRIMARY KEY (tenant_id, project_id));
+        CREATE TABLE zz_fk_overlap.tasks (
+            tenant_id int, user_id int, project_id int,
+            CONSTRAINT a_user_fk FOREIGN KEY (tenant_id, user_id)
+                REFERENCES zz_fk_overlap.users (tenant_id, user_id),
+            CONSTRAINT b_project_fk FOREIGN KEY (tenant_id, project_id)
+                REFERENCES zz_fk_overlap.projects (tenant_id, project_id),
+            CONSTRAINT z_tenant_fk FOREIGN KEY (tenant_id) REFERENCES zz_fk_overlap.tenants (id)
+        )";
+    for result in session.execute(setup, None).await.expect("setup") {
+        assert!(result.error.is_none(), "{:?}", result.error);
+    }
+    let schema = session.introspect().await.expect("introspect");
+    session.execute(drop, None).await.expect("clean up");
+
+    let tasks = schema
+        .tables
+        .iter()
+        .find(|table| table.schema == "zz_fk_overlap" && table.name == "tasks")
+        .expect("tasks");
+    let keys: Vec<_> = tasks
+        .columns
+        .iter()
+        .map(|column| {
+            let key = column.foreign_key.as_ref().expect("foreign key");
+            (column.name.as_str(), key.name.as_deref(), key.composite)
+        })
+        .collect();
+    assert_eq!(
+        keys,
+        [
+            ("tenant_id", Some("z_tenant_fk"), None),
+            ("user_id", Some("a_user_fk"), Some(true)),
+            ("project_id", Some("b_project_fk"), Some(true)),
+        ]
+    );
+}
+
+#[tokio::test]
+#[ignore = "requires local Postgres (bun run db:up / TEST_PG=1)"]
+async fn introspection_skips_the_constraints_a_partitioned_target_adds() {
+    let _guard = FINGERPRINT_DDL.lock().await;
+    let session = connect().await;
+    let drop = "DROP SCHEMA IF EXISTS zz_fk_partition CASCADE";
+    session.execute(drop, None).await.expect("clean up");
+    // The server names its per-partition constraints notes_owner_id_fkey*, which sort before z_.
+    let setup = "CREATE SCHEMA zz_fk_partition;
+        CREATE TABLE zz_fk_partition.owners (id int PRIMARY KEY) PARTITION BY RANGE (id);
+        CREATE TABLE zz_fk_partition.owners_low PARTITION OF zz_fk_partition.owners
+            FOR VALUES FROM (0) TO (10);
+        CREATE TABLE zz_fk_partition.owners_high PARTITION OF zz_fk_partition.owners
+            FOR VALUES FROM (10) TO (20);
+        CREATE TABLE zz_fk_partition.notes (
+            owner_id int CONSTRAINT z_owner_fk REFERENCES zz_fk_partition.owners (id)
+        );
+        CREATE TABLE zz_fk_partition.events (
+            owner_id int CONSTRAINT z_event_owner_fk REFERENCES zz_fk_partition.owners (id)
+        ) PARTITION BY RANGE (owner_id);
+        CREATE TABLE zz_fk_partition.events_low PARTITION OF zz_fk_partition.events
+            FOR VALUES FROM (0) TO (10)";
+    for result in session.execute(setup, None).await.expect("setup") {
+        assert!(result.error.is_none(), "{:?}", result.error);
+    }
+    let schema = session.introspect().await.expect("introspect");
+    session.execute(drop, None).await.expect("clean up");
+
+    let key = |name: &str| {
+        let key = schema
+            .tables
+            .iter()
+            .find(|table| table.schema == "zz_fk_partition" && table.name == name)
+            .and_then(|table| table.columns.first())
+            .and_then(|column| column.foreign_key.as_ref())
+            .expect("foreign key");
+        (key.name.clone().expect("name"), key.target_table.clone())
+    };
+    assert_eq!(key("notes"), ("z_owner_fk".into(), "owners".into()));
+    assert_eq!(
+        key("events_low"),
+        ("z_event_owner_fk".into(), "owners".into())
+    );
+}
+
+#[tokio::test]
+#[ignore = "requires local Postgres (bun run db:up / TEST_PG=1)"]
+async fn schema_fingerprint_detects_a_changed_on_update_rule() {
+    let _guard = FINGERPRINT_DDL.lock().await;
+    let session = connect().await;
+    let drop = "DROP SCHEMA IF EXISTS zz_fk_print CASCADE";
+    session.execute(drop, None).await.expect("clean up");
+    let setup = "CREATE SCHEMA zz_fk_print;
+        CREATE TABLE zz_fk_print.owners (id int PRIMARY KEY);
+        CREATE TABLE zz_fk_print.notes (owner_id int CONSTRAINT notes_owner_fk REFERENCES zz_fk_print.owners (id))";
+    for result in session.execute(setup, None).await.expect("setup") {
+        assert!(result.error.is_none(), "{:?}", result.error);
+    }
+    let before = session.schema_fingerprint().await.expect("before");
+    let recreate = "ALTER TABLE zz_fk_print.notes DROP CONSTRAINT notes_owner_fk;
+        ALTER TABLE zz_fk_print.notes ADD CONSTRAINT notes_owner_fk
+            FOREIGN KEY (owner_id) REFERENCES zz_fk_print.owners (id) ON UPDATE CASCADE";
+    for result in session.execute(recreate, None).await.expect("recreate") {
+        assert!(result.error.is_none(), "{:?}", result.error);
+    }
+    let after = session.schema_fingerprint().await.expect("after");
+    session.execute(drop, None).await.expect("clean up");
+    assert_ne!(before, after);
 }

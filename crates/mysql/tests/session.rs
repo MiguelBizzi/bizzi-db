@@ -687,3 +687,57 @@ async fn introspection_reports_the_on_update_action_of_a_foreign_key() {
     assert_eq!(key.on_delete.as_deref(), Some("CASCADE"));
     assert_eq!(key.on_update.as_deref(), Some("CASCADE"));
 }
+
+#[tokio::test]
+#[ignore = "requires local MySQL (bun run db:up / TEST_MYSQL=1)"]
+async fn introspection_marks_composite_keys_and_prefers_single_column_ones() {
+    let _guard = schema_lock().await;
+    let session = connect().await;
+    let drops = [
+        "DROP TABLE IF EXISTS zz_fk_tasks",
+        "DROP TABLE IF EXISTS zz_fk_projects",
+        "DROP TABLE IF EXISTS zz_fk_users",
+        "DROP TABLE IF EXISTS zz_fk_tenants",
+    ];
+    for sql in drops {
+        session.execute(sql, None).await.expect("clean up");
+    }
+    for sql in [
+        "CREATE TABLE zz_fk_tenants (id int NOT NULL PRIMARY KEY)",
+        "CREATE TABLE zz_fk_users (tenant_id int NOT NULL, user_id int NOT NULL, PRIMARY KEY (tenant_id, user_id))",
+        "CREATE TABLE zz_fk_projects (tenant_id int NOT NULL, project_id int NOT NULL, PRIMARY KEY (tenant_id, project_id))",
+        "CREATE TABLE zz_fk_tasks (tenant_id int, user_id int, project_id int,
+            CONSTRAINT a_zz_fk_user FOREIGN KEY (tenant_id, user_id) REFERENCES zz_fk_users (tenant_id, user_id),
+            CONSTRAINT b_zz_fk_project FOREIGN KEY (tenant_id, project_id) REFERENCES zz_fk_projects (tenant_id, project_id),
+            CONSTRAINT z_zz_fk_tenant FOREIGN KEY (tenant_id) REFERENCES zz_fk_tenants (id))",
+    ] {
+        for result in session.execute(sql, None).await.expect("setup") {
+            assert!(result.error.is_none(), "{:?}", result.error);
+        }
+    }
+    let schema = session.introspect().await.expect("introspect");
+    for sql in drops {
+        session.execute(sql, None).await.expect("clean up");
+    }
+    let tasks = schema
+        .tables
+        .iter()
+        .find(|table| table.schema == "shop" && table.name == "zz_fk_tasks")
+        .expect("tasks");
+    let keys: Vec<_> = tasks
+        .columns
+        .iter()
+        .map(|column| {
+            let key = column.foreign_key.as_ref().expect("foreign key");
+            (column.name.as_str(), key.name.as_deref(), key.composite)
+        })
+        .collect();
+    assert_eq!(
+        keys,
+        [
+            ("tenant_id", Some("z_zz_fk_tenant"), None),
+            ("user_id", Some("a_zz_fk_user"), Some(true)),
+            ("project_id", Some("b_zz_fk_project"), Some(true)),
+        ]
+    );
+}

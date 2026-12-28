@@ -97,9 +97,12 @@ pub struct ForeignKeyRef {
     /// `ON UPDATE` action, such as `CASCADE`. Distinct from a column's `ON UPDATE` expression.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub on_update: Option<String>,
-    /// Constraint name, needed to drop the key. Columns sharing one belong to a multi-column key.
+    /// Constraint name, needed to drop the key.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub name: Option<String>,
+    /// Set when the constraint has more than one column, so this column alone cannot redefine it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub composite: Option<bool>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
