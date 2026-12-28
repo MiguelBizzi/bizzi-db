@@ -7,7 +7,6 @@ import {
   filterExpressionCompletions,
   parseFilterExpression,
   serializeFilterExpression,
-  shouldSubmitFilterExpression,
   startCondition,
   valueHintsFromRows,
 } from './filterExpression';
@@ -311,16 +310,6 @@ describe('appendParsedFilters', () => {
       value: 'x',
       enabled: true,
     });
-  });
-});
-
-describe('shouldSubmitFilterExpression', () => {
-  test('submits only a complete expression when the caret is at the end', () => {
-    const text = "status = 'active'";
-    expect(shouldSubmitFilterExpression(text, text.length, columns)).toBe(true);
-    expect(shouldSubmitFilterExpression(text, 3, columns)).toBe(false);
-    expect(shouldSubmitFilterExpression("status = 'active' AND", 21, columns)).toBe(false);
-    expect(shouldSubmitFilterExpression('nope = 1', 8, columns)).toBe(false);
   });
 });
 

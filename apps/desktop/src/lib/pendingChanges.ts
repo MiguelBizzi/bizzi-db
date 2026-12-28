@@ -394,13 +394,6 @@ function rowScript(
   return statements.filter(Boolean).join('\n');
 }
 
-export function sqlForBundle(
-  bundle: TablePendingBundle,
-  dialect: DatabaseDialect,
-): string {
-  return rowScript([bundle], dialect, sqlForImport);
-}
-
 export function rowStatementsForAll(
   bundles: TablePendingBundle[],
   dialect: DatabaseDialect,
@@ -411,15 +404,6 @@ export function rowStatementsForAll(
 /** `rowStatementsForAll` for the screen and the clipboard, with imports cut to their first rows. */
 export function previewForAll(bundles: TablePendingBundle[], dialect: DatabaseDialect): string {
   return rowScript(bundles, dialect, importPreviewSql);
-}
-
-export function sqlForAll(
-  bundles: TablePendingBundle[],
-  dialect: DatabaseDialect,
-): string {
-  const body = rowStatementsForAll(bundles, dialect);
-  if (!body) return '';
-  return wrapTransaction(dialect, body);
 }
 
 export function removeChange(

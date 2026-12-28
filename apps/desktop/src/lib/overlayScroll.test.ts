@@ -5,7 +5,6 @@ import {
   mapWheelToScrollDelta,
   nextSmoothPosition,
   normalizedWheelDelta,
-  overlayScrollIdleMs,
   overlayThumbDragPosition,
   overlayThumbMetrics,
   overlayThumbZIndex,
@@ -14,13 +13,6 @@ import {
 } from "./overlayScroll";
 
 describe("overlay scrollbars", () => {
-  test("stay hidden until a scroll, then fade after idle", () => {
-    expect(overlayScrollIdleMs(0)).toBe(true);
-    expect(overlayScrollIdleMs(400)).toBe(true);
-    expect(overlayScrollIdleMs(800)).toBe(false);
-    expect(overlayScrollIdleMs(1200)).toBe(false);
-  });
-
   test("never reveals bars on intentionally hidden scrollers", () => {
     const classes = new Set<string>(["scrollbar-none"]);
     const el = {

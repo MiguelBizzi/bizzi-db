@@ -14,8 +14,6 @@ import {
   isSetColumnDefault,
   removeChange,
   SET_COLUMN_DEFAULT,
-  sqlForAll,
-  sqlForBundle,
   sqlForChange,
   sqlForDelete,
   sqlForInsert,
@@ -30,6 +28,7 @@ import {
   tableActionCopy,
   withoutApplied,
 } from './pendingChanges';
+import { applyAllScripts } from './schemaQueue';
 import { rowStatementCount } from './pendingImport';
 import { translatorFor } from '../i18n';
 
@@ -263,7 +262,7 @@ describe('rows of a table with a composite key', () => {
     ['SQLServer', "UPDATE [public].[order_items] SET [qty] = N'5' WHERE [order_id] = 1 AND [product_id] = 11;"],
   ] as const)('an edit targets one row on %s', (dialect, sql) => {
     const pending = stageCellUpdate(emptyPending(), keyOf(rows[1]), 'qty', 1, '5');
-    expect(sqlForBundle(bundleOf(pending), dialect)).toBe(sql);
+    expect(rowStatementsForAll([bundleOf(pending)], dialect)).toBe(sql);
   });
 
   test.each([
@@ -273,13 +272,13 @@ describe('rows of a table with a composite key', () => {
   ] as const)('a delete targets one row on %s', (dialect, sql) => {
     const pending = stageRowDeletes(emptyPending(), items, [keyOf(rows[1])], rows);
     expect(pending.deletes[0].rowData).toEqual(rows[1]);
-    expect(sqlForBundle(bundleOf(pending), dialect)).toBe(sql);
+    expect(rowStatementsForAll([bundleOf(pending)], dialect)).toBe(sql);
   });
 
   test('editing a key column finds the row by its original key', () => {
     let pending = stageCellUpdate(emptyPending(), keyOf(rows[0]), 'product_id', 10, '99');
     pending = stageCellUpdate(pending, keyOf(rows[0]), 'qty', 1, '5');
-    expect(sqlForBundle(bundleOf(pending), 'PostgreSQL')).toBe(
+    expect(rowStatementsForAll([bundleOf(pending)], 'PostgreSQL')).toBe(
       `UPDATE "public"."order_items" SET "product_id" = '99', "qty" = '5' WHERE "order_id" = 1 AND "product_id" = 10;`,
     );
   });
@@ -335,7 +334,7 @@ describe('rows that cannot be identified', () => {
     const [bundle] = flattenPending({ [log.id]: pending }, [log]);
     expect(sqlForUpdateRow(bundle, bundle.updateRows[0], 'PostgreSQL')).toBe('');
     expect(sqlForDelete(bundle, bundle.deletes[0], 'PostgreSQL')).toBe('');
-    expect(sqlForAll([bundle], 'PostgreSQL')).toBe('');
+    expect(applyAllScripts(rowStatementsForAll([bundle], 'PostgreSQL'), [], { dialect: 'PostgreSQL' })).toEqual([]);
     expect(unidentifiedRowTable([bundle])).toBe('public.log');
   });
 
@@ -355,7 +354,7 @@ describe('rows that cannot be identified', () => {
   });
 });
 
-describe('sqlForChange / sqlForAll', () => {
+describe('sqlForChange and the apply script', () => {
   test('looks up a change and wraps the batch in a transaction', () => {
     const users = bundle({
       inserts: [{ tempId: 't1', data: { name: 'Ada' } }],
@@ -372,17 +371,17 @@ describe('sqlForChange / sqlForAll', () => {
     expect(sqlForChange(users, { kind: 'insert', tableId: users.tableId, tempId: 't1' }, 'PostgreSQL')).toContain(
       'INSERT INTO'
     );
-    expect(sqlForBundle(users, 'PostgreSQL').split('\n')).toHaveLength(3);
-    expect(sqlForAll([users], 'PostgreSQL')).toBe(
+    expect(rowStatementsForAll([users], 'PostgreSQL').split('\n')).toHaveLength(3);
+    expect(applyAllScripts(rowStatementsForAll([users], 'PostgreSQL'), [], { dialect: 'PostgreSQL' })).toEqual([
       [
         'BEGIN;',
         `INSERT INTO "public"."users" ("name") VALUES ('Ada');`,
         `UPDATE "public"."users" SET "name" = 'C' WHERE "id" = 2;`,
         `DELETE FROM "public"."users" WHERE "id" = 3;`,
         'COMMIT;',
-      ].join('\n')
-    );
-    expect(sqlForAll([], 'PostgreSQL')).toBe('');
+      ].join('\n'),
+    ]);
+    expect(applyAllScripts(rowStatementsForAll([], 'PostgreSQL'), [], { dialect: 'PostgreSQL' })).toEqual([]);
   });
 });
 
@@ -487,7 +486,7 @@ describe('tableAction pending', () => {
     expect(sqlForChange(dropBundle, { kind: 'drop', tableId: dropBundle.tableId }, 'PostgreSQL')).toBe(
       'DROP TABLE "shop"."we""ird";'
     );
-    expect(sqlForBundle(dropBundle, 'PostgreSQL')).toBe('DROP TABLE "shop"."we""ird";');
+    expect(rowStatementsForAll([dropBundle], 'PostgreSQL')).toBe('DROP TABLE "shop"."we""ird";');
   });
 
   test('removeChange clears tableAction', () => {

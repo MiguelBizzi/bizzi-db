@@ -187,15 +187,6 @@ export function commitFilterExpression(
   };
 }
 
-export function shouldSubmitFilterExpression(
-  text: string,
-  cursor: number,
-  columns: string[]
-): boolean {
-  if (cursor !== text.length) return false;
-  return parseFilterExpression(text, columns).status === 'ok';
-}
-
 export function filterExpressionCompletions(
   text: string,
   cursor: number,

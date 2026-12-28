@@ -10,7 +10,6 @@ import {
   DEFAULT_FILTER_OPERATOR,
   filterRuleFieldsClass,
   isFilterIncomplete,
-  setFilterEnabled,
 } from './tableFilters';
 import { SEARCH_DEBOUNCE_MS } from './useDebouncedValue';
 
@@ -78,11 +77,9 @@ describe('activeFilters', () => {
       filter({ id: 'on', column: 'role', operator: '=', value: 'admin' }),
     ];
     expect(activeFilters(rules).map((rule) => rule.id)).toEqual(['on']);
-    expect(activeFilters(setFilterEnabled(rules, 'off', true)).map((rule) => rule.id)).toEqual([
-      'off',
-      'on',
-    ]);
-    expect(activeFilters(setFilterEnabled(rules, 'on', false))).toEqual([]);
+    const [off, blank, on] = rules;
+    expect(activeFilters([{ ...off, enabled: true }, blank, on]).map((rule) => rule.id)).toEqual(['off', 'on']);
+    expect(activeFilters([off, blank, { ...on, enabled: false }])).toEqual([]);
   });
 });
 
@@ -103,26 +100,6 @@ describe('filtersKey', () => {
       filtersKey([]),
     ]);
     expect(keys.size).toBe(5);
-  });
-});
-
-describe('setFilterEnabled', () => {
-  test('toggles a rule without dropping it or changing its condition', () => {
-    const clauses = [
-      filter({ id: 'keep', column: 'name', operator: '=', value: 'Ada' }),
-      filter({ id: 'pause', column: 'role', operator: '=', value: 'staff' }),
-    ];
-    const paused = setFilterEnabled(clauses, 'pause', false);
-    expect(paused).toHaveLength(2);
-    expect(paused[1]).toEqual({
-      id: 'pause',
-      column: 'role',
-      operator: '=',
-      value: 'staff',
-      enabled: false,
-    });
-    expect(paused[0].enabled).toBe(true);
-    expect(setFilterEnabled(paused, 'pause', true)[1].enabled).toBe(true);
   });
 });
 

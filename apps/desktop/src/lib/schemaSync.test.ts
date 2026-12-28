@@ -3,7 +3,6 @@ import type { DatabaseSchema, TableSchema } from '../types';
 import {
   createSchemaSyncQueue,
   mergeExplorerTags,
-  shouldSkipSchemaIntrospect,
   createSchemaGuard,
 } from './schemaSync';
 
@@ -39,18 +38,6 @@ function schema(tables: TableSchema[]): DatabaseSchema {
     queriesPerSecond: 0,
   };
 }
-
-describe('shouldSkipSchemaIntrospect', () => {
-  test('skips when the catalog fingerprint is unchanged', () => {
-    expect(shouldSkipSchemaIntrospect(false, 'abc', 'abc')).toBe(true);
-  });
-
-  test('introspects on force, first load, or a changed fingerprint', () => {
-    expect(shouldSkipSchemaIntrospect(true, 'abc', 'abc')).toBe(false);
-    expect(shouldSkipSchemaIntrospect(false, undefined, 'abc')).toBe(false);
-    expect(shouldSkipSchemaIntrospect(false, 'abc', 'def')).toBe(false);
-  });
-});
 
 describe('mergeExplorerTags', () => {
   test('keeps locally added tags when introspection replaces a table', () => {
