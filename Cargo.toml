@@ -24,7 +24,7 @@ mysql_async = { version = "=0.37.1", default-features = false, features = ["mini
 chrono = { version = "=0.4.45", features = ["serde"] }
 deadpool-postgres = "=0.14.2"
 encoding_rs = "=0.8.44"
-keyring = "=2.3.3"
+keyring-core = "=1.1.1"
 native-tls = "=0.2.18"
 postgres-native-tls = "=0.5.3"
 postgres-protocol = "=0.6.12"
