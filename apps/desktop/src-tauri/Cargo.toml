@@ -61,3 +61,5 @@ objc2-app-kit = { version = "0.2", features = ["NSWindow", "NSView", "NSButton",
 
 [dev-dependencies]
 async-trait.workspace = true
+# The SSH server the tunnel tests connect to. The app itself uses ssh2.
+russh = { version = "=0.67.1", default-features = false, features = ["ring"] }

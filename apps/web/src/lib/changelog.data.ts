@@ -19,15 +19,15 @@ export const UPCOMING: UpcomingEntry | null = {
     },
     {
       "kind": "fixed",
-      "text": "Edits with a multi-column key no longer change other rows, and rows without a key are read-only."
+      "text": "Edits with a multi-column key no longer change other rows, and paging now reaches every row."
+    },
+    {
+      "kind": "fixed",
+      "text": "SSH tunnels now work with distant servers, large results and several connections at once."
     },
     {
       "kind": "fixed",
       "text": "Turning on the system keychain now removes saved passwords from the local file."
-    },
-    {
-      "kind": "fixed",
-      "text": "Paging now reaches every row, and same-named query columns and SQL Server backslashes work."
     }
   ]
 };
