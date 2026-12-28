@@ -180,8 +180,19 @@ describe('inferQualifiedTable', () => {
     ['SELECT * FROM shop..orders', '', 'query_result'],
     ['SELECT * FROM [a]]b]', '', 'query_result'],
     ["SELECT 'it\\'s from bob' AS x FROM orders", '', 'query_result'],
+    ['SELECT * FROM "a""b"', '', 'query_result'],
+    ['SELECT $x$ from a FROM orders', '', 'query_result'],
   ])('names the outer table of %s', (sql, schema, table) => {
     expect(inferQualifiedTable(sql)).toEqual({ schema, table });
+  });
+
+  test.each([
+    ['a 200,000 character literal', `'${'a'.repeat(200_000)}'`, 'orders'],
+    ['200,000 unmatched brackets', '['.repeat(200_000), 'query_result'],
+    ['200,000 unmatched double quotes', '"'.repeat(200_001), 'query_result'],
+    ['200,000 unclosed dollar quotes', Array.from({ length: 200_000 }, (_, i) => `$t${i}$`).join(' '), 'query_result'],
+  ])('reads past %s', (_, column, table) => {
+    expect(inferQualifiedTable(`SELECT ${column} FROM orders`)).toEqual({ schema: '', table });
   });
 });
 

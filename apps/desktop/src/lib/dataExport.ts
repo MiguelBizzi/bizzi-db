@@ -102,47 +102,69 @@ export function documentExportRequest(
   };
 }
 
-const COMMENT_OR_LITERAL_OR_QUOTED_NAME =
-  /(--[^\n]*|\/\*[\s\S]*?(?:\*\/|$)|'(?:[^']|'')*'|(?<![\p{L}\p{N}_$])\$([\p{L}_][\p{L}\p{N}_]*|)\$[\s\S]*?\$\2\$)|"[^"]*"|`[^`]*`|\[(?:[^\]]|\]\])*\]/gu;
-const QUOTED_NAME = /"[^"]*"|`[^`]*`|\[(?:[^\]]|\]\])*\]/g;
-const PARENTHESIS_OR_FROM = /[()]|(?<![\p{L}\p{N}_$.]|\bdistinct\s+)from(?![\p{L}\p{N}_$])/giu;
-const NAME = String.raw`(?:"([^"]+)"|\x60([^\x60]+)\x60|\[([^\]]+)\]|([\p{L}_][\p{L}\p{N}_$]*))`;
-// The lookahead refuses a name cut short or a third part, either of which would name another table.
-const TABLE_AFTER_FROM = new RegExp(
-  String.raw`\s*${NAME}(?:\s*\.\s*${NAME})?(?![\p{L}\p{N}_$"\x60\]]|\s*\.)`,
-  'uy',
-);
+// No lookbehind: WebKit before Safari 16.4 rejects the module, and the build targets safari14.
+// An unclosed quote or bracket runs to the end, so the scan never starts it over.
+const SQL_TOKEN =
+  /--[^\n]*|\/\*[\s\S]*?(?:\*\/|$)|'[^']*(?:''[^']*)*('?)|\$(?:[\p{L}_][\p{L}\p{N}_]*)?\$|"[^"]*"?|`[^`]*`?|\[[^\]]*(?:\]\][^\]]*)*\]?|[\p{L}\p{N}_$]+|\S/gu;
+const TABLE_NAME = /^(?:"([^"]+)"|`([^`]+)`|\[([^\]]+)\]|([\p{L}_][\p{L}\p{N}_$]*))$/u;
+const CONTINUES_A_NAME = /^[\p{L}\p{N}_$"`\]]/u;
 
-const blank = (text: string) => ' '.repeat(text.length);
+interface SqlToken {
+  text: string;
+  start: number;
+}
 
-function outerFromEnd(code: string): number | null {
-  let depth = 0;
-  for (const match of code.matchAll(PARENTHESIS_OR_FROM)) {
-    if (match[0] === '(') depth += 1;
-    else if (match[0] === ')') depth -= 1;
-    else if (depth === 0) return match.index + match[0].length;
+/** Null when a string literal never closes: the literals were misread, as with MySQL's \' escape. */
+function sqlTokens(sql: string): SqlToken[] | null {
+  const tokens: SqlToken[] = [];
+  SQL_TOKEN.lastIndex = 0;
+  for (let match = SQL_TOKEN.exec(sql); match; match = SQL_TOKEN.exec(sql)) {
+    const [text, closingQuote] = match;
+    if (closingQuote === '') return null;
+    if (text.startsWith('--') || text.startsWith('/*')) continue;
+    tokens.push({ text, start: match.index });
+    if (text.length > 1 && text.startsWith('$') && text.endsWith('$')) {
+      const close = sql.indexOf(text, SQL_TOKEN.lastIndex);
+      SQL_TOKEN.lastIndex = close < 0 ? sql.length : close + text.length;
+    }
   }
-  return null;
+  return tokens;
+}
+
+function outerFromIndex(tokens: SqlToken[]): number {
+  let depth = 0;
+  return tokens.findIndex(({ text }, index) => {
+    if (text === '(') depth += 1;
+    else if (text === ')') depth -= 1;
+    if (depth !== 0 || text.toLowerCase() !== 'from') return false;
+    const previous = tokens[index - 1]?.text.toLowerCase();
+    return previous !== '.' && previous !== 'distinct';
+  });
+}
+
+function tableName(token?: SqlToken): string | undefined {
+  const match = token && TABLE_NAME.exec(token.text);
+  return match ? match[1] || match[2] || match[3] || match[4] : undefined;
 }
 
 export function inferQualifiedTable(sql?: string): { schema: string; table: string } {
   const fallback = { schema: '', table: 'query_result' };
-  if (!sql) return fallback;
-  const readable = sql.replace(COMMENT_OR_LITERAL_OR_QUOTED_NAME, (text, hidden) =>
-    hidden ? blank(text) : text,
-  );
-  const code = readable.replace(QUOTED_NAME, blank);
-  // A quote left over means the literals were misread, as with MySQL's \' escape.
-  if (code.includes("'")) return fallback;
-  const from = outerFromEnd(code);
-  if (from === null) return fallback;
-  TABLE_AFTER_FROM.lastIndex = from;
-  const match = TABLE_AFTER_FROM.exec(readable);
-  if (!match) return fallback;
-  const first = match[1] || match[2] || match[3] || match[4];
-  const second = match[5] || match[6] || match[7] || match[8];
-  if (second) return { schema: first, table: second };
-  return { schema: '', table: first };
+  const tokens = sql ? sqlTokens(sql) : null;
+  if (!tokens) return fallback;
+  const from = outerFromIndex(tokens);
+  if (from < 0) return fallback;
+  const qualified = tokens[from + 2]?.text === '.';
+  const last = from + (qualified ? 3 : 1);
+  const first = tableName(tokens[from + 1]);
+  const table = tableName(tokens[last]);
+  if (!first || !table) return fallback;
+  // A name cut short or a third part would name another table.
+  const end = tokens[last].start + tokens[last].text.length;
+  const next = tokens[last + 1];
+  if (next && (next.text === '.' || (next.start === end && CONTINUES_A_NAME.test(next.text)))) {
+    return fallback;
+  }
+  return { schema: qualified ? first : '', table };
 }
 
 function columnNamesOf({ columns, columnNames }: Pick<DataExportInput, 'columns' | 'columnNames'>): string[] {
