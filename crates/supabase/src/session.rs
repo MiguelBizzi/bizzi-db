@@ -240,6 +240,7 @@ pub(crate) mod fake {
             matched_rows: None,
             columns: None,
             column_keys: None,
+            binary_columns: None,
             rows,
             error_info: None,
             error,

@@ -334,3 +334,127 @@ async fn find(
         None => Ok(page),
     }
 }
+
+/// Runs one engine's tables from `cell_scripts.json`: every cell reads back as written, and the
+/// UPDATE and DELETE the app builds from those cells change the first row and no other.
+///
+/// Reports every difference at once, because the tables fail independently.
+pub async fn assert_cell_scripts(session: &dyn Session, engine: &str) -> Result<(), String> {
+    let scripts: serde_json::Value =
+        serde_json::from_str(include_str!("../tests/fixtures/cell_scripts.json"))
+            .map_err(|err| err.to_string())?;
+    let tables = scripts[engine]
+        .as_object()
+        .ok_or_else(|| format!("no cell scripts for {engine}"))?;
+    let mut problems = Vec::new();
+    for (name, script) in tables {
+        let schema = text(&script["schema"]);
+        let drop = format!("DROP TABLE IF EXISTS {schema}.{name}");
+        run(session, &drop).await?;
+        let checked = check_cell_script(session, schema, name, script).await;
+        run(session, &drop).await?;
+        problems.extend(checked?.into_iter().map(|line| format!("{name} {line}")));
+    }
+    if problems.is_empty() {
+        Ok(())
+    } else {
+        Err(problems.join("\n"))
+    }
+}
+
+fn text(value: &serde_json::Value) -> &str {
+    value.as_str().unwrap_or_default()
+}
+
+async fn check_cell_script(
+    session: &dyn Session,
+    schema: &str,
+    name: &str,
+    script: &serde_json::Value,
+) -> Result<Vec<String>, String> {
+    for sql in script["setup"].as_array().into_iter().flatten() {
+        run(session, text(sql)).await?;
+    }
+    let rows = |key: &str| script[key].as_array().cloned().unwrap_or_default();
+    let mut problems = Vec::new();
+    let read = format!("SELECT * FROM {schema}.{name}");
+    let preview = session
+        .preview(schema, name, 10, 0, &[])
+        .await
+        .map_err(|err| err.to_string())?;
+    let paged = session
+        .query_page(&read, 10, 0, true)
+        .await
+        .map_err(|err| err.to_string())?;
+    let hex = match name {
+        "cell_hashes" => Some(vec!["k".to_string()]),
+        "cell_codes" => Some(vec!["data".to_string()]),
+        _ => None,
+    };
+    for (step, found) in [
+        ("preview", &preview.binary_columns),
+        ("query page", &paged.binary_columns),
+    ] {
+        if *found != hex {
+            problems.push(format!("{step}: binary columns are {found:?}"));
+        }
+    }
+    compare("preview", preview.rows, rows("rows"), &mut problems);
+    compare("query page", paged.rows, rows("rows"), &mut problems);
+
+    run(session, text(&script["update"])).await?;
+    let updated = run(session, &read).await?;
+    compare("after update", updated, rows("after"), &mut problems);
+
+    run(session, text(&script["delete"])).await?;
+    let left = run(session, &read).await?;
+    compare(
+        "after delete",
+        left,
+        rows("after").split_off(1),
+        &mut problems,
+    );
+    Ok(problems)
+}
+
+async fn run(session: &dyn Session, sql: &str) -> Result<Option<Vec<serde_json::Value>>, String> {
+    let results = session
+        .execute(sql, None)
+        .await
+        .map_err(|err| err.to_string())?;
+    let last = results.into_iter().last().ok_or("no result")?;
+    match last.error {
+        Some(error) => Err(format!("{sql}: {error}")),
+        None => Ok(last.rows),
+    }
+}
+
+/// Rows are matched by key, since a table has no order of its own.
+fn compare(
+    step: &str,
+    read: Option<Vec<serde_json::Value>>,
+    mut expected: Vec<serde_json::Value>,
+    problems: &mut Vec<String>,
+) {
+    let mut read = read.unwrap_or_default();
+    read.sort_by_key(|row| row["k"].to_string());
+    expected.sort_by_key(|row| row["k"].to_string());
+    if read.len() != expected.len() {
+        problems.push(format!(
+            "{step}: {} rows, expected {}",
+            read.len(),
+            expected.len()
+        ));
+        return;
+    }
+    for (read, expected) in read.iter().zip(&expected) {
+        for (column, value) in expected.as_object().into_iter().flatten() {
+            if read[column] != *value {
+                problems.push(format!(
+                    "{step}: {column} is {}, expected {value}",
+                    read[column]
+                ));
+            }
+        }
+    }
+}

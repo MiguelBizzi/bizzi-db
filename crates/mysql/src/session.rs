@@ -16,7 +16,7 @@ use crate::error::{query_error_from_parts, MysqlErrorParts};
 use crate::filter::where_clause;
 use crate::objects::{self, introspect, schema_fingerprint};
 use crate::sql::MySqlSql;
-use crate::values::{column_names, row_object};
+use crate::values::{column_names, is_binary, row_object};
 
 pub struct MysqlAdapter;
 
@@ -156,6 +156,7 @@ struct Fetched {
     columns: Option<Vec<String>>,
     /// See `db_core::column_keys`.
     column_keys: Option<Vec<String>>,
+    binary_columns: Option<Vec<String>>,
     rows: Vec<serde_json::Value>,
 }
 
@@ -164,6 +165,14 @@ impl Fetched {
         let columns = self.columns.get_or_insert_with(|| {
             let names = column_names(row);
             self.column_keys = column_keys(&names);
+            let keys = self.column_keys.as_ref().unwrap_or(&names);
+            let binary: Vec<String> = keys
+                .iter()
+                .zip(row.columns_ref().iter())
+                .filter(|(_, column)| is_binary(column))
+                .map(|(key, _)| key.clone())
+                .collect();
+            self.binary_columns = (!binary.is_empty()).then_some(binary);
             names
         });
         let keys = self.column_keys.as_ref().unwrap_or(columns);
@@ -452,6 +461,7 @@ fn success_result(
     Fetched {
         columns,
         column_keys,
+        binary_columns,
         rows,
     }: Fetched,
 ) -> QueryExecutionResult {
@@ -464,6 +474,7 @@ fn success_result(
         matched_rows: None,
         columns,
         column_keys,
+        binary_columns,
         rows: Some(rows),
         error: None,
         error_info: None,
@@ -488,6 +499,7 @@ fn error_result(
         matched_rows: None,
         columns: None,
         column_keys: None,
+        binary_columns: None,
         rows: None,
         error: Some(error.message.clone()),
         error_info: Some(error),

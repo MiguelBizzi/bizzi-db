@@ -114,6 +114,10 @@ export interface DialectMeta extends EngineMeta {
   emptyInsert: string;
   /** A `\x` hex payload from a binary cell, as a SQL literal. */
   byteaLiteral: (hex: string) => string;
+  /** Whether cells of a column type are bytes, shown as hex. */
+  isBinaryType: (type: string) => boolean;
+  /** How hex is written in a cell of a binary column. The first group is the digits. */
+  hexCell: RegExp;
   /**
    * `quoteLiteral` and `byteaLiteral` for text from a file. They mean the same whatever the session
    * does with a backslash, which `standard_conforming_strings` and `NO_BACKSLASH_ESCAPES` change.
@@ -147,6 +151,13 @@ export interface DialectMeta extends EngineMeta {
 }
 
 export type DialectModule = DialectMeta;
+
+function binaryTypes(...names: string[]): (type: string) => boolean {
+  const known = new Set(names);
+  return (type) => known.has(type.replace(/\(.*$/, '').trim().toLowerCase());
+}
+
+const BACKSLASH_HEX = /^\\x([0-9a-f]*)$/i;
 
 function quoteSqlLiteral(value: string): string {
   return `'${value.replace(/'/g, "''")}'`;
@@ -253,6 +264,8 @@ const NATIVE_DIALECTS: Record<SqlFamily, DialectMeta> = {
     booleanLiteral: (value) => (value ? 'TRUE' : 'FALSE'),
     emptyInsert: 'DEFAULT VALUES',
     byteaLiteral: (hex) => `'\\x${hex}'`,
+    isBinaryType: binaryTypes('bytea'),
+    hexCell: BACKSLASH_HEX,
     importLiteral: escapeStringLiteral,
     importByteaLiteral: (hex) => escapeStringLiteral(`\\x${hex}`),
     storage: { signedTinyint: false, bareFloatBits: 64, moneyScale: 2, secondDigits: 6, coarseDatetime: false },
@@ -313,6 +326,12 @@ const NATIVE_DIALECTS: Record<SqlFamily, DialectMeta> = {
     booleanLiteral: (value) => (value ? 'TRUE' : 'FALSE'),
     emptyInsert: '() VALUES ()',
     byteaLiteral: (hex) => `X'${hex}'`,
+    isBinaryType: binaryTypes(
+      'binary', 'varbinary', 'tinyblob', 'blob', 'mediumblob', 'longblob', 'bit',
+      'geometry', 'point', 'linestring', 'polygon', 'multipoint', 'multilinestring', 'multipolygon',
+      'geometrycollection', 'geomcollection',
+    ),
+    hexCell: BACKSLASH_HEX,
     importLiteral: mysqlHexTextLiteral,
     importByteaLiteral: (hex) => `X'${hex}'`,
     storage: {
@@ -381,6 +400,8 @@ const NATIVE_DIALECTS: Record<SqlFamily, DialectMeta> = {
     booleanLiteral: (value) => (value ? '1' : '0'),
     emptyInsert: 'DEFAULT VALUES',
     byteaLiteral: (hex) => `0x${hex}`,
+    isBinaryType: binaryTypes('binary', 'varbinary', 'image', 'rowversion', 'timestamp'),
+    hexCell: /^(?:\\x|0x)([0-9a-f]*)$/i,
     importLiteral: quoteNationalLiteral,
     importByteaLiteral: (hex) => `0x${hex}`,
     storage: { signedTinyint: false, bareFloatBits: 64, moneyScale: 4, secondDigits: 7, coarseDatetime: true },

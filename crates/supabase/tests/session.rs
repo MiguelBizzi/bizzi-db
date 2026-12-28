@@ -959,7 +959,7 @@ async fn odd_identifiers_types_and_policies_are_read_back() {
         assert_eq!(preview.error, None);
         let rows = preview.rows.expect("rows");
         assert_eq!(rows.len(), 2);
-        assert_eq!(rows[0]["Unit Price"], 1.5);
+        assert_eq!(rows[0]["Unit Price"], "1.5");
         assert_eq!(rows[0]["Payload"], "{\"a\": [1]}");
         assert_eq!(rows[0]["tags"], "{\"x y\",z}");
         assert_eq!(rows[0]["ref"], "00000000-0000-4000-8000-000000000001");
@@ -1613,5 +1613,17 @@ async fn import_script_round_trips() {
         for ((column, got), want) in columns.iter().zip(row).zip(expected) {
             assert_eq!(got.as_deref(), *want, "{column}");
         }
+    }
+}
+
+#[tokio::test]
+#[ignore = "requires local Supabase (bun run db:up)"]
+async fn cells_round_trip() {
+    let _guard = CATALOG.lock().await;
+    let session = connect().await;
+    if let Err(problems) =
+        db_core::conformance::assert_cell_scripts(session.as_ref(), "Supabase").await
+    {
+        panic!("{problems}");
     }
 }

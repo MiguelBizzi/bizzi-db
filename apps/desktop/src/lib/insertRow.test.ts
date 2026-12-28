@@ -173,3 +173,28 @@ describe('fieldError localized', () => {
     expect(fieldError(column, { mode: 'value', input: 'x' }, es)).toBe('Tipo de dato no válido');
   });
 });
+
+describe('buildInsertSql keeps what was typed', () => {
+  const insert = (dialect: 'PostgreSQL' | 'MySQL' | 'SQLServer', type: string, input: string) => {
+    const table = {
+      id: 't', name: 't', schema: 's', rowCount: 0, sizeMb: 0, tags: [], indexes: [], createdAt: '', updatedAt: '',
+      columns: [{ name: 'v', type }],
+    };
+    return buildInsertSql(table, { v: { mode: 'value', input } }, dialect).split('VALUES ')[1];
+  };
+
+  test('hex text in a text column stays text', () => {
+    expect(insert('PostgreSQL', 'text', '\\xDEAD')).toBe("('\\xDEAD');");
+    expect(insert('MySQL', 'varchar(20)', '\\xDEAD')).toBe("('\\\\xDEAD');");
+    expect(insert('SQLServer', 'nvarchar(20)', '\\xDEAD')).toBe("(N'\\xDEAD');");
+  });
+
+  test('hex in a binary column is binary', () => {
+    expect(insert('MySQL', 'varbinary(20)', '\\xDEAD')).toBe("(X'DEAD');");
+    expect(insert('SQLServer', 'varbinary(20)', '0xDEAD')).toBe('(0xDEAD);');
+  });
+
+  test('an integer past 2^53 keeps its digits', () => {
+    expect(insert('PostgreSQL', 'bigint', '9007199254740993')).toBe('(9007199254740993);');
+  });
+});

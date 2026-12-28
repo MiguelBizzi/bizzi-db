@@ -1,5 +1,5 @@
 import { dialectModule, documentEngine } from '@db/database';
-import type { DatabaseDialect } from '../types';
+import type { ColumnDefinition, DatabaseDialect } from '../types';
 import { sqlTokens } from './sqlTokens';
 
 export function moduleFor(dialect: DatabaseDialect) {
@@ -41,9 +41,25 @@ export function wrapTransaction(dialect: DatabaseDialect, body: string): string 
   return `${tx.begin}\n${body}\n${tx.commit}`;
 }
 
-/** A text value, or `X'..'` / `'\x..'` when the cell is hex from a binary column. */
-export function stringLiteral(dialect: DatabaseDialect, text: string): string {
-  const hex = /^\\x([0-9A-Fa-f]+)$/.exec(text);
-  if (hex) return moduleFor(dialect).byteaLiteral(hex[1]);
-  return moduleFor(dialect).quoteLiteral(text);
+/** The names of the columns whose cells are bytes, shown as hex. */
+export function binaryColumnNames(
+  dialect: DatabaseDialect,
+  columns: readonly Pick<ColumnDefinition, 'name' | 'type'>[],
+): Set<string> {
+  const meta = dialectModule(dialect);
+  return new Set(columns.filter(({ type }) => meta?.isBinaryType(type)).map(({ name }) => name));
+}
+
+/** `binary` says the value is for a binary column: text can hold the same characters as hex. */
+export function sqlLiteral(value: unknown, dialect: DatabaseDialect, binary = false): string {
+  const meta = moduleFor(dialect);
+  if (value === null || value === undefined) return 'NULL';
+  if (typeof value === 'boolean') return meta.booleanLiteral(value);
+  if (typeof value === 'number' && Number.isFinite(value)) return String(value);
+  if (typeof value === 'bigint') return String(value);
+  if (value instanceof Date) return meta.quoteLiteral(value.toISOString());
+  if (typeof value === 'object') return meta.quoteLiteral(JSON.stringify(value));
+  const text = String(value);
+  const hex = binary ? meta.hexCell.exec(text) : null;
+  return hex ? meta.byteaLiteral(hex[1]) : meta.quoteLiteral(text);
 }

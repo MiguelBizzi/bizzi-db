@@ -14,9 +14,9 @@ Import files, work with JSON as a tree, and edit rows more safely.
 - Production connections warn before DROP, TRUNCATE, and UPDATE or DELETE without WHERE.
 
 ### Fixed
-- Edits with a multi-column key no longer change other rows, and rows without a key are read-only.
+- Edits no longer change other rows with a similar key, and MySQL applies every staged change.
 - Turning on the system keychain now removes saved passwords from the local file.
-- MySQL no longer skips staged schema changes; SQL Server column edits keep their defaults.
+- Paging reaches every row, and long numbers, text like 1.50 and same-named columns show correctly.
 
 ## [0.1.33] - 2026-12-24 - Themes
 

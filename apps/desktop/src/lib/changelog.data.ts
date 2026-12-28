@@ -19,7 +19,7 @@ export const UPCOMING: UpcomingEntry | null = {
     },
     {
       "kind": "fixed",
-      "text": "Edits with a multi-column key no longer change other rows, and rows without a key are read-only."
+      "text": "Edits no longer change other rows with a similar key, and MySQL applies every staged change."
     },
     {
       "kind": "fixed",
@@ -27,7 +27,7 @@ export const UPCOMING: UpcomingEntry | null = {
     },
     {
       "kind": "fixed",
-      "text": "MySQL no longer skips staged schema changes; SQL Server column edits keep their defaults."
+      "text": "Paging reaches every row, and long numbers, text like 1.50 and same-named columns show correctly."
     }
   ]
 };

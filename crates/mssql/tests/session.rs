@@ -907,3 +907,15 @@ async fn a_change_to_a_view_text_changes_the_fingerprint() {
     assert_eq!(fingerprints[0], fingerprints[1]);
     assert_ne!(fingerprints[1], fingerprints[2]);
 }
+
+#[tokio::test]
+#[ignore = "requires local SQL Server (bun run db:up)"]
+async fn cells_round_trip() {
+    let _guard = schema_lock().await;
+    let session = connect(None).await;
+    if let Err(problems) =
+        db_core::conformance::assert_cell_scripts(session.as_ref(), "SQLServer").await
+    {
+        panic!("{problems}");
+    }
+}

@@ -98,6 +98,14 @@ describe('filterRuleFieldsClass', () => {
 });
 
 describe('applySort / applyTableView', () => {
+  test('orders numbers sent as text by value, and text by its characters', () => {
+    const amounts = ['9.5', '10.25', null, '-3', 'NaN'].map((v) => ({ v }));
+    const sorted = (type: string) =>
+      applyTableView(amounts, { sort: { column: 'v', direction: 'ASC' }, columns: [{ name: 'v', type }] }).map((r) => r.v);
+    expect(sorted('numeric(10,2)')).toEqual([null, '-3', '9.5', '10.25', 'NaN']);
+    expect(sorted('text')).toEqual([null, '-3', '10.25', '9.5', 'NaN']);
+  });
+
   test('sorts and searches the rows already loaded', () => {
     expect(applySort(rows, { column: 'name', direction: 'ASC' }).map((r) => r.name)).toEqual([
       'Ada',

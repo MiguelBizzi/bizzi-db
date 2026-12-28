@@ -1193,3 +1193,15 @@ async fn schema_fingerprint_detects_a_changed_on_update_rule() {
     session.execute(drop, None).await.expect("clean up");
     assert_ne!(before, after);
 }
+
+#[tokio::test]
+#[ignore = "requires local Postgres (bun run db:up)"]
+async fn cells_round_trip() {
+    let _guard = FINGERPRINT_DDL.lock().await;
+    let session = connect().await;
+    if let Err(problems) =
+        db_core::conformance::assert_cell_scripts(session.as_ref(), "PostgreSQL").await
+    {
+        panic!("{problems}");
+    }
+}

@@ -748,3 +748,15 @@ async fn introspection_marks_composite_keys_and_prefers_single_column_ones() {
         ]
     );
 }
+
+#[tokio::test]
+#[ignore = "requires local MySQL (bun run db:up)"]
+async fn cells_round_trip() {
+    let _guard = schema_lock().await;
+    let session = connect().await;
+    if let Err(problems) =
+        db_core::conformance::assert_cell_scripts(session.as_ref(), "MySQL").await
+    {
+        panic!("{problems}");
+    }
+}

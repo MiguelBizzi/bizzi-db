@@ -12,7 +12,7 @@ import type { DatabaseDialect } from '../types';
 import { formatAccelerator, type Platform } from './commands/accelerator';
 import { currentPlatform } from './commands/shortcutLabel';
 import { MessageError } from './messageError';
-import { ident, moduleFor, qualify, stringLiteral } from './dialectQuote';
+import { ident, moduleFor, qualify, sqlLiteral } from './dialectQuote';
 import { sqlTokens, type SqlToken } from './sqlTokens';
 
 export function copyCsvShortcut(platform: Platform = currentPlatform()): string {
@@ -26,6 +26,8 @@ export interface DataExportInput {
   columns: string[];
   /** The names of `columns` that are not the keys; see `resultColumnNames`. */
   columnNames?: ReadonlyMap<string, string>;
+  /** The `columns` whose cells are bytes, shown as hex. */
+  binaryColumns?: ReadonlySet<string>;
   rows: Record<string, unknown>[];
   tableName?: string;
   schema?: string;
@@ -263,14 +265,14 @@ function formatSqlInsert(
   input: DataExportInput,
   dialect: DatabaseDialect,
 ): string {
-  const { columns, rows, tableName, schema, identityInsert } = input;
+  const { columns, binaryColumns, rows, tableName, schema, identityInsert } = input;
   if (rows.length === 0 || columns.length === 0) return '';
   const refusal = exportRefusal(input, 'sql');
   if (refusal) throw refusal;
   const table = qualify(dialect, schema || '', tableName || 'query_result');
   const cols = columns.map((column) => ident(dialect, column)).join(', ');
   const tuples = rows.map((row) => {
-    const values = columns.map((column) => sqlLiteral(row[column], dialect)).join(', ');
+    const values = columns.map((column) => sqlLiteral(row[column], dialect, binaryColumns?.has(column))).join(', ');
     return `(${values})`;
   });
   const chunk = moduleFor(dialect).insertChunkSize;
@@ -296,18 +298,6 @@ function csvField(value: unknown): string {
 function mdCell(value: unknown): string {
   if (value === null || value === undefined) return '';
   return stringifyCell(value).replace(/\|/g, '\\|').replace(/\r?\n/g, '<br>');
-}
-
-export function sqlLiteral(value: unknown, dialect: DatabaseDialect): string {
-  if (value === null || value === undefined) return 'NULL';
-  if (typeof value === 'boolean') return moduleFor(dialect).booleanLiteral(value);
-  if (typeof value === 'number' && Number.isFinite(value)) return String(value);
-  if (typeof value === 'bigint') return String(value);
-  if (value instanceof Date) return moduleFor(dialect).quoteLiteral(value.toISOString());
-  if (typeof value === 'object') {
-    return moduleFor(dialect).quoteLiteral(JSON.stringify(value));
-  }
-  return stringLiteral(dialect, String(value));
 }
 
 function stringifyCell(value: unknown): string {

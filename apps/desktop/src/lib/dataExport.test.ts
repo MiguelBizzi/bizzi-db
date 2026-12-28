@@ -9,8 +9,8 @@ import {
   exportFileName,
   formatExport,
   inferQualifiedTable,
-  sqlLiteral,
 } from './dataExport';
+import { sqlLiteral } from './dialectQuote';
 import { findRequestFor } from './document/collectionView';
 import type { FilterClause } from '@db/shared';
 
@@ -298,5 +298,22 @@ describe('exports never take the UI locale', () => {
     expect(formatExport(data, 'markdown')).toBe(
       ['| amount | created_at |', '| --- | --- |', '| 1234.5 | 2026-11-14 10:00:00 |'].join('\n')
     );
+  });
+});
+
+describe('SQL export of hex', () => {
+  const input = {
+    columns: ['data', 'note'],
+    rows: [{ data: '\\xDEAD', note: '\\xDEAD' }],
+    tableName: 't',
+  };
+
+  test('is binary only in a binary column', () => {
+    const sql = formatExport({ ...input, binaryColumns: new Set(['data']) }, 'sql', 'MySQL');
+    expect(sql).toContain("(X'DEAD', '\\\\xDEAD')");
+  });
+
+  test('is text when no column is known to be binary', () => {
+    expect(formatExport(input, 'sql', 'SQLServer')).toContain("(N'\\xDEAD', N'\\xDEAD')");
   });
 });

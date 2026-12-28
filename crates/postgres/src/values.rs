@@ -1,17 +1,19 @@
-use db_core::column_keys;
+use db_core::{column_keys, integer_json};
 use serde_json::{json, Map, Value};
+use tokio_postgres::types::Type;
 use tokio_postgres::{SimpleQueryMessage, SimpleQueryRow};
 
 pub struct SimpleResult {
     pub columns: Vec<String>,
     pub column_keys: Option<Vec<String>>,
+    pub binary_columns: Option<Vec<String>>,
     pub rows: Vec<Value>,
     pub affected_rows: u64,
 }
 
-/// `bool_columns[i]` marks result column `i` as a Postgres `bool`, whose text
-/// form is `t`/`f` and can't be told apart from a text column by value alone.
-pub fn collect_simple(messages: Vec<SimpleQueryMessage>, bool_columns: &[bool]) -> SimpleResult {
+/// `types[i]` is the type of result column `i`. The simple protocol sends only text, which cannot
+/// say whether `1.50` is a number, so a column of unknown type stays text.
+pub fn collect_simple(messages: Vec<SimpleQueryMessage>, types: &[Type]) -> SimpleResult {
     let mut columns = Vec::new();
     let mut keys = None;
     let mut rows = Vec::new();
@@ -27,7 +29,7 @@ pub fn collect_simple(messages: Vec<SimpleQueryMessage>, bool_columns: &[bool]) 
                 rows.push(simple_row_to_object(
                     &row,
                     keys.as_ref().unwrap_or(&columns),
-                    bool_columns,
+                    types,
                 ));
             }
             SimpleQueryMessage::CommandComplete(count) => {
@@ -39,11 +41,22 @@ pub fn collect_simple(messages: Vec<SimpleQueryMessage>, bool_columns: &[bool]) 
 
     let affected_rows = finalize_affected(affected_rows, rows.len());
     SimpleResult {
+        binary_columns: binary_columns(keys.as_ref().unwrap_or(&columns), types),
         columns,
         column_keys: keys,
         rows,
         affected_rows,
     }
+}
+
+fn binary_columns(keys: &[String], types: &[Type]) -> Option<Vec<String>> {
+    let binary: Vec<String> = keys
+        .iter()
+        .zip(types)
+        .filter(|(_, kind)| **kind == Type::BYTEA)
+        .map(|(key, _)| key.clone())
+        .collect();
+    (!binary.is_empty()).then_some(binary)
 }
 
 /// The single number a `SELECT COUNT(*)` returned.
@@ -68,42 +81,36 @@ fn column_names(row: &SimpleQueryRow) -> Vec<String> {
         .collect()
 }
 
-fn simple_row_to_object(row: &SimpleQueryRow, keys: &[String], bool_columns: &[bool]) -> Value {
+fn simple_row_to_object(row: &SimpleQueryRow, keys: &[String], types: &[Type]) -> Value {
     let mut map = Map::new();
     for (i, key) in keys.iter().enumerate() {
-        let is_bool = bool_columns.get(i).copied().unwrap_or(false);
-        map.insert(key.clone(), simple_cell(row.get(i), is_bool));
+        map.insert(key.clone(), simple_cell(row.get(i), types.get(i)));
     }
     Value::Object(map)
 }
 
-fn simple_cell(raw: Option<&str>, is_bool: bool) -> Value {
-    match raw {
-        None => Value::Null,
-        Some("t") if is_bool => json!(true),
-        Some("f") if is_bool => json!(false),
-        Some(s) => coerce_text(s),
-    }
-}
-
-fn coerce_text(s: &str) -> Value {
-    if s.eq_ignore_ascii_case("true") {
-        return json!(true);
-    }
-    if s.eq_ignore_ascii_case("false") {
-        return json!(false);
-    }
-    if let Ok(n) = s.parse::<i64>() {
-        if n.to_string() == s {
-            return json!(n);
+fn simple_cell(raw: Option<&str>, kind: Option<&Type>) -> Value {
+    let Some(text) = raw else {
+        return Value::Null;
+    };
+    let typed = match kind {
+        Some(&Type::BOOL) => match text {
+            "t" => Some(json!(true)),
+            "f" => Some(json!(false)),
+            _ => None,
+        },
+        Some(&Type::INT2 | &Type::INT4 | &Type::INT8 | &Type::OID) => {
+            text.parse::<i64>().ok().map(integer_json)
         }
-    }
-    if let Ok(n) = s.parse::<f64>() {
-        if s.contains('.') || s.contains('e') || s.contains('E') {
-            return json!(n);
-        }
-    }
-    json!(s)
+        // JSON has no NaN or Infinity, so those keep PostgreSQL's words.
+        Some(&Type::FLOAT4 | &Type::FLOAT8) => text
+            .parse::<f64>()
+            .ok()
+            .filter(|number| number.is_finite())
+            .map(Value::from),
+        _ => None,
+    };
+    typed.unwrap_or_else(|| json!(text))
 }
 
 #[cfg(test)]
@@ -111,23 +118,49 @@ mod tests {
     use super::*;
 
     #[test]
-    fn coerces_primitives() {
-        assert_eq!(coerce_text("true"), json!(true));
-        assert_eq!(coerce_text("FALSE"), json!(false));
-        assert_eq!(coerce_text("42"), json!(42));
-        assert_eq!(coerce_text("2.75"), json!(2.75));
-        assert_eq!(coerce_text("1e3"), json!(1000.0));
-        assert_eq!(coerce_text("007"), json!("007"));
-        assert_eq!(coerce_text("hello"), json!("hello"));
-        assert_eq!(simple_cell(None, false), json!(null));
+    fn text_is_never_read_as_another_type() {
+        for text in ["true", "FALSE", "42", "1.50", "1e3", "007", "hello"] {
+            for kind in [None, Some(&Type::TEXT), Some(&Type::JSONB)] {
+                assert_eq!(simple_cell(Some(text), kind), json!(text));
+            }
+        }
+        assert_eq!(simple_cell(None, Some(&Type::TEXT)), json!(null));
     }
 
     #[test]
     fn bool_columns_map_t_and_f() {
-        assert_eq!(simple_cell(Some("t"), true), json!(true));
-        assert_eq!(simple_cell(Some("f"), true), json!(false));
-        assert_eq!(simple_cell(Some("t"), false), json!("t"));
-        assert_eq!(simple_cell(Some("f"), false), json!("f"));
+        assert_eq!(simple_cell(Some("t"), Some(&Type::BOOL)), json!(true));
+        assert_eq!(simple_cell(Some("f"), Some(&Type::BOOL)), json!(false));
+        assert_eq!(simple_cell(Some("t"), Some(&Type::TEXT)), json!("t"));
+        assert_eq!(simple_cell(Some("f"), None), json!("f"));
+    }
+
+    #[test]
+    fn numbers_follow_the_column_type() {
+        let cell = |text, kind| simple_cell(Some(text), Some(&kind));
+        assert_eq!(cell("42", Type::INT4), json!(42));
+        assert_eq!(
+            cell("9007199254740993", Type::INT8),
+            json!("9007199254740993")
+        );
+        assert_eq!(cell("0.1", Type::FLOAT8), json!(0.1));
+        assert_eq!(cell("1", Type::FLOAT8), json!(1.0));
+        assert_eq!(cell("NaN", Type::FLOAT8), json!("NaN"));
+        assert_eq!(cell("Infinity", Type::FLOAT4), json!("Infinity"));
+        assert_eq!(cell("42", Type::NUMERIC), json!("42"));
+        assert_eq!(cell("1.50", Type::NUMERIC), json!("1.50"));
+        assert_eq!(cell("101", Type::BIT), json!("101"));
+    }
+
+    #[test]
+    fn binary_columns_are_named_by_key() {
+        let keys = ["data".to_string(), "data (2)".to_string()];
+        assert_eq!(
+            binary_columns(&keys, &[Type::TEXT, Type::BYTEA]),
+            Some(vec!["data (2)".to_string()])
+        );
+        assert_eq!(binary_columns(&keys, &[Type::TEXT, Type::TEXT]), None);
+        assert_eq!(binary_columns(&keys, &[]), None);
     }
 
     #[test]
