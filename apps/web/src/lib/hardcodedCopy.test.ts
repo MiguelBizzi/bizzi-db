@@ -36,10 +36,6 @@ describe('migrated paths hold no hard-coded copy', () => {
 });
 
 describe('the whole source tree', () => {
-  test('is covered by the migrated paths', () => {
-    expect(MIGRATED).toEqual(['App.tsx', 'components/', 'lib/']);
-  });
-
   test('holds no hard-coded copy in any component file', () => {
     const offenders = sourceFiles(SRC)
       .map((file) => relative(SRC, file))

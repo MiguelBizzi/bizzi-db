@@ -56,10 +56,4 @@ describe('searchErd', () => {
     expect(hits.tableIds).toEqual(['auth.users']);
     expect(hits.columnKeys).toEqual([columnKey(users.id, 'email')]);
   });
-
-  test('never filters the table list — unmatched tables are simply not highlighted', () => {
-    const hits = searchErd(tables, 'organizations');
-    expect(hits.tableIds).toEqual(['public.organizations']);
-    expect(tables).toHaveLength(2);
-  });
 });

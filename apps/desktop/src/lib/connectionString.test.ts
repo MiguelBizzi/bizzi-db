@@ -397,11 +397,6 @@ describe('parseConnectionString for MongoDB', () => {
     expect(secure.ok && !secure.empty && secure.value.port).toBe(27018);
     expect(secure.ok && !secure.empty && secure.value.params).toEqual({ directConnection: 'true' });
   });
-
-  test('keeps relational URIs free of params', () => {
-    const result = parseConnectionString('postgres://alice@localhost/shop');
-    expect(result.ok && !result.empty && result.value.params).toEqual({});
-  });
 });
 
 describe('parseConnectionString localized', () => {

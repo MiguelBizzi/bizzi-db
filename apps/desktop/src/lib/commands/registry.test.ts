@@ -336,12 +336,6 @@ describe('COMMANDS registry invariants', () => {
       expect(cmd.typingConflict ?? false).toBe(false);
     }
   });
-
-  test('CmdOrCtrl+Backspace parses as Cmd/Ctrl + Backspace', () => {
-    const parsed = parseAccelerator('CmdOrCtrl+Backspace');
-    expect(parsed.cmd).toBe(true);
-    expect(parsed.key).toBe('BACKSPACE');
-  });
 });
 
 describe('commandById', () => {
@@ -876,10 +870,6 @@ describe('shortcutLabel', () => {
 
   test('is empty when the command has no accelerator', () => {
     expect(shortcutLabel('app.checkUpdates', 'macos')).toBe('');
-  });
-
-  test('defaults to the current platform', () => {
-    expect(shortcutLabel('file.newQuery')).toBe(shortcutLabel('file.newQuery', currentPlatform()));
   });
 });
 

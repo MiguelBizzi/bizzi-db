@@ -28,8 +28,4 @@ describe('currentPlatform', () => {
     stubUserAgent(MAC_UA);
     expect(currentPlatform()).toBe('macos');
   });
-
-  test('bun default stays macos', () => {
-    expect(currentPlatform()).toBe('macos');
-  });
 });

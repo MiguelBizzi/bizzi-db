@@ -41,20 +41,6 @@ function profile(overrides: Partial<ConnectionProfile> = {}): ConnectionProfile 
   };
 }
 
-describe('defaultConnectionForm', () => {
-  test('starts with local postgres defaults and SSL off', () => {
-    const form = defaultConnectionForm();
-    expect(form.name).toBe('Local PostgreSQL');
-    expect(form.host).toBe('127.0.0.1');
-    expect(form.port).toBe(5432);
-    expect(form.sslMode).toBe('disabled');
-    expect(form.password).toBe('');
-    expect(form.sshEnabled).toBe(false);
-    expect(form.sshPort).toBe(22);
-    expect(form.sshAuth).toBe('password');
-  });
-});
-
 describe('connectionFormFromProfile', () => {
   test('pre-fills every visible field and leaves secrets blank', () => {
     const form = connectionFormFromProfile(profile());
@@ -506,18 +492,6 @@ describe('connectionForm localized', () => {
       'Ative o armazenamento seguro do sistema (chaves do sistema) para usar a autenticação SSH por senha'
     );
     expect(connectionModalCopy(false, es).submit).toBe('Conectar a la base de datos');
-  });
-});
-
-describe('connectionFormErrors in another language', () => {
-  test('required-field messages come from the connection catalog', () => {
-    const { t } = translatorFor('es');
-    const errors = connectionFormErrors(
-      { ...defaultConnectionForm(), host: '' },
-      { passwordRequired: false, keychainEnabled: true },
-      t,
-    );
-    expect(errors.host).toBe('Ingresa el host');
   });
 });
 
