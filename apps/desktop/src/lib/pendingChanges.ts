@@ -361,6 +361,15 @@ export function previewForChange(
   return item ? importPreviewSql(bundle, item, dialect) : null;
 }
 
+/**
+ * The updates an apply sends: none for a row that is also deleted. An edited key would no longer match
+ * the DELETE, which runs afterwards.
+ */
+export function sentUpdateRows({ updateRows, deletes }: TablePendingBundle): UpdateRowChange[] {
+  const deleted = new Set(deletes.map((row) => rowKeyText(row.primaryKeyValue)));
+  return updateRows.filter((row) => !deleted.has(row.rowId));
+}
+
 function rowScript(
   bundles: TablePendingBundle[],
   dialect: DatabaseDialect,
@@ -373,7 +382,7 @@ function rowScript(
       case 'rows':
         return [
           ...bundle.inserts.map((row) => sqlForInsert(bundle, row, dialect)),
-          ...bundle.updateRows.map((row) => sqlForUpdateRow(bundle, row, dialect)),
+          ...sentUpdateRows(bundle).map((row) => sqlForUpdateRow(bundle, row, dialect)),
           ...bundle.deletes.map((row) => sqlForDelete(bundle, row, dialect)),
         ];
       case 'action':

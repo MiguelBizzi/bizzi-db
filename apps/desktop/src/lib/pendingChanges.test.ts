@@ -21,6 +21,7 @@ import {
   sqlForInsert,
   sqlForUpdateRow,
   pendingSummary,
+  rowStatementsForAll,
   stageCellUpdate,
   stageRowDeletes,
   unidentifiedRowTable,
@@ -29,6 +30,7 @@ import {
   tableActionCopy,
   withoutApplied,
 } from './pendingChanges';
+import { rowStatementCount } from './pendingImport';
 import { translatorFor } from '../i18n';
 
 function table(name: string, extras: Partial<TableSchema> = {}): TableSchema {
@@ -280,6 +282,18 @@ describe('rows of a table with a composite key', () => {
     expect(sqlForBundle(bundleOf(pending), 'PostgreSQL')).toBe(
       `UPDATE "public"."order_items" SET "product_id" = '99', "qty" = '5' WHERE "order_id" = 1 AND "product_id" = 10;`,
     );
+  });
+
+  test('a deleted row sends no edit, so a changed key cannot hide it from the DELETE', () => {
+    let pending = stageCellUpdate(emptyPending(), keyOf(rows[0]), 'product_id', 10, '99');
+    pending = stageCellUpdate(pending, keyOf(rows[1]), 'qty', 1, '5');
+    pending = stageRowDeletes(pending, items, [keyOf(rows[0])], rows);
+    const sql = rowStatementsForAll([bundleOf(pending)], 'PostgreSQL');
+    expect(sql.split('\n')).toEqual([
+      `UPDATE "public"."order_items" SET "qty" = '5' WHERE "order_id" = 1 AND "product_id" = 11;`,
+      'DELETE FROM "public"."order_items" WHERE "order_id" = 1 AND "product_id" = 10;',
+    ]);
+    expect(rowStatementCount([bundleOf(pending)], 'PostgreSQL')).toBe(2);
   });
 
   test('changes to rows that share a key column stay separate', () => {
