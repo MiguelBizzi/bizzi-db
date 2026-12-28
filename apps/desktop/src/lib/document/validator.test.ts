@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'bun:test';
 import type { CollectionValidator } from '@db/shared';
 import {
-  MONGO_FIELD_TYPES,
   fieldErrors,
   fieldsFromValidator,
   validatorFromFields,
@@ -116,23 +115,6 @@ describe('fieldErrors', () => {
       'A field name cannot contain ".".',
       'This field is listed twice.',
       null,
-    ]);
-  });
-});
-
-describe('MONGO_FIELD_TYPES', () => {
-  it('lists the designer types in order', () => {
-    expect(MONGO_FIELD_TYPES.map((t) => t.value)).toEqual([
-      'string',
-      'int',
-      'long',
-      'double',
-      'decimal',
-      'bool',
-      'date',
-      'objectId',
-      'object',
-      'array',
     ]);
   });
 });

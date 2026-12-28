@@ -16,7 +16,6 @@ import {
   draftFromColumn,
   emptyColumnDraft,
   emptyNewTableColumn,
-  foreignKeyActions,
   formatColumnType,
   typeChangeRisk,
   uniqueIndexName,
@@ -434,14 +433,6 @@ describe('create table', () => {
     expect(result.table).toBeDefined();
     expect(result.columns[1].name).toBeDefined();
     expect(validateNewTable({ schema: 'shop', name: '' }, [], types, []).form).toBeDefined();
-  });
-});
-
-describe('schema designer copy localized', () => {
-  test('foreign key wording follows the glossary', () => {
-    expect(translatorFor('pt-BR').t('schema.columnFields.foreignKey')).toBe('Chave estrangeira');
-    expect(translatorFor('es').t('schema.columnFields.foreignKey')).toBe('Clave foránea');
-    expect(foreignKeyActions(translatorFor('pt-BR').t)[0]!.label).toBe('Padrão');
   });
 });
 

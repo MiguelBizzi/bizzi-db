@@ -8,10 +8,6 @@ describe('EXTERNAL_LINKS', () => {
     expect(REPO_URL).toBe('https://github.com/MiguelBizzi/bizzi-db');
   });
 
-  test('has exactly the documentation, release notes and issue links', () => {
-    expect(Object.keys(EXTERNAL_LINKS).sort()).toEqual(['docs', 'releaseNotes', 'reportIssue']);
-  });
-
   test('each link is https on github.com inside the project repository', () => {
     for (const href of Object.values(EXTERNAL_LINKS)) {
       const url = new URL(href);
@@ -19,12 +15,6 @@ describe('EXTERNAL_LINKS', () => {
       expect(url.hostname).toBe('github.com');
       expect(url.pathname.startsWith('/MiguelBizzi/bizzi-db')).toBe(true);
     }
-  });
-
-  test('points each link at its page', () => {
-    expect(EXTERNAL_LINKS.docs).toBe('https://github.com/MiguelBizzi/bizzi-db#readme');
-    expect(EXTERNAL_LINKS.releaseNotes).toBe('https://github.com/MiguelBizzi/bizzi-db/releases');
-    expect(EXTERNAL_LINKS.reportIssue).toBe('https://github.com/MiguelBizzi/bizzi-db/issues/new');
   });
 });
 

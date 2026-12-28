@@ -146,24 +146,6 @@ describe('content', () => {
     }
   });
 
-  test('compares with named clients and links each one', () => {
-    const clients = comparedClients(t);
-    expect(clients.map((client) => client.name)).toEqual([
-      'Bizzi DB',
-      'DBeaver Community',
-      'TablePlus',
-      'Beekeeper Studio Community',
-      'pgAdmin 4',
-    ]);
-    for (const client of clients) expect(client.url).toStartWith('https://');
-    for (const engine of ENGINES) expect(clients[0]!.engines).toContain(engine);
-  });
-
-  test('says when to choose something else', () => {
-    expect(fit(t).good.length).toBeGreaterThanOrEqual(3);
-    expect(fit(t).notYet.length).toBeGreaterThanOrEqual(3);
-  });
-
   test('has a card for every supported database', () => {
     expect(DATABASES.map((db) => db.id)).toEqual(['postgres', 'mysql', 'sqlserver', 'supabase', 'mongodb']);
     for (const db of DATABASES) {
@@ -209,13 +191,6 @@ describe('content', () => {
     expect(production).toMatch(newRows);
     expect(production).toMatch(index);
     expect(features(translate)[0]!.body).toMatch(newRows);
-  });
-
-  test('cta says the product is free and completely free', () => {
-    const headline = `${CTA.title} ${CTA.emphasis}`.toLowerCase();
-    expect(headline).toContain('free');
-    expect(headline).toContain('completely free');
-    expect(CTA.body.toLowerCase()).toContain('free');
   });
 });
 

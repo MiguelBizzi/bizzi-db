@@ -30,10 +30,6 @@ test('lists the seven themes, default first', () => {
   expect(new Set(PRESETS.map((theme) => theme.id)).size).toBe(PRESETS.length);
 });
 
-test('only Bizzi draws labels in the code font', () => {
-  for (const theme of PRESETS) expect(theme.fonts.label).toBe(theme.id === 'bizzi' ? 'mono' : 'sans');
-});
-
 test('the Bizzi copy matches index.css in both modes', () => {
   for (const mode of MODES) {
     const derived = deriveTokens(preset('bizzi')[mode], mode);

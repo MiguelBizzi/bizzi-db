@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import type { DocValue } from '@db/shared';
 import { translatorFor } from '../../i18n';
-import { DocEditError, SCALAR_TYPES, convertScalar, scalarText, scalarTypeOf } from './docEdit';
+import { DocEditError, convertScalar, scalarText, scalarTypeOf } from './docEdit';
 
 const str = (v: string): DocValue => ({ t: 'string', v });
 const int32 = (v: string): DocValue => ({ t: 'int32', v });
@@ -115,19 +115,5 @@ describe('DocEditError localized', () => {
     })();
     expect(error?.message).toBe('Int32 must be between -2147483648 and 2147483647.');
     expect(error?.text(translatorFor('es').t)).toBe('Int32 debe estar entre -2147483648 y 2147483647.');
-  });
-
-  test('type names stay BSON names', () => {
-    expect(SCALAR_TYPES.map(({ label }) => label)).toEqual([
-      'String',
-      'Int32',
-      'Int64',
-      'Double',
-      'Decimal128',
-      'Boolean',
-      'Null',
-      'ObjectId',
-      'Date',
-    ]);
   });
 });

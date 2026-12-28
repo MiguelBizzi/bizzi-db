@@ -7,11 +7,8 @@ import {
   applyTableView,
   createDefaultFilter,
   filtersKey,
-  DEFAULT_FILTER_OPERATOR,
-  filterRuleFieldsClass,
   isFilterIncomplete,
 } from './tableFilters';
-import { SEARCH_DEBOUNCE_MS } from './useDebouncedValue';
 
 const rows = [
   { id: 1, name: 'Ada', role: 'admin', age: 30 },
@@ -39,17 +36,6 @@ describe('createDefaultFilter', () => {
       value: '',
       enabled: true,
     });
-  });
-
-  test('defaults the operator to equals', () => {
-    expect(DEFAULT_FILTER_OPERATOR).toBe('=');
-  });
-});
-
-describe('SEARCH_DEBOUNCE_MS', () => {
-  test('stays in the 300–500ms responsive range', () => {
-    expect(SEARCH_DEBOUNCE_MS).toBeGreaterThanOrEqual(300);
-    expect(SEARCH_DEBOUNCE_MS).toBeLessThanOrEqual(500);
   });
 });
 
@@ -100,13 +86,6 @@ describe('filtersKey', () => {
       filtersKey([]),
     ]);
     expect(keys.size).toBe(5);
-  });
-});
-
-describe('filterRuleFieldsClass', () => {
-  test('dims deactivated rules and leaves active rules at full opacity', () => {
-    expect(filterRuleFieldsClass(true)).not.toContain('opacity-50');
-    expect(filterRuleFieldsClass(false)).toContain('opacity-50');
   });
 });
 

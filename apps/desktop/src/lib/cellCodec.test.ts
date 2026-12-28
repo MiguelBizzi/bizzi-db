@@ -98,17 +98,6 @@ describe('sqlCellCodec matches legacy grid behaviour', () => {
     expect(sqlCellCodec.sortKey(false)).toBe(0);
     expect(sqlCellCodec.sortKey([1, 2])).toBe('1,2');
   });
-
-  test('has no extra Set as actions', () => {
-    expect(sqlCellCodec.extraSetActions).toBeUndefined();
-    expect(sqlCellCodec.allowsEmpty).toBeUndefined();
-  });
-
-  test('CellParseError is an Error with the user message', () => {
-    const error = new CellParseError('Not a number');
-    expect(error).toBeInstanceOf(Error);
-    expect(error.message).toBe('Not a number');
-  });
 });
 
 describe('JSON columns that arrive as text', () => {

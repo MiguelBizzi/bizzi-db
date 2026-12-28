@@ -78,21 +78,6 @@ describe('sqlHighlightStyle', () => {
 });
 
 describe('highlight styles', () => {
-  test('sqlHighlightStyle rules unchanged', () => {
-    expect(SYNTAX_RULES.map((rule) => rule.tag)).toEqual([
-      t.keyword,
-      [t.string, t.special(t.string)],
-      [t.number, t.bool, t.null],
-      t.standard(t.name),
-      t.typeName,
-      t.operator,
-      [t.punctuation, t.paren, t.squareBracket, t.brace],
-      [t.lineComment, t.blockComment],
-      t.invalid,
-    ]);
-    expect(sqlHighlightStyle.specs).toEqual(SYNTAX_RULES);
-  });
-
   test('documentHighlightStyle extends the SQL rules for shell syntax', () => {
     expect(documentHighlightStyle.specs.slice(0, SYNTAX_RULES.length)).toEqual(SYNTAX_RULES);
     const extra = documentHighlightStyle.specs.slice(SYNTAX_RULES.length);

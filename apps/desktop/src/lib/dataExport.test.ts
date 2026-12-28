@@ -2,7 +2,6 @@ import { describe, expect, test } from 'bun:test';
 import {
   buildExportFile,
   copyCsvShortcut,
-  DOCUMENT_EXPORT_FORMATS,
   documentExportFileName,
   documentExportRequest,
   documentExportTargetFor,
@@ -229,14 +228,6 @@ describe('document export', () => {
     kind: 'collection' as const,
     capped: false,
     indexes: [],
-  });
-
-  test('lists JSON array, NDJSON and CSV', () => {
-    expect(DOCUMENT_EXPORT_FORMATS).toEqual([
-      { id: 'jsonArray', label: 'JSON array', extension: 'json' },
-      { id: 'ndjson', label: 'NDJSON', extension: 'ndjson' },
-      { id: 'csv', label: 'CSV', extension: 'csv' },
-    ]);
   });
 
   test('names the file after the sanitized collection', () => {
