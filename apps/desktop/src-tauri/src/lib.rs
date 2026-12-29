@@ -32,8 +32,8 @@ use db_mysql::MySqlSql;
 use db_mysql::MysqlAdapter;
 use db_postgres::PostgresAdapter;
 use db_storage::{
-    keychain_unavailable_message, DualSecretStore, FileSecrets, KeychainSecrets, Storage,
-    StorageError,
+    keychain_unavailable_message, DualSecretStore, FileSecrets, KeychainSecrets, SecretStore,
+    Storage, StorageError,
 };
 use db_supabase::SupabaseAdapter;
 use documents::{
@@ -285,8 +285,16 @@ fn secret_keys_for(connection_id: &str) -> [String; 2] {
 
 fn delete_connection_secrets(state: &AppState, connection_id: &str) -> Result<(), String> {
     let enabled = keychain_enabled(state)?;
+    delete_secrets(&state.secrets, connection_id, enabled)
+}
+
+fn delete_secrets<K: SecretStore, L: SecretStore>(
+    secrets: &DualSecretStore<K, L>,
+    connection_id: &str,
+    keychain_enabled: bool,
+) -> Result<(), String> {
     for key in secret_keys_for(connection_id) {
-        state.secrets.delete(enabled, &key).map_err(map_err)?;
+        secrets.delete(keychain_enabled, &key).map_err(map_err)?;
     }
     Ok(())
 }
@@ -297,9 +305,17 @@ fn store_connection_secrets(
     input: &SaveConnectionInput,
     keychain_enabled: bool,
 ) -> Result<(), String> {
+    store_secrets(&state.secrets, profile_id, input, keychain_enabled)
+}
+
+fn store_secrets<K: SecretStore, L: SecretStore>(
+    secrets: &DualSecretStore<K, L>,
+    profile_id: &str,
+    input: &SaveConnectionInput,
+    keychain_enabled: bool,
+) -> Result<(), String> {
     if !input.password.is_empty() {
-        state
-            .secrets
+        secrets
             .set(keychain_enabled, profile_id, &input.password)
             .map_err(map_err)?;
     }
@@ -308,8 +324,7 @@ fn store_connection_secrets(
         SshAuthMethod::PrivateKey => input.ssh_passphrase.as_str(),
     };
     if !ssh_secret.is_empty() {
-        state
-            .secrets
+        secrets
             .set(keychain_enabled, &ssh_secret_key(profile_id), ssh_secret)
             .map_err(map_err)?;
     }
@@ -950,6 +965,18 @@ fn settings_get(state: State<'_, AppState>) -> Result<AppSettings, String> {
         .map_err(map_err)
 }
 
+fn migrate_secrets<K: SecretStore, L: SecretStore>(
+    secrets: &DualSecretStore<K, L>,
+    connection_ids: &[String],
+    keychain_enabled: bool,
+) -> Result<(), String> {
+    let keys: Vec<String> = connection_ids
+        .iter()
+        .flat_map(|id| secret_keys_for(id).into_iter())
+        .collect();
+    secrets.migrate(keychain_enabled, &keys).map_err(map_err)
+}
+
 // A zero-connection migration touches no secret, so only the probe catches a missing keyring before the setting sticks.
 fn ensure_keychain_toggle(
     previous: bool,
@@ -993,14 +1020,7 @@ fn settings_save(state: State<'_, AppState>, settings: AppSettings) -> Result<Ap
             .into_iter()
             .map(|profile| profile.id)
             .collect();
-        let keys: Vec<String> = ids
-            .iter()
-            .flat_map(|id| secret_keys_for(id).into_iter())
-            .collect();
-        state
-            .secrets
-            .migrate(settings.keychain_enabled, &keys)
-            .map_err(map_err)?;
+        migrate_secrets(&state.secrets, &ids, settings.keychain_enabled)?;
     }
     state
         .storage
@@ -1231,6 +1251,7 @@ pub fn run() {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use db_storage::InMemorySecrets;
 
     fn failing_probe() -> Result<(), StorageError> {
         Err(StorageError::msg("x"))
@@ -1529,5 +1550,107 @@ mod tests {
         assert!(ensure_keychain_toggle(true, false, failing_probe).is_ok());
         assert!(ensure_keychain_toggle(true, true, failing_probe).is_ok());
         assert!(ensure_keychain_toggle(false, false, failing_probe).is_ok());
+    }
+
+    fn memory_secrets() -> DualSecretStore<InMemorySecrets, InMemorySecrets> {
+        DualSecretStore::new(InMemorySecrets::default(), InMemorySecrets::default())
+    }
+
+    fn save_input() -> SaveConnectionInput {
+        serde_json::from_value(serde_json::json!({
+            "name": "Test",
+            "dialect": "PostgreSQL",
+            "host": "localhost",
+            "port": 5432,
+            "database": "shop",
+            "user": "postgres",
+            "password": "",
+            "poolSize": 4,
+            "environment": "development",
+        }))
+        .unwrap()
+    }
+
+    fn stored(store: &impl SecretStore, key: &str) -> Option<String> {
+        store.get_password(key).unwrap()
+    }
+
+    #[test]
+    fn an_empty_password_keeps_the_stored_one() {
+        for keychain_enabled in [true, false] {
+            let secrets = memory_secrets();
+            let mut input = save_input();
+            input.password = "old".into();
+            store_secrets(&secrets, "c1", &input, keychain_enabled).unwrap();
+            input.password = String::new();
+            store_secrets(&secrets, "c1", &input, keychain_enabled).unwrap();
+
+            let (used, unused) = if keychain_enabled {
+                (&secrets.keychain, &secrets.local)
+            } else {
+                (&secrets.local, &secrets.keychain)
+            };
+            assert_eq!(stored(used, "c1").as_deref(), Some("old"));
+            assert_eq!(stored(unused, "c1"), None);
+        }
+    }
+
+    #[test]
+    fn the_ssh_secret_follows_the_auth_method() {
+        for (ssh_auth, expected) in [
+            (SshAuthMethod::Password, "p"),
+            (SshAuthMethod::PrivateKey, "k"),
+        ] {
+            let secrets = memory_secrets();
+            let mut input = save_input();
+            input.ssh_auth = ssh_auth;
+            input.ssh_password = "p".into();
+            input.ssh_passphrase = "k".into();
+            store_secrets(&secrets, "c1", &input, false).unwrap();
+
+            assert_eq!(
+                stored(&secrets.local, &ssh_secret_key("c1")).as_deref(),
+                Some(expected)
+            );
+        }
+    }
+
+    #[test]
+    fn deleting_a_connection_removes_both_secrets() {
+        for keychain_enabled in [true, false] {
+            let secrets = memory_secrets();
+            let mut input = save_input();
+            input.password = "old".into();
+            input.ssh_password = "p".into();
+            store_secrets(&secrets, "c1", &input, keychain_enabled).unwrap();
+            let keys = ["c1".to_string(), ssh_secret_key("c1")];
+            // Compared as booleans, so that a failure does not print a secret.
+            let present = |key: &String| secrets.get(keychain_enabled, key).unwrap().is_some();
+            assert_eq!(keys.each_ref().map(present), [true, true]);
+
+            delete_secrets(&secrets, "c1", keychain_enabled).unwrap();
+            assert_eq!(keys.each_ref().map(present), [false, false]);
+        }
+    }
+
+    #[test]
+    fn switching_to_the_keychain_moves_both_secrets_of_every_connection() {
+        let secrets = memory_secrets();
+        let ids = ["c1".to_string(), "c2".to_string()];
+        let mut input = save_input();
+        input.password = "old".into();
+        input.ssh_password = "p".into();
+        for id in &ids {
+            store_secrets(&secrets, id, &input, false).unwrap();
+        }
+        migrate_secrets(&secrets, &ids, true).unwrap();
+
+        // `get` would move a secret by itself, so the two backends are read directly.
+        for id in &ids {
+            for (key, value) in [(id.clone(), "old"), (ssh_secret_key(id), "p")] {
+                assert_eq!(stored(&secrets.keychain, &key).as_deref(), Some(value));
+                assert_eq!(stored(&secrets.local, &key), None);
+            }
+        }
     }
 }

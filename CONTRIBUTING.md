@@ -22,6 +22,7 @@ bun run dev     # launch the desktop app
 
 ```sh
 bun run test       # frontend and Rust unit tests
+bun run test:app   # builds the frontend and tests the Tauri crate; run after touching src-tauri
 bun run test:all   # also runs the Postgres integration tests; needs bun run db:up
 ```
 
@@ -58,13 +59,14 @@ The `changes` job in `.github/workflows/test.yml` compares your pull request wit
 
 | You changed | Runs |
 | --- | --- |
-| `apps/desktop`, `packages`, `crates`, `docker`, Cargo files | Desktop tests, lint, builds, Postgres integration, `cargo audit` when Cargo files changed |
+| `apps/desktop`, `packages`, `crates`, `docker`, Cargo files | Desktop tests on Linux and Windows, lint, macOS build, database integration tests; also the dependency audit when `Cargo.toml`, `Cargo.lock` or `.cargo` at the root changed |
 | `apps/web`, `CHANGELOG.md` | Landing page lint, tests and build |
-| `package.json`, `bun.lock`, `turbo.json`, `tsconfig.json` | Both of the above |
+| `package.json`, `bun.lock` at the root | Both of the above and the dependency audit |
+| `turbo.json`, `tsconfig.json` | Both of the above, without the audit |
 | Only docs, `*.md`, `assets`, issue templates | Nothing but the sign-off check |
 | Workflows, CI scripts, or a path no rule knows | Everything |
 
-The `ci-required` check is green when every job that ran passed; jobs that had nothing to check are skipped. `cargo audit` also runs every Monday, because new advisories appear against dependencies you have not touched.
+The `ci-required` check is green when every job it waits for passed; jobs that had nothing to check are skipped. It does not wait for `unit-windows`, so a Windows failure shows red without blocking the merge. The dependency audit (`cargo audit` and `bun audit`) also runs every Monday, because new advisories appear against dependencies you have not touched.
 
 ## Questions and bugs
 

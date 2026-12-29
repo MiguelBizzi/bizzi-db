@@ -78,15 +78,11 @@ const EditColumnModalBody: React.FC<EditColumnModalProps> = ({
     () => (column ? alterWarnings(column, draft, types, t) : []),
     [column, draft, types, t],
   );
+  const draftErrors = column
+    ? validateColumnDraft(draft, table, types, { excludeName: column.name, tables }, t)
+    : {};
   const valid =
-    column != null &&
-    column.generated == null &&
-    Object.keys(
-      validateColumnDraft(draft, table, types, {
-        excludeName: column.name,
-        tables,
-      }, t),
-    ).length === 0;
+    column != null && column.generated == null && Object.keys(draftErrors).length === 0;
 
   if (!isOpen || !column) return null;
 
@@ -173,7 +169,11 @@ const EditColumnModalBody: React.FC<EditColumnModalProps> = ({
               draft={draft}
               types={types}
               tables={tables}
-              errors={errors}
+              errors={
+                draftErrors.foreignKey
+                  ? { ...errors, foreignKey: draftErrors.foreignKey }
+                  : errors
+              }
               disabled={disabled || submitting || column.generated != null}
               onDeleteActions={dialectModule(dialect)?.foreignKeyActions}
               presets={dialectModule(dialect)?.defaultPresets}

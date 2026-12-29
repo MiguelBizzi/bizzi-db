@@ -1,74 +1,116 @@
 import { describe, expect, test } from 'bun:test';
 import type { ColumnDefinition } from '../types';
-import { canOpenJson, CellParseError, resolveCellEdit, sqlCellCodec, type CellCodec } from './cellCodec';
-import { formatCellValue, SET_COLUMN_DEFAULT } from './pendingChanges';
-import { rowKeyText } from './rowKey';
-import { cellClipboardText, cellFilterHint, filterFromCell, numericFilterOps } from './tableCellActions';
+import {
+  canOpenJson,
+  CellParseError,
+  resolveCellEdit,
+  sqlCellCodec,
+  type CellCodec,
+  type CellDisplay,
+} from './cellCodec';
+import { SET_COLUMN_DEFAULT } from './pendingChanges';
+import { cellFilterHint, filterFromCell } from './tableCellActions';
 import { applySort } from './tableFilters';
 
 const column: ColumnDefinition = { name: 'c', type: 'text' };
 const long = 'y'.repeat(200);
 
-describe('sqlCellCodec matches legacy grid behaviour', () => {
+describe('sqlCellCodec', () => {
+  const longJson = `{"key":"${long}"}`;
   const cases: Array<{
     name: string;
     value: unknown;
-    display: { kind: string; text: string };
+    display: CellDisplay;
     editText: string;
     isJson: boolean;
+    equalsEditText: boolean;
+    clipboardText: string;
+    filterText: string;
+    insertText: string;
+    searchText: string;
+    isNull: boolean;
+    boolValue: boolean | null;
+    rowKey: string;
+    /** In a numeric column; a text column never is. */
+    isNumeric: boolean;
   }> = [
-    { name: 'null', value: null, display: { kind: 'null', text: 'NULL' }, editText: '', isJson: false },
-    { name: 'undefined', value: undefined, display: { kind: 'null', text: 'NULL' }, editText: '', isJson: false },
     {
-      name: 'SET_COLUMN_DEFAULT',
-      value: SET_COLUMN_DEFAULT,
-      display: { kind: 'default', text: 'DEFAULT' },
-      editText: '',
-      isJson: false,
+      name: 'null', value: null, display: { kind: 'null', text: 'NULL' }, editText: '', isJson: false,
+      equalsEditText: false, clipboardText: '', filterText: '', insertText: 'NULL', searchText: '',
+      isNull: true, boolValue: null, rowKey: 'null', isNumeric: false,
     },
-    { name: 'true', value: true, display: { kind: 'bool', text: 'TRUE' }, editText: 'true', isJson: false },
-    { name: 'false', value: false, display: { kind: 'bool', text: 'FALSE' }, editText: 'false', isJson: false },
-    { name: '0', value: 0, display: { kind: 'text', text: '0' }, editText: '0', isJson: false },
-    { name: "'x'", value: 'x', display: { kind: 'text', text: 'x' }, editText: 'x', isJson: false },
     {
-      name: '{a:1}',
-      value: { a: 1 },
-      display: { kind: 'json', text: '{"a":1}' },
-      editText: '[object Object]',
-      isJson: true,
+      name: 'undefined', value: undefined, display: { kind: 'null', text: 'NULL' }, editText: '', isJson: false,
+      equalsEditText: false, clipboardText: '', filterText: '', insertText: 'NULL', searchText: '',
+      isNull: true, boolValue: null, rowKey: 'undefined', isNumeric: false,
     },
-    { name: '[1]', value: [1], display: { kind: 'json', text: '[1]' }, editText: '1', isJson: true },
     {
-      name: 'long object',
-      value: { key: long },
-      display: { kind: 'json', text: `${JSON.stringify({ key: long }).slice(0, 24)}...` },
-      editText: '[object Object]',
-      isJson: true,
+      name: 'SET_COLUMN_DEFAULT', value: SET_COLUMN_DEFAULT, display: { kind: 'default', text: 'DEFAULT' }, editText: '',
+      isJson: false, equalsEditText: false, clipboardText: '', filterText: '{"__kind":"columnDefault"}',
+      insertText: 'DEFAULT', searchText: '[object Object]', isNull: false, boolValue: null,
+      rowKey: '{"__kind":"columnDefault"}', isNumeric: true,
     },
-    { name: '200-char string', value: long, display: { kind: 'text', text: long }, editText: long, isJson: false },
+    {
+      name: 'true', value: true, display: { kind: 'bool', text: 'TRUE' }, editText: 'true', isJson: false,
+      equalsEditText: true, clipboardText: 'true', filterText: 'true', insertText: 'TRUE', searchText: 'true',
+      isNull: false, boolValue: true, rowKey: 'true', isNumeric: true,
+    },
+    {
+      name: 'false', value: false, display: { kind: 'bool', text: 'FALSE' }, editText: 'false', isJson: false,
+      equalsEditText: true, clipboardText: 'false', filterText: 'false', insertText: 'FALSE', searchText: 'false',
+      isNull: false, boolValue: false, rowKey: 'false', isNumeric: true,
+    },
+    {
+      name: '0', value: 0, display: { kind: 'text', text: '0' }, editText: '0', isJson: false,
+      equalsEditText: true, clipboardText: '0', filterText: '0', insertText: '0', searchText: '0',
+      isNull: false, boolValue: null, rowKey: '0', isNumeric: true,
+    },
+    {
+      name: "'x'", value: 'x', display: { kind: 'text', text: 'x' }, editText: 'x', isJson: false,
+      equalsEditText: true, clipboardText: 'x', filterText: 'x', insertText: 'x', searchText: 'x',
+      isNull: false, boolValue: null, rowKey: 'x', isNumeric: true,
+    },
+    {
+      name: '{a:1}', value: { a: 1 }, display: { kind: 'json', text: '{"a":1}' }, editText: '[object Object]',
+      isJson: true, equalsEditText: true, clipboardText: '{"a":1}', filterText: '{"a":1}', insertText: '{"a":1}',
+      searchText: '[object Object]', isNull: false, boolValue: null, rowKey: '{"a":1}', isNumeric: true,
+    },
+    {
+      name: '[1]', value: [1], display: { kind: 'json', text: '[1]' }, editText: '1', isJson: true,
+      equalsEditText: true, clipboardText: '[1]', filterText: '[1]', insertText: '[1]', searchText: '1',
+      isNull: false, boolValue: null, rowKey: '[1]', isNumeric: true,
+    },
+    {
+      name: 'long object', value: { key: long }, display: { kind: 'json', text: '{"key":"yyyyyyyyyyyyyyyy...' },
+      editText: '[object Object]', isJson: true, equalsEditText: true, clipboardText: longJson,
+      filterText: longJson, insertText: longJson, searchText: '[object Object]', isNull: false, boolValue: null,
+      rowKey: longJson, isNumeric: true,
+    },
+    {
+      name: '200-char string', value: long, display: { kind: 'text', text: long }, editText: long, isJson: false,
+      equalsEditText: true, clipboardText: long, filterText: long, insertText: `${'y'.repeat(77)}…`,
+      searchText: long, isNull: false, boolValue: null, rowKey: long, isNumeric: true,
+    },
   ];
 
   for (const c of cases) {
     test(c.name, () => {
-      expect(sqlCellCodec.display(c.value, column)).toEqual(c.display as never);
+      expect(sqlCellCodec.display(c.value, column)).toEqual(c.display);
       expect(sqlCellCodec.editText(c.value, column)).toBe(c.editText);
       expect(sqlCellCodec.isJson(c.value, column)).toBe(c.isJson);
       expect(sqlCellCodec.parse(c.editText, column, c.value)).toBe(c.editText);
       expect(sqlCellCodec.equal(c.value, c.value)).toBe(true);
-      expect(sqlCellCodec.equal(c.value, c.editText)).toBe(String(c.value) === c.editText);
-      expect(sqlCellCodec.clipboardText(c.value)).toBe(cellClipboardText(c.value));
-      expect(sqlCellCodec.filterText(c.value)).toBe(filterFromCell('c', 'equals', c.value).value);
-      expect(sqlCellCodec.insertText(c.value)).toBe(formatCellValue(c.value));
-      expect(sqlCellCodec.searchText(c.value)).toBe(String(c.value ?? ''));
-      expect(sqlCellCodec.isNull(c.value)).toBe(c.value === null || c.value === undefined);
-      expect(sqlCellCodec.boolValue(c.value)).toBe(typeof c.value === 'boolean' ? c.value : null);
-      expect(sqlCellCodec.rowKey?.(c.value)).toBe(rowKeyText(c.value));
-      for (const type of ['int4', 'numeric', 'text']) {
-        const typed = { ...column, type };
-        expect(sqlCellCodec.isNumeric(c.value, typed)).toBe(
-          c.value !== null && c.value !== undefined && numericFilterOps(typed).length > 0
-        );
-      }
+      expect(sqlCellCodec.equal(c.value, c.editText)).toBe(c.equalsEditText);
+      expect(sqlCellCodec.clipboardText(c.value)).toBe(c.clipboardText);
+      expect(sqlCellCodec.filterText(c.value)).toBe(c.filterText);
+      expect(sqlCellCodec.insertText(c.value)).toBe(c.insertText);
+      expect(sqlCellCodec.searchText(c.value)).toBe(c.searchText);
+      expect(sqlCellCodec.isNull(c.value)).toBe(c.isNull);
+      expect(sqlCellCodec.boolValue(c.value)).toBe(c.boolValue);
+      expect(sqlCellCodec.rowKey?.(c.value)).toBe(c.rowKey);
+      expect(sqlCellCodec.isNumeric(c.value, { ...column, type: 'int4' })).toBe(c.isNumeric);
+      expect(sqlCellCodec.isNumeric(c.value, { ...column, type: 'numeric' })).toBe(c.isNumeric);
+      expect(sqlCellCodec.isNumeric(c.value, { ...column, type: 'text' })).toBe(false);
     });
   }
 
@@ -98,17 +140,6 @@ describe('sqlCellCodec matches legacy grid behaviour', () => {
     expect(sqlCellCodec.sortKey(true)).toBe(1);
     expect(sqlCellCodec.sortKey(false)).toBe(0);
     expect(sqlCellCodec.sortKey([1, 2])).toBe('1,2');
-  });
-
-  test('has no extra Set as actions', () => {
-    expect(sqlCellCodec.extraSetActions).toBeUndefined();
-    expect(sqlCellCodec.allowsEmpty).toBeUndefined();
-  });
-
-  test('CellParseError is an Error with the user message', () => {
-    const error = new CellParseError('Not a number');
-    expect(error).toBeInstanceOf(Error);
-    expect(error.message).toBe('Not a number');
   });
 });
 

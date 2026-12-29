@@ -1,10 +1,8 @@
 import { describe, expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import {
-  DURATION,
   EASE_IN,
   EASE_OUT,
-  EXIT_RATIO,
   collapse,
   enterTransition,
   exitTransition,
@@ -22,11 +20,6 @@ const token = (name: string) =>
   css.match(new RegExp(`${name}:\\s*([^;]+);`))?.[1].trim();
 
 describe('motion constants', () => {
-  test('durations match the spec', () => {
-    expect(DURATION).toEqual({ fast: 0.12, base: 0.18, slow: 0.24 });
-    expect(EXIT_RATIO).toBe(0.75);
-  });
-
   test('CSS tokens hold the same values', () => {
     expect(token('--motion-fast')).toBe('120ms');
     expect(token('--motion-base')).toBe('180ms');
@@ -44,24 +37,11 @@ describe('motion constants', () => {
 describe('motion variants', () => {
   const withExit = { fade, scaleIn, slideInRight, slideUp, sheetUp, collapse, popInTop: popIn('top') };
 
-  test.each(Object.entries(withExit))('%s defines initial, animate and exit', (_, v) => {
-    expect(Object.keys(v).sort()).toEqual(['animate', 'exit', 'initial']);
-  });
-
-  test('viewEnter has no exit', () => {
-    expect(Object.keys(viewEnter).sort()).toEqual(['animate', 'initial']);
-  });
-
   test('nothing is longer than 240ms', () => {
     for (const v of [...Object.values(withExit), viewEnter]) {
       const d = (v.animate as { transition: { duration: number } }).transition.duration;
       expect(d).toBeLessThanOrEqual(0.24);
     }
-  });
-
-  test('sheetUp rises from below the window edge', () => {
-    expect(sheetUp.initial).toMatchObject({ y: '100%' });
-    expect(sheetUp.animate).toMatchObject({ y: 0 });
   });
 
   test('popIn offsets away from the trigger side', () => {

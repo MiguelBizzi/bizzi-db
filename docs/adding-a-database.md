@@ -57,7 +57,7 @@ The TypeScript side is the `DIALECTS` record in `packages/database`. `objectDdlF
 ## 4. Seed, CI, and the parity note
 
 - A service in `docker-compose.yml` and idempotent scripts in `docker/<engine>/init`, documented in `docker/README.md`.
-- A step in `.github/workflows/test.yml` that boots the service, loads the seed (a GitHub service container does not mount `docker/<engine>/init`, so the job runs the scripts itself), and runs `cargo test -p db-<engine> -- --include-ignored`.
+- In the `integration` job of `.github/workflows/test.yml`: the service, its `TEST_*` variables, a step that loads the seed (a GitHub service container does not mount `docker/<engine>/init`, so the job runs the scripts itself), and `-p db-<engine>` in the `cargo test` command.
 - A spec under `docs/superpowers/specs/` with a capability table and a parity matrix. A missing feature needs a one-line reason.
 
 ## Adding a platform on an existing engine

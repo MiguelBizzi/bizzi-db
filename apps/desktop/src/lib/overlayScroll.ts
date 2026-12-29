@@ -13,13 +13,6 @@ type ClosestLike = {
   closest?: (selector: string) => unknown;
 };
 
-export function overlayScrollIdleMs(
-  idleMs: number,
-  fadeMs = OVERLAY_SCROLL_FADE_MS,
-): boolean {
-  return idleMs < fadeMs;
-}
-
 export function showOverlayScrollbar(el: { classList: ClassListLike }): boolean {
   if (el.classList.contains("scrollbar-none")) return false;
   if (el.classList.contains("scrollbar-always")) return false;

@@ -19,7 +19,7 @@ export const UPCOMING: UpcomingEntry | null = {
     },
     {
       "kind": "fixed",
-      "text": "Edits no longer change other rows, paging reaches every row, and long numbers show correctly."
+      "text": "Edits change only their own rows, MySQL applies them all, and paging and long numbers are fixed."
     },
     {
       "kind": "fixed",

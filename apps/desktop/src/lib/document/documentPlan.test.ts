@@ -165,6 +165,18 @@ describe('documentOpsForBundle', () => {
     });
   });
 
+  test('a document staged for delete sends no replace, whose guard could refuse the delete', () => {
+    const pending = {
+      ...emptyPending(),
+      updates: [update('name', str('Ada'), str('Grace'))],
+      deletes: [{ rowId: idText, primaryKeyValue: idText, rowData: {} }],
+      documentOriginals: { [idText]: doc(['_id', oid(1)], ['name', str('Ada')]) },
+    };
+    expect(documentOpsForBundle(bundleOf(pending), pending.documentOriginals)).toEqual([
+      { ref: { kind: 'delete', tableId: 'shop.users', rowId: idText }, op: { kind: 'delete', ids: [idText] } },
+    ]);
+  });
+
   test('one delete per row, then the table action', () => {
     const pending: PendingModifications = {
       ...emptyPending(),

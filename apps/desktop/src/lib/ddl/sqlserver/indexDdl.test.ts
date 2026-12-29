@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test';
+import { DIALECTS } from '@db/database';
 import type { IndexDefinition, TableSchema } from '../../../types';
-import { buildCreateIndexSql, planCreateIndex, planIndexChange } from './indexDdl';
+import { buildCreateIndexSql, createIndex, dropIndex, planIndexChange } from './indexDdl';
 import { emptyKeyDraft, type IndexContext, type IndexDraft } from '../types';
 
 const table: TableSchema = {
@@ -52,13 +53,13 @@ describe('sqlserver index ddl', () => {
   });
 
   test('plans the create inside a transaction', () => {
-    const plan = planCreateIndex(table, draft({ concurrently: false, storageParams: [] }));
+    const plan = createIndex(draft({ concurrently: false, storageParams: [] }), context);
     expect(plan.ok).toBe(true);
     if (plan.ok) expect(plan.transactional).toBe(true);
   });
 
   test('keeps an online build out of a transaction', () => {
-    const plan = planCreateIndex(table, draft());
+    const plan = createIndex(draft(), context);
     expect(plan.ok).toBe(true);
     if (plan.ok) expect(plan.transactional).toBe(false);
   });
@@ -108,6 +109,39 @@ describe('sqlserver index ddl', () => {
     expect(plan.ok).toBe(true);
     if (!plan.ok) return;
     expect(plan.mode).toBe('recreate');
+  });
+
+  test('drops a unique constraint as a constraint', () => {
+    const index = { ...existing(), constraint: { name: 'uq_email' } } as IndexDefinition;
+    const plan = dropIndex(index, { ...table, schema: 'dbo', name: 'users' }, { concurrently: false });
+    expect(plan.ok && plan.statements).toEqual(['ALTER TABLE [dbo].[users] DROP CONSTRAINT [uq_email];']);
+  });
+
+  test.each([
+    ['1', 'ON'],
+    ['ON', 'ON'],
+    ['true', 'ON'],
+    ['0', 'OFF'],
+  ])('writes ignore_dup_key %s as %s', (value, expected) => {
+    const sql = buildCreateIndexSql(
+      table,
+      draft({ concurrently: false, storageParams: [{ name: 'ignore_dup_key', value }] }),
+    );
+    expect(sql).toBe(
+      `CREATE NONCLUSTERED INDEX [orders_status] ON [sales].[orders] ([status] DESC) INCLUDE ([total]) WHERE status IS NOT NULL WITH (IGNORE_DUP_KEY = ${expected});`,
+    );
+  });
+
+  test('accepts a name of the longest length and refuses one byte more', () => {
+    const max = DIALECTS.SQLServer.objects.indexes.maxNameBytes;
+    expect(createIndex(draft({ name: 'x'.repeat(max) }), context).ok).toBe(true);
+    expect(createIndex(draft({ name: 'x'.repeat(max + 1) }), context).ok).toBe(false);
+  });
+
+  test('refuses a unique columnstore index', () => {
+    const columnstore = draft({ method: 'nonclustered columnstore' });
+    expect(createIndex(columnstore, context).ok).toBe(true);
+    expect(createIndex({ ...columnstore, unique: true }, context).ok).toBe(false);
   });
 });
 

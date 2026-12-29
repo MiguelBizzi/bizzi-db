@@ -82,6 +82,18 @@ export function filterFromCell(
   }
 }
 
+/** The cell menu's filter entries. A staged DEFAULT has no value until the server gives it one, so none applies. */
+export function cellFilterChoices(
+  value: unknown,
+  column: ColumnDefinition,
+  codec: Pick<CellCodec, 'isNull' | 'isNumeric'>
+): { op: CellFilterOp; disabled: boolean }[] {
+  const noValue = isSetColumnDefault(value);
+  const ops: CellFilterOp[] = ['equals', 'notEquals', 'contains'];
+  if (codec.isNumeric(value, column)) ops.push('gt', 'lt');
+  return ops.map((op) => ({ op, disabled: noValue || (op === 'contains' && codec.isNull(value)) }));
+}
+
 /** The quoted value shown beside the cell menu's filter entries. */
 export function cellFilterHint(
   value: unknown,

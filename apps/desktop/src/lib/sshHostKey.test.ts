@@ -44,7 +44,7 @@ describe('connecting through an SSH server', () => {
 
   test('a refused key is not saved and nothing is tried again', async () => {
     const { steps, run } = setup([false], [{ sshHostKey: FIRST }]);
-    await expect(run()).rejects.toThrow('the key of the SSH server was not accepted');
+    await expect(run()).rejects.toMatchObject({ key: 'connection.hostKey.notAccepted' });
     expect(steps).toEqual(['connect', 'ask SHA256:new']);
   });
 

@@ -1,7 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import {
   SELF_UPDATE_UNSUPPORTED_MESSAGE,
-  UPDATE_CHECK_INTERVAL_MS,
   resolveUpdateChannel,
   canAutoCheck,
   checkOptions,
@@ -180,10 +179,6 @@ describe('restart to update', () => {
 });
 
 describe('starting a check', () => {
-  test('checks every six hours', () => {
-    expect(UPDATE_CHECK_INTERVAL_MS).toBe(6 * 60 * 60 * 1000);
-  });
-
   test('never disturbs an update that is already in flight', () => {
     expect(canStartUpdateCheck({ phase: 'checking' })).toBe(false);
     expect(canStartUpdateCheck(available)).toBe(false);

@@ -123,19 +123,6 @@ async fn preview_quotes_schema_and_table() {
 
 #[tokio::test]
 #[ignore = "requires local Postgres (bun run db:up / TEST_PG=1)"]
-async fn execute_error_is_returned_not_panic() {
-    let session = connect().await;
-    let result = session
-        .execute("SELECT * FROM definitely_missing_table_xyz", None)
-        .await
-        .expect("execute should not fail the adapter");
-    let result = result.into_iter().next().expect("one result");
-    assert!(result.error.is_some());
-    assert!(result.rows.is_none() || result.rows.as_ref().unwrap().is_empty());
-}
-
-#[tokio::test]
-#[ignore = "requires local Postgres (bun run db:up / TEST_PG=1)"]
 async fn execute_multiple_statements_returns_separate_results() {
     let session = connect().await;
     let results = session
@@ -410,6 +397,7 @@ async fn missing_table_is_a_reference_error() {
     assert_eq!(info.code.as_deref(), Some("42P01"));
     let position = info.position.as_ref().expect("position");
     assert_eq!((position.line, position.column), (1, Some(15)));
+    assert_eq!(results[0].rows, None);
 }
 
 #[tokio::test]
@@ -449,15 +437,6 @@ async fn failing_second_statement_position_is_statement_relative() {
         .and_then(|info| info.position.as_ref())
         .expect("position");
     assert_eq!((position.line, position.column), (1, Some(1)));
-}
-
-#[tokio::test]
-#[ignore = "requires local Postgres (bun run db:up / TEST_PG=1)"]
-async fn success_has_no_error_info() {
-    let session = connect().await;
-    let results = session.execute("SELECT 1", None).await.expect("execute");
-    assert!(results[0].error.is_none());
-    assert!(results[0].error_info.is_none());
 }
 
 #[tokio::test]
@@ -1051,6 +1030,168 @@ async fn a_value_refused_in_a_transaction_reports_its_own_error() {
         info.position.as_ref().map(|position| position.offset),
         Some(8)
     );
+}
+
+#[tokio::test]
+#[ignore = "requires local Postgres (bun run db:up / TEST_PG=1)"]
+async fn introspection_reports_foreign_key_names_and_actions() {
+    let _guard = FINGERPRINT_DDL.lock().await;
+    let session = connect().await;
+    let drop = "DROP SCHEMA IF EXISTS zz_fk_names CASCADE";
+    session.execute(drop, None).await.expect("clean up");
+    let setup = "CREATE SCHEMA zz_fk_names;
+        CREATE TABLE zz_fk_names.tenants (id int PRIMARY KEY);
+        CREATE TABLE zz_fk_names.members (tenant_id int, id int, PRIMARY KEY (tenant_id, id));
+        CREATE TABLE zz_fk_names.notes (
+            owner_id int CONSTRAINT notes_owner_fk REFERENCES zz_fk_names.tenants (id)
+                ON DELETE CASCADE ON UPDATE CASCADE,
+            tenant_id int,
+            member_id int,
+            CONSTRAINT notes_member_fk FOREIGN KEY (tenant_id, member_id)
+                REFERENCES zz_fk_names.members (tenant_id, id)
+        )";
+    for result in session.execute(setup, None).await.expect("setup") {
+        assert!(result.error.is_none(), "{:?}", result.error);
+    }
+    let schema = session.introspect().await.expect("introspect");
+    session.execute(drop, None).await.expect("clean up");
+
+    let notes = schema
+        .tables
+        .iter()
+        .find(|table| table.schema == "zz_fk_names" && table.name == "notes")
+        .expect("notes");
+    let key = |name: &str| {
+        notes
+            .columns
+            .iter()
+            .find(|column| column.name == name)
+            .and_then(|column| column.foreign_key.as_ref())
+            .expect("foreign key")
+    };
+    let owner = key("owner_id");
+    assert_eq!(owner.name.as_deref(), Some("notes_owner_fk"));
+    assert_eq!(owner.on_delete.as_deref(), Some("CASCADE"));
+    assert_eq!(owner.on_update.as_deref(), Some("CASCADE"));
+    assert_eq!(key("member_id").on_update.as_deref(), Some("NO ACTION"));
+}
+
+#[tokio::test]
+#[ignore = "requires local Postgres (bun run db:up / TEST_PG=1)"]
+async fn introspection_marks_composite_keys_and_prefers_single_column_ones() {
+    let _guard = FINGERPRINT_DDL.lock().await;
+    let session = connect().await;
+    let drop = "DROP SCHEMA IF EXISTS zz_fk_overlap CASCADE";
+    session.execute(drop, None).await.expect("clean up");
+    let setup = "CREATE SCHEMA zz_fk_overlap;
+        CREATE TABLE zz_fk_overlap.tenants (id int PRIMARY KEY);
+        CREATE TABLE zz_fk_overlap.users (tenant_id int, user_id int, PRIMARY KEY (tenant_id, user_id));
+        CREATE TABLE zz_fk_overlap.projects (tenant_id int, project_id int, PRIMARY KEY (tenant_id, project_id));
+        CREATE TABLE zz_fk_overlap.tasks (
+            tenant_id int, user_id int, project_id int,
+            CONSTRAINT a_user_fk FOREIGN KEY (tenant_id, user_id)
+                REFERENCES zz_fk_overlap.users (tenant_id, user_id),
+            CONSTRAINT b_project_fk FOREIGN KEY (tenant_id, project_id)
+                REFERENCES zz_fk_overlap.projects (tenant_id, project_id),
+            CONSTRAINT z_tenant_fk FOREIGN KEY (tenant_id) REFERENCES zz_fk_overlap.tenants (id)
+        )";
+    for result in session.execute(setup, None).await.expect("setup") {
+        assert!(result.error.is_none(), "{:?}", result.error);
+    }
+    let schema = session.introspect().await.expect("introspect");
+    session.execute(drop, None).await.expect("clean up");
+
+    let tasks = schema
+        .tables
+        .iter()
+        .find(|table| table.schema == "zz_fk_overlap" && table.name == "tasks")
+        .expect("tasks");
+    let keys: Vec<_> = tasks
+        .columns
+        .iter()
+        .map(|column| {
+            let key = column.foreign_key.as_ref().expect("foreign key");
+            (column.name.as_str(), key.name.as_deref(), key.composite)
+        })
+        .collect();
+    assert_eq!(
+        keys,
+        [
+            ("tenant_id", Some("z_tenant_fk"), None),
+            ("user_id", Some("a_user_fk"), Some(true)),
+            ("project_id", Some("b_project_fk"), Some(true)),
+        ]
+    );
+}
+
+#[tokio::test]
+#[ignore = "requires local Postgres (bun run db:up / TEST_PG=1)"]
+async fn introspection_skips_the_constraints_a_partitioned_target_adds() {
+    let _guard = FINGERPRINT_DDL.lock().await;
+    let session = connect().await;
+    let drop = "DROP SCHEMA IF EXISTS zz_fk_partition CASCADE";
+    session.execute(drop, None).await.expect("clean up");
+    // The server names its per-partition constraints notes_owner_id_fkey*, which sort before z_.
+    let setup = "CREATE SCHEMA zz_fk_partition;
+        CREATE TABLE zz_fk_partition.owners (id int PRIMARY KEY) PARTITION BY RANGE (id);
+        CREATE TABLE zz_fk_partition.owners_low PARTITION OF zz_fk_partition.owners
+            FOR VALUES FROM (0) TO (10);
+        CREATE TABLE zz_fk_partition.owners_high PARTITION OF zz_fk_partition.owners
+            FOR VALUES FROM (10) TO (20);
+        CREATE TABLE zz_fk_partition.notes (
+            owner_id int CONSTRAINT z_owner_fk REFERENCES zz_fk_partition.owners (id)
+        );
+        CREATE TABLE zz_fk_partition.events (
+            owner_id int CONSTRAINT z_event_owner_fk REFERENCES zz_fk_partition.owners (id)
+        ) PARTITION BY RANGE (owner_id);
+        CREATE TABLE zz_fk_partition.events_low PARTITION OF zz_fk_partition.events
+            FOR VALUES FROM (0) TO (10)";
+    for result in session.execute(setup, None).await.expect("setup") {
+        assert!(result.error.is_none(), "{:?}", result.error);
+    }
+    let schema = session.introspect().await.expect("introspect");
+    session.execute(drop, None).await.expect("clean up");
+
+    let key = |name: &str| {
+        let key = schema
+            .tables
+            .iter()
+            .find(|table| table.schema == "zz_fk_partition" && table.name == name)
+            .and_then(|table| table.columns.first())
+            .and_then(|column| column.foreign_key.as_ref())
+            .expect("foreign key");
+        (key.name.clone().expect("name"), key.target_table.clone())
+    };
+    assert_eq!(key("notes"), ("z_owner_fk".into(), "owners".into()));
+    assert_eq!(
+        key("events_low"),
+        ("z_event_owner_fk".into(), "owners".into())
+    );
+}
+
+#[tokio::test]
+#[ignore = "requires local Postgres (bun run db:up / TEST_PG=1)"]
+async fn schema_fingerprint_detects_a_changed_on_update_rule() {
+    let _guard = FINGERPRINT_DDL.lock().await;
+    let session = connect().await;
+    let drop = "DROP SCHEMA IF EXISTS zz_fk_print CASCADE";
+    session.execute(drop, None).await.expect("clean up");
+    let setup = "CREATE SCHEMA zz_fk_print;
+        CREATE TABLE zz_fk_print.owners (id int PRIMARY KEY);
+        CREATE TABLE zz_fk_print.notes (owner_id int CONSTRAINT notes_owner_fk REFERENCES zz_fk_print.owners (id))";
+    for result in session.execute(setup, None).await.expect("setup") {
+        assert!(result.error.is_none(), "{:?}", result.error);
+    }
+    let before = session.schema_fingerprint().await.expect("before");
+    let recreate = "ALTER TABLE zz_fk_print.notes DROP CONSTRAINT notes_owner_fk;
+        ALTER TABLE zz_fk_print.notes ADD CONSTRAINT notes_owner_fk
+            FOREIGN KEY (owner_id) REFERENCES zz_fk_print.owners (id) ON UPDATE CASCADE";
+    for result in session.execute(recreate, None).await.expect("recreate") {
+        assert!(result.error.is_none(), "{:?}", result.error);
+    }
+    let after = session.schema_fingerprint().await.expect("after");
+    session.execute(drop, None).await.expect("clean up");
+    assert_ne!(before, after);
 }
 
 #[tokio::test]

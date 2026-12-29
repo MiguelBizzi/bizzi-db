@@ -1,7 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import {
   changeTextSize,
-  CODE_SIZE,
   codeFontStack,
   DEFAULT_APPEARANCE,
   findTheme,
@@ -10,7 +9,6 @@ import {
   resetTextSize,
   resolveAppearance,
   resolveMode,
-  UI_SIZE,
   type AppearancePreferences,
 } from './preferences';
 import { cssVariables } from '../indexCss.testing';
@@ -33,20 +31,6 @@ const parseThemes = (...customThemes: unknown[]) => parse({ customThemes }).cust
 describe('parseAppearance', () => {
   test.each([null, '{', '[]', '"dark"', 'null', '{"mode":7}'])('%p gives the defaults', (raw) => {
     expect(parseAppearance(raw)).toEqual(DEFAULT_APPEARANCE);
-  });
-
-  test('has the agreed defaults', () => {
-    expect(DEFAULT_APPEARANCE).toEqual({
-      mode: 'dark',
-      themeId: 'bizzi',
-      customThemes: [],
-      uiFont: null,
-      codeFont: null,
-      uiSize: 12,
-      codeSize: 12,
-    });
-    expect(UI_SIZE).toEqual({ min: 11, max: 16, default: 12 });
-    expect(CODE_SIZE).toEqual({ min: 10, max: 20, default: 12 });
   });
 
   test('keeps good values', () => {

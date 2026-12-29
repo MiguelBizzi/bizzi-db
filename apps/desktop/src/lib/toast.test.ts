@@ -1,4 +1,4 @@
-import { describe, expect, test } from 'bun:test';
+import { afterEach, beforeEach, describe, expect, jest, test } from 'bun:test';
 import { clearToasts, dismissToast, subscribeToasts, toast } from './toast';
 
 describe('toast store', () => {
@@ -39,5 +39,48 @@ describe('toast store', () => {
     expect(seen).toEqual([]);
     stop();
     clearToasts();
+  });
+});
+
+describe('toast timers', () => {
+  let shown: string[] = [];
+  let stop: () => void;
+
+  beforeEach(() => {
+    jest.useFakeTimers();
+    clearToasts();
+    stop = subscribeToasts((toasts) => {
+      shown = toasts.map((item) => item.message);
+    });
+  });
+
+  afterEach(() => {
+    stop();
+    clearToasts();
+    jest.useRealTimers();
+  });
+
+  test('a success toast is gone after 2,400 ms', () => {
+    toast.success('Copied');
+    jest.advanceTimersByTime(2399);
+    expect(shown).toEqual(['Copied']);
+    jest.advanceTimersByTime(1);
+    expect(shown).toEqual([]);
+  });
+
+  test('an error stays longer than a success', () => {
+    toast.error('Failed');
+    jest.advanceTimersByTime(2400);
+    expect(shown).toEqual(['Failed']);
+    jest.advanceTimersByTime(2599);
+    expect(shown).toEqual(['Failed']);
+    jest.advanceTimersByTime(1);
+    expect(shown).toEqual([]);
+  });
+
+  test('a loading toast does not time out', () => {
+    toast.loading('Working');
+    jest.advanceTimersByTime(60_000);
+    expect(shown).toEqual(['Working']);
   });
 });

@@ -227,6 +227,20 @@ describe('rowStatementResults', () => {
   });
 });
 
+describe('SET statements in a script', () => {
+  test('only IDENTITY_INSERT is left out of the row statements', () => {
+    const xactAbort = result('SET XACT_ABORT ON');
+    const insert = result('INSERT INTO t VALUES (7)', { affectedRows: 1 });
+    const script = [
+      result('BEGIN TRANSACTION'),
+      xactAbort,
+      result('SET IDENTITY_INSERT [dbo].[t] ON'),
+      insert,
+    ];
+    expect(rowStatementResults(script, 2)).toEqual([xactAbort, insert]);
+  });
+});
+
 describe('appliedSummary', () => {
   test('adds rows up by what happened to them', () => {
     expect(

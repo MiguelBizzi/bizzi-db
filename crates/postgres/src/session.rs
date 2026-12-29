@@ -518,7 +518,7 @@ fn error_result(
     }
 }
 
-fn on_delete_from_confdeltype(code: &str) -> Option<String> {
+fn referential_action(code: &str) -> Option<String> {
     match code {
         "a" => Some("NO ACTION".into()),
         "r" => Some("RESTRICT".into()),
@@ -586,7 +586,8 @@ FROM (
       COALESCE(tn.nspname, ''),
       COALESCE(tgt.relname, ''),
       COALESCE(con.confkey::text, ''),
-      COALESCE(con.confdeltype::text, '')
+      COALESCE(con.confdeltype::text, ''),
+      COALESCE(con.confupdtype::text, '')
     )
   FROM pg_constraint con
   JOIN pg_class c ON c.oid = con.conrelid
@@ -743,7 +744,9 @@ SELECT
   tn.nspname::text,
   tgt.relname::text,
   tgt_att.attname::text,
-  COALESCE(confdeltype::text, '')
+  COALESCE(confdeltype::text, ''),
+  con.conname::text,
+  COALESCE(confupdtype::text, '')
 FROM pg_constraint con
 JOIN pg_class src ON src.oid = con.conrelid
 JOIN pg_namespace n ON n.oid = src.relnamespace
@@ -755,6 +758,12 @@ JOIN pg_attribute src_att ON src_att.attrelid = src.oid AND src_att.attnum = src
 JOIN pg_attribute tgt_att ON tgt_att.attrelid = tgt.oid AND tgt_att.attnum = tgt_cols.attnum
 WHERE con.contype = 'f'
   AND n.nspname NOT IN ('pg_catalog', 'information_schema', 'pg_toast')
+  -- A key to a partitioned table adds one constraint per partition beside it, which cannot be
+  -- dropped. A partition child's own copy has its parent on another table and stays.
+  AND NOT EXISTS (
+    SELECT 1 FROM pg_constraint parent
+    WHERE parent.oid = con.conparentid AND parent.conrelid = con.conrelid
+  )
 "#;
 
 /// The reads that need no other's answer, sent together. The ones with a default do not fail the
@@ -869,7 +878,9 @@ async fn introspect(session: &PostgresSession) -> Result<DatabaseSchema, Adapter
     let routine_rows = routine_rows.map_err(driver_error)?;
     drop(client);
 
-    use db_core::{ColumnDefinition, ForeignKeyRef, IndexDefinition, TableSchema};
+    use db_core::{
+        column_foreign_keys, ColumnDefinition, ForeignKeyRef, IndexDefinition, TableSchema,
+    };
     use std::collections::HashMap;
 
     let mut pk_set: HashMap<(String, String, String), ()> = HashMap::new();
@@ -880,7 +891,7 @@ async fn introspect(session: &PostgresSession) -> Result<DatabaseSchema, Adapter
         pk_set.insert((schema, table, col), ());
     }
 
-    let mut fks: HashMap<(String, String, String), ForeignKeyRef> = HashMap::new();
+    let mut key_rows = Vec::new();
     for row in &fk_rows {
         let schema: String = row.get(0);
         let table: String = row.get(1);
@@ -889,8 +900,11 @@ async fn introspect(session: &PostgresSession) -> Result<DatabaseSchema, Adapter
         let target_table: String = row.get(4);
         let target_column: String = row.get(5);
         let confdeltype: String = row.get(6);
-        fks.insert(
-            (schema, table, col),
+        let name: String = row.get(7);
+        let confupdtype: String = row.get(8);
+        key_rows.push((
+            (schema, table),
+            col,
             ForeignKeyRef {
                 target_table,
                 target_column,
@@ -899,12 +913,14 @@ async fn introspect(session: &PostgresSession) -> Result<DatabaseSchema, Adapter
                 } else {
                     Some(target_schema)
                 },
-                on_delete: on_delete_from_confdeltype(confdeltype.trim()),
-                on_update: None,
-                name: None,
+                on_delete: referential_action(confdeltype.trim()),
+                on_update: referential_action(confupdtype.trim()),
+                name: Some(name),
+                composite: None,
             },
-        );
+        ));
     }
+    let fks = column_foreign_keys(key_rows);
 
     let mut indexes: HashMap<(String, String), Vec<IndexDefinition>> = HashMap::new();
     let mut unique_cols: HashMap<(String, String, String), ()> = HashMap::new();
@@ -963,7 +979,9 @@ async fn introspect(session: &PostgresSession) -> Result<DatabaseSchema, Adapter
                 } else {
                     Some(enum_values)
                 },
-                foreign_key: fks.get(&key).cloned(),
+                foreign_key: fks
+                    .get(&((key.0.clone(), key.1.clone()), key.2.clone()))
+                    .cloned(),
                 generated: None,
                 on_update: None,
                 identity: None,
@@ -1049,25 +1067,18 @@ mod tests {
     use tokio_postgres::config::SslMode;
 
     use super::{
-        create_pool, on_delete_from_confdeltype, tokio_ssl_mode, PostgresSession,
-        SCHEMA_FINGERPRINT_SQL,
+        create_pool, referential_action, tokio_ssl_mode, PostgresSession, SCHEMA_FINGERPRINT_SQL,
     };
 
     #[test]
-    fn maps_confdeltype_codes() {
-        assert_eq!(
-            on_delete_from_confdeltype("a").as_deref(),
-            Some("NO ACTION")
-        );
-        assert_eq!(on_delete_from_confdeltype("r").as_deref(), Some("RESTRICT"));
-        assert_eq!(on_delete_from_confdeltype("c").as_deref(), Some("CASCADE"));
-        assert_eq!(on_delete_from_confdeltype("n").as_deref(), Some("SET NULL"));
-        assert_eq!(
-            on_delete_from_confdeltype("d").as_deref(),
-            Some("SET DEFAULT")
-        );
-        assert_eq!(on_delete_from_confdeltype(""), None);
-        assert_eq!(on_delete_from_confdeltype("x"), None);
+    fn maps_referential_action_codes() {
+        assert_eq!(referential_action("a").as_deref(), Some("NO ACTION"));
+        assert_eq!(referential_action("r").as_deref(), Some("RESTRICT"));
+        assert_eq!(referential_action("c").as_deref(), Some("CASCADE"));
+        assert_eq!(referential_action("n").as_deref(), Some("SET NULL"));
+        assert_eq!(referential_action("d").as_deref(), Some("SET DEFAULT"));
+        assert_eq!(referential_action(""), None);
+        assert_eq!(referential_action("x"), None);
     }
 
     #[test]

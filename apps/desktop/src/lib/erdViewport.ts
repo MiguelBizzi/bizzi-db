@@ -61,8 +61,8 @@ export function fitBounds(
   const zoom = clampZoom(
     Math.min(availW / Math.max(bounds.width, 1), availH / Math.max(bounds.height, 1))
   );
-  const x = (container.width - bounds.width * zoom) / 2 - bounds.minX * zoom;
-  const y = (container.height - bounds.height * zoom) / 2 - bounds.minY * zoom;
+  const x = (container.width - bounds.width * zoom) / 2;
+  const y = (container.height - bounds.height * zoom) / 2;
   return { x, y, zoom };
 }
 

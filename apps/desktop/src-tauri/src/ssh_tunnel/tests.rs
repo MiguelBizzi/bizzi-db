@@ -438,12 +438,15 @@ async fn a_client_that_stops_reading_does_not_hold_up_the_others() {
 
     let stuck = connect(&tunnel).await;
     let (_unread, mut write) = stuck.into_split();
-    let flood = tokio::spawn(async move { write.write_all(&pattern(32 * 1024 * 1024)).await });
-    sleep(Duration::from_millis(300)).await;
+    let block = pattern(1024 * 1024);
+    timeout(PATIENCE, async {
+        while timeout(PAUSE, write.write_all(&block)).await.is_ok() {}
+    })
+    .await
+    .expect("the tunnel never stopped taking data");
 
     let mut other = connect(&tunnel).await;
     round_trip(&mut other, b"still here").await;
-    flood.abort();
 }
 
 #[tokio::test(flavor = "multi_thread")]

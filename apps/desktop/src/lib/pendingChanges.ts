@@ -207,7 +207,7 @@ export function countPendingChanges(
   return Object.values(pendingByTable).reduce((total, mods) => {
     return (
       total +
-      groupUpdateRows(mods.updates).length +
+      sentUpdateRows({ updateRows: groupUpdateRows(mods.updates), deletes: mods.deletes }).length +
       mods.inserts.length +
       mods.deletes.length +
       (mods.imports?.length ?? 0) +
@@ -359,6 +359,18 @@ export function previewForChange(
   return item ? importPreviewSql(bundle, item, dialect) : null;
 }
 
+/**
+ * The updates an apply sends, and so the ones listed and counted: none for a row that is also deleted.
+ * An edited key would no longer match the DELETE, which runs afterwards.
+ */
+export function sentUpdateRows({
+  updateRows,
+  deletes,
+}: Pick<TablePendingBundle, 'updateRows' | 'deletes'>): UpdateRowChange[] {
+  const deleted = new Set(deletes.map((row) => rowKeyText(row.primaryKeyValue)));
+  return updateRows.filter((row) => !deleted.has(row.rowId));
+}
+
 function rowScript(
   bundles: TablePendingBundle[],
   dialect: DatabaseDialect,
@@ -371,7 +383,7 @@ function rowScript(
       case 'rows':
         return [
           ...bundle.inserts.map((row) => sqlForInsert(bundle, row, dialect)),
-          ...bundle.updateRows.map((row) => sqlForUpdateRow(bundle, row, dialect)),
+          ...sentUpdateRows(bundle).map((row) => sqlForUpdateRow(bundle, row, dialect)),
           ...bundle.deletes.map((row) => sqlForDelete(bundle, row, dialect)),
         ];
       case 'action':
@@ -381,13 +393,6 @@ function rowScript(
     }
   });
   return statements.filter(Boolean).join('\n');
-}
-
-export function sqlForBundle(
-  bundle: TablePendingBundle,
-  dialect: DatabaseDialect,
-): string {
-  return rowScript([bundle], dialect, sqlForImport);
 }
 
 export function rowStatementsForAll(
@@ -400,15 +405,6 @@ export function rowStatementsForAll(
 /** `rowStatementsForAll` for the screen and the clipboard, with imports cut to their first rows. */
 export function previewForAll(bundles: TablePendingBundle[], dialect: DatabaseDialect): string {
   return rowScript(bundles, dialect, importPreviewSql);
-}
-
-export function sqlForAll(
-  bundles: TablePendingBundle[],
-  dialect: DatabaseDialect,
-): string {
-  const body = rowStatementsForAll(bundles, dialect);
-  if (!body) return '';
-  return wrapTransaction(dialect, body);
 }
 
 export function removeChange(
@@ -440,7 +436,10 @@ export function removeChange(
   };
 }
 
-/** The part of `pending` that approving `ref` sends to the database. */
+/**
+ * The part of `pending` that approving `ref` settles. A delete settles the row's edits too: sent later,
+ * they would change another row that took the key.
+ */
 export function changePart(pending: PendingModifications, ref: PendingChangeRef): PendingModifications {
   switch (ref.kind) {
     case 'insert':
@@ -453,6 +452,7 @@ export function changePart(pending: PendingModifications, ref: PendingChangeRef)
     case 'delete':
       return {
         ...emptyPending(),
+        updates: pending.updates.filter((cell) => rowKeyText(cell.primaryKeyValue) === ref.rowId),
         deletes: pending.deletes.filter((row) => rowKeyText(row.primaryKeyValue) === ref.rowId),
       };
     case 'import':

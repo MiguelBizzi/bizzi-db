@@ -606,6 +606,310 @@ async fn quoted_literals_keep_every_backslash_and_line_break() {
 
 #[tokio::test]
 #[ignore = "requires local SQL Server (bun run db:up)"]
+async fn a_type_change_keeps_the_default_and_a_unique_constraint_can_go() {
+    let _guard = schema_lock().await;
+    let session = connect(None).await;
+    for sql in [
+        "DROP TABLE IF EXISTS dbo.alter_probe",
+        "CREATE TABLE dbo.alter_probe (status nvarchar(50) NOT NULL CONSTRAINT df_probe DEFAULT (N'new'), code int CONSTRAINT uq_probe UNIQUE)",
+        "ALTER TABLE [dbo].[alter_probe] DROP CONSTRAINT [df_probe]",
+        "ALTER TABLE [dbo].[alter_probe] ALTER COLUMN [status] nvarchar(80) NOT NULL",
+        "ALTER TABLE [dbo].[alter_probe] ADD CONSTRAINT [df_probe] DEFAULT ((N'new')) FOR [status]",
+        "ALTER TABLE [dbo].[alter_probe] DROP CONSTRAINT [uq_probe]",
+        "INSERT INTO dbo.alter_probe (code) VALUES (1)",
+        "INSERT INTO dbo.alter_probe (code) VALUES (1)",
+    ] {
+        let results = session.execute(sql, None).await.expect("execute");
+        assert!(
+            results.iter().all(|result| result.error.is_none()),
+            "{sql}: {results:?}"
+        );
+    }
+    let found = session
+        .execute(
+            "SELECT code FROM dbo.alter_probe WHERE status = N'new'",
+            None,
+        )
+        .await
+        .expect("select");
+    assert_eq!(row_count(&found[0]), 2);
+    session
+        .execute("DROP TABLE dbo.alter_probe", None)
+        .await
+        .expect("drop");
+}
+
+#[tokio::test]
+#[ignore = "requires local SQL Server (bun run db:up)"]
+async fn introspection_marks_composite_keys_and_prefers_single_column_ones() {
+    let _guard = schema_lock().await;
+    let session = connect(None).await;
+    let drops = [
+        "DROP TABLE IF EXISTS zz_fk_tasks",
+        "DROP TABLE IF EXISTS zz_fk_projects",
+        "DROP TABLE IF EXISTS zz_fk_users",
+        "DROP TABLE IF EXISTS zz_fk_tenants",
+    ];
+    for sql in drops {
+        session.execute(sql, None).await.expect("clean up");
+    }
+    for sql in [
+        "CREATE TABLE zz_fk_tenants (id int NOT NULL PRIMARY KEY)",
+        "CREATE TABLE zz_fk_users (tenant_id int NOT NULL, user_id int NOT NULL, PRIMARY KEY (tenant_id, user_id))",
+        "CREATE TABLE zz_fk_projects (tenant_id int NOT NULL, project_id int NOT NULL, PRIMARY KEY (tenant_id, project_id))",
+        "CREATE TABLE zz_fk_tasks (tenant_id int, user_id int, project_id int,
+            CONSTRAINT a_zz_fk_user FOREIGN KEY (tenant_id, user_id) REFERENCES zz_fk_users (tenant_id, user_id),
+            CONSTRAINT b_zz_fk_project FOREIGN KEY (tenant_id, project_id) REFERENCES zz_fk_projects (tenant_id, project_id),
+            CONSTRAINT z_zz_fk_tenant FOREIGN KEY (tenant_id) REFERENCES zz_fk_tenants (id))",
+    ] {
+        for result in session.execute(sql, None).await.expect("setup") {
+            assert!(result.error.is_none(), "{:?}", result.error);
+        }
+    }
+    let schema = session.introspect().await.expect("introspect");
+    for sql in drops {
+        session.execute(sql, None).await.expect("clean up");
+    }
+    let tasks = schema
+        .tables
+        .iter()
+        .find(|table| table.schema == "dbo" && table.name == "zz_fk_tasks")
+        .expect("tasks");
+    let keys: Vec<_> = tasks
+        .columns
+        .iter()
+        .map(|column| {
+            let key = column.foreign_key.as_ref().expect("foreign key");
+            (column.name.as_str(), key.name.as_deref(), key.composite)
+        })
+        .collect();
+    assert_eq!(
+        keys,
+        [
+            ("tenant_id", Some("z_zz_fk_tenant"), None),
+            ("user_id", Some("a_zz_fk_user"), Some(true)),
+            ("project_id", Some("b_zz_fk_project"), Some(true)),
+        ]
+    );
+}
+
+async fn run_all(session: &dyn Session, sql: &str) {
+    for result in session.execute(sql, None).await.expect("execute") {
+        assert!(result.error.is_none(), "{sql}: {:?}", result.error);
+    }
+}
+
+/// The text the designer opens for a view or routine, with the routine's catalog entry.
+async fn module_text(
+    session: &dyn Session,
+    schema: &str,
+    name: &str,
+) -> (String, Option<serde_json::Value>) {
+    let database = session.introspect().await.expect("introspect");
+    let is_module = |found: (&str, &str)| found == (schema, name);
+    if let Some(view) = database
+        .tables
+        .iter()
+        .find(|table| is_module((&table.schema, &table.name)))
+    {
+        assert_eq!(view.is_view, Some(true), "{name}");
+        return (view.view_sql.clone().expect("view text"), None);
+    }
+    let routine = database
+        .routines
+        .iter()
+        .find(|routine| is_module((&routine.schema, &routine.name)))
+        .unwrap_or_else(|| panic!("{schema}.{name}"));
+    assert!(!routine.has_sql_body, "{name} must stay editable");
+    let source = session
+        .routine_source(schema, &routine.oid)
+        .await
+        .expect("source");
+    assert!(
+        source.definition.to_lowercase().contains("create"),
+        "{}",
+        source.definition
+    );
+    let mut described = serde_json::to_value(routine).expect("serialize");
+    described
+        .as_object_mut()
+        .expect("object")
+        .retain(|key, _| ["kind", "parameters", "returnType", "securityDefiner"].contains(&&**key));
+    (source.body, Some(described))
+}
+
+async fn assert_fails(session: &dyn Session, sql: &str) {
+    let results = session.execute(sql, None).await.expect("execute");
+    assert!(
+        results.iter().any(|result| result.error.is_some()),
+        "{sql}: {results:?}"
+    );
+}
+
+/// Every object with the name, in any schema, with what a drop would lose.
+async fn module_states(session: &dyn Session, name: &str) -> Vec<serde_json::Value> {
+    let sql = format!(
+        "SELECT o.object_id AS id, m.definition, CAST(ep.value AS nvarchar(100)) AS comment,
+            (SELECT STRING_AGG(t.name, N',') FROM sys.triggers t WHERE t.parent_id = o.object_id) AS triggers
+         FROM sys.objects o
+         JOIN sys.sql_modules m ON m.object_id = o.object_id
+         LEFT JOIN sys.extended_properties ep ON ep.class = 1 AND ep.major_id = o.object_id AND ep.minor_id = 0
+         WHERE o.name = N'{name}' ORDER BY SCHEMA_NAME(o.schema_id)"
+    );
+    let results = session.execute(&sql, None).await.expect("states");
+    assert!(results[0].error.is_none(), "{:?}", results[0].error);
+    let rows = serde_json::to_value(&results[0].rows).expect("serialize");
+    rows.as_array().expect("rows").clone()
+}
+
+#[tokio::test]
+#[ignore = "requires local SQL Server (bun run db:up)"]
+async fn a_plain_module_can_be_edited_and_moved() {
+    let _guard = schema_lock().await;
+    let session = connect(None).await;
+    let session = session.as_ref();
+    let cases: Vec<serde_json::Value> =
+        serde_json::from_str(include_str!("fixtures/module_edits.json"))
+            .expect("module_edits.json");
+    for case in &cases {
+        let field = |key: &str| case[key].as_str().expect("a string").to_string();
+        let name = field("name");
+        let kind = match case["routine"]["kind"].as_str() {
+            Some("procedure") => "PROCEDURE",
+            Some(_) => "FUNCTION",
+            None => "VIEW",
+        };
+        let clean_up = format!("DROP {kind} IF EXISTS dbo.{name}, sales.{name}, dbo.{name}_new");
+        let value = |schema: &'static str, object: String| {
+            let call = field("call")
+                .replace("{schema}", schema)
+                .replace(&name, &object);
+            async move {
+                let results = session.execute(&call, None).await.expect("call");
+                let last = results.last().expect("a result");
+                assert!(last.error.is_none(), "{call}: {:?}", last.error);
+                last.rows.as_ref().expect("rows")[0]["n"].clone()
+            }
+        };
+        run_all(session, &clean_up).await;
+
+        run_all(session, &field("create")).await;
+        let (body, routine) = module_text(session, "dbo", &name).await;
+        assert_eq!(body, field("body"));
+        assert_eq!(routine.as_ref(), case.get("routine"), "{name}");
+        assert_eq!(value("dbo", name.clone()).await, case["before"], "{name}");
+
+        run_all(session, &field("edit")).await;
+        let (text, routine) = module_text(session, "dbo", &name).await;
+        assert!(!text.contains("CREATE"), "{text}");
+        assert_eq!(routine.as_ref(), case.get("routine"), "{name}");
+        assert_eq!(value("dbo", name.clone()).await, case["after"], "{name}");
+
+        run_all(
+            session,
+            &format!("EXEC sys.sp_addextendedproperty N'MS_Description', N'note', N'SCHEMA', N'dbo', N'{kind}', N'{name}'"),
+        )
+        .await;
+        if kind == "VIEW" {
+            run_all(
+                session,
+                &format!("CREATE TRIGGER dbo.{name}_trg ON dbo.{name} INSTEAD OF INSERT AS SELECT 1 AS n"),
+            )
+            .await;
+        }
+        let before = module_states(session, &name).await;
+        assert_eq!(before.len(), 1, "{before:?}");
+        assert_eq!(before[0]["comment"], "note", "{before:?}");
+
+        assert_fails(session, &field("brokenMove")).await;
+        assert_eq!(module_states(session, &name).await, before);
+
+        run_all(session, &field("create").replace("dbo", "sales")).await;
+        let both = module_states(session, &name).await;
+        assert_eq!(both.len(), 2, "{both:?}");
+        assert_fails(session, &field("move")).await;
+        assert_eq!(module_states(session, &name).await, both);
+        run_all(session, &format!("DROP {kind} sales.{name}")).await;
+
+        run_all(session, &field("move")).await;
+        let moved = module_states(session, &name).await;
+        assert_eq!(moved.len(), 1, "{moved:?}");
+        for key in ["id", "comment", "triggers"] {
+            assert_eq!(moved[0][key], before[0][key], "{name} {key}");
+        }
+        let stored = moved[0]["definition"].as_str().expect("definition");
+        assert!(stored.contains(&format!("[sales].[{name}]")), "{stored}");
+        let (text, routine) = module_text(session, "sales", &name).await;
+        assert!(!text.contains("CREATE"), "{text}");
+        assert_eq!(routine.as_ref(), case.get("routine"), "{name}");
+        assert_eq!(value("sales", name.clone()).await, case["after"], "{name}");
+
+        run_all(session, &field("moveBackRenamed")).await;
+        let renamed = format!("{name}_new");
+        let back = module_states(session, &renamed).await;
+        assert_eq!(back.len(), 1, "{back:?}");
+        for key in ["id", "comment", "triggers"] {
+            assert_eq!(back[0][key], before[0][key], "{renamed} {key}");
+        }
+        assert_eq!(value("dbo", renamed).await, case["after"], "{name}");
+
+        run_all(session, &clean_up).await;
+    }
+}
+
+#[tokio::test]
+#[ignore = "requires local SQL Server (bun run db:up)"]
+async fn a_module_the_form_cannot_rebuild_keeps_its_full_text() {
+    let _guard = schema_lock().await;
+    let session = connect(None).await;
+    let session = session.as_ref();
+    let (totals, _) = module_text(session, "sales", "order_totals").await;
+    assert!(totals.contains("WITH SCHEMABINDING"), "{totals}");
+    let (ids, _) = module_text(session, "sales", "order_ids").await;
+    assert!(ids.contains("RETURNS TABLE"), "{ids}");
+
+    let clean_up =
+        "DROP PROCEDURE IF EXISTS dbo.zz_nulls, dbo.zz_quotes, dbo.zz_no_quotes, dbo.zz_default, dbo.zz_numbered";
+    run_all(session, clean_up).await;
+    for sql in [
+        "SET ANSI_NULLS OFF\nGO\nCREATE PROCEDURE dbo.zz_nulls AS SELECT 1 AS n\nGO\nSET ANSI_NULLS ON",
+        "SET QUOTED_IDENTIFIER OFF\nGO\nCREATE PROCEDURE dbo.zz_quotes AS SELECT \"text\" AS n\nGO\nCREATE PROCEDURE dbo.zz_no_quotes AS SELECT 1 AS n\nGO\nSET QUOTED_IDENTIFIER ON",
+        "CREATE PROCEDURE dbo.zz_numbered AS SELECT 1 AS n\nGO\nCREATE PROCEDURE dbo.zz_numbered;2 AS SELECT 2 AS n",
+        "CREATE PROCEDURE dbo.zz_default @a int = 5 AS SELECT @a AS n",
+    ] {
+        run_all(session, sql).await;
+    }
+    for name in ["zz_nulls", "zz_quotes", "zz_default", "zz_numbered"] {
+        let (text, _) = module_text(session, "dbo", name).await;
+        assert!(text.starts_with("CREATE PROCEDURE"), "{name}: {text}");
+    }
+    let (text, _) = module_text(session, "dbo", "zz_no_quotes").await;
+    assert_eq!(text, "SELECT 1 AS n");
+    run_all(session, clean_up).await;
+}
+
+#[tokio::test]
+#[ignore = "requires local SQL Server (bun run db:up)"]
+async fn a_change_to_a_view_text_changes_the_fingerprint() {
+    let _guard = schema_lock().await;
+    let session = connect(None).await;
+    let session = session.as_ref();
+    let mut fingerprints = Vec::new();
+    for minimum in [1, 1, 2] {
+        run_all(
+            session,
+            &format!("CREATE OR ALTER VIEW dbo.zz_print AS SELECT id FROM dbo.users WHERE id > {minimum}"),
+        )
+        .await;
+        fingerprints.push(session.schema_fingerprint().await.expect("fingerprint"));
+    }
+    run_all(session, "DROP VIEW dbo.zz_print").await;
+    assert_eq!(fingerprints[0], fingerprints[1]);
+    assert_ne!(fingerprints[1], fingerprints[2]);
+}
+
+#[tokio::test]
+#[ignore = "requires local SQL Server (bun run db:up)"]
 async fn cells_round_trip() {
     let _guard = schema_lock().await;
     let session = connect(None).await;

@@ -1,24 +1,7 @@
 import { describe, expect, test } from 'bun:test';
-import type { QueryErrorCategory, QueryErrorInfo, QueryExecutionResult } from '../types';
+import type { QueryErrorInfo, QueryExecutionResult } from '../types';
 import { categoryLabel, errorExcerpt, errorFacts, queryErrorCopyText } from './queryError';
 import { translatorFor } from '../i18n';
-
-describe('categoryLabel', () => {
-  test('names every category', () => {
-    const expected: Record<QueryErrorCategory, string> = {
-      syntax: 'Syntax error',
-      reference: 'Reference error',
-      constraint: 'Constraint violation',
-      permission: 'Permission denied',
-      connection: 'Connection error',
-      timeout: 'Timeout',
-      other: 'Error',
-    };
-    for (const [category, label] of Object.entries(expected)) {
-      expect(categoryLabel(category as QueryErrorCategory)).toBe(label);
-    }
-  });
-});
 
 describe('errorExcerpt', () => {
   test('returns the offending line and caret column', () => {

@@ -3,8 +3,9 @@ import { tEn, type T } from '../../../i18n';
 import type { TableSchema } from '../../../types';
 import { qualifyTable as qualifyQuoted } from '../../schemaChange';
 import type { DdlResult, ViewDraft } from '../types';
+import { renameSql, startsWithModuleHeader, transferSql } from './moduleHeader';
 
-const { quoteIdent, quoteLiteral } = DIALECTS.SQLServer;
+const { quoteIdent } = DIALECTS.SQLServer;
 const qualify = (schema: string, name: string) => qualifyQuoted(schema, name, quoteIdent);
 
 export function emptyViewDraft(schema: string): ViewDraft {
@@ -45,47 +46,53 @@ function createStatement(draft: ViewDraft): string {
   return `CREATE OR ALTER VIEW ${qualify(draft.schema.trim(), draft.name.trim())}\nAS\n${clean(draft.definition)};`;
 }
 
-export function planCreateView(draft: ViewDraft, _orReplace: boolean, t: T = tEn): DdlResult {
-  return createView(draft, t);
-}
-
 export function createView(draft: ViewDraft, t: T = tEn): DdlResult {
   const errors = validateView(draft, t);
   if (errors.length > 0) return { ok: false, reason: errors[0] };
   return { ok: true, mode: 'create', statements: [createStatement(draft)], transactional: true, warnings: [] };
 }
 
+/** The server hides the definition of an encrypted view, so without one the options are unknown. */
+function keepsHeader(view: TableSchema): boolean {
+  return Boolean(view.viewSql) && !startsWithModuleHeader(view.viewSql ?? '');
+}
+
+export function copyView(view: TableSchema, t: T = tEn): DdlResult {
+  if (!keepsHeader(view)) return { ok: false, reason: t('schema.ddl.view.optionsNotKept') };
+  return createView(viewDraftFrom(view), t);
+}
+
 export function planViewChange(view: TableSchema, draft: ViewDraft, t: T = tEn): DdlResult {
   const errors = validateView(draft, t);
   if (errors.length > 0) return { ok: false, reason: errors[0] };
-  if (draft.schema.trim() !== view.schema) {
-    // sp_rename stays in the current schema.
+  const schema = draft.schema.trim();
+  const name = draft.name.trim();
+  const moved = schema !== view.schema;
+  const redefined = clean(draft.definition) !== clean(view.viewSql ?? '');
+  if ((moved || redefined) && !keepsHeader(view)) {
+    return { ok: false, reason: t('schema.ddl.view.optionsNotKept') };
+  }
+  const rename = name === view.name ? [] : [renameSql(schema, view.name, name)];
+  const redefine = createStatement({ ...draft, name: view.name });
+  if (moved) {
     return {
       ok: true,
-      mode: 'recreate',
-      statements: [`DROP VIEW ${qualify(view.schema, view.name)};`, createStatement(draft)],
+      mode: 'alter',
+      statements: [transferSql(view.schema, view.name, schema), redefine, ...rename],
       transactional: true,
-      warnings: [],
+      warnings: [t('schema.ddl.view.moveDropsGrants')],
     };
   }
-  const statements: string[] = [];
-  const renamed = draft.name.trim() !== view.name;
-  if (!renamed && clean(draft.definition) === clean(view.viewSql ?? '')) {
-    return { ok: true, mode: 'none', statements: [], transactional: true, warnings: [] };
+  if (redefined) {
+    return { ok: true, mode: 'replace', statements: [redefine, ...rename], transactional: true, warnings: [] };
   }
-  if (renamed && clean(draft.definition) === clean(view.viewSql ?? '')) {
-    const old = `${quoteIdent(view.schema)}.${quoteIdent(view.name)}`;
-    statements.push(
-      `EXEC sp_rename ${quoteLiteral(old)}, ${quoteLiteral(draft.name.trim())}, N'OBJECT';`,
-    );
-    return { ok: true, mode: 'alter', statements, transactional: true, warnings: [] };
-  }
-  statements.push(createStatement({ ...draft, schema: view.schema, name: view.name }));
-  if (renamed) {
-    const old = `${quoteIdent(view.schema)}.${quoteIdent(view.name)}`;
-    statements.push(`EXEC sp_rename ${quoteLiteral(old)}, ${quoteLiteral(draft.name.trim())}, N'OBJECT';`);
-  }
-  return { ok: true, mode: 'replace', statements, transactional: true, warnings: [] };
+  return {
+    ok: true,
+    mode: rename.length > 0 ? 'alter' : 'none',
+    statements: rename,
+    transactional: true,
+    warnings: [],
+  };
 }
 
 export function dropView(view: TableSchema): DdlResult {

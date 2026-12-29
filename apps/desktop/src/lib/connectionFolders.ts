@@ -134,19 +134,6 @@ export function insertConnectionBefore(
   return next;
 }
 
-export function dropBeforeId(
-  ids: string[],
-  hoveredId: string,
-  placeAfter: boolean,
-  draggedId: string
-): string | null {
-  const without = ids.filter((id) => id !== draggedId);
-  const index = without.indexOf(hoveredId);
-  if (index < 0) return null;
-  if (!placeAfter) return hoveredId;
-  return without[index + 1] ?? null;
-}
-
 export type MeasuredConnection = {
   id: string;
   top: number;

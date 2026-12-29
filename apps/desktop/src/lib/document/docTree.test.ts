@@ -285,11 +285,19 @@ describe('inlinePreview', () => {
   test('scalars match previewText', () => {
     expect(inlinePreview({ t: 'int32', v: '5' })).toBe('5');
   });
-  test('a huge array stays fast and bounded', () => {
-    const items: DocValue[] = Array.from({ length: 2_000_000 }, (_, i) => ({ t: 'int32', v: String(i) }));
-    const start = performance.now();
+  test('a huge array is read only as far as the preview shows', () => {
+    let reads = 0;
+    const items = new Proxy(
+      Array.from({ length: 2_000_000 }, (_, i): DocValue => ({ t: 'int32', v: String(i) })),
+      {
+        get(target, key, receiver) {
+          if (typeof key === 'string' && /^\d+$/.test(key)) reads += 1;
+          return Reflect.get(target, key, receiver);
+        },
+      },
+    );
     const text = inlinePreview({ t: 'array', items });
-    expect(performance.now() - start).toBeLessThan(5);
+    expect(reads).toBeLessThan(100);
     expect(text.length).toBeLessThanOrEqual(60);
     expect(text.startsWith('[0, 1, 2')).toBe(true);
     expect(text.endsWith(', …]')).toBe(true);
@@ -317,9 +325,8 @@ describe('inlinePreview', () => {
   test('string output matches collapse-then-truncate', () => {
     for (const text of cases) {
       expect(inlinePreview(s(text))).toBe(naiveQuoted(text, 60));
-      expect(inlinePreview({ t: 'array', items: [s(text)] }, 60)).toBe(
-        inlinePreview({ t: 'array', items: [s(text)] }, 60),
-      );
+      // In a list, a string is cut at 40 before the 60 of the whole preview.
+      expect(inlinePreview({ t: 'array', items: [s(text)] }, 60)).toBe(`[${naiveQuoted(text, 40)}]`);
     }
     expect(inlinePreview(s('a' + '\n'.repeat(300) + 'b'))).toBe('"a b"');
     expect(inlinePreview({ t: 'array', items: [s('a' + '\n'.repeat(300) + 'b')] })).toBe('["a b"]');

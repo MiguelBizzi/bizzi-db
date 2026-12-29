@@ -7,6 +7,7 @@ import type { ColumnDefinition } from '../../types';
 import { createImportSession, type ImportSession } from '../../lib/import/importSession';
 import type { ImportTarget } from '../../lib/import/importTarget';
 import { ImportPanel } from './ImportDialog';
+import { waitUntil } from '../../lib/waitUntil.testing';
 
 const tableTarget = (columns: ColumnDefinition[]): ImportTarget => ({
   kind: 'table',
@@ -43,8 +44,6 @@ const row = (line: number, cells: ImportRow['cells'], extra: Partial<ImportRow> 
   ...extra,
 });
 
-const settle = () => new Promise((resolve) => setTimeout(resolve, 5));
-
 async function open(target: ImportTarget, parsed: ImportParseResult, rows: ImportRow[] = []) {
   const session = createImportSession(
     { file: { id: 'f', name: 'people.csv', sizeBytes: 1 }, target, dialect: target.kind === 'table' ? 'PostgreSQL' : 'MongoDB' },
@@ -60,7 +59,10 @@ async function open(target: ImportTarget, parsed: ImportParseResult, rows: Impor
     () => tEn,
   );
   session.start();
-  await settle();
+  await waitUntil(() => {
+    const { phase, scan, scanError } = session.state();
+    return phase === 'failed' || scan !== null || scanError !== null;
+  });
   return session;
 }
 

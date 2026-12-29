@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import type { ColumnDefinition, TableSchema } from '../../../types';
 import type { ColumnDraft, NewTableColumn } from '../../schemaChange';
 import {
+  buildAddColumnSql,
   buildAlterColumnSql,
   buildCreateTableSql,
   buildDropColumnSql,
@@ -146,5 +147,110 @@ describe('sqlserver table ddl', () => {
   test('truncate and drop are schema-qualified', () => {
     expect(buildTruncateTableSql(table)).toBe('TRUNCATE TABLE [dbo].[users];');
     expect(buildDropTableSql(table)).toBe('DROP TABLE [dbo].[users];');
+  });
+
+  const withDefault = column({ defaultValue: "(N'new')", defaultConstraint: 'df_users_email' });
+
+  test('a type change puts the default back', () => {
+    const sql = buildAlterColumnSql(table, withDefault, draft({ length: 80, defaultValue: "(N'new')" }), types);
+    expect(sql.split('\n')).toEqual([
+      'ALTER TABLE [dbo].[users] DROP CONSTRAINT [df_users_email];',
+      'ALTER TABLE [dbo].[users] ALTER COLUMN [email] nvarchar(80) NULL;',
+      "ALTER TABLE [dbo].[users] ADD CONSTRAINT [df_users_email] DEFAULT ((N'new')) FOR [email];",
+    ]);
+  });
+
+  test('a default cleared along with a type change stays gone', () => {
+    const sql = buildAlterColumnSql(table, withDefault, draft({ length: 80, defaultValue: '' }), types);
+    expect(sql).toContain('DROP CONSTRAINT [df_users_email]');
+    expect(sql).not.toContain('ADD CONSTRAINT');
+  });
+
+  test.each([
+    ['a constraint', { constraint: { name: 'uq_email', kind: 'unique' } }, 'ALTER TABLE [dbo].[users] DROP CONSTRAINT [uq_email];'],
+    ['a plain index', {}, 'DROP INDEX [uq_email] ON [dbo].[users];'],
+  ])('removing uniqueness held by %s', (_, extra, expected) => {
+    const unique = {
+      ...table,
+      indexes: [{ name: 'uq_email', columns: ['email'], isUnique: true, type: 'nonclustered', ...extra }],
+    } as TableSchema;
+    expect(buildAlterColumnSql(unique, column({ isUnique: true }), draft({ unique: false }), types)).toBe(expected);
+  });
+
+  test.each([
+    ['a constraint', { constraint: { name: 'uq_email', kind: 'unique' } }, 'ALTER TABLE [dbo].[users] DROP CONSTRAINT [uq_email];'],
+    ['a plain index', {}, 'DROP INDEX [uq_email] ON [dbo].[users];'],
+  ])('uniqueness held by %s is dropped before the type changes', (_, extra, drop) => {
+    const unique = {
+      ...table,
+      indexes: [{ name: 'uq_email', columns: ['email'], isUnique: true, type: 'nonclustered', ...extra }],
+    } as TableSchema;
+    const current = column({ isUnique: true, defaultValue: "(N'new')", defaultConstraint: 'df_users_email' });
+    const next = draft({ length: 20, unique: false, defaultValue: "(N'new')" });
+    expect(buildAlterColumnSql(unique, current, next, types).split('\n')).toEqual([
+      'ALTER TABLE [dbo].[users] DROP CONSTRAINT [df_users_email];',
+      drop,
+      'ALTER TABLE [dbo].[users] ALTER COLUMN [email] nvarchar(20) NULL;',
+      "ALTER TABLE [dbo].[users] ADD CONSTRAINT [df_users_email] DEFAULT ((N'new')) FOR [email];",
+    ]);
+  });
+
+  test.each(['[dbo].[fn]()', 'NEXT VALUE FOR [dbo].[seq]'])(
+    'an unchanged %s default is put back as the server wrote it',
+    (expression) => {
+      const current = column({ defaultValue: expression, defaultConstraint: 'df_users_email' });
+      const next = draft({ length: 80, defaultValue: expression });
+      expect(buildAlterColumnSql(table, current, next, types).split('\n')).toEqual([
+        'ALTER TABLE [dbo].[users] DROP CONSTRAINT [df_users_email];',
+        'ALTER TABLE [dbo].[users] ALTER COLUMN [email] nvarchar(80) NULL;',
+        `ALTER TABLE [dbo].[users] ADD CONSTRAINT [df_users_email] DEFAULT (${expression}) FOR [email];`,
+      ]);
+    },
+  );
+
+  test('a rename with a re-added default and removed uniqueness names the right column in each statement', () => {
+    const unique = {
+      ...table,
+      indexes: [{ name: 'uq_email', columns: ['email'], isUnique: true, type: 'nonclustered' }],
+    } as TableSchema;
+    const current = column({ isUnique: true, defaultValue: "N'new'", defaultConstraint: 'df_users_email' });
+    const next = draft({ name: 'mail', length: 20, unique: false, defaultValue: "N'new'" });
+    expect(buildAlterColumnSql(unique, current, next, types).split('\n')).toEqual([
+      "EXEC sp_rename N'[dbo].[users].[email]', N'mail', N'COLUMN';",
+      'ALTER TABLE [dbo].[users] DROP CONSTRAINT [df_users_email];',
+      'DROP INDEX [uq_email] ON [dbo].[users];',
+      'ALTER TABLE [dbo].[users] ALTER COLUMN [mail] nvarchar(20) NULL;',
+      "ALTER TABLE [dbo].[users] ADD CONSTRAINT [df_users_email] DEFAULT (N'new') FOR [mail];",
+    ]);
+  });
+
+  const constrained = {
+    unique: true,
+    checkExpression: 'org_id > 0',
+    foreignKey: { targetSchema: 'dbo', targetTable: 'orgs', targetColumn: 'id', onDelete: 'CASCADE' },
+  };
+
+  test('a new column keeps unique, check and foreign key', () => {
+    const org = draft({ name: 'org_id', typeId: 'int', ...constrained });
+    const clause = '[org_id] int NULL UNIQUE CHECK (org_id > 0) REFERENCES [dbo].[orgs] ([id]) ON DELETE CASCADE';
+    expect(buildAddColumnSql(table, org, types)).toBe(`ALTER TABLE [dbo].[users] ADD ${clause};`);
+    expect(buildCreateTableSql(table, [{ ...org, primaryKey: false }], types)).toContain(clause);
+  });
+
+  test('an edit adds a named check', () => {
+    expect(buildAlterColumnSql(table, column(), draft({ checkExpression: "email <> ''" }), types)).toBe(
+      "ALTER TABLE [dbo].[users] ADD CONSTRAINT [users_email_check] CHECK (email <> '');",
+    );
+  });
+
+  test('dropping a primary key column drops its constraint first', () => {
+    const keyed = {
+      ...table,
+      indexes: [{ name: 'pk_users', columns: ['id'], isUnique: true, isPrimary: true, type: 'clustered' }],
+    } as TableSchema;
+    expect(buildDropColumnSql(keyed, 'id').split('\n')).toEqual([
+      'ALTER TABLE [dbo].[users] DROP CONSTRAINT [pk_users];',
+      'ALTER TABLE [dbo].[users] DROP COLUMN [id];',
+    ]);
   });
 });

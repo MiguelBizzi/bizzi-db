@@ -205,6 +205,8 @@ async fn fingerprint_changes_with_rls_policy_and_publication() {
         ),
     ];
     for (change, undo) in changes {
+        // A run that was cut off leaves the change in place. Without one, some undos are refused.
+        let _ = session.execute(undo, None).await;
         let before = session.schema_fingerprint().await.expect("fingerprint");
         ddl(session, change).await;
         let after = session.schema_fingerprint().await;
@@ -624,6 +626,18 @@ async fn one_connection() -> Box<dyn Session> {
     with_pool(1).await
 }
 
+/// Waits for the server to end every backend that matches `condition`.
+async fn wait_until_gone(watcher: &dyn Session, condition: &str) {
+    let sql = format!("SELECT count(*) FROM pg_stat_activity WHERE {condition}");
+    for _ in 0..200 {
+        if cell(watcher, &sql).await == 0 {
+            return;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    panic!("still connected: {condition}");
+}
+
 const SLEEPING: &str = "state = 'active' AND query LIKE '%pg_sleep%'";
 
 #[tokio::test]
@@ -669,7 +683,7 @@ async fn the_overview_recovers_from_a_lost_connection() {
     session.schema_fingerprint().await.expect("fingerprint");
     let pid = catalog_pid(killer.as_ref(), user_pid).await;
     terminate(killer.as_ref(), pid, "state = 'idle'").await;
-    tokio::time::sleep(Duration::from_millis(200)).await;
+    wait_until_gone(killer.as_ref(), &format!("pid = {pid}")).await;
     let sections = session
         .platform_overview(PlatformGroup::Essentials)
         .await
@@ -1006,6 +1020,7 @@ async fn background_reads(session: &dyn Session) {
 const FIRST_NOTE: &str = "SELECT body FROM public.open_notes WHERE id = 1";
 const EDIT_FIRST_NOTE: &str =
     "UPDATE public.open_notes SET body = 'bizzi open transaction' WHERE id = 1";
+const RESTORE_FIRST_NOTE: &str = "UPDATE public.open_notes SET body = 'Mock note' WHERE id = 1";
 
 #[tokio::test]
 #[ignore = "requires the Supabase seed (docker compose up -d --wait supabase)"]
@@ -1013,6 +1028,7 @@ async fn background_reads_leave_an_open_transaction_to_the_user() {
     let _guard = CATALOG.lock().await;
     let outside = connect().await;
     let outside = outside.as_ref();
+    ddl(outside, RESTORE_FIRST_NOTE).await;
     let begin_and_edit = format!("BEGIN; {EDIT_FIRST_NOTE}");
     for pool_size in [1, 4] {
         for (opening, ending) in [
@@ -1031,11 +1047,7 @@ async fn background_reads_leave_an_open_transaction_to_the_user() {
             let mine = cell(session, FIRST_NOTE).await;
             ddl(session, ending).await;
             let after = cell(outside, FIRST_NOTE).await;
-            ddl(
-                outside,
-                "UPDATE public.open_notes SET body = 'Mock note' WHERE id = 1",
-            )
-            .await;
+            ddl(outside, RESTORE_FIRST_NOTE).await;
 
             let case = format!("pool of {pool_size}, {opening:?}, {ending}");
             assert_eq!(during, "Mock note", "{case}: committed too early");
@@ -1150,14 +1162,7 @@ async fn the_catalog_connection_opens_on_first_use_and_closes_with_the_session()
     assert_ne!(pid, user_pid);
 
     drop(session);
-    let left = format!("SELECT count(*) FROM pg_stat_activity WHERE pid IN ({pid}, {user_pid})");
-    for _ in 0..100 {
-        if cell(watcher, &left).await == 0 {
-            return;
-        }
-        tokio::time::sleep(Duration::from_millis(20)).await;
-    }
-    panic!("the session left a connection open");
+    wait_until_gone(watcher, &format!("pid IN ({pid}, {user_pid})")).await;
 }
 
 #[tokio::test]
@@ -1228,9 +1233,12 @@ async fn a_locked_user_table_is_left_out_of_the_performance_section() {
             "{lock}"
         );
         assert!(!items(performance).iter().any(|item| item.contains("todos")));
-        assert!(items(performance)
+        // Which tables they are depends on what earlier runs left for vacuum.
+        let largest = items(performance)
             .iter()
-            .any(|item| item.starts_with("largestTable public.users")));
+            .filter(|item| item.starts_with("largestTable "))
+            .count();
+        assert_eq!(largest, 5, "{lock}");
     }
     let sections = session
         .platform_overview(PlatformGroup::Details)
@@ -1368,16 +1376,19 @@ async fn the_overview_says_why_a_lost_server_cannot_be_reached() {
         ..config()
     })
     .await;
+    let killer = connect().await;
+    let user_pid = backend_pid(session.as_ref()).await;
     let sections = session
         .platform_overview(PlatformGroup::Essentials)
         .await
         .unwrap()
         .sections;
     assert!(sections.iter().all(|section| section.error.is_none()));
+    let pid = catalog_pid(killer.as_ref(), user_pid).await;
 
     serving.abort();
     let _ = serving.await;
-    tokio::time::sleep(Duration::from_millis(200)).await;
+    wait_until_gone(killer.as_ref(), &format!("pid = {pid}")).await;
     let error = session
         .platform_overview(PlatformGroup::Essentials)
         .await

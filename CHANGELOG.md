@@ -14,7 +14,7 @@ Import files, work with JSON as a tree, and edit rows more safely.
 - Production connections warn before DROP, TRUNCATE, and UPDATE or DELETE without WHERE.
 
 ### Fixed
-- Edits no longer change other rows, paging reaches every row, and long numbers show correctly.
+- Edits change only their own rows, MySQL applies them all, and paging and long numbers are fixed.
 - SSH tunnels now check the server's key, and handle large results and several connections.
 - Turning on the system keychain now removes saved passwords from the local file.
 

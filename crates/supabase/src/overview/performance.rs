@@ -239,7 +239,7 @@ mod tests {
     use super::sql;
     use crate::overview::shape::Shape;
     use crate::overview::testing::{
-        after, after_as, items, metric, names, seed_shape, shape_after,
+        after, after_as, items, metric, names, seed_shape, shape_after, while_running,
     };
     use serde_json::Value;
 
@@ -356,30 +356,22 @@ mod tests {
         let sql = sql(&seed_shape().await);
         let sooner = sql.replace("interval '30 seconds'", "interval '1 second'");
         assert_ne!(sooner, sql);
+        let marker = format!("bizzi long query {}.", std::process::id());
+        let query = format!("SELECT pg_sleep(15), '{marker}'");
         let ours = |data: &Value| -> Vec<Value> {
             items(data, "longQuery")
                 .into_iter()
-                .filter(|item| item.to_string().contains("bizzi long query"))
+                .filter(|item| item.to_string().contains(&marker))
                 .cloned()
                 .collect()
         };
-        let looking = async {
-            tokio::time::sleep(std::time::Duration::from_millis(2000)).await;
+        let (found, not_yet) = while_running(&query, &marker, async {
             tokio::join!(after("SELECT 1", &sooner), after("SELECT 1", &sql))
-        };
-        let (_, (found, not_yet)) = tokio::join!(
-            after(
-                "SELECT pg_sleep(4), 'bizzi long query'",
-                "SELECT '{}' AS json"
-            ),
-            looking
-        );
+        })
+        .await;
         assert!(ours(&not_yet).is_empty());
         let [long] = ours(&found).try_into().expect("one long query");
-        assert_eq!(
-            long["details"]["statement"].as_str().unwrap().trim(),
-            "SELECT pg_sleep(4), 'bizzi long query'"
-        );
+        assert_eq!(long["details"]["statement"].as_str().unwrap().trim(), query);
         assert_eq!(long["details"]["truncated"], "false");
         assert_eq!(long["details"]["user"], "postgres");
         assert!(long["name"].as_str().unwrap().parse::<u32>().is_ok());
@@ -587,15 +579,12 @@ mod tests {
     #[ignore = "requires the Supabase seed (docker compose up -d --wait supabase)"]
     async fn a_query_the_server_cut_short_is_marked() {
         let sql = sql(&seed_shape().await).replace("interval '30 seconds'", "interval '1 second'");
-        let long = format!("SELECT pg_sleep(3), 'bizzi cut {}'", "x".repeat(2000));
-        let looking = async {
-            tokio::time::sleep(std::time::Duration::from_millis(1700)).await;
-            after("SELECT 1", &sql).await
-        };
-        let (_, data) = tokio::join!(after(&long, "SELECT '{}' AS json"), looking);
+        let marker = format!("bizzi cut {}.", std::process::id());
+        let long = format!("SELECT pg_sleep(15), '{marker} {}'", "x".repeat(2000));
+        let data = while_running(&long, &marker, after("SELECT 1", &sql)).await;
         let found = items(&data, "longQuery")
             .into_iter()
-            .find(|item| item.to_string().contains("bizzi cut"))
+            .find(|item| item.to_string().contains(&marker))
             .expect("the query");
         assert_eq!(found["details"]["truncated"], "true");
     }

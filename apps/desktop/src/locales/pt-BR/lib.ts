@@ -128,6 +128,7 @@ export const lib = {
     precisionPositive: 'A precisão deve ser maior que 0',
     scaleRange: 'A escala deve estar entre 0 e a precisão',
     selectReferencedColumn: 'Selecione uma coluna referenciada válida',
+    compositeForeignKey: 'Esta chave estrangeira abrange várias colunas. Altere-a em uma consulta SQL.',
     tableNameRequired: 'Informe o nome da tabela',
     chooseDatabase: 'Escolha um banco de dados',
     tableNameTaken: 'Já existe uma tabela com este nome',

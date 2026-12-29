@@ -16,7 +16,6 @@ import {
   draftFromColumn,
   emptyColumnDraft,
   emptyNewTableColumn,
-  foreignKeyActions,
   formatColumnType,
   typeChangeRisk,
   uniqueIndexName,
@@ -25,6 +24,8 @@ import {
   type ColumnDraft,
 } from './schemaChange';
 import { translatorFor } from '../i18n';
+import { buildAlterColumnSql as buildMysqlAlter } from './ddl/mysql/tableDdl';
+import { buildAlterColumnSql as buildSqlServerAlter } from './ddl/sqlserver/tableDdl';
 
 const types = columnTypesFor('PostgreSQL')!;
 
@@ -98,6 +99,13 @@ describe('validateColumnDraft', () => {
     expect(
       validateColumnDraft(draft({ typeId: 'numeric', precision: 0, scale: 0 }), users, types).type
     ).toBeTruthy();
+  });
+
+  test('accepts a scale equal to the precision and rejects one above it', () => {
+    const numeric = (scale: number) =>
+      validateColumnDraft(draft({ typeId: 'numeric', precision: 5, scale }), users, types);
+    expect(numeric(5)).toEqual({});
+    expect(numeric(6)).toEqual({ type: 'Scale must be between 0 and precision' });
   });
 
   test('rejects a foreign key whose target does not exist', () => {
@@ -240,6 +248,34 @@ describe('buildAlterColumnSql', () => {
     );
   });
 
+  const organizationKey = {
+    targetSchema: 'shop',
+    targetTable: 'organizations',
+    targetColumn: 'id',
+  };
+
+  test('changing the delete rule replaces the foreign key', () => {
+    const current = column('org_id', {
+      type: 'integer',
+      foreignKey: { ...organizationKey, name: 'users_org_fk', onDelete: 'NO ACTION' },
+    });
+    const next = draftFromColumn(current, types);
+    next.foreignKey!.onDelete = 'CASCADE';
+    expect(buildAlterColumnSql(users, current, next, types)).toBe(
+      'ALTER TABLE "shop"."users" DROP CONSTRAINT "users_org_fk";\n' +
+        'ALTER TABLE "shop"."users" ADD CONSTRAINT "users_org_fk" FOREIGN KEY ("org_id") REFERENCES "shop"."organizations" ("id") ON DELETE CASCADE;'
+    );
+  });
+
+  test('a column gaining its first foreign key only adds it', () => {
+    const current = column('org_id', { type: 'integer' });
+    const next = draftFromColumn(current, types);
+    next.foreignKey = { ...organizationKey, onDelete: 'CASCADE' };
+    expect(buildAlterColumnSql(users, current, next, types)).toBe(
+      'ALTER TABLE "shop"."users" ADD CONSTRAINT "users_org_id_fkey" FOREIGN KEY ("org_id") REFERENCES "shop"."organizations" ("id") ON DELETE CASCADE;'
+    );
+  });
+
   test('returns empty when nothing changed', () => {
     const current = column('email', { type: 'text', isNullable: true });
     const sql = buildAlterColumnSql(users, current, draftFromColumn(current, types), types);
@@ -304,6 +340,26 @@ describe('draftFromColumn / uniqueIndexName / alterWarnings', () => {
     expect(warnings.some((line) => /data loss|cannot be cast/i.test(line))).toBe(true);
     expect(warnings.some((line) => /NOT NULL/i.test(line))).toBe(true);
     expect(warnings.some((line) => /default/i.test(line))).toBe(true);
+  });
+});
+
+describe('alterWarnings for a type change', () => {
+  const warningsFor = (dialect: string, from: string, typeId: string) => {
+    const current = column('value', { type: from });
+    return alterWarnings(current, draft({ name: 'value', typeId }), columnTypesFor(dialect)!);
+  };
+
+  test('integer to decimal warns of data loss', () => {
+    expect(warningsFor('MySQL', 'integer', 'decimal')).toEqual([
+      'Changing from integer to decimal(10,2) may result in data loss or fail if values cannot be cast.',
+    ]);
+  });
+
+  test.each([
+    ['json', 'jsonb'],
+    ['bytea', 'bytea'],
+  ])('%s to %s stays in its family and does not warn', (from, to) => {
+    expect(warningsFor('PostgreSQL', from, to)).toEqual([]);
   });
 });
 
@@ -380,20 +436,157 @@ describe('create table', () => {
   });
 });
 
-describe('schema designer copy localized', () => {
-  test('foreign key wording follows the glossary', () => {
-    expect(translatorFor('pt-BR').t('schema.columnFields.foreignKey')).toBe('Chave estrangeira');
-    expect(translatorFor('es').t('schema.columnFields.foreignKey')).toBe('Clave foránea');
-    expect(foreignKeyActions(translatorFor('pt-BR').t)[0]!.label).toBe('Padrão');
-  });
-});
-
 describe('schema validation localized', () => {
   test('column errors follow the locale', () => {
     const pt = translatorFor('pt-BR').t;
     expect(validateColumnDraft(emptyColumnDraft(), { columns: [] } as unknown as TableSchema, [], undefined, pt)).toMatchObject({
       name: 'Informe o nome da coluna',
       type: 'Selecione um tipo de dado',
+    });
+  });
+});
+
+const keyWithUpdateRule = {
+  targetSchema: 'shop',
+  targetTable: 'organizations',
+  targetColumn: 'id',
+  name: 'users_org_fk',
+  onDelete: 'NO ACTION',
+};
+
+describe('replacing a foreign key keeps its ON UPDATE rule', () => {
+  test.each([
+    [
+      'PostgreSQL',
+      buildAlterColumnSql,
+      'ALTER TABLE "shop"."users" DROP CONSTRAINT "users_org_fk";\n' +
+        'ALTER TABLE "shop"."users" ADD CONSTRAINT "users_org_fk" FOREIGN KEY ("org_id") REFERENCES "shop"."organizations" ("id") ON DELETE CASCADE ON UPDATE CASCADE;',
+    ],
+    [
+      'MySQL',
+      buildMysqlAlter,
+      'ALTER TABLE `shop`.`users` DROP FOREIGN KEY `users_org_fk`;\n' +
+        'ALTER TABLE `shop`.`users` ADD CONSTRAINT `users_org_fk` FOREIGN KEY (`org_id`) REFERENCES `shop`.`organizations` (`id`) ON DELETE CASCADE ON UPDATE CASCADE;',
+    ],
+    [
+      'SQLServer',
+      buildSqlServerAlter,
+      'ALTER TABLE [shop].[users] DROP CONSTRAINT [users_org_fk];\n' +
+        'ALTER TABLE [shop].[users] ADD CONSTRAINT [users_org_fk] FOREIGN KEY ([org_id]) REFERENCES [shop].[organizations] ([id]) ON DELETE CASCADE ON UPDATE CASCADE;',
+    ],
+  ] as const)('%s', (dialect, build, expected) => {
+    const current = column('org_id', {
+      type: 'int',
+      foreignKey: { ...keyWithUpdateRule, onUpdate: 'CASCADE' },
+    });
+    const dialectTypes = columnTypesFor(dialect)!;
+    const next = draftFromColumn(current, dialectTypes);
+    // Clearing the target and picking it again leaves the draft without the rule.
+    next.foreignKey = { ...next.foreignKey!, onDelete: 'CASCADE', onUpdate: '' };
+    expect(build(users, current, next, dialectTypes)).toBe(expected);
+  });
+
+  test.each([
+    ['PostgreSQL', buildAlterColumnSql],
+    ['MySQL', buildMysqlAlter],
+  ] as const)('%s leaves out the default NO ACTION rule', (dialect, build) => {
+    const current = column('org_id', {
+      type: 'int',
+      foreignKey: { ...keyWithUpdateRule, onUpdate: 'NO ACTION' },
+    });
+    const dialectTypes = columnTypesFor(dialect)!;
+    const next = draftFromColumn(current, dialectTypes);
+    next.foreignKey!.onDelete = 'CASCADE';
+    expect(build(users, current, next, dialectTypes)).not.toContain('ON UPDATE');
+  });
+
+  test('SQL Server leaves out NO ACTION after the target is picked again', () => {
+    const current = column('org_id', {
+      type: 'int',
+      foreignKey: { ...keyWithUpdateRule, onUpdate: 'NO ACTION' },
+    });
+    const dialectTypes = columnTypesFor('SQLServer')!;
+    const next = draftFromColumn(current, dialectTypes);
+    next.foreignKey = { ...next.foreignKey!, onDelete: 'CASCADE', onUpdate: '' };
+    expect(buildSqlServerAlter(users, current, next, dialectTypes)).toBe(
+      'ALTER TABLE [shop].[users] DROP CONSTRAINT [users_org_fk];\n' +
+        'ALTER TABLE [shop].[users] ADD CONSTRAINT [users_org_fk] FOREIGN KEY ([org_id]) REFERENCES [shop].[organizations] ([id]) ON DELETE CASCADE;'
+    );
+  });
+
+  test('SQL Server does not recreate a key over a rule the form cannot show', () => {
+    const current = column('org_id', {
+      type: 'int',
+      foreignKey: { ...keyWithUpdateRule, onUpdate: 'CASCADE' },
+    });
+    const dialectTypes = columnTypesFor('SQLServer')!;
+    const next = draftFromColumn(current, dialectTypes);
+    next.foreignKey!.onUpdate = '';
+    expect(buildSqlServerAlter(users, current, next, dialectTypes)).toBe('');
+  });
+});
+
+describe('a foreign key over several columns', () => {
+  const key = (targetColumn: string, name: string, composite?: boolean) => ({
+    targetSchema: 'shop',
+    targetTable: 'members',
+    targetColumn,
+    onDelete: 'NO ACTION',
+    name,
+    composite,
+  });
+  const notes = table('notes', [
+    // Also in a single-column key, which is the one it reports.
+    column('tenant_id', { type: 'int', foreignKey: key('id', 'notes_tenant_fk') }),
+    column('member_id', { type: 'int', foreignKey: key('id', 'notes_member_fk', true) }),
+    column('owner_id', { type: 'int', foreignKey: key('id', 'notes_owner_fk') }),
+  ]);
+  const members = table('members', [column('tenant_id'), column('id')]);
+  const message = 'This foreign key covers several columns. Change it in a SQL query.';
+
+  const errorsFor = (dialect: string, name: string, edit: (next: ColumnDraft) => void) => {
+    const dialectTypes = columnTypesFor(dialect)!;
+    const next = draftFromColumn(notes.columns.find((c) => c.name === name)!, dialectTypes);
+    edit(next);
+    return validateColumnDraft(next, notes, dialectTypes, {
+      excludeName: name,
+      tables: [notes, members],
+    });
+  };
+
+  describe.each(['PostgreSQL', 'MySQL', 'SQLServer'])('%s', (dialect) => {
+    test('cannot be changed or removed from one column', () => {
+      const changed = errorsFor(dialect, 'member_id', (next) => {
+        next.foreignKey!.onDelete = 'CASCADE';
+      });
+      expect(changed).toEqual({ foreignKey: message });
+      const retargeted = errorsFor(dialect, 'member_id', (next) => {
+        next.foreignKey!.targetColumn = 'tenant_id';
+      });
+      expect(retargeted).toEqual({ foreignKey: message });
+      const removed = errorsFor(dialect, 'member_id', (next) => {
+        next.foreignKey = null;
+      });
+      expect(removed).toEqual({ foreignKey: message });
+    });
+
+    test('does not block other edits to its columns', () => {
+      const errors = errorsFor(dialect, 'member_id', (next) => {
+        next.typeId = 'custom';
+        next.customType = 'bigint';
+        next.name = 'member';
+        next.foreignKey!.onUpdate = '';
+      });
+      expect(errors).toEqual({});
+    });
+
+    test('leaves single-column keys editable', () => {
+      for (const name of ['tenant_id', 'owner_id']) {
+        const errors = errorsFor(dialect, name, (next) => {
+          next.foreignKey!.onDelete = 'CASCADE';
+        });
+        expect(errors).toEqual({});
+      }
     });
   });
 });

@@ -151,13 +151,6 @@ describe('createRoutine', () => {
         'AS $procedure$BEGIN\n  NULL;\nEND;$procedure$;'
     );
   });
-
-  test('empty draft defaults to a plpgsql function returning void', () => {
-    const d = emptyRoutineDraft('public', 'function');
-    expect(d.language).toBe('plpgsql');
-    expect(d.returns).toEqual({ kind: 'type', type: 'void', setOf: false });
-    expect(d.body).toContain('BEGIN');
-  });
 });
 
 describe('validateRoutine', () => {

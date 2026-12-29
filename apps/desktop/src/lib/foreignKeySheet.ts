@@ -69,7 +69,8 @@ export function searchTerms(query: string): string[] {
 }
 
 function containsPattern(raw: string): string {
-  const escaped = raw.replace(/\\/g, '\\\\').replace(/%/g, '\\%').replace(/_/g, '\\_');
+  // `[` opens a character class in SQL Server's LIKE.
+  const escaped = raw.replace(/[\\%_[]/g, '\\$&');
   return `%${escaped}%`;
 }
 

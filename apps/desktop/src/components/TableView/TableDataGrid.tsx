@@ -90,6 +90,7 @@ import {
   canSetDefault,
   canSetEmpty,
   canSetNull,
+  cellFilterChoices,
   cellFilterHint,
   filterFromCell,
   tableFooterRange,
@@ -1747,6 +1748,14 @@ function headerMenuItems(actions: {
   ];
 }
 
+const FILTER_LABELS = {
+  equals: "table.grid.menu.equals",
+  notEquals: "table.grid.menu.notEquals",
+  contains: "table.grid.menu.contains",
+  gt: "table.grid.menu.greaterThan",
+  lt: "table.grid.menu.lessThan",
+} as const satisfies Record<CellFilterOp, string>;
+
 function cellMenuItems(opts: {
   t: T;
   table: TableSchema;
@@ -1779,7 +1788,6 @@ function cellMenuItems(opts: {
     isPendingDelete: opts.isPendingDelete,
   };
   const quoted = cellFilterHint(opts.displayValue, opts.codec);
-  const numeric = opts.codec.isNumeric(opts.displayValue, opts.column);
   const exportRow = overlayPendingRow(
     opts.row,
     opts.rowPk,
@@ -1795,48 +1803,17 @@ function cellMenuItems(opts: {
     schema: opts.table.schema,
   };
 
-  const filterItems: ContextMenuItem[] = [
-    {
-      id: "eq",
-      label: opts.t("table.grid.menu.equals"),
-      hint: quoted,
-      onSelect: () =>
-        opts.onFilter(opts.column.name, "equals", opts.displayValue),
-    },
-    {
-      id: "neq",
-      label: opts.t("table.grid.menu.notEquals"),
-      hint: quoted,
-      onSelect: () =>
-        opts.onFilter(opts.column.name, "notEquals", opts.displayValue),
-    },
-    {
-      id: "contains",
-      label: opts.t("table.grid.menu.contains"),
-      hint: quoted,
-      disabled: opts.codec.isNull(opts.displayValue),
-      onSelect: () =>
-        opts.onFilter(opts.column.name, "contains", opts.displayValue),
-    },
-  ];
-  if (numeric) {
-    filterItems.push(
-      {
-        id: "gt",
-        label: opts.t("table.grid.menu.greaterThan"),
-        hint: quoted,
-        onSelect: () =>
-          opts.onFilter(opts.column.name, "gt", opts.displayValue),
-      },
-      {
-        id: "lt",
-        label: opts.t("table.grid.menu.lessThan"),
-        hint: quoted,
-        onSelect: () =>
-          opts.onFilter(opts.column.name, "lt", opts.displayValue),
-      },
-    );
-  }
+  const filterItems: ContextMenuItem[] = cellFilterChoices(
+    opts.displayValue,
+    opts.column,
+    opts.codec,
+  ).map(({ op, disabled }) => ({
+    id: op,
+    label: opts.t(FILTER_LABELS[op]),
+    hint: quoted,
+    disabled,
+    onSelect: () => opts.onFilter(opts.column.name, op, opts.displayValue),
+  }));
 
   return [
     {

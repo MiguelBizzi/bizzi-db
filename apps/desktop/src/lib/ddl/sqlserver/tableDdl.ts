@@ -2,6 +2,8 @@ import { DIALECTS, type ColumnTypeDef } from '@db/database';
 import type { ColumnDefinition, TableSchema } from '../../../types';
 import {
   formatColumnType,
+  keepUpdateRule,
+  onUpdateClause,
   parseTypeSql,
   qualifyTable,
   uniqueIndexName,
@@ -42,6 +44,10 @@ function columnSql(draft: ColumnDraft, types: ColumnTypeDef[]): string {
   const fallback = defaultExpr(draft.defaultValue);
   const parts = [`${quoteIdent(draft.name.trim())} ${typeSql} ${nullSql}`];
   if (fallback) parts.push(`DEFAULT ${fallback}`);
+  if (draft.unique) parts.push('UNIQUE');
+  const check = draft.checkExpression.trim();
+  if (check) parts.push(`CHECK (${check})`);
+  if (draft.foreignKey) parts.push(referencesClause(draft.foreignKey).trimStart());
   return parts.join(' ');
 }
 
@@ -56,15 +62,14 @@ function fkEqual(
     current.targetTable === draft.targetTable &&
     current.targetColumn === draft.targetColumn &&
     (current.onDelete ?? '') === (draft.onDelete ?? '') &&
-    (current.onUpdate ?? '') === (draft.onUpdate ?? '')
+    (current.onUpdate ?? '') === (draft.onUpdate || current.onUpdate || '')
   );
 }
 
 function referencesClause(fk: ForeignKeyDraft): string {
   const target = qualify(fk.targetSchema, fk.targetTable);
   const onDelete = fk.onDelete.trim() ? ` ON DELETE ${fk.onDelete.trim()}` : '';
-  const onUpdate = fk.onUpdate?.trim() ? ` ON UPDATE ${fk.onUpdate.trim()}` : '';
-  return ` REFERENCES ${target} (${quoteIdent(fk.targetColumn)})${onDelete}${onUpdate}`;
+  return ` REFERENCES ${target} (${quoteIdent(fk.targetColumn)})${onDelete}${onUpdateClause(fk.onUpdate)}`;
 }
 
 export function buildAddColumnSql(table: TableRef, draft: ColumnDraft, types: ColumnTypeDef[]): string {
@@ -107,37 +112,52 @@ export function buildAlterColumnSql(
   const qualified = qualify(table.schema, table.name);
   if (renamed) statements.push(renameColumn(table.schema, table.name, current.name, nextName));
   const working = quoteIdent(nextName);
-  if (current.defaultConstraint && (typeChanged || nullChanged || defaultChanged)) {
+  const dropsDefault = Boolean(current.defaultConstraint) && (typeChanged || nullChanged || defaultChanged);
+  if (current.defaultConstraint && dropsDefault) {
     statements.push(`ALTER TABLE ${qualified} DROP CONSTRAINT ${quoteIdent(current.defaultConstraint)};`);
+  }
+  const currentlyUnique = current.isUnique === true;
+  // ALTER COLUMN is refused while a unique constraint or index still covers the column.
+  if (currentlyUnique && !draft.unique) {
+    const indexName = uniqueIndexName(table, current.name);
+    if (indexName && !current.isPrimary) {
+      const constraint = table.indexes.find((index) => index.name === indexName)?.constraint;
+      statements.push(
+        constraint
+          ? `ALTER TABLE ${qualified} DROP CONSTRAINT ${quoteIdent(constraint.name)};`
+          : `DROP INDEX ${quoteIdent(indexName)} ON ${qualified};`,
+      );
+    }
   }
   if (typeChanged || nullChanged) {
     const nullSql = draft.nullable ? 'NULL' : 'NOT NULL';
     statements.push(`ALTER TABLE ${qualified} ALTER COLUMN ${working} ${nextType} ${nullSql};`);
   }
-  if (defaultChanged && draft.defaultValue.trim()) {
+  if ((defaultChanged || dropsDefault) && draft.defaultValue.trim()) {
     const name = current.defaultConstraint || `df_${table.name}_${nextName}`;
-    const expr = defaultExpr(draft.defaultValue);
+    // An untouched default is the server's own SQL; defaultExpr would quote what it does not recognize.
+    const expr = defaultChanged ? defaultExpr(draft.defaultValue) : `(${draft.defaultValue.trim()})`;
     statements.push(
       `ALTER TABLE ${qualified} ADD CONSTRAINT ${quoteIdent(name)} DEFAULT ${expr} FOR ${working};`,
     );
-  }
-  const currentlyUnique = current.isUnique === true;
-  if (currentlyUnique && !draft.unique) {
-    const indexName = uniqueIndexName(table, current.name);
-    if (indexName && !current.isPrimary) {
-      statements.push(`DROP INDEX ${quoteIdent(indexName)} ON ${qualified};`);
-    }
   }
   if (!currentlyUnique && draft.unique) {
     statements.push(
       `ALTER TABLE ${qualified} ADD CONSTRAINT ${quoteIdent(`${table.name}_${nextName}_key`)} UNIQUE (${working});`,
     );
   }
+  const check = draft.checkExpression.trim();
+  if (check) {
+    statements.push(
+      `ALTER TABLE ${qualified} ADD CONSTRAINT ${quoteIdent(`${table.name}_${nextName}_check`)} CHECK (${check});`,
+    );
+  }
   if (draft.foreignKey && !fkEqual(current.foreignKey, draft.foreignKey)) {
     const existing = current.foreignKey?.name?.trim();
+    const replacement = keepUpdateRule(draft.foreignKey, current.foreignKey);
     if (existing) statements.push(`ALTER TABLE ${qualified} DROP CONSTRAINT ${quoteIdent(existing)};`);
     statements.push(
-      `ALTER TABLE ${qualified} ADD CONSTRAINT ${quoteIdent(existing || `${table.name}_${nextName}_fkey`)} FOREIGN KEY (${working})${referencesClause(draft.foreignKey)};`,
+      `ALTER TABLE ${qualified} ADD CONSTRAINT ${quoteIdent(existing || `${table.name}_${nextName}_fkey`)} FOREIGN KEY (${working})${referencesClause(replacement)};`,
     );
   }
   return statements.join('\n');

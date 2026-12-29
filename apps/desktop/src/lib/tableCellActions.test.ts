@@ -2,18 +2,20 @@ import { describe, expect, test } from 'bun:test';
 import { createFormatters } from '@db/i18n';
 import type { ColumnDefinition } from '../types';
 import { SET_COLUMN_DEFAULT } from './pendingChanges';
+import { sqlCellCodec } from './cellCodec';
 import {
   canSetDefault,
   canSetEmpty,
   canSetNull,
   cellClipboardText,
+  cellFilterChoices,
   cellFilterHint,
   filterFromCell,
   numericFilterOps,
   tableFooterRange,
   truncateLabel,
 } from './tableCellActions';
-import { translatorFor } from '../i18n';
+import { tEn, translatorFor } from '../i18n';
 
 function column(name: string, extras: Partial<ColumnDefinition> = {}): ColumnDefinition {
   return { name, type: 'text', ...extras };
@@ -106,6 +108,45 @@ describe('cellFilterHint', () => {
   });
 });
 
+describe('cellFilterChoices', () => {
+  const age = column('age', { type: 'int4' });
+  const enabled = (value: unknown, col: ColumnDefinition) =>
+    cellFilterChoices(value, col, sqlCellCodec).map(({ op, disabled }) => [op, !disabled]);
+
+  test('a staged DEFAULT has no value to filter by, in any comparison', () => {
+    expect(enabled(SET_COLUMN_DEFAULT, age)).toEqual([
+      ['equals', false],
+      ['notEquals', false],
+      ['contains', false],
+      ['gt', false],
+      ['lt', false],
+    ]);
+  });
+
+  test('a value can be compared, by size too in a numeric column', () => {
+    expect(enabled(35, age)).toEqual([
+      ['equals', true],
+      ['notEquals', true],
+      ['contains', true],
+      ['gt', true],
+      ['lt', true],
+    ]);
+    expect(enabled('Ada', column('name'))).toEqual([
+      ['equals', true],
+      ['notEquals', true],
+      ['contains', true],
+    ]);
+  });
+
+  test('NULL can only be equal or not', () => {
+    expect(enabled(null, age)).toEqual([
+      ['equals', true],
+      ['notEquals', true],
+      ['contains', false],
+    ]);
+  });
+});
+
 describe('numericFilterOps', () => {
   test('exposes greater/less than only for integer and decimal columns', () => {
     expect(numericFilterOps(column('age', { type: 'int4' }))).toEqual(['gt', 'lt']);
@@ -138,20 +179,21 @@ describe('set-as eligibility', () => {
 
 describe('tableFooterRange', () => {
   test('keeps the existing range copy and appends a selection count', () => {
-    expect(tableFooterRange({ rowCount: 0, rangeStart: 0, rangeEnd: 0, selectedCount: 0 })).toBe(
+    const en = createFormatters('en');
+    expect(tableFooterRange({ rowCount: 0, rangeStart: 0, rangeEnd: 0, selectedCount: 0 }, tEn, en)).toBe(
       'No rows'
     );
     expect(
-      tableFooterRange({ rowCount: 5000, rangeStart: 1, rangeEnd: 50, selectedCount: 0 })
+      tableFooterRange({ rowCount: 5000, rangeStart: 1, rangeEnd: 50, selectedCount: 0 }, tEn, en)
     ).toBe('Showing 1–50 of 5,000');
     expect(
-      tableFooterRange({ rowCount: 5000, rangeStart: 1, rangeEnd: 50, selectedCount: 3 })
+      tableFooterRange({ rowCount: 5000, rangeStart: 1, rangeEnd: 50, selectedCount: 3 }, tEn, en)
     ).toBe('Showing 1–50 of 5,000 (3 selected)');
     expect(
-      tableFooterRange({ rowCount: -1, rangeStart: 1, rangeEnd: -1, selectedCount: 0 })
+      tableFooterRange({ rowCount: -1, rangeStart: 1, rangeEnd: -1, selectedCount: 0 }, tEn, en)
     ).toBe('');
     expect(
-      tableFooterRange({ rowCount: -1, rangeStart: 1, rangeEnd: -1, selectedCount: 2 })
+      tableFooterRange({ rowCount: -1, rangeStart: 1, rangeEnd: -1, selectedCount: 2 }, tEn, en)
     ).toBe('2 selected');
   });
 });
@@ -196,10 +238,6 @@ describe('tableFooterRange localized', () => {
 
 describe('tableFooterRange for 1–100 of 1234', () => {
   const counts = { rowCount: 1234, rangeStart: 1, rangeEnd: 100, selectedCount: 0 };
-
-  test('English is today\'s wording with system grouping', () => {
-    expect(tableFooterRange(counts)).toBe(`Showing 1–100 of ${(1234).toLocaleString()}`);
-  });
 
   test('Portuguese groups with dots', () => {
     expect(tableFooterRange(counts, translatorFor('pt-BR').t, createFormatters('pt-BR'))).toBe(

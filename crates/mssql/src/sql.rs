@@ -571,7 +571,7 @@ fn skip_parens(chars: &[char], i: usize) -> usize {
     chars.len()
 }
 
-fn skip_comment(chars: &[char], i: usize) -> Option<usize> {
+pub(crate) fn skip_comment(chars: &[char], i: usize) -> Option<usize> {
     if i + 1 < chars.len() && chars[i] == '-' && chars[i + 1] == '-' {
         let mut j = i + 2;
         while j < chars.len() && chars[j] != '\n' {
@@ -625,7 +625,7 @@ fn skip_string(chars: &[char], i: usize) -> Option<usize> {
     Some(chars.len())
 }
 
-fn skip_bracket(chars: &[char], i: usize) -> Option<usize> {
+pub(crate) fn skip_bracket(chars: &[char], i: usize) -> Option<usize> {
     if chars.get(i) != Some(&'[') {
         return None;
     }
@@ -643,7 +643,7 @@ fn skip_bracket(chars: &[char], i: usize) -> Option<usize> {
     Some(chars.len())
 }
 
-fn skip_quoted_ident(chars: &[char], i: usize) -> Option<usize> {
+pub(crate) fn skip_quoted_ident(chars: &[char], i: usize) -> Option<usize> {
     if chars.get(i) != Some(&'"') {
         return None;
     }

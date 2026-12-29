@@ -69,7 +69,9 @@ describe('rowSecurityStep', () => {
 
   test('writes its copy in the chosen language', () => {
     const step = rowSecurityStep(table(), true, 'Supabase', translatorFor('es').t);
-    expect(step.kind === 'stage' && step.change.title).not.toBe('Enable row level security on todos');
+    expect(step.kind).toBe('stage');
+    if (step.kind !== 'stage') throw new Error('expected a staged change');
+    expect(step.change.title).toBe('Activar la seguridad a nivel de fila en todos');
   });
 });
 

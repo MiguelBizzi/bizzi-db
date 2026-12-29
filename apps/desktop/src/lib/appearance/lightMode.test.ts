@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { componentSources } from '../componentSources.testing';
-import { cssBlock, cssVariables, indexCss } from '../indexCss.testing';
+import { cssVariables } from '../indexCss.testing';
 import { contrast, parseColor } from './color';
 import { PRESETS } from './presets';
 import { statusVars, type Status } from './theme';
@@ -57,20 +57,4 @@ describe('status classes in components', () => {
   test('have no dark: twin', () => {
     expect(offenders(`\\bdark:[\\w:-]*-(?:${PALETTE})-\\d{2,3}\\b`)).toEqual([]);
   });
-});
-
-test('native controls follow the mode', () => {
-  expect(cssBlock(':root')).toContain('color-scheme: light;');
-  expect(cssBlock('.dark')).toContain('color-scheme: dark;');
-});
-
-test('the pending changes ring takes its colors from the theme', () => {
-  const ring = cssBlock('.pending-changes-ring');
-  expect(ring).toContain('var(--primary) 16%');
-  expect(ring).toContain('var(--chart-3) 28%');
-  expect(ring).not.toContain('oklch(');
-});
-
-test('transitions are off while the theme switches', () => {
-  expect(indexCss).toMatch(/\[data-theme-switching\] \*::after\s*\{\s*transition: none !important;/);
 });

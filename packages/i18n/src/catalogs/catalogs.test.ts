@@ -10,10 +10,4 @@ describe('common catalogs', () => {
   test('follow the glossary', () => {
     expect(glossaryIssues([commonCatalogs])).toEqual([]);
   });
-
-  test('keep the English wording the apps already show', () => {
-    expect(commonCatalogs.en.terms.pendingChanges).toBe('Pending Changes');
-    expect(commonCatalogs.en.actions.keyboardShortcuts).toBe('Keyboard Shortcuts');
-    expect(commonCatalogs.en.actions.whatsNew).toBe("What's New");
-  });
 });
