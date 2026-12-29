@@ -9,6 +9,10 @@ commit="$1"
 api="repos/$GITHUB_REPOSITORY/actions"
 
 runs="$(gh api "$api/workflows/test.yml/runs?event=push&branch=main&head_sha=$commit" | jq -r '.workflow_runs[].id')"
+if [ -z "$runs" ]; then
+  echo "::error::No test run on main started for $commit. Only the commit a push to main ends on is tested, so release or rehearse from that one. Nothing was made public." >&2
+  exit 1
+fi
 for id in $runs; do
   gate="$(gh api "$api/runs/$id/jobs?per_page=100" | jq -r '.jobs[] | select(.name == "ci-required") | .conclusion')"
   if [ "$gate" = success ]; then

@@ -19,11 +19,11 @@ Ship from `main` with a version bump and a `v*` tag. Cursor follows [`.cursor/ru
      - `build-linux` runs only while `LINUX_RELEASE_ENABLED` is `true`. It builds the `.deb` and AppImage on `ubuntu-22.04`, downloads the uploaded packages, checks their control file and desktop entries (`verify-linux-bundle.ts`) and launches both under Xvfb; each must still be running after 20 seconds. It then uploads `SHA256SUMS` for the two packages, with a detached `SHA256SUMS.asc` when the GPG secrets are set.
    - `publish` runs once macOS has built, whatever happened to the other two. It deletes the assets of a platform that failed, requires `ci-required` to have passed on `main` for the tagged commit, writes `latest.json` for the platforms that built, and makes the release public.
 
-   If a job fails, fix the cause and use **Re-run failed jobs**; do not retag. After a failed Windows or Linux build the other platforms are already public, and the re-run adds the missing one. After a failed macOS build or a red `main`, the release is still a draft.
+   If a job fails, fix the cause and use **Re-run failed jobs**; do not retag. After a failed Windows or Linux build the other platforms are already public, and the re-run adds the missing one. After a failed macOS build or a red `main`, the release is still a draft. Never use **Re-run all jobs** once the release is public: it replaces the files people are downloading, and updates fail until `latest.json` is written again.
 
 Pushing `main` without a tag does not ship. Published `v*` tags are immutable: do not retag, move or delete one. Do not regenerate the updater signing key. Do not change the bundle id `com.bizzidb.app` after the first public install.
 
-To rehearse, use Actions → release → **Run workflow**. It builds, signs and checks everything into a draft called "Release rehearsal", without a tag, and never makes it public. Look at the files, then delete the draft. Do this after changing `release.yml`.
+To rehearse, use Actions → release → **Run workflow**. It builds, signs and checks everything into a draft called "Release rehearsal", without a tag, and never makes it public. Look at the files, then delete the draft. Run it from `main`, once its checks are green: `publish` refuses a commit `main` did not test. Do this after a change to `release.yml` is merged.
 
 To try a build without offering it to installed apps, mark the GitHub Release as a **prerelease**. Installed copies only follow the latest non-prerelease.
 

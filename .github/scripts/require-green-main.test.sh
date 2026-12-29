@@ -38,6 +38,9 @@ expect "ci-required failed" 1 push '"failure"'
 expect "ci-required still waiting" 1 push null
 expect "only the scheduled audit ran" 1 schedule '"success"'
 expect "no run for the commit" 1 none '"success"'
+message="$(bash "$script" abc123 2>&1 || true)"
+if [[ "$message" == *"No test run on main"* ]]; then echo "ok   a commit main never tested is named as such"; else
+  echo "FAIL a commit main never tested is named as such"; failures=$((failures + 1)); fi
 touch "$work/down"
 expect "GitHub API fails" 1 push '"success"'
 
