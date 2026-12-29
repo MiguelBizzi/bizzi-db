@@ -1,5 +1,5 @@
 import type { ColumnDefinition, FilterClause, SortClause } from '../types';
-import { sqlCellCodec, type CellCodec } from './cellCodec';
+import { compareSortKeys, sqlCellCodec, type CellCodec } from './cellCodec';
 
 export const DEFAULT_FILTER_OPERATOR: FilterClause['operator'] = '=';
 
@@ -53,19 +53,16 @@ export function applySort<T extends Record<string, unknown>>(
   columns: readonly ColumnDefinition[] = []
 ): T[] {
   if (!sort) return rows;
-  const copy = [...rows];
   const column = columns.find(({ name }) => name === sort.column);
-  copy.sort((a, b) => {
-    const valA = codec.sortKey(a[sort.column], column);
-    const valB = codec.sortKey(b[sort.column], column);
-    if (valA === valB) return 0;
-    if (valA == null) return sort.direction === 'ASC' ? -1 : 1;
-    if (valB == null) return sort.direction === 'ASC' ? 1 : -1;
-    if (valA < valB) return sort.direction === 'ASC' ? -1 : 1;
-    if (valA > valB) return sort.direction === 'ASC' ? 1 : -1;
-    return 0;
+  const direction = sort.direction === 'ASC' ? 1 : -1;
+  const keyed = rows.map((row) => ({ row, key: codec.sortKey(row[sort.column], column) }));
+  keyed.sort((a, b) => {
+    if (a.key === b.key) return 0;
+    if (a.key === null) return -direction;
+    if (b.key === null) return direction;
+    return direction * compareSortKeys(a.key, b.key);
   });
-  return copy;
+  return keyed.map(({ row }) => row);
 }
 
 export function applyTableView<T extends Record<string, unknown>>(

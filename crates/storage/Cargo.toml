@@ -5,12 +5,23 @@ edition.workspace = true
 
 [dependencies]
 db-core = { path = "../core" }
-keyring.workspace = true
+keyring-core.workspace = true
 rusqlite.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true
 uuid.workspace = true
+
+[target.'cfg(target_os = "macos")'.dependencies]
+apple-native-keyring-store = { version = "=1.0.3", features = ["keychain"] }
+
+[target.'cfg(windows)'.dependencies]
+windows-native-keyring-store = { version = "=1.1.0", default-features = false }
+
+[target.'cfg(all(unix, not(target_os = "macos")))'.dependencies]
+# Stay on the async-io runtime: with zbus's `tokio` feature on, its blocking calls panic inside
+# the async Tauri commands that read passwords.
+zbus-secret-service-keyring-store = { version = "=1.0.1", features = ["rt-async-io-crypto-rust"] }
 
 [dev-dependencies]
 tempfile = "=3.27.0"
