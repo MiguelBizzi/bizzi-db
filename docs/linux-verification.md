@@ -2,12 +2,12 @@
 
 Manual checklist for the first Linux release. Fill the Result column with pass, fail plus a note, or n/a. Any failure becomes a fix with a reproducing test before `LINUX_RELEASE_ENABLED` is set.
 
-The release workflow only takes plain `vX.Y.Z` tags, publishes every release as the latest one (tauri-action runs with `prerelease: false`), and installed apps update from `releases/latest/download/latest.json`. There is no prerelease to test on, so the procedure is:
+The release workflow only takes plain `vX.Y.Z` tags, publishes every release as the latest one, and installed apps update from `releases/latest/download/latest.json`. There is no prerelease to test on, so the procedure is:
 
-1. **Before any tag.** Run the `linux-bundle` workflow (Actions → linux-bundle → Run workflow) on the branch to release. It builds the `.deb` and AppImage, runs the same package checks and Xvfb launch as `publish-linux`, smoke-launches them in the same debian:12, ubuntu:24.04, fedora:41 and archlinux:latest containers as `smoke-linux-distros`, and uploads both as the `bizzi-db-linux-<sha>` artifact. Do sections 2 to 4 with those packages, except the update rows.
+1. **Before any tag.** Run the `linux-bundle` workflow (Actions → linux-bundle → Run workflow) on the branch to release. It builds the `.deb` and AppImage, runs the same package checks and Xvfb launch as `build-linux`, smoke-launches them in the same debian:12, ubuntu:24.04, fedora:41 and archlinux:latest containers as `smoke-linux-distros`, and uploads both as the `bizzi-db-linux-<sha>` artifact. Do sections 2 to 4 with those packages, except the update rows.
 2. **First Linux release.** With the checklist passing, set the repository variable `LINUX_RELEASE_ENABLED=true` just before tagging a normal `vX.Y.Z` release (RELEASING.md). Fill section 1 from that run.
 3. **Update rows.** Install that release's `.deb` and AppImage in the matrix environments. When the next plain release ships, accept the in-app update and record the update rows then.
-4. **If the first Linux run fails.** The withdraw step removes the Linux packages, their checksums and the `linux-*` keys from `latest.json`, and macOS and Windows stay published. Set `LINUX_RELEASE_ENABLED` back to `false` until the fix lands, and ship Linux with a later release. Never retag.
+4. **If the first Linux run fails.** The `publish` job deletes the Linux packages and their checksums, leaves the `linux-*` keys out of `latest.json`, and still publishes macOS and Windows. Set `LINUX_RELEASE_ENABLED` back to `false` until the fix lands, and ship Linux with a later release. Never retag.
 
 Tester: ____  linux-bundle run (commit): ____  First Linux release tag: ____  Date: ____
 
@@ -16,7 +16,7 @@ Tester: ____  linux-bundle run (commit): ____  First Linux release tag: ____  Da
 | Check | Result |
 |---|---|
 | `linux-bundle` is green on the release branch | |
-| `publish`, `publish-windows` and `publish-linux` are green on the first Linux release | |
+| `build-macos`, `build-windows`, `build-linux` and `publish` are green on the first Linux release | |
 | `latest.json` has `linux-x86_64` and `linux-x86_64-deb` | |
 | `smoke-linux-distros`: debian:12 | |
 | `smoke-linux-distros`: ubuntu:24.04 | |

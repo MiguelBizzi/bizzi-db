@@ -4,6 +4,8 @@ on:
   push:
     tags:
       - "v*"
+  # A rehearsal: builds, signs and checks everything into a draft release that is never made public (RELEASING.md).
+  workflow_dispatch:
 
 permissions:
   contents: write
@@ -14,8 +16,14 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  publish:
-    runs-on: macos-latest
+  # Fails in seconds on a bad tag, then creates the draft that every build uploads to. Nothing is public until publish.
+  prepare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      tag: ${{ steps.release.outputs.tag }}
+      version: ${{ steps.release.outputs.version }}
+      release_id: ${{ steps.release.outputs.release_id }}
     steps:
       - uses: actions/checkout@v7
 
@@ -23,17 +31,48 @@ jobs:
         with:
           bun-version: 1.3.11
 
-      # Runs before any build so a tag without a CHANGELOG.md section fails in seconds, not after a notarized build.
-      - name: Extract release notes
-        id: notes
+      - name: Create the draft release
+        id: release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
-          notes="$(bun apps/web/scripts/release-notes.ts "${GITHUB_REF_NAME#v}")"
+          app_version="$(jq -r .version apps/desktop/src-tauri/tauri.conf.json)"
+          if [ "$GITHUB_EVENT_NAME" = push ]; then
+            tag="$GITHUB_REF_NAME"
+            version="${tag#v}"
+            title="Bizzi DB $tag"
+            if [ "$version" != "$app_version" ]; then
+              echo "::error::the tag is $tag but tauri.conf.json says $app_version; installed apps could not update"
+              exit 1
+            fi
+          else
+            tag="rehearsal-$GITHUB_RUN_ID"
+            version="$app_version"
+            title="Release rehearsal, do not publish"
+          fi
+          bun apps/web/scripts/release-notes.ts "$version" > "$RUNNER_TEMP/notes.md"
+          # The release already exists when all jobs are re-run. Assigned first so a failure stops here: without an id,
+          # tauri-action builds and then uploads nothing.
+          release_id="$(bash .github/scripts/draft-release.sh "$tag" "$GITHUB_SHA" "$title" "$RUNNER_TEMP/notes.md")"
           {
-            echo "body<<RELEASE_NOTES_EOF"
-            echo "$notes"
-            echo "RELEASE_NOTES_EOF"
+            echo "tag=$tag"
+            echo "version=$version"
+            echo "release_id=$release_id"
           } >> "$GITHUB_OUTPUT"
+
+  build-macos:
+    needs: prepare
+    runs-on: macos-latest
+    timeout-minutes: 60
+    env:
+      TAG: ${{ needs.prepare.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with:
+          bun-version: 1.3.11
 
       - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
         with:
@@ -55,17 +94,9 @@ jobs:
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
         with:
           projectPath: apps/desktop
-          tagName: ${{ github.ref_name }}
-          releaseName: Bizzi DB ${{ github.ref_name }}
-          releaseBody: ${{ steps.notes.outputs.body }}
-          releaseDraft: false
-          prerelease: false
+          releaseId: ${{ needs.prepare.outputs.release_id }}
           args: --target universal-apple-darwin
-          includeUpdaterJson: true
-
-      # Hard gate: a release without a valid latest.json strands every installed app.
-      - name: Verify updater manifest
-        run: bun apps/desktop/scripts/verify-updater-manifest.ts "${{ github.ref_name }}" "${{ github.repository }}"
+          uploadUpdaterJson: false
 
       # tauri-action styles the DMG through Finder, which stores a background alias that points at this runner's
       # temporary image and never resolves on a user's Mac. brand-dmg.sh rewrites the styling and swaps in the orange
@@ -106,10 +137,10 @@ jobs:
         run: |
           set -euo pipefail
           dmg="$(ls target/universal-apple-darwin/release/bundle/dmg/*.dmg | head -n 1)"
-          gh release upload "${{ github.ref_name }}" "$dmg" --clobber
+          gh release upload "$TAG" "$dmg" --clobber
 
       # Download what users will actually get and check it again.
-      - name: Verify the published DMG
+      - name: Verify the uploaded DMG
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           DMG_PYTHON: ${{ runner.temp }}/dmg-venv/bin/python3
@@ -118,12 +149,11 @@ jobs:
           flags="--require-app-signature"
           if [ "${{ steps.sign.outcome }}" = "success" ]; then flags="$flags --require-dmg-signature"; fi
           mkdir -p "$RUNNER_TEMP/published"
-          gh release download "${{ github.ref_name }}" --pattern "*.dmg" --dir "$RUNNER_TEMP/published" --clobber
+          gh release download "$TAG" --pattern "*.dmg" --dir "$RUNNER_TEMP/published" --clobber
           "$DMG_PYTHON" assets/brand/dmg/verify-dmg.py "$RUNNER_TEMP/published/"*.dmg apps/desktop/src-tauri/tauri.conf.json $flags
 
-  # Runs after the macOS job so the two never race on latest.json; tauri-action merges the Windows entry into it.
-  publish-windows:
-    needs: publish
+  build-windows:
+    needs: prepare
     # Off until the repository variable is set (RELEASING.md). Signing is optional: see "Decide Windows signing".
     if: vars.WINDOWS_RELEASE_ENABLED == 'true'
     runs-on: windows-latest
@@ -131,24 +161,13 @@ jobs:
     # Vendored OpenSSL needs Strawberry Perl, not the perl that Git for Windows puts on PATH under bash.
     env:
       OPENSSL_SRC_PERL: C:\Strawberry\perl\bin\perl.exe
+      TAG: ${{ needs.prepare.outputs.tag }}
     steps:
       - uses: actions/checkout@v7
 
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
         with:
           bun-version: 1.3.11
-
-      - name: Extract release notes
-        id: notes
-        shell: bash
-        run: |
-          set -euo pipefail
-          notes="$(bun apps/web/scripts/release-notes.ts "${GITHUB_REF_NAME#v}")"
-          {
-            echo "body<<RELEASE_NOTES_EOF"
-            echo "$notes"
-            echo "RELEASE_NOTES_EOF"
-          } >> "$GITHUB_OUTPUT"
 
       - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
         with:
@@ -186,22 +205,13 @@ jobs:
           AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
         with:
           projectPath: apps/desktop
-          tagName: ${{ github.ref_name }}
-          releaseName: Bizzi DB ${{ github.ref_name }}
-          releaseBody: ${{ steps.notes.outputs.body }}
-          releaseDraft: false
-          prerelease: false
-          includeUpdaterJson: true
+          releaseId: ${{ needs.prepare.outputs.release_id }}
+          uploadUpdaterJson: false
           args: ${{ steps.signing.outputs.signed == 'true' && format('--config {0}/windows-sign.conf.json', runner.temp) || '' }}
 
-      # Hard gate: a release without all three platforms strands the installed apps on that platform.
-      - name: Verify updater manifest
-        shell: bash
-        run: bun apps/desktop/scripts/verify-updater-manifest.ts "${{ github.ref_name }}" "${{ github.repository }}" darwin-aarch64,darwin-x86_64,windows-x86_64
-
       # Download what users will actually get. When signing is configured, an installer whose signature is not
-      # Valid must never stay published; unsigned releases only check that the installer was uploaded.
-      - name: Verify the published installer
+      # Valid must never be published; unsigned releases only check that the installer was uploaded.
+      - name: Verify the uploaded installer
         shell: pwsh
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -209,8 +219,8 @@ jobs:
         run: |
           $dir = Join-Path $env:RUNNER_TEMP 'published'
           New-Item -ItemType Directory -Force $dir | Out-Null
-          gh release download "${{ github.ref_name }}" --pattern "*-setup.exe" --dir $dir --clobber
-          if ($LASTEXITCODE -ne 0) { throw 'could not download the published installer' }
+          gh release download "$env:TAG" --pattern "*-setup.exe" --dir $dir --clobber
+          if ($LASTEXITCODE -ne 0) { throw 'could not download the uploaded installer' }
           $exe = Get-ChildItem $dir -Filter '*-setup.exe' | Select-Object -First 1
           if (-not $exe) { throw 'no *-setup.exe among the release assets' }
           $status = (Get-AuthenticodeSignature $exe.FullName).Status
@@ -221,64 +231,29 @@ jobs:
           if ($status -ne 'Valid') { throw "$($exe.Name) Authenticode status is $status, expected Valid" }
           Write-Host "$($exe.Name) has a valid Authenticode signature"
 
-      # Runs after any failed step: withdraws a signed-but-not-Valid or partially uploaded
-      # installer and its updater entry. Assets that were never uploaded are not an error.
-      - name: Withdraw the Windows assets after a failure
-        if: failure()
+      # On a re-run the release may already be public, and publish does not run when the run is cancelled.
+      - name: Withdraw the files of a failed build
+        if: ${{ failure() || cancelled() }}
         shell: bash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          TAG: ${{ github.ref_name }}
-          REPO: ${{ github.repository }}
-        run: |
-          set -euo pipefail
-          assets=$(gh release view "$TAG" --repo "$REPO" --json assets --jq '.assets[].name' 2>/dev/null || true)
-          while IFS= read -r name; do
-            case "$name" in
-              *-setup.exe | *-setup.exe.sig)
-                gh release delete-asset "$TAG" "$name" --repo "$REPO" -y
-                echo "Deleted $name"
-                ;;
-            esac
-          done <<< "$assets"
-          dir="$RUNNER_TEMP/latest-json"
-          mkdir -p "$dir"
-          if gh release download "$TAG" --repo "$REPO" --pattern latest.json --dir "$dir" --clobber; then
-            jq 'del(.platforms["windows-x86_64"])' "$dir/latest.json" > "$dir/latest.edited.json"
-            mv "$dir/latest.edited.json" "$dir/latest.json"
-            gh release upload "$TAG" "$dir/latest.json" --repo "$REPO" --clobber
-            echo "Removed windows-x86_64 from latest.json"
-          else
-            echo "No latest.json on $TAG; nothing to edit"
-          fi
+        run: bash .github/scripts/withdraw-platform.sh "$TAG" windows
 
-  # Runs last so no two jobs write latest.json at once. It runs whatever the Windows result was, skipped included.
-  publish-linux:
-    needs: [publish, publish-windows]
+  build-linux:
+    needs: prepare
     # Off until the repository variable is set (RELEASING.md).
-    # !cancelled() rather than always(): it runs after a failed or skipped Windows job, never in a cancelled run.
-    if: ${{ !cancelled() && needs.publish.result == 'success' && vars.LINUX_RELEASE_ENABLED == 'true' }}
+    if: vars.LINUX_RELEASE_ENABLED == 'true'
     # The oldest supported runner: packages built against its glibc 2.35 and WebKitGTK 4.1 run on newer distros too.
     runs-on: ubuntu-22.04
     timeout-minutes: 60
+    env:
+      TAG: ${{ needs.prepare.outputs.tag }}
     steps:
       - uses: actions/checkout@v7
 
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
         with:
           bun-version: 1.3.11
-
-      - name: Extract release notes
-        id: notes
-        shell: bash
-        run: |
-          set -euo pipefail
-          notes="$(bun apps/web/scripts/release-notes.ts "${GITHUB_REF_NAME#v}")"
-          {
-            echo "body<<RELEASE_NOTES_EOF"
-            echo "$notes"
-            echo "RELEASE_NOTES_EOF"
-          } >> "$GITHUB_OUTPUT"
 
       - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
         with:
@@ -292,7 +267,7 @@ jobs:
 
       - run: bun install --frozen-lockfile
 
-      # Bundles the targets in tauri.linux.conf.json (.deb and AppImage) and merges the linux-* keys into latest.json.
+      # Bundles the targets in tauri.linux.conf.json (.deb and AppImage).
       - uses: tauri-apps/tauri-action@1deb371b0cd8bd54025b384f1cd735e725c4060f # v1.0.0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -300,31 +275,11 @@ jobs:
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         with:
           projectPath: apps/desktop
-          tagName: ${{ github.ref_name }}
-          releaseName: Bizzi DB ${{ github.ref_name }}
-          releaseBody: ${{ steps.notes.outputs.body }}
-          releaseDraft: false
-          prerelease: false
-          includeUpdaterJson: true
-
-      # windows-x86_64 is only required when this run published it; a skipped or withdrawn Windows job removed it.
-      - name: Decide the required updater platforms
-        id: platforms
-        env:
-          WINDOWS_RESULT: ${{ needs.publish-windows.result }}
-        run: |
-          set -euo pipefail
-          list="darwin-aarch64,darwin-x86_64,linux-x86_64,linux-x86_64-deb"
-          if [ "$WINDOWS_RESULT" = "success" ]; then list="$list,windows-x86_64"; fi
-          echo "list=$list" >> "$GITHUB_OUTPUT"
-          echo "Required in latest.json: $list"
-
-      # Hard gate: a release without every published platform strands the installed apps on that platform.
-      - name: Verify updater manifest
-        run: bun apps/desktop/scripts/verify-updater-manifest.ts "${{ github.ref_name }}" "${{ github.repository }}" "${{ steps.platforms.outputs.list }}"
+          releaseId: ${{ needs.prepare.outputs.release_id }}
+          uploadUpdaterJson: false
 
       # Download what users will actually get and check it again.
-      - name: Verify the published packages
+      - name: Verify the uploaded packages
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
@@ -332,16 +287,16 @@ jobs:
           shopt -s nullglob
           dir="$RUNNER_TEMP/published"
           mkdir -p "$dir"
-          gh release download "${{ github.ref_name }}" --pattern "*.deb" --pattern "*.AppImage" --dir "$dir" --clobber
+          gh release download "$TAG" --pattern "*.deb" --pattern "*.AppImage" --dir "$dir" --clobber
           debs=("$dir"/*.deb)
           appimages=("$dir"/*.AppImage)
           if [ "${#debs[@]}" -ne 1 ]; then echo "::error::expected one .deb among the release assets, found ${#debs[@]}"; exit 1; fi
           if [ "${#appimages[@]}" -ne 1 ]; then echo "::error::expected one .AppImage among the release assets, found ${#appimages[@]}"; exit 1; fi
           bun apps/desktop/scripts/verify-linux-bundle.ts "${debs[0]}" "${appimages[0]}" apps/desktop/src-tauri/tauri.conf.json
 
-      # A package that crashes on start must never stay published. Exit 124 means timeout had to kill the app,
+      # A package that crashes on start must never be published. Exit 124 means timeout had to kill the app,
       # so it was still running after 20 s; any other status means it exited or failed to start.
-      - name: Smoke-launch the published packages
+      - name: Smoke-launch the uploaded packages
         working-directory: ${{ runner.temp }}/published
         run: |
           set -euo pipefail
@@ -400,61 +355,87 @@ jobs:
           set -euo pipefail
           files=(SHA256SUMS)
           if [ -f SHA256SUMS.asc ]; then files+=(SHA256SUMS.asc); fi
-          gh release upload "${{ github.ref_name }}" "${files[@]}" --clobber
+          gh release upload "$TAG" "${files[@]}" --clobber
 
-      # Runs after any failed step, a timeout or a cancel: withdraws the Linux packages, their checksums and their
-      # updater entries, so installed apps never update to a package that failed a check. Assets that were never
-      # uploaded are not an error. An asset that could not be listed or deleted fails the step, but only after
-      # latest.json has been cleaned, so installed apps are protected even then.
-      - name: Withdraw the Linux assets after a failure
-        if: failure() || cancelled()
+      # On a re-run the release may already be public, and publish does not run when the run is cancelled.
+      - name: Withdraw the files of a failed build
+        if: ${{ failure() || cancelled() }}
+        shell: bash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          TAG: ${{ github.ref_name }}
-          REPO: ${{ github.repository }}
+        run: bash .github/scripts/withdraw-platform.sh "$TAG" linux
+
+  # The only job that makes anything public. It runs when macOS built, and leaves out a platform that failed;
+  # Re-run failed jobs builds that platform again and then runs this job again, which adds it.
+  publish:
+    needs: [prepare, build-macos, build-windows, build-linux]
+    # !cancelled() rather than always(): it runs after a failed or skipped platform, never in a cancelled run.
+    if: ${{ !cancelled() && needs.prepare.result == 'success' && needs.build-macos.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      actions: read
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      TAG: ${{ needs.prepare.outputs.tag }}
+      VERSION: ${{ needs.prepare.outputs.version }}
+      WINDOWS_RESULT: ${{ needs.build-windows.result }}
+      LINUX_RESULT: ${{ needs.build-linux.result }}
+    steps:
+      - uses: actions/checkout@v7
+
+      # First, because on a re-run the release is already public: a package that failed a check must not stay there.
+      - name: Withdraw the platforms that failed
         run: |
           set -euo pipefail
-          incomplete=()
-          if ! assets=$(gh release view "$TAG" --repo "$REPO" --json assets --jq '.assets[].name'); then
-            incomplete+=("could not list the release assets, so no Linux package was deleted")
-            assets=""
+          if [ "$WINDOWS_RESULT" != success ]; then bash .github/scripts/withdraw-platform.sh "$TAG" windows; fi
+          if [ "$LINUX_RESULT" != success ]; then bash .github/scripts/withdraw-platform.sh "$TAG" linux; fi
+
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with:
+          bun-version: 1.3.11
+
+      # The builds take longer than the test run on main, so it has normally finished by now.
+      - name: Require green checks on main
+        run: bash .github/scripts/require-green-main.sh "$GITHUB_SHA"
+
+      # Hard gate: a release without a valid latest.json strands every installed app.
+      - name: Write the updater manifest
+        id: manifest
+        run: |
+          set -euo pipefail
+          platforms="darwin-aarch64,darwin-x86_64"
+          if [ "$WINDOWS_RESULT" = success ]; then platforms="$platforms,windows-x86_64"; fi
+          if [ "$LINUX_RESULT" = success ]; then platforms="$platforms,linux-x86_64,linux-x86_64-deb"; fi
+          echo "platforms=$platforms" >> "$GITHUB_OUTPUT"
+          bun apps/web/scripts/release-notes.ts "$VERSION" > "$RUNNER_TEMP/notes.md"
+          gh release download "$TAG" --pattern "*.sig" --dir "$RUNNER_TEMP/signatures"
+          bun apps/desktop/scripts/write-updater-manifest.ts "$TAG" "$VERSION" "$GITHUB_REPOSITORY" \
+            "$RUNNER_TEMP/signatures" "$RUNNER_TEMP/notes.md" "$RUNNER_TEMP/latest.json" "$platforms"
+          gh release upload "$TAG" "$RUNNER_TEMP/latest.json" --clobber
+
+      - name: Make the release public
+        if: github.event_name == 'push'
+        run: |
+          set -euo pipefail
+          # An already public release keeps its state, so a re-run never promotes one marked as a prerelease.
+          is_draft="$(gh release view "$TAG" --json isDraft --jq .isDraft)"
+          if [ "$is_draft" = true ]; then
+            gh release edit "$TAG" --draft=false --latest
           fi
-          while IFS= read -r name; do
-            case "$name" in
-              *.deb | *.deb.sig | *.AppImage | *.AppImage.sig | SHA256SUMS*)
-                if gh release delete-asset "$TAG" "$name" --repo "$REPO" -y; then
-                  echo "Deleted $name"
-                else
-                  incomplete+=("could not delete $name")
-                fi
-                ;;
-            esac
-          done <<< "$assets"
-          dir="$RUNNER_TEMP/latest-json"
-          mkdir -p "$dir"
-          if gh release download "$TAG" --repo "$REPO" --pattern latest.json --dir "$dir" --clobber; then
-            jq '.platforms |= with_entries(select(.key | startswith("linux-") | not))' "$dir/latest.json" > "$dir/latest.edited.json"
-            mv "$dir/latest.edited.json" "$dir/latest.json"
-            gh release upload "$TAG" "$dir/latest.json" --repo "$REPO" --clobber
-            echo "Removed the linux-* keys from latest.json"
-          elif grep -qx 'latest.json' <<< "$assets"; then
-            incomplete+=("could not download latest.json, so its linux-* keys may still point at deleted assets")
-          else
-            echo "No latest.json on $TAG; nothing to edit"
-          fi
-          if [ "${#incomplete[@]}" -gt 0 ]; then
-            for problem in "${incomplete[@]}"; do
-              echo "::error title=Linux withdraw incomplete::$problem; delete the Linux assets of $TAG by hand"
-            done
-            exit 1
-          fi
+
+      - name: Verify the public updater manifest
+        if: github.event_name == 'push'
+        run: bun apps/desktop/scripts/verify-updater-manifest.ts "$TAG" "$GITHUB_REPOSITORY" "${{ steps.manifest.outputs.platforms }}"
 
   # Runs the published packages on other distros than the build image. Informational: a red row is read by hand and
   # never withdraws the release.
   smoke-linux-distros:
-    needs: publish-linux
-    # publish-linux is skipped when the repository variable is off; the matrix must not run (or fail) then.
-    if: ${{ !cancelled() && needs.publish-linux.result == 'success' }}
+    needs: [build-linux, publish]
+    # build-linux is skipped when the repository variable is off; the matrix must not run (or fail) then. A rehearsal
+    # stays a draft, which the download below cannot see.
+    if: ${{ !cancelled() && github.event_name == 'push' && needs.build-linux.result == 'success' && needs.publish.result == 'success' }}
     runs-on: ubuntu-latest
     continue-on-error: true
     timeout-minutes: 30

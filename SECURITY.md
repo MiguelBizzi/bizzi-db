@@ -58,7 +58,7 @@ Over an SSH tunnel the app connects to `127.0.0.1`, so under `Enabled` the host 
 
 ## Distribution
 
-Installers and `latest.json` are published to public GitHub Releases by `.github/workflows/release.yml` on `v*` tags. The app checks `https://github.com/MiguelBizzi/bizzi-db/releases/latest/download/latest.json` over HTTPS, verifies the minisign signature, then installs only after the user confirms in Settings. A failed verify or install leaves the running version in place.
+Installers and `latest.json` are published to public GitHub Releases by `.github/workflows/release.yml` on `v*` tags. Files stay in a draft release until every check has passed and `main` is green for the tagged commit. The app checks `https://github.com/MiguelBizzi/bizzi-db/releases/latest/download/latest.json` over HTTPS, verifies the minisign signature, then installs only after the user confirms in Settings. A failed verify or install leaves the running version in place.
 
 Passive (startup) update checks that fail (403, 404, network, geo-blocks) stay silent. A manual check in Settings shows the error.
 
@@ -69,19 +69,19 @@ GitHub Actions secrets for a signed release:
 - `TAURI_SIGNING_PRIVATE_KEY` / `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`
 - Apple notarization: `APPLE_CERTIFICATE`, `APPLE_CERTIFICATE_PASSWORD`, `APPLE_SIGNING_IDENTITY`, `APPLE_ID`, `APPLE_PASSWORD`, `APPLE_TEAM_ID`
 
-Windows signing (Azure Trusted Signing), optional, used by the `publish-windows` job:
+Windows signing (Azure Trusted Signing), optional, used by the `build-windows` job:
 
 - Secrets: `AZURE_CLIENT_ID`, `AZURE_CLIENT_SECRET`, `AZURE_TENANT_ID`
 - Repository variables: `AZURE_SIGNING_ENDPOINT`, `AZURE_SIGNING_ACCOUNT`, `AZURE_SIGNING_PROFILE`, and `WINDOWS_RELEASE_ENABLED` (`true` turns the job on; anything else skips it)
 
-With none of the `AZURE_SIGNING_*` variables set, the Windows installer is published unsigned. Updates stay protected either way: the updater only installs packages signed with the minisign key above. With the variables set, the endpoint must match `https://<region>.codesigning.azure.net`, so a wrong variable cannot send the credentials to another host; a signing failure aborts the build, and the job fails unless the published installer's Authenticode status is `Valid`. Setting only some of the variables or secrets fails the job instead of shipping unsigned. On any failure a cleanup step deletes the `*-setup.exe` assets and removes `windows-x86_64` from `latest.json`.
+With none of the `AZURE_SIGNING_*` variables set, the Windows installer is published unsigned. Updates stay protected either way: the updater only installs packages signed with the minisign key above. With the variables set, the endpoint must match `https://<region>.codesigning.azure.net`, so a wrong variable cannot send the credentials to another host; a signing failure aborts the build, and the job fails unless the uploaded installer's Authenticode status is `Valid`. Setting only some of the variables or secrets fails the job instead of shipping unsigned. On any failure the `publish` job deletes the `*-setup.exe` assets and leaves `windows-x86_64` out of `latest.json`.
 
-Linux packages, used by the `publish-linux` job (repository variable `LINUX_RELEASE_ENABLED`; `true` turns the job on):
+Linux packages, used by the `build-linux` job (repository variable `LINUX_RELEASE_ENABLED`; `true` turns the job on):
 
 - Secrets, optional: `LINUX_GPG_PRIVATE_KEY` (armored private key of the release GPG key) and `LINUX_GPG_PASSPHRASE`
 - Release key fingerprint: `<fingerprint — added by the maintainer>`; the public key is `docs/release-signing-key.asc`
 
-Each release carries `SHA256SUMS` for the `.deb` and the AppImage. With the GPG secrets set, `SHA256SUMS.asc` is a detached signature with the release key; without them the checksums ship unsigned and the run shows a warning. The key is imported into a throwaway keyring on the runner and never printed. To verify a download, import the public key, check that its fingerprint matches the one above, then run `gpg --verify SHA256SUMS.asc SHA256SUMS && sha256sum -c --ignore-missing SHA256SUMS` in the download folder. The `.deb` itself is not signed: `dpkg` does not verify package signatures. In-app updates on Linux use the same minisign key as macOS and Windows, so an update is never installed without a valid signature, whatever the GPG setup. Before the packages stay published, the job checks their control file and desktop entries and launches both under Xvfb; on any failure a cleanup step deletes the `.deb`, AppImage, their `.sig` files and `SHA256SUMS*`, and removes the `linux-*` keys from `latest.json`.
+Each release carries `SHA256SUMS` for the `.deb` and the AppImage. With the GPG secrets set, `SHA256SUMS.asc` is a detached signature with the release key; without them the checksums ship unsigned and the run shows a warning. The key is imported into a throwaway keyring on the runner and never printed. To verify a download, import the public key, check that its fingerprint matches the one above, then run `gpg --verify SHA256SUMS.asc SHA256SUMS && sha256sum -c --ignore-missing SHA256SUMS` in the download folder. The `.deb` itself is not signed: `dpkg` does not verify package signatures. In-app updates on Linux use the same minisign key as macOS and Windows, so an update is never installed without a valid signature, whatever the GPG setup. Before the packages are published, the job checks their control file and desktop entries and launches both under Xvfb; on any failure the `publish` job deletes the `.deb`, AppImage, their `.sig` files and `SHA256SUMS*`, and leaves the `linux-*` keys out of `latest.json`.
 
 Bundle id `com.bizzidb.app` is locked after the first public install (app-data path, keychain service, updater identity).
 
