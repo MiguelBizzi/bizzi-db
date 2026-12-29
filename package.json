@@ -9,6 +9,7 @@
     "dev": "turbo run dev --filter=desktop",
     "dev:web": "turbo run dev --filter=web",
     "build": "turbo run build",
+    "ci:usage": "bun .github/scripts/ci-usage.ts",
     "changelog:generate": "bun apps/web/scripts/generate-changelog.ts",
     "lint": "turbo run lint",
     "test": "turbo run test && cargo test --workspace --exclude db-desktop --locked",
