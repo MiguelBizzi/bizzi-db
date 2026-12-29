@@ -1,5 +1,6 @@
 // Proves the rules in changed-areas.sh against what the code really reads, so a new cross-project import cannot
 // quietly leave a check out. When this fails, add the file it names to classify() in changed-areas.sh.
+// It reads paths written as one string. A path joined from pieces or built with ${} is not seen, so write it whole.
 import { expect, test } from 'bun:test';
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join, normalize } from 'node:path';
@@ -27,16 +28,21 @@ function resolveFile(path: string): string | undefined {
   });
 }
 
+function target(text: string, from: string): string | undefined {
+  const workspace = Object.keys(PACKAGES).find((name) => text === name || text.startsWith(`${name}/`));
+  let path: string | undefined;
+  if (text.startsWith('.')) path = normalize(join(dirname(from), text));
+  else if (workspace) path = `${PACKAGES[workspace]}/src/index.ts`;
+  else if (/^(apps|crates|packages|docker|docs|assets)\//.test(text)) path = text;
+  return path && !path.startsWith('..') ? resolveFile(path) : undefined;
+}
+
 // Every quoted string, not only imports: tests also read files of other projects by path.
 function references(path: string): string[] {
   if (!/\.(tsx?|m?js|css|html|json)$/.test(path)) return [];
   const found: string[] = [];
   for (const [, text] of read(path).matchAll(/['"`]([^'"`\n$]+)['"`]/g)) {
-    let target: string | undefined;
-    if (text.startsWith('.')) target = normalize(join(dirname(path), text));
-    else if (Object.hasOwn(PACKAGES, text)) target = `${PACKAGES[text]}/src/index.ts`;
-    else if (/^(apps|crates|packages|docker|docs|assets)\//.test(text)) target = text;
-    const file = target && !target.startsWith('..') ? resolveFile(target) : undefined;
+    const file = target(text, path);
     if (file) found.push(file);
   }
   return found;
@@ -67,6 +73,10 @@ function crateReferences(): string[] {
 
 test('the walk finds the known cross-app import', () => {
   expect(reached('web')).toContain('apps/desktop/src/locales/index.ts');
+});
+
+test('an import from inside a package counts as reading that package', () => {
+  expect(target('@db/shared/src/anything', 'apps/web/src/main.tsx')).toBe('packages/shared/src/index.ts');
 });
 
 test('every file the landing page reaches runs the web job', () => {
