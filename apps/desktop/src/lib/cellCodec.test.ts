@@ -10,6 +10,7 @@ import {
 } from './cellCodec';
 import { SET_COLUMN_DEFAULT } from './pendingChanges';
 import { cellFilterHint, filterFromCell } from './tableCellActions';
+import { applySort } from './tableFilters';
 
 const column: ColumnDefinition = { name: 'c', type: 'text' };
 const long = 'y'.repeat(200);
@@ -284,5 +285,98 @@ describe('cell data never takes the UI locale', () => {
 
   test('the cell filter hint quotes the value as typed', () => {
     expect(cellFilterHint(1234.5, sqlCellCodec)).toBe('"1234.5"');
+  });
+});
+
+describe('sorting numeric columns', () => {
+  const sorted = (type: string, values: unknown[], direction: 'ASC' | 'DESC' = 'ASC') =>
+    applySort(values.map((v) => ({ v })), { column: 'v', direction }, sqlCellCodec, [{ name: 'v', type }]).map(
+      (row) => row.v
+    );
+
+  /** Sorts from several starting orders, as a tie would keep whichever came first. */
+  function expectOrder(type: string, ascending: unknown[]) {
+    const descending = [...ascending].reverse();
+    const rotated = [...ascending.slice(2), ...ascending.slice(0, 2)];
+    for (const start of [ascending, descending, rotated]) {
+      expect(sorted(type, start)).toEqual(ascending);
+      expect(sorted(type, start, 'DESC')).toEqual(descending);
+    }
+  }
+
+  // Drivers send integers up to 2^53 - 1 as numbers and larger ones as text.
+  test('orders bigints past 2^53 exactly', () => {
+    expectOrder('bigint', [12, '9007199254740992', '9007199254740993', '9007199254740994', '9007199254740995']);
+  });
+
+  test('orders negative, small and large bigints together', () => {
+    expectOrder('bigint', [
+      '-9223372036854775808',
+      '-9223372036854775807',
+      '-9007199254740993',
+      '-9007199254740992',
+      -9007199254740991,
+      -5,
+      0,
+      7,
+      9007199254740991,
+      '9007199254740992',
+      '9223372036854775806',
+      '9223372036854775807',
+    ]);
+  });
+
+  test('orders numeric(30,20) values that differ in their last digits', () => {
+    expectOrder('numeric(30,20)', [
+      '-1.00000000000000000020',
+      '-1.00000000000000000010',
+      '0.00000000000000000001',
+      '1.00000000000000000010',
+      '1.00000000000000000020',
+      '1.00000000000000000030',
+      '9.50000000000000000000',
+      '10.25000000000000000000',
+      '1234567890.00000000000000000001',
+      '1234567890.00000000000000000002',
+    ]);
+  });
+
+  test('orders scientific notation by its value', () => {
+    expectOrder('numeric', ['-1e400', '-2E+3', '1.5e-7', '0.001', '2e3', '2000.00000000000000000001', '1e400', '1.1e400']);
+  });
+
+  test.each([
+    ['0', '-0'],
+    ['0.000', '-0.0'],
+    ['0e5', '0'],
+    ['1.50', '1.5'],
+    ['007', '7'],
+    ['.5', '0.5'],
+    ['5.', '5'],
+    ['+5', '5'],
+    [' 5 ', '5'],
+    ['1200', '1.2e3'],
+    [5, '5.00'],
+    [1e21, '1000000000000000000000'],
+  ])('%j and %j tie, so they keep the order they came in', (a, b) => {
+    expect(sorted('numeric', [a, b])).toEqual([a, b]);
+    expect(sorted('numeric', [b, a])).toEqual([b, a]);
+  });
+
+  test('keeps NULL first, and NaN and Infinity at the ends', () => {
+    expectOrder('numeric', [null, '-Infinity', '-9007199254740993', 3, '9007199254740993', 'Infinity']);
+    expectOrder('numeric', [null, '-Infinity', '1e400', 'NaN']);
+    expect(sorted('numeric', ['NaN', 'Infinity'])).toEqual(['NaN', 'Infinity']);
+  });
+
+  test('keeps empty cells at zero and text that is no number in character order', () => {
+    expectOrder('numeric', ['-1', '', '1']);
+    expectOrder('money', ['$1.00', '$10.00', '$9.00']);
+    expect(sorted('numeric', ['5', 'abc'])).toEqual(['5', 'abc']);
+    expect(sorted('numeric', ['abc', '5'])).toEqual(['abc', '5']);
+  });
+
+  test('leaves digits in a text column in character order', () => {
+    expectOrder('text', ['10', '9', '9007199254740993']);
   });
 });
