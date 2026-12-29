@@ -149,4 +149,45 @@ describe('mysql table ddl', () => {
     expect(composite).toContain('PRIMARY KEY (`a`, `b`)');
     expect(composite).toContain('`b` int NOT NULL AUTO_INCREMENT');
   });
+
+  const email: ColumnDefinition = { name: 'email', type: 'varchar(255)', isNullable: false, isUnique: true };
+  const uniqueEmail = {
+    ...users,
+    indexes: [{ name: 'email_uq', columns: ['email'], isUnique: true, type: 'BTREE' }],
+  } as TableSchema;
+
+  test('turning unique off drops the index by its name', () => {
+    expect(buildAlterColumnSql(uniqueEmail, email, draft(), types)).toBe(
+      'ALTER TABLE `shop`.`users` DROP INDEX `email_uq`;',
+    );
+  });
+
+  test('turning unique off keeps the index of a primary key column', () => {
+    const primary = { ...email, isPrimary: true };
+    expect(buildAlterColumnSql({ ...uniqueEmail, columns: [primary] }, primary, draft(), types)).toBe('');
+  });
+
+  test('turning unique on adds a named constraint', () => {
+    expect(buildAlterColumnSql(users, { ...email, isUnique: false }, draft({ unique: true }), types)).toBe(
+      'ALTER TABLE `shop`.`users` ADD CONSTRAINT `users_email_key` UNIQUE (`email`);',
+    );
+  });
+
+  test('adds a foreign key to a column that has none', () => {
+    const foreignKey = { targetSchema: 'shop', targetTable: 'accounts', targetColumn: 'email', onDelete: '' };
+    expect(buildAlterColumnSql(users, { ...email, isUnique: false }, draft({ foreignKey }), types)).toBe(
+      'ALTER TABLE `shop`.`users` ADD CONSTRAINT `users_email_fkey` FOREIGN KEY (`email`) REFERENCES `shop`.`accounts` (`email`);',
+    );
+  });
+
+  test('leaves an unchanged foreign key without ON DELETE alone', () => {
+    const target = { targetSchema: 'shop', targetTable: 'accounts', targetColumn: 'email' };
+    const current = { ...email, isUnique: false, foreignKey: { name: 'users_ibfk_1', ...target } };
+    expect(buildAlterColumnSql(users, current, draft({ foreignKey: { ...target, onDelete: '' } }), types)).toBe('');
+  });
+
+  test('previews no primary key for a table without one', () => {
+    const preview = buildTableDdlPreview({ ...users, columns: [email] });
+    expect(preview).not.toContain('PRIMARY KEY');
+  });
 });

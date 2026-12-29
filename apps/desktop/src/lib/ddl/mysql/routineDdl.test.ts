@@ -96,4 +96,52 @@ describe('mysql routine ddl', () => {
     const edited = planRoutineChange(original, body, { ...draft, body: 'BEGIN\n  SELECT 2;\nEND' });
     expect(edited.ok && edited.mode).toBe('recreate');
   });
+
+  test('writes the mode of a procedure parameter and none for a function', () => {
+    const procedure = emptyRoutineDraft('shop', 'procedure');
+    procedure.name = 'count_users';
+    procedure.parameters = [{ mode: 'out', name: 'total', dataType: 'INT', default: '' }];
+    const created = createRoutine(procedure);
+    expect(created.ok && created.statements).toEqual([
+      'DELIMITER $$\nCREATE PROCEDURE `shop`.`count_users` (OUT `total` INT)\nMODIFIES SQL DATA\nSQL SECURITY INVOKER\nBEGIN\n  \nEND$$\nDELIMITER ;',
+    ]);
+
+    const fn = emptyRoutineDraft('shop', 'function');
+    fn.name = 'twice';
+    fn.parameters = [{ mode: 'in', name: 'n', dataType: 'INT', default: '' }];
+    const plan = createRoutine(fn);
+    expect(plan.ok && plan.statements).toEqual([
+      'DELIMITER $$\nCREATE FUNCTION `shop`.`twice` (`n` INT)\nRETURNS INT\nREADS SQL DATA\nSQL SECURITY INVOKER\nRETURN NULL$$\nDELIMITER ;',
+    ]);
+  });
+
+  test('loads out and inout parameters from the catalog', () => {
+    const original = {
+      schema: 'shop',
+      name: 'swap',
+      kind: 'procedure',
+      parameters: [
+        { mode: 'out', name: 'a', dataType: 'INT' },
+        { mode: 'inout', name: 'b', dataType: 'INT' },
+      ],
+    } as unknown as RoutineDefinition;
+    const modes = routineDraftFrom(original, 'BEGIN\nEND').parameters.map((param) => param.mode);
+    expect(modes).toEqual(['out', 'inout']);
+  });
+
+  test.each(['CONTAINS SQL', 'NO SQL', 'READS SQL DATA', 'MODIFIES SQL DATA'])(
+    'loads %s from the catalog',
+    (dataAccess) => {
+      for (const kind of ['function', 'procedure']) {
+        const original = { schema: 'shop', name: 'r', kind, parameters: [], dataAccess } as unknown as RoutineDefinition;
+        expect(routineDraftFrom(original, 'RETURN 1').dataAccess as string).toBe(dataAccess);
+      }
+    },
+  );
+
+  test.each(['NO SQL', 'READS SQL DATA'] as const)('does not warn about errno 1418 for %s', (dataAccess) => {
+    const draft = { ...emptyRoutineDraft('shop', 'function'), name: 'f', body: 'RETURN 1', dataAccess };
+    const plan = createRoutine(draft);
+    expect(plan.ok && plan.warnings).toEqual([]);
+  });
 });

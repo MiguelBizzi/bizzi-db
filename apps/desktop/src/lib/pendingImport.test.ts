@@ -11,14 +11,13 @@ import {
   previewForChange,
   removeChange,
   rowStatementsForAll,
-  sqlForAll,
-  sqlForBundle,
   sqlForChange,
   stageCellUpdate,
   stageTableAction,
   withoutApplied,
   type TablePendingBundle,
 } from './pendingChanges';
+import { applyAllScripts } from './schemaQueue';
 import { documentChangePreview, documentScriptPreview } from './document/documentPlan';
 import {
   committedBeforeFailure,
@@ -75,6 +74,8 @@ const insertOf = (name: string): PendingModifications => ({
 
 const bundlesOf = (pending: Record<string, PendingModifications>, tables = [t]) => flattenPending(pending, tables);
 const bundleOf = (pending: PendingModifications): TablePendingBundle => bundlesOf({ [t.id]: pending })[0];
+const applyScript = (bundles: TablePendingBundle[], dialect: DatabaseDialect) =>
+  applyAllScripts(rowStatementsForAll(bundles, dialect), [], { dialect }).join('\n');
 
 describe('an import counts as one change', () => {
   const staged = stageImport(stageImport(emptyPending(), item()), item({ id: 'i2' }));
@@ -125,17 +126,17 @@ describe('import SQL', () => {
   const emptied = stageImport(stageTableAction(emptyPending(), 'truncate'), item());
 
   test('emptying runs before the import', () => {
-    expect(sqlForBundle(bundleOf(emptied), 'PostgreSQL')).toBe(
+    expect(rowStatementsForAll([bundleOf(emptied)], 'PostgreSQL')).toBe(
       `TRUNCATE TABLE "public"."t";\n${INSERT}('1');\n${INSERT}('2');`,
     );
   });
 
   test('an engine whose TRUNCATE commits opens a new transaction after it', () => {
-    expect(sqlForAll(bundlesOf({ [t.id]: emptied }), 'MySQL')).toBe(
+    expect(applyScript(bundlesOf({ [t.id]: emptied }), 'MySQL')).toBe(
       `BEGIN;\nTRUNCATE TABLE \`public\`.\`t\`;\nBEGIN;\n${INSERT}('1');\n${INSERT}('2');\nCOMMIT;`,
     );
-    expect(sqlForAll(bundlesOf({ [t.id]: emptied }), 'PostgreSQL').match(/BEGIN;/g)).toHaveLength(1);
-    expect(sqlForBundle(bundleOf(stageTableAction(emptyPending(), 'truncate')), 'MySQL')).not.toContain('BEGIN');
+    expect(applyScript(bundlesOf({ [t.id]: emptied }), 'PostgreSQL').match(/BEGIN;/g)).toHaveLength(1);
+    expect(rowStatementsForAll([bundleOf(stageTableAction(emptyPending(), 'truncate'))], 'MySQL')).not.toContain('BEGIN');
   });
 
   test('empties run first and drops last around an import when DDL commits', () => {
@@ -148,7 +149,7 @@ describe('import SQL', () => {
       },
       [t, u, w],
     );
-    expect(sqlForAll(bundles, 'MySQL').split('\n')).toEqual([
+    expect(applyScript(bundles, 'MySQL').split('\n')).toEqual([
       'BEGIN;',
       'TRUNCATE TABLE `public`.`u`;',
       'BEGIN;',
@@ -168,7 +169,7 @@ describe('import SQL', () => {
       { [u.id]: stageTableAction(emptyPending(), 'drop'), [t.id]: stageImport(emptyPending(), item()) },
       [t, u],
     );
-    expect(sqlForAll(bundles, 'MySQL')).toBe(
+    expect(applyScript(bundles, 'MySQL')).toBe(
       `BEGIN;\n${INSERT}('1');\n${INSERT}('2');\nDROP TABLE \`public\`.\`u\`;\nCOMMIT;`,
     );
   });
@@ -184,7 +185,7 @@ describe('import SQL', () => {
       [t, u, w],
     );
     const verb = action === 'drop' ? 'DROP' : 'TRUNCATE';
-    expect(sqlForAll(bundles, 'MySQL')).toBe(
+    expect(applyScript(bundles, 'MySQL')).toBe(
       [
         'BEGIN;',
         "INSERT INTO `public`.`t` (`name`) VALUES ('Ada');",
@@ -194,7 +195,7 @@ describe('import SQL', () => {
         'COMMIT;',
       ].join('\n'),
     );
-    expect(sqlForAll(bundles, 'PostgreSQL')).toBe(
+    expect(applyScript(bundles, 'PostgreSQL')).toBe(
       [
         'BEGIN;',
         `INSERT INTO "public"."t" ("name") VALUES ('Ada');`,
@@ -204,7 +205,7 @@ describe('import SQL', () => {
         'COMMIT;',
       ].join('\n'),
     );
-    expect(sqlForAll(bundles, 'SQLServer')).toBe(
+    expect(applyScript(bundles, 'SQLServer')).toBe(
       [
         'SET XACT_ABORT ON;',
         'BEGIN TRANSACTION;',
@@ -244,7 +245,7 @@ describe('import SQL', () => {
   test('documents are left out of the SQL', () => {
     const pending = stageImport(emptyPending(), documents);
     const ref = { kind: 'import', tableId: t.id, importId: 'd1' } as const;
-    expect(sqlForAll(bundlesOf({ [t.id]: pending }), 'PostgreSQL')).toBe('');
+    expect(applyScript(bundlesOf({ [t.id]: pending }), 'PostgreSQL')).toBe('');
     expect(sqlForChange(bundleOf(pending), ref, 'PostgreSQL')).toBeNull();
     expect(importPreviewSql(bundleOf(pending), documents, 'PostgreSQL')).toBe('');
     expect(rowStatementCount(bundlesOf({ [t.id]: pending }), 'PostgreSQL')).toBe(0);

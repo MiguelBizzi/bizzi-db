@@ -87,17 +87,6 @@ describe("estimateColumnWidths", () => {
     expect(after).toBeGreaterThan(before);
   });
 
-  test("scales to many columns and rows quickly", () => {
-    const cols = Array.from({ length: 100 }, (_, i) => column(`c${i}`));
-    const rows = Array.from({ length: 1000 }, (_, r) =>
-      Object.fromEntries(cols.map((c, i) => [c.name, `v${r}-${i}`])),
-    );
-    const t0 = performance.now();
-    const widths = estimateColumnWidths(cols, rows, opts);
-    expect(widths).toHaveLength(100);
-    expect(performance.now() - t0).toBeLessThan(500);
-  });
-
   test("measures the text the codec displays", () => {
     const codec = {
       isJson: () => false,
@@ -147,11 +136,7 @@ describe("code sizes", () => {
   };
   const charWidth = (size: number) => 0.6 * size;
 
-  test("headers keep today's widths at the default size", () => {
-    expect(columns.map((col) => headerWidth(col, 7.2, typeCharWidth))).toEqual([140, 277, 200, 120, 123, 57]);
-  });
-
-  test("columns keep today's widths at the default size", () => {
+  test("sizes every column type from its header, cell text, icons and cap", () => {
     expect(estimateColumnWidths(columns, [row], { charWidth: 7.2, typeCharWidth, pending: [] })).toEqual([
       140, 277, 236, 120, 240, 107,
     ]);

@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import {
   applyAllScripts,
   dropConnectionsSchemaChanges,
+  planApply,
   policyChangeKey,
   publicationKey,
   rowSecurityKey,
@@ -116,6 +117,41 @@ describe('applyAllScripts', () => {
     expect(scripts).toEqual([
       `SET XACT_ABORT ON;\nBEGIN TRANSACTION;\nGO\nINSERT INTO [dbo].[t] ([id]) VALUES (1);\nGO\n${procedure}\nGO\nCOMMIT TRANSACTION;`,
     ]);
+  });
+});
+
+describe('planApply', () => {
+  const mysql = { transactionalDdl: false, dialect: 'MySQL' } as const;
+  const a = change({ key: 'a', sql: 'CREATE INDEX a ON t (x);', transactional: true });
+  const b = change({ key: 'b', sql: 'CREATE INDEX b ON t (y);', transactional: true });
+
+  test('an engine that commits DDL sends every schema change on its own', () => {
+    expect(planApply('', [a, b], mysql)).toEqual({ transaction: null, separate: [a, b] });
+  });
+
+  test('its transaction holds the rows and claims no schema change', () => {
+    const plan = planApply('UPDATE t SET x = 1 WHERE id = 1;', [a], mysql);
+    expect(plan.transaction?.changes).toEqual([]);
+    expect(plan.transaction?.sql).toContain('UPDATE t SET x = 1');
+    expect(plan.transaction?.sql).not.toContain('CREATE INDEX');
+    expect(plan.separate).toEqual([a]);
+  });
+
+  test('transactional DDL joins the rows', () => {
+    const plan = planApply('', [a, change({ key: 'c', transactional: false })], { dialect: 'PostgreSQL' });
+    expect(plan.transaction?.changes).toEqual([a]);
+    expect(plan.separate.map((c) => c.key)).toEqual(['c']);
+  });
+
+  test('leaves out document changes and blank SQL', () => {
+    const documentOp = change({
+      sql: 'db.users.dropIndex("email_1")',
+      document: { kind: 'dropIndex', ns: { database: 'shop', collection: 'users' }, name: 'email_1' },
+    });
+    expect(planApply('', [documentOp, change({ sql: ' ', transactional: false })], { dialect: 'PostgreSQL' })).toEqual({
+      transaction: null,
+      separate: [],
+    });
   });
 });
 

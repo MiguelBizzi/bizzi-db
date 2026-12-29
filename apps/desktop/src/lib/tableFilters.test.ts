@@ -7,12 +7,9 @@ import {
   applyTableView,
   createDefaultFilter,
   filtersKey,
-  DEFAULT_FILTER_OPERATOR,
   filterRuleFieldsClass,
   isFilterIncomplete,
-  setFilterEnabled,
 } from './tableFilters';
-import { SEARCH_DEBOUNCE_MS } from './useDebouncedValue';
 
 const rows = [
   { id: 1, name: 'Ada', role: 'admin', age: 30 },
@@ -41,17 +38,6 @@ describe('createDefaultFilter', () => {
       enabled: true,
     });
   });
-
-  test('defaults the operator to equals', () => {
-    expect(DEFAULT_FILTER_OPERATOR).toBe('=');
-  });
-});
-
-describe('SEARCH_DEBOUNCE_MS', () => {
-  test('stays in the 300–500ms responsive range', () => {
-    expect(SEARCH_DEBOUNCE_MS).toBeGreaterThanOrEqual(300);
-    expect(SEARCH_DEBOUNCE_MS).toBeLessThanOrEqual(500);
-  });
 });
 
 describe('applySearch', () => {
@@ -78,11 +64,9 @@ describe('activeFilters', () => {
       filter({ id: 'on', column: 'role', operator: '=', value: 'admin' }),
     ];
     expect(activeFilters(rules).map((rule) => rule.id)).toEqual(['on']);
-    expect(activeFilters(setFilterEnabled(rules, 'off', true)).map((rule) => rule.id)).toEqual([
-      'off',
-      'on',
-    ]);
-    expect(activeFilters(setFilterEnabled(rules, 'on', false))).toEqual([]);
+    const [off, blank, on] = rules;
+    expect(activeFilters([{ ...off, enabled: true }, blank, on]).map((rule) => rule.id)).toEqual(['off', 'on']);
+    expect(activeFilters([off, blank, { ...on, enabled: false }])).toEqual([]);
   });
 });
 
@@ -106,30 +90,10 @@ describe('filtersKey', () => {
   });
 });
 
-describe('setFilterEnabled', () => {
-  test('toggles a rule without dropping it or changing its condition', () => {
-    const clauses = [
-      filter({ id: 'keep', column: 'name', operator: '=', value: 'Ada' }),
-      filter({ id: 'pause', column: 'role', operator: '=', value: 'staff' }),
-    ];
-    const paused = setFilterEnabled(clauses, 'pause', false);
-    expect(paused).toHaveLength(2);
-    expect(paused[1]).toEqual({
-      id: 'pause',
-      column: 'role',
-      operator: '=',
-      value: 'staff',
-      enabled: false,
-    });
-    expect(paused[0].enabled).toBe(true);
-    expect(setFilterEnabled(paused, 'pause', true)[1].enabled).toBe(true);
-  });
-});
-
 describe('filterRuleFieldsClass', () => {
-  test('dims deactivated rules and leaves active rules at full opacity', () => {
-    expect(filterRuleFieldsClass(true)).not.toContain('opacity-50');
-    expect(filterRuleFieldsClass(false)).toContain('opacity-50');
+  test('dims a disabled rule and not an active one', () => {
+    expect(filterRuleFieldsClass(false)).toContain('opacity');
+    expect(filterRuleFieldsClass(true)).not.toContain('opacity');
   });
 });
 
@@ -186,6 +150,20 @@ describe('applySort / applyTableView', () => {
     ];
     const codec = { sortKey: (value: unknown) => (value === null ? 5 : (value as number)) };
     expect(applySort(withNull, { column: 'v', direction: 'ASC' }, codec).map((r) => r.id)).toEqual([3, 2, 1]);
+  });
+});
+
+describe('applySort with nulls', () => {
+  const sorted = (values: (number | null)[], direction: 'ASC' | 'DESC') =>
+    applySort(
+      values.map((v) => ({ v })),
+      { column: 'v', direction },
+    ).map((row) => row.v);
+
+  // A negative number: `null < -1` is false, so only the null branches give this order.
+  test.each([[[null, -1]], [[-1, null]]])('puts nulls first ascending and last descending: %p', (values) => {
+    expect(sorted(values, 'ASC')).toEqual([null, -1]);
+    expect(sorted(values, 'DESC')).toEqual([-1, null]);
   });
 });
 

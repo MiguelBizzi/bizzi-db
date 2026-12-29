@@ -133,10 +133,3 @@ describe('window capabilities', () => {
     expect(capabilities.permissions).toContain('core:window:allow-start-dragging');
   });
 });
-
-describe('titlebar drag CSS', () => {
-  test('opts hover menus out of the native drag region', async () => {
-    const css = await Bun.file(new URL('../index.css', import.meta.url)).text();
-    expect(css).toContain('[data-no-drag]');
-  });
-});

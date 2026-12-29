@@ -113,35 +113,46 @@ export function schemaChangeScript(change: StagedSchemaChange, dialect: Database
   return change.transactional && statementCount(sql) > 1 ? wrapTransaction(dialect, sql) : sql;
 }
 
+export interface ApplyPlan {
+  /** Runs first, as one script. Null when no rows are staged and no DDL can join a transaction. */
+  transaction: { sql: string; changes: StagedSchemaChange[] } | null;
+  /** Run one at a time, in order, after the transaction. */
+  separate: StagedSchemaChange[];
+}
+
+export function planApply(
+  rowStatements: string,
+  queue: StagedSchemaChange[],
+  options: { transactionalDdl?: boolean; dialect: DatabaseDialect },
+): ApplyPlan {
+  const ddlInTransaction = options.transactionalDdl !== false;
+  const sqlChanges = queue.filter((change) => !change.document && change.sql.trim());
+  const joins = (change: StagedSchemaChange) => ddlInTransaction && change.transactional;
+  const changes = sqlChanges.filter(joins);
+  const statements = [rowStatements.trim(), ...changes.map((change) => change.sql.trim())].filter(Boolean);
+  return {
+    transaction:
+      statements.length > 0
+        ? {
+            sql: wrapTransaction(options.dialect, statements.join(moduleFor(options.dialect).scriptSeparator)),
+            changes,
+          }
+        : null,
+    separate: sqlChanges.filter((change) => !joins(change)),
+  };
+}
+
 /**
- * Scripts for "Approve all", run in order: row changes and every
- * transactional schema change in one transaction, then each change that
- * can't run in a transaction on its own.
+ * The scripts of `planApply` in order, for the drawer's preview. "Approve all" does not run this text:
+ * it sends the plan itself, and `rowStatements` here holds only the first rows of an import.
  */
 export function applyAllScripts(
   rowStatements: string,
   queue: StagedSchemaChange[],
   options: { transactionalDdl?: boolean; dialect: DatabaseDialect },
 ): string[] {
-  const ddlInTransaction = options.transactionalDdl !== false;
-  queue = queue.filter((change) => !change.document);
-  const inTransaction = [
-    rowStatements.trim(),
-    ...queue
-      .filter((change) => change.transactional && ddlInTransaction)
-      .map((change) => change.sql.trim()),
-  ].filter(Boolean);
-  const scripts =
-    inTransaction.length > 0
-      ? [wrapTransaction(options.dialect, inTransaction.join(moduleFor(options.dialect).scriptSeparator))]
-      : [];
-  for (const change of queue) {
-    if (!change.transactional || !ddlInTransaction) {
-      const sql = change.sql.trim();
-      if (sql) scripts.push(sql);
-    }
-  }
-  return scripts;
+  const { transaction, separate } = planApply(rowStatements, queue, options);
+  return [transaction?.sql, ...separate.map((change) => change.sql.trim())].filter((sql) => sql !== undefined);
 }
 
 /**

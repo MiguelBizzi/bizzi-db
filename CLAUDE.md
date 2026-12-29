@@ -76,6 +76,7 @@ bun install
 bun run db:up
 bun run dev
 bun run test          # frontend tests and cargo test, excluding the Tauri crate
+bun run test:app      # builds the frontend, then tests the Tauri crate; run after touching src-tauri
 bun run test:all      # also the ignored live tests for every engine; needs db:up
 ```
 

@@ -94,10 +94,6 @@ describe('buildMenuModel', () => {
     expect(ids.length).toBe(inModel.length);
   });
 
-  test('edit submenu begins with predefined undo', () => {
-    expect(submenu(buildMenuModel(tEn), 'edit').items[0]).toEqual({ kind: 'predefined', item: 'undo' });
-  });
-
   test('edit submenu holds the standard items, the grid commands, then toggle comment and format SQL', () => {
     expect(submenu(buildMenuModel(tEn), 'edit').items).toEqual([
       { kind: 'predefined', item: 'undo' },

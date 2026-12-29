@@ -360,6 +360,8 @@ export const schema = {
         'A binary-logged server rejects this function (errno 1418) unless it is DETERMINISTIC, or NO SQL, or READS SQL DATA.',
       inputOnly: 'Function parameters are input only. Use a procedure for OUTPUT.',
       tsqlOnly: 'SQL Server routines in this app are T-SQL.',
+      moveDropsGrants: 'Permissions granted on this routine are removed when it moves to another schema.',
+      optionsNotKept: "This routine has options the form can't keep. Change it in a SQL query.",
     },
     view: {
       recreateMaterialized:
@@ -380,6 +382,8 @@ export const schema = {
       noComment: 'MySQL views have no comment. The comment is not saved.',
       replaceCommits: 'CREATE OR REPLACE VIEW commits immediately.',
       indexedViews: 'Indexed views are not edited here.',
+      moveDropsGrants: 'Permissions granted on this view are removed when it moves to another schema.',
+      optionsNotKept: "This view has options the form can't keep. Change it in a SQL query.",
     },
   },
 } as const;

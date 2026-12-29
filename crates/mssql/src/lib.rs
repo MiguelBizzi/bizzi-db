@@ -1,6 +1,7 @@
 mod driver;
 mod error;
 mod filter;
+mod module_header;
 mod objects;
 mod session;
 mod sql;

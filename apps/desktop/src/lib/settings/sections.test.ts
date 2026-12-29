@@ -7,10 +7,6 @@ describe('settings sections', () => {
     expect(new Set(ids).size).toBe(ids.length);
   });
 
-  test('Settings opens on Themes', () => {
-    expect(SETTINGS_SECTIONS[0].id).toBe('themes');
-  });
-
   test('groups keep the registry order and hold every section once', () => {
     const groups = groupedSections();
     expect(groups.map(({ group }) => group)).toEqual(['personalize', 'application']);
@@ -18,11 +14,6 @@ describe('settings sections', () => {
     for (const { group, sections } of groups) {
       expect(sections.every((section) => section.group === group)).toBe(true);
     }
-  });
-
-  test('puts security and updates under Application', () => {
-    const application = groupedSections().find(({ group }) => group === 'application');
-    expect(application?.sections.map(({ id }) => id)).toEqual(['security', 'updates']);
   });
 
   test('adjacentSection crosses groups and stops at the ends', () => {

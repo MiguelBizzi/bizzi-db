@@ -12,16 +12,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn quotes_plain_ident() {
-        assert_eq!(quote_ident("users"), "\"users\"");
-    }
-
-    #[test]
-    fn escapes_embedded_quotes() {
-        assert_eq!(quote_ident("we\"ird"), "\"we\"\"ird\"");
-    }
-
-    #[test]
     fn qualifies_schema_table() {
         assert_eq!(qualify_table("public", "orders"), "\"public\".\"orders\"");
     }

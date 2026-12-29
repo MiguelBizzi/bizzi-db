@@ -19,7 +19,7 @@ export const UPCOMING: UpcomingEntry | null = {
     },
     {
       "kind": "fixed",
-      "text": "Edits no longer change other rows with a similar key, and rows without a key are read-only."
+      "text": "Edits no longer change other rows with a similar key, and MySQL applies every staged change."
     },
     {
       "kind": "fixed",

@@ -124,6 +124,7 @@ export const lib = {
     precisionPositive: 'Precision must be greater than 0',
     scaleRange: 'Scale must be between 0 and precision',
     selectReferencedColumn: 'Select a valid referenced column',
+    compositeForeignKey: 'This foreign key covers several columns. Change it in a SQL query.',
     tableNameRequired: 'Table name is required',
     chooseDatabase: 'Choose a database',
     tableNameTaken: 'A table with this name already exists',

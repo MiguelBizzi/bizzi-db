@@ -46,8 +46,10 @@ export interface ColumnDefinition {
     targetSchema?: string;
     onDelete?: string;
     onUpdate?: string;
-    /** Constraint name. MySQL uses it to drop the key. */
+    /** Constraint name, needed to drop the key. */
     name?: string;
+    /** Set when the constraint has more than one column, so this column alone cannot redefine it. */
+    composite?: boolean;
   };
   /** Generation expression. Present only for a generated column. */
   generated?: string;

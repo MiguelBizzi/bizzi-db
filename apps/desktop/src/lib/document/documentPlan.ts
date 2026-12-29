@@ -9,7 +9,14 @@ import type {
 } from '@db/shared';
 import { tEn, type T } from '../../i18n';
 import { localizeInvokeError } from '../rustMessages';
-import { changePart, removeChange, withoutAppliedChanges, type PendingChangeRef, type TablePendingBundle } from '../pendingChanges';
+import {
+  changePart,
+  removeChange,
+  sentUpdateRows,
+  withoutAppliedChanges,
+  type PendingChangeRef,
+  type TablePendingBundle,
+} from '../pendingChanges';
 import { moreFromFile, PREVIEW_CHARS, PREVIEW_ROWS, withoutInsertedDocuments } from '../pendingImport';
 import type { StagedSchemaChange } from '../schemaQueue';
 import { cellDocValue, MISSING_FIELD, REMOVE_FIELD } from './documentCellCodec';
@@ -72,7 +79,7 @@ interface PlannedOp {
 function changeOps(bundle: TablePendingBundle, originals: Record<string, DocValue>): PlannedOp[] {
   const { tableId } = bundle;
   const out: PlannedOp[] = [];
-  for (const row of bundle.updateRows) {
+  for (const row of sentUpdateRows(bundle)) {
     const original = originals[row.rowId];
     // Every staged document edit stores its snapshot; without one there is no guard to send.
     if (!original) continue;

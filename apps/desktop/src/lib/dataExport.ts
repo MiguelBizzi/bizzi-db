@@ -13,6 +13,7 @@ import { formatAccelerator, type Platform } from './commands/accelerator';
 import { currentPlatform } from './commands/shortcutLabel';
 import { MessageError } from './messageError';
 import { ident, moduleFor, qualify, sqlLiteral } from './dialectQuote';
+import { sqlTokens, type SqlToken } from './sqlTokens';
 
 export function copyCsvShortcut(platform: Platform = currentPlatform()): string {
   return formatAccelerator('CmdOrCtrl+C', platform);
@@ -104,17 +105,43 @@ export function documentExportRequest(
   };
 }
 
+const TABLE_NAME = /^(?:"([^"]+)"|`([^`]+)`|\[([^\]]+)\]|([\p{L}_][\p{L}\p{N}_$]*))$/u;
+const CONTINUES_A_NAME = /^[\p{L}\p{N}_$"`\]]/u;
+
+function outerFromIndex(tokens: SqlToken[]): number {
+  let depth = 0;
+  return tokens.findIndex(({ text }, index) => {
+    if (text === '(') depth += 1;
+    else if (text === ')') depth -= 1;
+    if (depth !== 0 || text.toLowerCase() !== 'from') return false;
+    const previous = tokens[index - 1]?.text.toLowerCase();
+    return previous !== '.' && previous !== 'distinct';
+  });
+}
+
+function tableName(token?: SqlToken): string | undefined {
+  const match = token && TABLE_NAME.exec(token.text);
+  return match ? match[1] || match[2] || match[3] || match[4] : undefined;
+}
+
 export function inferQualifiedTable(sql?: string): { schema: string; table: string } {
-  if (!sql) return { schema: '', table: 'query_result' };
-  const stripped = sql.replace(/--[^\n]*/g, ' ').replace(/\/\*[\s\S]*?\*\//g, ' ');
-  const match = stripped.match(
-    /\bfrom\s+(?:"([^"]+)"|`([^`]+)`|([A-Za-z_][\w$]*))(?:\s*\.\s*(?:"([^"]+)"|`([^`]+)`|([A-Za-z_][\w$]*)))?/i
-  );
-  if (!match) return { schema: '', table: 'query_result' };
-  const first = match[1] || match[2] || match[3];
-  const second = match[4] || match[5] || match[6];
-  if (second) return { schema: first, table: second };
-  return { schema: '', table: first };
+  const fallback = { schema: '', table: 'query_result' };
+  const tokens = sql ? sqlTokens(sql) : null;
+  if (!tokens) return fallback;
+  const from = outerFromIndex(tokens);
+  if (from < 0) return fallback;
+  const qualified = tokens[from + 2]?.text === '.';
+  const last = from + (qualified ? 3 : 1);
+  const first = tableName(tokens[from + 1]);
+  const table = tableName(tokens[last]);
+  if (!first || !table) return fallback;
+  // A name cut short or a third part would name another table.
+  const end = tokens[last].start + tokens[last].text.length;
+  const next = tokens[last + 1];
+  if (next && (next.text === '.' || (next.start === end && CONTINUES_A_NAME.test(next.text)))) {
+    return fallback;
+  }
+  return { schema: qualified ? first : '', table };
 }
 
 function columnNamesOf({ columns, columnNames }: Pick<DataExportInput, 'columns' | 'columnNames'>): string[] {

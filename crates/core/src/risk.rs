@@ -1357,16 +1357,35 @@ mod tests {
 
     #[test]
     fn an_unclosed_string_is_read_in_linear_time() {
-        let inserts = "INSERT INTO t VALUES (1);\n".repeat(20_000);
-        let sql = format!("SELECT E'C:\\';\n{inserts}SELECT 'x'; DELETE FROM t");
-        let statements = PostgresSql.split_statements(&sql);
-        assert!(statements.len() > 20_000);
-        let started = std::time::Instant::now();
-        let risks = statement_risks(&statements, SqlFamily::Postgres);
-        assert!(started.elapsed() < std::time::Duration::from_secs(5));
-        // The string closes at the quote before `x` and `'; DELETE` opens another.
-        assert_eq!(risks, vec![]);
+        let inserts = |count| "INSERT INTO t VALUES (1);\n".repeat(count);
+        let unclosed = |count| {
+            let sql = format!(
+                "SELECT E'C:\\';\n{}SELECT 'x'; DELETE FROM t",
+                inserts(count)
+            );
+            let statements = PostgresSql.split_statements(&sql);
+            assert!(statements.len() > count);
+            statements
+        };
+        let time = |statements: &[String], reads| {
+            let started = std::time::Instant::now();
+            for _ in 0..reads {
+                // The string closes at the quote before `x` and `'; DELETE` opens another.
+                assert_eq!(statement_risks(statements, SqlFamily::Postgres), vec![]);
+            }
+            started.elapsed()
+        };
+        // Both sides read the same amount of text, so a busy machine slows them alike and one calm
+        // round is enough. The long text takes about as long as the short ones when linear, 16
+        // times as long when quadratic.
+        let (short, long) = (unclosed(1_250), unclosed(20_000));
+        let rounds: Vec<_> = (0..5).map(|_| (time(&short, 16), time(&long, 1))).collect();
+        assert!(
+            rounds.iter().any(|(short, long)| *long < *short * 4),
+            "{rounds:?}"
+        );
 
+        let inserts = inserts(20_000);
         let closed = format!("SELECT E'C:\\'; {inserts}'; DELETE FROM t");
         assert_eq!(kinds(&closed), vec![DeleteAll]);
     }

@@ -2,6 +2,8 @@ import { DIALECTS, type ColumnTypeDef } from '@db/database';
 import type { ColumnDefinition, TableSchema } from '../../../types';
 import {
   formatColumnType,
+  keepUpdateRule,
+  onUpdateClause,
   parseTypeSql,
   qualifyTable,
   uniqueIndexName,
@@ -22,7 +24,7 @@ function defaultSql(value: string): string | undefined {
 function referencesClause(fk: ForeignKeyDraft): string {
   const target = qualify(fk.targetSchema, fk.targetTable);
   const onDelete = fk.onDelete.trim() ? ` ON DELETE ${fk.onDelete.trim()}` : '';
-  return ` REFERENCES ${target} (${quoteIdent(fk.targetColumn)})${onDelete}`;
+  return ` REFERENCES ${target} (${quoteIdent(fk.targetColumn)})${onDelete}${onUpdateClause(fk.onUpdate)}`;
 }
 
 function columnDefinitionParts(draft: ColumnDraft, types: ColumnTypeDef[]): string[] {
@@ -147,8 +149,16 @@ export function buildAlterColumnSql(
   }
 
   if (draft.foreignKey && !fkEqual(current.foreignKey, draft.foreignKey)) {
+    const existing = current.foreignKey?.name?.trim();
+    const replacement = keepUpdateRule(draft.foreignKey, current.foreignKey);
+    if (existing) {
+      statements.push(`ALTER TABLE ${qualified} DROP CONSTRAINT ${quoteIdent(existing)};`);
+    }
+    const constraint = existing
+      ? quoteIdent(existing)
+      : constraintIdent(table.name, working, 'fkey');
     statements.push(
-      `ALTER TABLE ${qualified} ADD CONSTRAINT ${constraintIdent(table.name, working, 'fkey')} FOREIGN KEY (${quoteIdent(working)})${referencesClause(draft.foreignKey)};`
+      `ALTER TABLE ${qualified} ADD CONSTRAINT ${constraint} FOREIGN KEY (${quoteIdent(working)})${referencesClause(replacement)};`
     );
   }
 

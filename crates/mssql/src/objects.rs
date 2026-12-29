@@ -1,13 +1,14 @@
 use std::collections::HashMap;
 
 use crate::driver::SqlClient;
+use crate::module_header::plain_body;
 use crate::values::cell_string;
 use chrono::Utc;
 use db_core::{
-    AdapterError, ColumnDefinition, ColumnIdentity, ConnectionStatus, DatabaseDialect,
-    DatabaseSchema, ForeignKeyRef, IndexConstraint, IndexConstraintKind, IndexDefinition, IndexKey,
-    IndexStorageParam, ParameterMode, RoutineDefinition, RoutineKind, RoutineParameter,
-    RoutineSource, TableSchema,
+    column_foreign_keys, AdapterError, ColumnDefinition, ColumnIdentity, ConnectionStatus,
+    DatabaseDialect, DatabaseSchema, ForeignKeyRef, IndexConstraint, IndexConstraintKind,
+    IndexDefinition, IndexKey, IndexStorageParam, ParameterMode, RoutineDefinition, RoutineKind,
+    RoutineParameter, RoutineSource, TableSchema,
 };
 
 /// Schemas that are the engine's, not the user's. `db_*` names are the fixed
@@ -160,7 +161,7 @@ pub async fn schema_fingerprint(client: &mut SqlClient) -> Result<String, Adapte
              FROM sys.objects o
              JOIN sys.schemas s ON s.schema_id = o.schema_id
              LEFT JOIN sys.sql_modules m ON m.object_id = o.object_id
-             WHERE o.type IN ('P', 'FN', 'IF', 'TF', 'TR') AND {USER_SCHEMA}
+             WHERE o.type IN ('P', 'FN', 'IF', 'TF', 'TR', 'V') AND {USER_SCHEMA}
              UNION ALL
              SELECT CONCAT(N'p|', OBJECT_SCHEMA_NAME(p.object_id), N'|', OBJECT_NAME(p.object_id), N'|', p.parameter_id, N'|', p.name, N'|', ty.name, N'|', p.is_output, N'|', p.is_readonly)
              FROM sys.parameters p
@@ -181,7 +182,9 @@ pub async fn routine_source(
     let object_id: i32 = oid
         .parse()
         .map_err(|_| AdapterError::msg("This routine no longer exists. Refresh the schema."))?;
-    let mut query = tiberius::Query::new("SELECT OBJECT_DEFINITION(@P1)");
+    let mut query = tiberius::Query::new(format!(
+        "SELECT m.definition, {KEEPS_SETTINGS} FROM sys.sql_modules m WHERE m.object_id = @P1"
+    ));
     query.bind(object_id);
     let stream = query
         .query(client)
@@ -191,17 +194,46 @@ pub async fn routine_source(
         .into_first_result()
         .await
         .map_err(|err| AdapterError::msg(err.to_string()))?;
-    let definition = rows
+    let row: Vec<Option<String>> = rows
         .into_iter()
         .next()
-        .and_then(|row| row.into_iter().next())
-        .and_then(|data| cell_string(&data))
-        .filter(|text| !text.is_empty())
+        .map(|row| row.into_iter().map(|data| cell_string(&data)).collect())
+        .unwrap_or_default();
+    let definition = cell(&row, 0)
         .ok_or_else(|| AdapterError::msg("This routine no longer exists. Refresh the schema."))?;
+    let can_rebuild = flag(&row, 1) && !has_numbered_procedures(client, object_id).await?;
     Ok(RoutineSource {
-        definition: definition.clone(),
-        body: definition,
+        definition: definition.to_string(),
+        body: form_text(definition, can_rebuild),
     })
+}
+
+/// 0 when the module was saved with a `SET` option that rewriting it from this
+/// connection, which has both on, would change. `QUOTED_IDENTIFIER` only
+/// matters to a module that has a double quote in it.
+const KEEPS_SETTINGS: &str = "CASE WHEN m.uses_ansi_nulls = 0 OR (m.uses_quoted_identifier = 0 AND CHARINDEX(N'\"', m.definition) > 0) THEN 0 ELSE 1 END";
+
+/// Whether the procedure heads a numbered group (`CREATE PROC p;2`), whose other
+/// members `sys.sql_modules` leaves out. Azure SQL Database does not document the
+/// catalog view, so the query only names it where it exists.
+async fn has_numbered_procedures(
+    client: &mut SqlClient,
+    object_id: i32,
+) -> Result<bool, AdapterError> {
+    let found = scalar(client, &format!(
+        "IF OBJECT_ID(N'sys.numbered_procedures') IS NOT NULL EXEC sys.sp_executesql N'SELECT TOP (1) 1 FROM sys.numbered_procedures WHERE object_id = @id', N'@id int', @id = {object_id}"
+    ))
+    .await?;
+    Ok(!found.is_empty())
+}
+
+/// The text a designer edits. It is the whole definition when the designer
+/// cannot write the header back, and the designer then refuses the edit.
+fn form_text(definition: &str, can_rebuild: bool) -> String {
+    can_rebuild
+        .then(|| plain_body(definition))
+        .flatten()
+        .unwrap_or_else(|| definition.to_string())
 }
 
 struct TableBuild {
@@ -221,7 +253,7 @@ struct TableBuild {
 
 async fn tables_from(client: &mut SqlClient) -> Result<HashMap<i64, TableBuild>, AdapterError> {
     let rows = fetch(client, &format!(
-        "SELECT o.object_id, s.name, o.name, o.type, CONVERT(varchar(33), o.create_date, 127), CONVERT(varchar(33), o.modify_date, 127), CAST(ep.value AS nvarchar(4000)), m.definition
+        "SELECT o.object_id, s.name, o.name, RTRIM(o.type), CONVERT(varchar(33), o.create_date, 127), CONVERT(varchar(33), o.modify_date, 127), CAST(ep.value AS nvarchar(4000)), m.definition, {KEEPS_SETTINGS}
          FROM sys.objects o
          JOIN sys.schemas s ON s.schema_id = o.schema_id
          LEFT JOIN sys.sql_modules m ON m.object_id = o.object_id
@@ -249,7 +281,9 @@ async fn tables_from(client: &mut SqlClient) -> Result<HashMap<i64, TableBuild>,
                 updated_at: cell(&row, 5)
                     .map(str::to_string)
                     .unwrap_or_else(|| Utc::now().to_rfc3339()),
-                view_sql: is_view.then(|| text(&row, 7)).filter(|sql| !sql.is_empty()),
+                view_sql: cell(&row, 7)
+                    .filter(|_| is_view)
+                    .map(|definition| form_text(definition, flag(&row, 8))),
                 columns: Vec::new(),
                 indexes: Vec::new(),
             },
@@ -458,24 +492,27 @@ async fn attach_foreign_keys(
          ORDER BY fk.object_id, fkc.constraint_column_id",
     )
     .await?;
-    for row in rows {
-        let Some(table) = tables.get_mut(&number(&row, 0)) else {
-            continue;
-        };
-        let column = text(&row, 1);
-        let reference = ForeignKeyRef {
-            target_table: text(&row, 3),
-            target_column: text(&row, 4),
-            target_schema: cell(&row, 2).map(str::to_string),
-            on_delete: cell(&row, 5).map(referential_action),
-            on_update: cell(&row, 6).map(referential_action),
-            name: cell(&row, 7).map(str::to_string),
-        };
-        for definition in &mut table.columns {
-            if definition.name == column && definition.foreign_key.is_none() {
-                definition.foreign_key = Some(reference);
-                break;
-            }
+    let key_rows = rows
+        .iter()
+        .map(|row| {
+            let key = ForeignKeyRef {
+                target_table: text(row, 3),
+                target_column: text(row, 4),
+                target_schema: cell(row, 2).map(str::to_string),
+                on_delete: cell(row, 5).map(referential_action),
+                on_update: cell(row, 6).map(referential_action),
+                name: cell(row, 7).map(str::to_string),
+                composite: None,
+            };
+            (number(row, 0), text(row, 1), key)
+        })
+        .collect();
+    for ((object_id, column), key) in column_foreign_keys(key_rows) {
+        let definition = tables
+            .get_mut(&object_id)
+            .and_then(|table| table.columns.iter_mut().find(|c| c.name == column));
+        if let Some(definition) = definition {
+            definition.foreign_key = Some(key);
         }
     }
     Ok(())
@@ -523,7 +560,7 @@ async fn routines_from(client: &mut SqlClient) -> Result<Vec<RoutineDefinition>,
             });
     }
     let rows = fetch(client, &format!(
-        "SELECT o.object_id, s.name, o.name, o.type, USER_NAME(m.execute_as_principal_id), CAST(ep.value AS nvarchar(4000)), CASE WHEN m.definition IS NULL THEN 0 ELSE 1 END
+        "SELECT o.object_id, s.name, o.name, RTRIM(o.type), CASE WHEN m.execute_as_principal_id = -2 THEN N'OWNER' ELSE USER_NAME(m.execute_as_principal_id) END, CAST(ep.value AS nvarchar(4000))
          FROM sys.objects o
          JOIN sys.schemas s ON s.schema_id = o.schema_id
          LEFT JOIN sys.sql_modules m ON m.object_id = o.object_id
@@ -565,7 +602,7 @@ async fn routines_from(client: &mut SqlClient) -> Result<Vec<RoutineDefinition>,
             leakproof: None,
             cost: None,
             rows: None,
-            has_sql_body: flag(&row, 6),
+            has_sql_body: false,
             comment: cell(&row, 5).map(str::to_string),
             owner: None,
             data_access: None,

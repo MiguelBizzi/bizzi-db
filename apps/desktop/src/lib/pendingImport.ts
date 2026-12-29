@@ -4,7 +4,7 @@ import type { DatabaseDialect, PendingImport, PendingModifications, QueryExecuti
 import { moduleFor, qualify } from './dialectQuote';
 import { objectIdPrefix } from './document/importIds';
 import type { PendingByTable } from './pendingByConnection';
-import { emptyPending, type TablePendingBundle } from './pendingChanges';
+import { emptyPending, sentUpdateRows, type TablePendingBundle } from './pendingChanges';
 import { commitUnconfirmed, rowStatementResults } from './statementOutcome';
 
 export const PREVIEW_ROWS = 20;
@@ -130,7 +130,7 @@ export function importPreviewSql(bundle: TablePendingBundle, item: PendingImport
 }
 
 const rowChangeCount = (bundle: TablePendingBundle) =>
-  bundle.inserts.length + bundle.updateRows.length + bundle.deletes.length;
+  bundle.inserts.length + sentUpdateRows(bundle).length + bundle.deletes.length;
 
 const importStatementCount = (bundle: TablePendingBundle) =>
   bundle.imports.reduce((total, { payload }) => total + (payload.kind === 'sql' ? payload.statements.length : 0), 0);

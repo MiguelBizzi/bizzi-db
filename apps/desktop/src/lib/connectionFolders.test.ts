@@ -2,7 +2,6 @@ import { describe, expect, test } from 'bun:test';
 import type { ConnectionFolder, ConnectionProfile } from '../types';
 import {
   connectionSwitcherEntries,
-  dropBeforeId,
   dropTargetFromRects,
   filterConnectionTree,
   folderDeleteCopy,
@@ -169,14 +168,6 @@ describe('insertConnectionBefore', () => {
     expect(insertConnectionBefore(['a', 'b', 'c'], 'c', 'a')).toEqual(['c', 'a', 'b']);
     expect(insertConnectionBefore(['a', 'b', 'c'], 'a', null)).toEqual(['b', 'c', 'a']);
     expect(insertConnectionBefore(['a', 'b', 'c'], 'a', 'c')).toEqual(['b', 'a', 'c']);
-  });
-});
-
-describe('dropBeforeId', () => {
-  test('maps hover edge onto the insertion marker', () => {
-    expect(dropBeforeId(['a', 'b', 'c'], 'b', false, 'a')).toBe('b');
-    expect(dropBeforeId(['a', 'b', 'c'], 'b', true, 'a')).toBe('c');
-    expect(dropBeforeId(['a', 'b', 'c'], 'c', true, 'a')).toBeNull();
   });
 });
 

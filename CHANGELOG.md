@@ -14,7 +14,7 @@ Import files, work with JSON as a tree, and edit rows more safely.
 - Production connections warn before DROP, TRUNCATE, and UPDATE or DELETE without WHERE.
 
 ### Fixed
-- Edits no longer change other rows with a similar key, and rows without a key are read-only.
+- Edits no longer change other rows with a similar key, and MySQL applies every staged change.
 - Turning on the system keychain now removes saved passwords from the local file.
 - Paging reaches every row, and long numbers, text like 1.50 and same-named columns show correctly.
 

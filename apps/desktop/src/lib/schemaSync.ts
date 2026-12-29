@@ -2,14 +2,6 @@ import type { DatabaseSchema } from '../types';
 
 export const SCHEMA_CHECK_INTERVAL_MS = 30_000;
 
-export function shouldSkipSchemaIntrospect(
-  force: boolean,
-  lastFingerprint: string | undefined,
-  nextFingerprint: string
-): boolean {
-  return !force && lastFingerprint === nextFingerprint;
-}
-
 export function mergeExplorerTags(
   previous: DatabaseSchema | undefined,
   incoming: DatabaseSchema

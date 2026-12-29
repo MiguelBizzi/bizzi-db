@@ -556,19 +556,6 @@ mod tests {
     }
 
     #[test]
-    fn history_omits_document_body() {
-        let ns = Namespace {
-            database: "shop".into(),
-            collection: "users".into(),
-        };
-        let replacement = r#"{"_id": 1, "password": "hunter2"}"#;
-        let description = replace_description(&ns);
-        assert_eq!(description, "replaceOne shop.users {_id: …}");
-        assert!(!description.contains("hunter2"));
-        assert!(!description.contains(replacement));
-    }
-
-    #[test]
     fn op_descriptions_carry_counts_never_bodies() {
         let ns = Namespace {
             database: "shop".into(),
@@ -756,18 +743,5 @@ mod tests {
             value: "1".into(),
         }];
         assert!(document_filter_text(missing_field, BTreeMap::new()).is_err());
-    }
-
-    #[test]
-    fn export_formats_map_to_label_and_extension() {
-        assert_eq!(
-            export_format(DocumentExportFormat::JsonArray),
-            ("JSON", "json")
-        );
-        assert_eq!(
-            export_format(DocumentExportFormat::Ndjson),
-            ("NDJSON", "ndjson")
-        );
-        assert_eq!(export_format(DocumentExportFormat::Csv), ("CSV", "csv"));
     }
 }

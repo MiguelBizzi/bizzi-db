@@ -54,8 +54,8 @@ export function toast(
   const id = `toast_${++seq}`;
   toasts = [...toasts, { id, message, kind, action }];
   emit();
-  if (durationMs > 0 && typeof window !== 'undefined') {
-    window.setTimeout(() => dismissToast(id), durationMs);
+  if (durationMs > 0) {
+    setTimeout(() => dismissToast(id), durationMs);
   }
   return id;
 }

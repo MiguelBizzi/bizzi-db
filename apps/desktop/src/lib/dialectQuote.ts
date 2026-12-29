@@ -1,5 +1,6 @@
 import { dialectModule, documentEngine } from '@db/database';
 import type { ColumnDefinition, DatabaseDialect } from '../types';
+import { sqlTokens } from './sqlTokens';
 
 export function moduleFor(dialect: DatabaseDialect) {
   const meta = dialectModule(dialect);
@@ -17,10 +18,21 @@ export function qualify(dialect: DatabaseDialect, schema: string, name: string):
   return schema ? `${ident(dialect, schema)}.${ident(dialect, name)}` : ident(dialect, name);
 }
 
+/** An ORDER BY inside parentheses belongs to a subquery or an OVER clause. */
+function hasOwnOrderBy(sql: string): boolean {
+  const tokens = sqlTokens(sql) ?? [];
+  let depth = 0;
+  return tokens.some(({ text }, index) => {
+    if (text === '(') depth += 1;
+    else if (text === ')') depth -= 1;
+    return depth === 0 && text.toLowerCase() === 'order' && tokens[index + 1]?.text.toLowerCase() === 'by';
+  });
+}
+
 export function pagedSql(dialect: DatabaseDialect, sql: string, limit: number, offset: number): string {
   const meta = moduleFor(dialect);
   const page = meta.limitClause(limit, offset);
-  const order = meta.pagingRequiresOrder && !/\border\s+by\b/i.test(sql) ? ' ORDER BY (SELECT NULL)' : '';
+  const order = meta.pagingRequiresOrder && !hasOwnOrderBy(sql) ? ' ORDER BY (SELECT NULL)' : '';
   return `${sql}${order} ${page}`;
 }
 

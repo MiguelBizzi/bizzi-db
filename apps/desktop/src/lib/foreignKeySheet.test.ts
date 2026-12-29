@@ -172,6 +172,18 @@ describe('buildSheetSql', () => {
     );
   });
 
+  test('a bracket in a search is only text', () => {
+    const sql = buildSheetSql({
+      table: users,
+      targetColumn: 'id',
+      query: 'a[b]',
+      filters: [],
+      offset: 0,
+      dialect: 'SQLServer',
+    });
+    expect(sql).toContain("N'%a\\[b]%'");
+  });
+
   test('ANDs enabled filters with the search and ignores disabled or unknown columns', () => {
     const sql = buildSheetSql({
       table: users,

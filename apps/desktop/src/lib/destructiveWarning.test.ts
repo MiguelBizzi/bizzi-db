@@ -1,4 +1,4 @@
-import { describe, expect, test } from 'bun:test';
+import { afterEach, describe, expect, jest, test } from 'bun:test';
 import type { RiskKind, StatementRisk } from '@db/shared';
 import { tEn } from '../i18n';
 import type { ConnectionProfile } from '../types';
@@ -33,6 +33,10 @@ function recorder(risks: StatementRisk[] = [DELETE_ALL], answer = true) {
 }
 
 describe('mayRun', () => {
+  afterEach(() => {
+    jest.useRealTimers();
+  });
+
   const base = { text: 'DELETE FROM users', environment: 'production', enabled: true } as const;
 
   test('checks nothing outside production or with the warning off', async () => {
@@ -78,9 +82,22 @@ describe('mayRun', () => {
   });
 
   test('waits for an answer longer than for the check', async () => {
-    const calls = recorder();
-    const ask = () => new Promise<boolean>((resolve) => setTimeout(() => resolve(false), 20));
-    expect(await mayRun({ ...base, ...calls, ask, timeoutMs: 5 })).toBe(false);
+    jest.useFakeTimers();
+    let found!: (risks: StatementRisk[]) => void;
+    const findRisks = () => new Promise<StatementRisk[]>((resolve) => (found = resolve));
+    let answer!: (run: boolean) => void;
+    let asked!: () => void;
+    const questionOpen = new Promise<void>((resolve) => (asked = resolve));
+    const ask = () => {
+      asked();
+      return new Promise<boolean>((resolve) => (answer = resolve));
+    };
+    const run = mayRun({ ...base, findRisks, ask, timeoutMs: 5 });
+    found([DELETE_ALL]);
+    await questionOpen;
+    jest.advanceTimersByTime(60_000);
+    answer(false);
+    expect(await run).toBe(false);
   });
 });
 

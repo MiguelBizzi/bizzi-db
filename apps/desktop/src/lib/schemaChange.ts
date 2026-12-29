@@ -214,6 +214,37 @@ export function draftFromColumn(column: ColumnDefinition, types: ColumnTypeDef[]
   };
 }
 
+/** The form does not show ON UPDATE, so re-picking a target leaves the draft without the rule. */
+export function keepUpdateRule(
+  next: ForeignKeyDraft,
+  current: ColumnDefinition['foreignKey']
+): ForeignKeyDraft {
+  return { ...next, onUpdate: next.onUpdate || current?.onUpdate };
+}
+
+/** NO ACTION is what a key gets without the clause. */
+export function onUpdateClause(rule: string | undefined): string {
+  const action = rule?.trim();
+  return action && action !== 'NO ACTION' ? ` ON UPDATE ${action}` : '';
+}
+
+function changesCompositeKey(
+  draft: ColumnDraft,
+  table: TableSchema,
+  columnName: string | undefined
+): boolean {
+  const current = table.columns.find((column) => column.name === columnName)?.foreignKey;
+  if (!current?.composite) return false;
+  const next = draft.foreignKey;
+  return (
+    !next ||
+    next.targetSchema !== (current.targetSchema ?? '') ||
+    next.targetTable !== current.targetTable ||
+    next.targetColumn !== current.targetColumn ||
+    next.onDelete !== (current.onDelete ?? '')
+  );
+}
+
 export function validateColumnDraft(
   draft: ColumnDraft,
   table: TableSchema,
@@ -263,7 +294,9 @@ export function validateColumnDraft(
     }
   }
 
-  if (draft.foreignKey) {
+  if (changesCompositeKey(draft, table, options?.excludeName)) {
+    errors.foreignKey = t('lib.columnDraft.compositeForeignKey');
+  } else if (draft.foreignKey) {
     const tables = options?.tables ?? [];
     const target = tables.find(
       (candidate) =>

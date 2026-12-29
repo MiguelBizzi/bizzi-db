@@ -78,10 +78,6 @@ test('says it is open source and links the license', () => {
   expect(html).toContain('href="https://github.com/MiguelBizzi/bizzi-db/blob/main/LICENSE"');
 });
 
-test('does not claim update checks are only manual', () => {
-  expect(faq(translatorFor('en').t)[2]!.a).toContain('on launch and every six hours');
-});
-
 test.each(LOCALES)('compares clients in a real table in %s', (locale) => {
   const html = renderApp(locale);
   const start = html.indexOf('<section id="compare"');

@@ -2,6 +2,7 @@
 //! seed. Every one of them is rolled back.
 
 use std::collections::HashMap;
+use std::time::{Duration, Instant};
 
 use db_core::{
     split_sql_statements, Adapter, ConnectConfig, DatabaseDialect, QueryExecutionResult, Session,
@@ -540,13 +541,31 @@ async fn jobs_are_paused_and_resumed() {
 async fn only_the_query_that_was_listed_is_stopped() {
     let sleeper = connect("postgres").await;
     let other = connect("postgres").await;
+    let nap = format!("SELECT pg_sleep(20), 'bizzi stop {}'", std::process::id());
     let stop = async {
-        tokio::time::sleep(std::time::Duration::from_millis(700)).await;
-        let listed = "SELECT pid::text AS pid, \
-            to_json(date_trunc('second', query_start))#>>'{}' AS started \
-            FROM pg_stat_activity WHERE query LIKE 'SELECT pg_sleep(20), ''bizzi stop''%'";
-        let rows = other.execute(listed, None).await.expect("execute");
-        let row = rows[0].rows.as_ref().expect("rows")[0].clone();
+        // The text is listed while the statement is still being prepared, when a cancel can be lost.
+        let condition = format!(
+            "wait_event = 'PgSleep' AND query LIKE '{}%'",
+            nap.replace('\'', "''")
+        );
+        let listed = format!(
+            "SELECT pid::text AS pid, \
+             to_json(date_trunc('second', query_start))#>>'{{}}' AS started \
+             FROM pg_stat_activity WHERE {condition}"
+        );
+        let started = Instant::now();
+        let row = loop {
+            let results = other.execute(&listed, None).await.expect("execute");
+            assert_eq!(error(&results), None);
+            if let Some(row) = results[0].rows.as_ref().and_then(|rows| rows.first()) {
+                break row.clone();
+            }
+            assert!(
+                started.elapsed() < Duration::from_secs(10),
+                "no backend matched: {condition}"
+            );
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        };
         let mut stopped = Vec::new();
         for started in [
             "2026-01-02T03:00:00+00:00",
@@ -562,10 +581,7 @@ async fn only_the_query_that_was_listed_is_stopped() {
         }
         stopped
     };
-    let (slept, stopped) = tokio::join!(
-        sleeper.execute("SELECT pg_sleep(20), 'bizzi stop'", None),
-        stop
-    );
+    let (slept, stopped) = tokio::join!(sleeper.execute(&nap, None), stop);
     assert_eq!(stopped, [None, Some("true".to_string())]);
     let slept = slept.expect("execute");
     assert!(error(&slept)
