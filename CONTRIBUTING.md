@@ -55,18 +55,21 @@ For a change users will notice, add a line under `## [Unreleased]` in [`CHANGELO
 
 ### What CI runs
 
-The `changes` job in `.github/workflows/test.yml` compares your pull request with `main`. Its summary on the run page lists each area, whether it runs, and the first file that made it run. The rules are in `.github/scripts/changed-areas.sh`.
+The `changes` job in `.github/workflows/test.yml` compares your pull request with `main`. Its summary on the run page lists each area, whether it runs, and the first file that made it run. The rules are in `.github/scripts/changed-areas.sh`, and `areaGraph.test.ts` beside it fails when one project starts reading a file of another that the rules do not cover.
 
 | You changed | Runs |
 | --- | --- |
-| `apps/desktop`, `packages`, `crates`, `docker`, Cargo files | Desktop tests on Linux and Windows, lint, macOS build, database integration tests; also the dependency audit when `Cargo.toml`, `Cargo.lock` or `.cargo` at the root changed |
+| `apps/desktop/src`, `apps/desktop/public`, `packages` | Desktop tests on Linux and Windows, lint; also the landing page job for `packages/i18n` and the desktop locales |
+| The rest of `apps/desktop`, `crates`, `docker`, Cargo files | The same, plus the macOS build and the database integration tests; also the dependency audit when `Cargo.toml`, `Cargo.lock` or `.cargo` at the root changed |
 | `apps/web`, `CHANGELOG.md` | Landing page lint, tests and build |
-| `package.json`, `bun.lock` at the root | Both of the above and the dependency audit |
-| `turbo.json`, `tsconfig.json` | Both of the above, without the audit |
+| `package.json`, `bun.lock` at the root | Everything |
+| `turbo.json`, `tsconfig.json` | Everything except the audit |
 | Only docs, `*.md`, `assets`, issue templates | Nothing but the sign-off check |
 | Workflows, CI scripts, or a path no rule knows | Everything |
 
 The `ci-required` check is green when every job it waits for passed; jobs that had nothing to check are skipped. It does not wait for `unit-windows`, so a Windows failure shows red without blocking the merge. The dependency audit (`cargo audit` and `bun audit`) also runs every Monday, because new advisories appear against dependencies you have not touched.
+
+After a merge, the run on `main` skips the jobs when your pull request already tested exactly the same code: the branch contained the tip of `main`, the jobs it needs passed, and no Cargo file changed. Its summary links the run that did the testing, or says why everything ran again. The rules are in `.github/scripts/already-verified.sh`.
 
 ## Questions and bugs
 
