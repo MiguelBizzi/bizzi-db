@@ -11,9 +11,19 @@ Ship from `main` with a version bump and a `v*` tag. Cursor follows [`.cursor/ru
    git tag -a v0.1.1 -m "v0.1.1"
    git push origin v0.1.1
    ```
-5. [`.github/workflows/release.yml`](.github/workflows/release.yml) first takes the `CHANGELOG.md` section for the tag as the release notes. A tag with no section, or an empty one, fails here before anything is built. Tags must be plain `vX.Y.Z`. It then runs three jobs, one after another, so no two of them write `latest.json` at once: `publish` → `publish-windows` → `publish-linux`. `publish` (macOS) goes first: it builds, signs, and uploads a universal macOS DMG and `latest.json`, re-styles and re-signs the DMG (`assets/brand/dmg/brand-dmg.sh`) and verifies both the file and the published asset (`verify-dmg.py`). `publish-windows` needs it and runs only while the repository variable `WINDOWS_RELEASE_ENABLED` is `true` (otherwise it shows as skipped): it builds the NSIS installer and merges `windows-x86_64` into `latest.json`. With the Azure signing variables set, it signs the installer with Azure Trusted Signing and fails unless the published installer's Authenticode signature is `Valid`; a signing failure aborts the build. With none of them set, the installer is published unsigned and the run shows a warning. Setting only some of them fails the job before the build. On any failure, a cleanup step deletes the `*-setup.exe` assets and removes `windows-x86_64` from `latest.json` again. `publish-linux` runs only while the repository variable `LINUX_RELEASE_ENABLED` is `true` and `publish` succeeded, whatever the Windows result was (skipped included): it builds the `.deb` and AppImage on `ubuntu-22.04`, merges `linux-x86_64` (AppImage) and `linux-x86_64-deb` into `latest.json`, downloads the published packages and checks their control file and desktop entries (`verify-linux-bundle.ts`), and launches both under Xvfb; each must still be running after 20 seconds. It then uploads `SHA256SUMS` for the two packages, with a detached `SHA256SUMS.asc` when the GPG secrets are set. On any failure, a cleanup step deletes the `.deb`, AppImage, their `.sig` files and `SHA256SUMS*`, and removes the `linux-*` keys from `latest.json`. If any job fails, fix the cause and use **Re-run failed jobs** (a failed `publish-windows` or `publish-linux` leaves the other platforms unaffected); do not retag.
+5. [`.github/workflows/release.yml`](.github/workflows/release.yml) does the rest, in about 25 minutes. Nothing is public until the last step.
+   - `prepare` takes the `CHANGELOG.md` section for the tag as the release notes and creates a **draft** release. It fails before anything is built when the section is missing or empty, or when the tag does not match the version in `tauri.conf.json`. Tags must be plain `vX.Y.Z`.
+   - `build-macos`, `build-windows` and `build-linux` run side by side and upload to the draft.
+     - `build-macos` builds and signs a universal DMG, re-styles and re-signs it (`assets/brand/dmg/brand-dmg.sh`) and verifies both the file and the uploaded asset (`verify-dmg.py`).
+     - `build-windows` runs only while the repository variable `WINDOWS_RELEASE_ENABLED` is `true`. It builds the NSIS installer. With the Azure signing variables set, it signs the installer with Azure Trusted Signing and fails unless the uploaded installer's Authenticode signature is `Valid`; a signing failure aborts the build. With none of them set, the installer ships unsigned and the run shows a warning. Setting only some of them fails the job before the build.
+     - `build-linux` runs only while `LINUX_RELEASE_ENABLED` is `true`. It builds the `.deb` and AppImage on `ubuntu-22.04`, downloads the uploaded packages, checks their control file and desktop entries (`verify-linux-bundle.ts`) and launches both under Xvfb; each must still be running after 20 seconds. It then uploads `SHA256SUMS` for the two packages, with a detached `SHA256SUMS.asc` when the GPG secrets are set.
+   - `publish` runs once macOS has built, whatever happened to the other two. It deletes the assets of a platform that failed, requires `ci-required` to have passed on `main` for the tagged commit, writes `latest.json` for the platforms that built, and makes the release public.
+
+   If a job fails, fix the cause and use **Re-run failed jobs**; do not retag. After a failed Windows or Linux build the other platforms are already public, and the re-run adds the missing one. After a failed macOS build or a red `main`, the release is still a draft.
 
 Pushing `main` without a tag does not ship. Published `v*` tags are immutable: do not retag, move or delete one. Do not regenerate the updater signing key. Do not change the bundle id `com.bizzidb.app` after the first public install.
+
+To rehearse, use Actions → release → **Run workflow**. It builds, signs and checks everything into a draft called "Release rehearsal", without a tag, and never makes it public. Look at the files, then delete the draft. Do this after changing `release.yml`.
 
 To try a build without offering it to installed apps, mark the GitHub Release as a **prerelease**. Installed copies only follow the latest non-prerelease.
 
@@ -21,7 +31,7 @@ Required GitHub Actions secrets and variables are listed in [`SECURITY.md`](SECU
 
 ## Windows releases
 
-Set the repository variable `WINDOWS_RELEASE_ENABLED` to `true` to publish Windows. Until then `publish-windows` is skipped and releases are macOS only.
+Set the repository variable `WINDOWS_RELEASE_ENABLED` to `true` to publish Windows. Until then `build-windows` is skipped and releases are macOS only.
 
 Without the Azure signing setup below, the installer is unsigned. In-app updates still work and are still verified: the updater checks every update against the minisign key in `tauri.conf.json`, which has nothing to do with Authenticode. The cost is on the first install: Windows SmartScreen shows "Windows protected your PC" for an installer downloaded in a browser, and the user picks **More info → Run anyway**.
 
@@ -33,11 +43,11 @@ Public Trust certificates are only issued to organizations in some countries and
 2. Create an Entra app registration with the "Trusted Signing Certificate Profile Signer" role on the profile.
 3. Add the GitHub secrets `AZURE_CLIENT_ID`, `AZURE_CLIENT_SECRET`, `AZURE_TENANT_ID`, and the repository variables `AZURE_SIGNING_ENDPOINT` (for example `https://eus.codesigning.azure.net`), `AZURE_SIGNING_ACCOUNT`, `AZURE_SIGNING_PROFILE`.
 4. The existing `TAURI_SIGNING_PRIVATE_KEY` and password are reused for the Windows updater signature.
-5. Set all three variables and all three secrets together. With only some of them set, `publish-windows` fails instead of shipping an unsigned build.
+5. Set all three variables and all three secrets together. With only some of them set, `build-windows` fails instead of shipping an unsigned build.
 
 ## Linux releases
 
-Set the repository variable `LINUX_RELEASE_ENABLED` to `true` to publish Linux. Until then `publish-linux` is skipped and releases carry no Linux packages. Phase 1 ships a `.deb` and an AppImage for x86_64 only.
+Set the repository variable `LINUX_RELEASE_ENABLED` to `true` to publish Linux. Until then `build-linux` is skipped and releases carry no Linux packages. Phase 1 ships a `.deb` and an AppImage for x86_64 only.
 
 One-time setup, before the first Linux release:
 
@@ -46,7 +56,7 @@ One-time setup, before the first Linux release:
 
 Turning Linux on. Releases take plain `vX.Y.Z` tags only, every release is published as the latest one, and installed apps update from `releases/latest/download/latest.json`, so there is no prerelease to try Linux on first. Follow [`docs/linux-verification.md`](docs/linux-verification.md):
 
-1. Before any tag, run the `linux-bundle` workflow (Actions → linux-bundle → Run workflow) on the release branch. It builds the `.deb` and AppImage without signing or publishing anything, runs the same package checks and Xvfb launch as `publish-linux`, and uploads both packages as an artifact. Do the hands-on checklist with them. GitHub only offers **Run workflow** once the workflow file is on `main`; after that it runs on any branch.
+1. Before any tag, run the `linux-bundle` workflow (Actions → linux-bundle → Run workflow) on the release branch. It builds the `.deb` and AppImage without signing or publishing anything, runs the same package checks and Xvfb launch as `build-linux`, and uploads both packages as an artifact. Do the hands-on checklist with them. GitHub only offers **Run workflow** once the workflow file is on `main`; after that it runs on any branch.
 2. When the checklist passes, set `LINUX_RELEASE_ENABLED=true` just before tagging a normal `vX.Y.Z` release.
 3. In-app updates are tested on the next plain release: install the first Linux release's `.deb` and AppImage, accept the update when the next release ships, and record the result in the checklist then.
-4. If `publish-linux` fails on that first run, its withdraw step removes the Linux packages, their checksums and the `linux-*` keys from `latest.json`; macOS and Windows stay published. Set `LINUX_RELEASE_ENABLED` back to `false` until the fix is merged, and ship Linux with a later release. Never retag.
+4. If `build-linux` fails on that first run, `publish` deletes the Linux packages and their checksums and leaves the `linux-*` keys out of `latest.json`; macOS and Windows are published. Set `LINUX_RELEASE_ENABLED` back to `false` until the fix is merged, and ship Linux with a later release. Never retag.

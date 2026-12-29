@@ -10,7 +10,7 @@ permissions:
 
 jobs:
   bundle:
-    # Same runner as publish-linux: packages built against its glibc 2.35 and WebKitGTK 4.1 run on newer distros too.
+    # Same runner as build-linux: packages built against its glibc 2.35 and WebKitGTK 4.1 run on newer distros too.
     runs-on: ubuntu-22.04
     timeout-minutes: 60
     steps:
@@ -57,7 +57,7 @@ jobs:
           dir="${{ steps.packages.outputs.dir }}"
           bun apps/desktop/scripts/verify-linux-bundle.ts "$dir"/*.deb "$dir"/*.AppImage apps/desktop/src-tauri/tauri.conf.json
 
-      # Same check as publish-linux. Exit 124 means timeout had to kill the app, so it was still running after 20 s;
+      # Same check as build-linux. Exit 124 means timeout had to kill the app, so it was still running after 20 s;
       # any other status means it exited or failed to start.
       - name: Smoke-launch the packages
         working-directory: ${{ steps.packages.outputs.dir }}

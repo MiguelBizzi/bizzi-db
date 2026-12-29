@@ -44,10 +44,12 @@ jobs:
         with:
           bun-version: 1.3.11
       # Here rather than in lint, which a landing page change skips: a wrong rule must never decide what runs.
-      - name: Test the rules that decide what runs
+      - name: Test the CI scripts
         run: |
           bash .github/scripts/changed-areas.test.sh
           bash .github/scripts/already-verified.test.sh
+          bash .github/scripts/require-green-main.test.sh
+          bash .github/scripts/withdraw-platform.test.sh
           bun test ./.github/scripts/areaGraph.test.ts ./.github/scripts/ci-usage.test.ts
       - id: areas
         env:
