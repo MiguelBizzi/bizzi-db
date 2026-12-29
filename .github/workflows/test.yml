@@ -51,7 +51,8 @@ jobs:
           bash .github/scripts/require-green-main.test.sh
           bash .github/scripts/withdraw-platform.test.sh
           bash .github/scripts/draft-release.test.sh
-          bun test ./.github/scripts/areaGraph.test.ts ./.github/scripts/ci-usage.test.ts
+          bun test ./.github/scripts/areaGraph.test.ts ./.github/scripts/ci-usage.test.ts \
+            ./.github/scripts/releaseWorkflow.test.ts
       - id: areas
         env:
           GH_TOKEN: ${{ github.token }}

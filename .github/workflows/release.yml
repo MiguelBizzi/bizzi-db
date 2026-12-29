@@ -420,7 +420,8 @@ jobs:
         run: |
           set -euo pipefail
           # An already public release keeps its state, so a re-run never promotes one marked as a prerelease.
-          if [ "$(gh release view "$TAG" --json isDraft --jq .isDraft)" = true ]; then
+          is_draft="$(gh release view "$TAG" --json isDraft --jq .isDraft)"
+          if [ "$is_draft" = true ]; then
             gh release edit "$TAG" --draft=false --latest
           fi
 

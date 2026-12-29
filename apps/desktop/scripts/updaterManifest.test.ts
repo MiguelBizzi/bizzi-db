@@ -4,6 +4,7 @@ import {
   LINUX_PLATFORMS,
   WINDOWS_PLATFORMS,
   buildUpdaterManifest,
+  unreachablePackages,
   validateUpdaterManifest,
 } from './updaterManifest';
 
@@ -204,5 +205,25 @@ describe('buildUpdaterManifest', () => {
   test('rejects an asset it does not know', () => {
     const signatures = { ...input.signatures, 'Bizzi.DB_0.1.32_x64.msi': 'msi' };
     expect(() => buildUpdaterManifest({ ...input, signatures })).toThrow('.msi');
+  });
+});
+
+describe('unreachablePackages', () => {
+  const manifest = {
+    platforms: { 'darwin-aarch64': { url: 'https://x/mac' }, 'darwin-x86_64': { url: 'https://x/mac' }, 'linux-x86_64': { url: 'https://x/linux' } },
+  };
+
+  test('finds nothing when every package can be downloaded', async () => {
+    expect(await unreachablePackages(manifest, async () => 200)).toEqual([]);
+  });
+
+  test('names a package the release does not have, once', async () => {
+    const asked: string[] = [];
+    const status = async (url: string) => {
+      asked.push(url);
+      return url.endsWith('mac') ? 404 : 200;
+    };
+    expect(await unreachablePackages(manifest, status)).toEqual(['https://x/mac returned HTTP 404']);
+    expect(asked.sort()).toEqual(['https://x/linux', 'https://x/mac']);
   });
 });

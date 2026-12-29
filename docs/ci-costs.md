@@ -26,6 +26,10 @@ gh api "users/MiguelBizzi/settings/billing/usage?year=2026&month=12" --jq '[.usa
 
 The macOS build was 64% of the total and usually the last check to finish. Rust caching, added on 28 December, took it from about 12 minutes to about 5.
 
+The wait runs from the start of the run to the end of `ci-required`, for runs that passed. Compare later numbers from the same command only.
+
+If the macOS build goes back to about 12 minutes, its cache is gone: a new Rust version or GitHub's 10 GB limit does that. Only a run on `main` that is not skipped saves a new one, so it lasts until the next Cargo change or the next merge of a branch that was behind `main`.
+
 ## Adding a job or a trigger
 
 Say in the pull request how many minutes it takes per run and on which system. A macOS minute costs as much as ten Linux minutes. Give the job a `timeout-minutes`, and make it depend on the narrowest area in `.github/scripts/changed-areas.sh` that can break it.

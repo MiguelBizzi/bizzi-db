@@ -83,3 +83,13 @@ export function buildUpdaterManifest(input: {
   }
   return { version: input.version, notes: input.notes, pub_date: input.pubDate, platforms };
 }
+
+/** One line for each package the manifest links to that cannot be downloaded. */
+export async function unreachablePackages(
+  manifest: { platforms: Record<string, { url: string }> },
+  statusOf: (url: string) => Promise<number>,
+): Promise<string[]> {
+  const urls = [...new Set(Object.values(manifest.platforms).map(({ url }) => url))];
+  const statuses = await Promise.all(urls.map(statusOf));
+  return urls.flatMap((url, index) => (statuses[index] === 200 ? [] : [`${url} returned HTTP ${statuses[index]}`]));
+}
