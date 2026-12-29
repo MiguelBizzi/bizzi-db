@@ -690,6 +690,25 @@ pub struct TestConnectionResult {
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
+pub struct SshHostKeyInfo {
+    pub algorithm: String,
+    /// `SHA256:` and unpadded base64, the way `ssh` prints it.
+    pub fingerprint: String,
+}
+
+/// An SSH server showed a key that is not trusted yet, so nothing was sent to it.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct SshHostKeyQuestion {
+    pub host: String,
+    pub port: u16,
+    pub offered: SshHostKeyInfo,
+    /// The key trusted until now. `None` the first time the server is seen.
+    pub trusted: Option<SshHostKeyInfo>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
 pub struct TablePreviewRequest {
     pub connection_id: String,
     pub schema: String,

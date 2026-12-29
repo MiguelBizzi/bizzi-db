@@ -80,6 +80,12 @@ impl Storage {
                   created_at TEXT NOT NULL,
                   is_bookmarked INTEGER NOT NULL
                 );
+                CREATE TABLE IF NOT EXISTS ssh_host_keys (
+                  host TEXT NOT NULL,
+                  port INTEGER NOT NULL,
+                  key TEXT NOT NULL,
+                  PRIMARY KEY (host, port)
+                );
                 CREATE TABLE IF NOT EXISTS kv (
                   key TEXT PRIMARY KEY,
                   value TEXT NOT NULL
@@ -232,6 +238,29 @@ impl Storage {
             }
         }
         Ok(false)
+    }
+
+    /// The key the user trusted for this SSH server, as `type base64`.
+    pub fn ssh_host_key(&self, host: &str, port: u16) -> Result<Option<String>, StorageError> {
+        self.conn
+            .query_row(
+                "SELECT key FROM ssh_host_keys WHERE host = ?1 AND port = ?2",
+                params![host.to_lowercase(), port],
+                |row| row.get(0),
+            )
+            .optional()
+            .map_err(|e| StorageError::msg(e.to_string()))
+    }
+
+    pub fn save_ssh_host_key(&self, host: &str, port: u16, key: &str) -> Result<(), StorageError> {
+        self.conn
+            .execute(
+                "INSERT INTO ssh_host_keys (host, port, key) VALUES (?1, ?2, ?3)
+                 ON CONFLICT(host, port) DO UPDATE SET key = excluded.key",
+                params![host.to_lowercase(), port, key],
+            )
+            .map_err(|e| StorageError::msg(e.to_string()))?;
+        Ok(())
     }
 
     pub fn list_folders(&self) -> Result<Vec<ConnectionFolder>, StorageError> {
@@ -1354,5 +1383,23 @@ mod tests {
             db.list_ids_in_group(Some("folder_1")).unwrap(),
             vec!["c2".to_string(), "c1".to_string()]
         );
+    }
+
+    #[test]
+    fn ssh_host_keys_are_kept_per_host_and_port() {
+        let db = Storage::open_in_memory().unwrap();
+        assert_eq!(db.ssh_host_key("bastion", 22).unwrap(), None);
+
+        db.save_ssh_host_key("bastion", 22, "ssh-ed25519 AAAA")
+            .unwrap();
+        db.save_ssh_host_key("bastion", 2222, "ssh-ed25519 BBBB")
+            .unwrap();
+        db.save_ssh_host_key("Bastion", 22, "ssh-ed25519 CCCC")
+            .unwrap();
+
+        let key = |host, port| db.ssh_host_key(host, port).unwrap();
+        assert_eq!(key("BASTION", 22).as_deref(), Some("ssh-ed25519 CCCC"));
+        assert_eq!(key("bastion", 2222).as_deref(), Some("ssh-ed25519 BBBB"));
+        assert_eq!(key("other", 22), None);
     }
 }

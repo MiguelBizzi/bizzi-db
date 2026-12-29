@@ -5,7 +5,7 @@ This document is the threat model and security posture for **Bizzi DB**, a local
 ## Data flow
 
 1. The React webview collects connection fields (including the password) and invokes Tauri commands.
-2. Profile metadata (host, port, database, user, SSL, pool size, environment) is stored in `workspace.sqlite` under the OS app-data directory (`com.bizzidb.app`).
+2. Profile metadata (host, port, database, user, SSL, pool size, environment) and the public keys of trusted SSH servers are stored in `workspace.sqlite` under the OS app-data directory (`com.bizzidb.app`).
 3. Passwords are never written to SQLite. When the system keychain is turned on in Settings, they are stored in it, keyed by connection id: macOS Keychain, Windows Credential Manager, or the Linux Secret Service keyring. Otherwise they go to a local `secrets.json` in the app-data directory (`0600` on Unix).
 4. Live sessions keep a Postgres pool in process memory until disconnect.
 5. User SQL and constructed DML run on the connected database with the privileges of that role.
@@ -45,6 +45,8 @@ Supabase signs its database and pooler certificates with its own root, which no 
 - Valid until 2031-04-26. After that, `Enabled` fails for Supabase unless the server moves to a root already trusted, or a release ships the next one.
 
 For Supabase with `Enabled`, the app verifies with rustls and its standard WebPKI verifier on every platform. The system verifier cannot be used: Apple's refuses Supabase's server certificates, which are valid for longer than 825 days. This path checks no revocation and does not use SCRAM channel binding (the password exchange is `SCRAM-SHA-256` inside the verified connection). Under `Require`, Supabase uses `native-tls`, as PostgreSQL does.
+
+An SSH tunnel checks the server's host key before it sends the login. A key accepted in the app is stored per host and port in `workspace.sqlite`; without one, the app reads `~/.ssh/known_hosts` (exact and hashed names, not wildcards or certificate authorities) and never writes to it. An unknown key is shown as a SHA-256 fingerprint and needs the user's approval. A changed key stops the connection until the user confirms the replacement. The webview can only approve a key the app has just received from that server, by its fingerprint.
 
 Over an SSH tunnel the app connects to `127.0.0.1`, so under `Enabled` the host name check fails for every database type whose certificate does not name that address, Supabase included.
 

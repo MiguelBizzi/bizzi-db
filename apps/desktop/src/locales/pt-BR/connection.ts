@@ -95,6 +95,21 @@ export const connection = {
     passphrase: 'Frase secreta',
     keepPassphrase: 'Deixe em branco para manter a frase secreta atual',
   },
+  hostKey: {
+    title: 'Confiar neste servidor SSH?',
+    intro:
+      'O Bizzi DB ainda não conhece {server}. Confira se esta impressão digital é a do seu servidor. Seu login só é enviado se você confiar nele.',
+    changedTitle: 'A chave deste servidor SSH mudou',
+    changedIntro:
+      '{server} apresentou uma chave diferente da que você confia. O servidor pode ter sido reinstalado, ou alguém pode estar interceptando a conexão. Seu login não foi enviado.',
+    fingerprint: 'Impressão digital ({algorithm})',
+    trustedKey: 'Chave confiável ({algorithm})',
+    newKey: 'Chave nova ({algorithm})',
+    checked: 'Conferi a chave nova com quem administra o servidor',
+    trust: 'Confiar e conectar',
+    replace: 'Substituir chave e conectar',
+    notAccepted: 'Sem conexão, porque a chave do servidor SSH não foi aceita.',
+  },
   actions: {
     test: 'Testar conexão',
     testing: 'Testando…',

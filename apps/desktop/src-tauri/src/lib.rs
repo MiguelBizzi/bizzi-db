@@ -22,7 +22,8 @@ use db_core::{
     PlatformOverview, PlatformSection, PostgresSql, QueryExecuteResponse, QueryExecutionResult,
     QueryPageRequest, RoutineSource, RoutineSourceRequest, SaveConnectionInput, SaveFolderInput,
     SavedQuery, SchemaSyncRequest, SchemaSyncResponse, Session, SqlDialect, SqlRange,
-    SshAuthMethod, StatementRisk, TablePreviewRequest, TestConnectionResult, WorkspaceState,
+    SshAuthMethod, SshHostKeyQuestion, SshTunnelConfig, StatementRisk, TablePreviewRequest,
+    TestConnectionResult, WorkspaceState,
 };
 use db_mongo::MongoAdapter;
 use db_mssql::MssqlAdapter;
@@ -43,7 +44,7 @@ use documents::{
 };
 use fonts::system_fonts_list;
 use import::{import_parse, import_pick_file, import_release, import_rows, ImportStore};
-use ssh_tunnel::SshTunnel;
+use ssh_tunnel::{HostKey, HostKeys, OpenError, SshTunnel};
 use tauri::{AppHandle, Manager, State};
 use uuid::Uuid;
 
@@ -55,6 +56,48 @@ pub struct AppState {
     sessions: tokio::sync::Mutex<HashMap<String, LiveSession>>,
     tunnels: tokio::sync::Mutex<HashMap<String, SshTunnel>>,
     attempts: ConnectAttempts,
+    offered_host_keys: OfferedHostKeys,
+}
+
+/// The keys servers showed that the user has not answered for yet. The webview can only accept one
+/// of these, never a key of its own.
+#[derive(Default)]
+struct OfferedHostKeys(Mutex<HashMap<(String, u16), HostKey>>);
+
+impl OfferedHostKeys {
+    fn remember(&self, host: &str, port: u16, key: HostKey) -> Result<(), String> {
+        self.0
+            .lock()
+            .map_err(map_err)?
+            .insert((host.to_string(), port), key);
+        Ok(())
+    }
+
+    /// Fails when the server has shown a different key since the user read this fingerprint.
+    fn accept(&self, host: &str, port: u16, fingerprint: &str) -> Result<HostKey, String> {
+        let mut offered = self.0.lock().map_err(map_err)?;
+        match offered.remove(&(host.to_string(), port)) {
+            Some(key) if key.info().fingerprint == fingerprint => Ok(key),
+            _ => Err("The SSH server's key changed again. Connect to check it.".into()),
+        }
+    }
+}
+
+/// Reaches the webview as a plain message, or as `{ sshHostKey }` when the user has to answer first.
+#[derive(Debug, serde::Serialize)]
+#[serde(untagged)]
+enum ConnectError {
+    Message(String),
+    #[serde(rename_all = "camelCase")]
+    HostKey {
+        ssh_host_key: Box<SshHostKeyQuestion>,
+    },
+}
+
+impl From<String> for ConnectError {
+    fn from(message: String) -> Self {
+        Self::Message(message)
+    }
 }
 
 /// Numbers the connects and disconnects of each connection, so that a slow connect that ends after
@@ -428,11 +471,64 @@ async fn connections_delete(state: State<'_, AppState>, id: String) -> Result<()
         .map_err(map_err)
 }
 
+async fn open_tunnel(
+    app: &AppHandle,
+    state: &AppState,
+    ssh: Option<SshTunnelConfig>,
+    dest_host: &str,
+    dest_port: u16,
+) -> Result<Option<SshTunnel>, ConnectError> {
+    let Some(ssh) = ssh else { return Ok(None) };
+    let saved = state
+        .storage
+        .lock()
+        .map_err(map_err)?
+        .ssh_host_key(&ssh.host, ssh.port)
+        .map_err(map_err)?;
+    let host_keys = HostKeys {
+        saved: saved.as_deref().and_then(HostKey::parse),
+        known_hosts: app
+            .path()
+            .home_dir()
+            .ok()
+            .map(|home| home.join(".ssh").join("known_hosts")),
+    };
+    match SshTunnel::open(&ssh, host_keys, dest_host, dest_port).await {
+        Ok(tunnel) => Ok(Some(tunnel)),
+        Err(OpenError::Failed(message)) => Err(message.into()),
+        Err(OpenError::HostKey { question, offered }) => {
+            state
+                .offered_host_keys
+                .remember(&question.host, question.port, offered)?;
+            Err(ConnectError::HostKey {
+                ssh_host_key: question,
+            })
+        }
+    }
+}
+
+#[tauri::command]
+async fn ssh_host_key_trust(
+    state: State<'_, AppState>,
+    host: String,
+    port: u16,
+    fingerprint: String,
+) -> Result<(), String> {
+    let key = state.offered_host_keys.accept(&host, port, &fingerprint)?;
+    state
+        .storage
+        .lock()
+        .map_err(map_err)?
+        .save_ssh_host_key(&host, port, &key.to_string())
+        .map_err(map_err)
+}
+
 #[tauri::command]
 async fn connections_test(
+    app: AppHandle,
     state: State<'_, AppState>,
     input: SaveConnectionInput,
-) -> Result<TestConnectionResult, String> {
+) -> Result<TestConnectionResult, ConnectError> {
     let keychain_enabled = keychain_enabled(&state)?;
     validate_save_input(&input, keychain_enabled)?;
     let stored = match &input.id {
@@ -448,14 +544,7 @@ async fn connections_test(
         None => None,
     };
     let tunnel_cfg = ssh_tunnel_from_save(&input, stored_ssh)?;
-    let _tunnel = match tunnel_cfg {
-        Some(cfg) => Some(
-            SshTunnel::open(&cfg, &input.host, input.port)
-                .await
-                .map_err(map_err)?,
-        ),
-        None => None,
-    };
+    let _tunnel = open_tunnel(&app, &state, tunnel_cfg, &input.host, input.port).await?;
     let profile = profile_from_input(input);
     let cfg = connect_config_from_profile(
         &profile,
@@ -486,9 +575,10 @@ async fn connections_test(
 
 #[tauri::command]
 async fn connections_connect(
+    app: AppHandle,
     state: State<'_, AppState>,
     id: String,
-) -> Result<ConnectionProfile, String> {
+) -> Result<ConnectionProfile, ConnectError> {
     let attempt = state.attempts.begin(&id)?;
     let mut profile = state
         .storage
@@ -507,14 +597,7 @@ async fn connections_connect(
         .get(keychain_enabled(&state)?, &ssh_secret_key(&id))
         .map_err(map_err)?;
     let tunnel_cfg = ssh_tunnel_from_profile(&profile, ssh_secret)?;
-    let tunnel = match tunnel_cfg {
-        Some(cfg) => Some(
-            SshTunnel::open(&cfg, &profile.host, profile.port)
-                .await
-                .map_err(map_err)?,
-        ),
-        None => None,
-    };
+    let tunnel = open_tunnel(&app, &state, tunnel_cfg, &profile.host, profile.port).await?;
     let cfg = connect_config_from_profile(
         &profile,
         password,
@@ -536,7 +619,7 @@ async fn connections_connect(
     };
     let mut sessions = state.sessions.lock().await;
     if !state.attempts.is_latest(&id, attempt)? {
-        return Err("Not connected".into());
+        return Err("Not connected".to_string().into());
     }
     sessions.insert(id.clone(), session);
     if let Some(tunnel) = tunnel {
@@ -1084,6 +1167,7 @@ pub fn run() {
                 sessions: tokio::sync::Mutex::new(HashMap::new()),
                 tunnels: tokio::sync::Mutex::new(HashMap::new()),
                 attempts: ConnectAttempts::default(),
+                offered_host_keys: OfferedHostKeys::default(),
             });
             #[cfg(target_os = "macos")]
             if let Some(window) = app.get_webview_window("main") {
@@ -1102,6 +1186,7 @@ pub fn run() {
             connections_test,
             connections_connect,
             connections_disconnect,
+            ssh_host_key_trust,
             folders_list,
             folders_save,
             folders_delete,
@@ -1182,6 +1267,51 @@ mod tests {
         let second = attempts.begin("a").unwrap();
         assert!(!attempts.is_latest("a", first).unwrap());
         assert!(attempts.is_latest("a", second).unwrap());
+    }
+
+    const HOST_KEY: &str =
+        "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIL+3cZ+e/ay8mJKKacirOFUznLZ+9yy2XDtCu541gPhu";
+
+    #[test]
+    fn only_the_key_the_user_read_about_can_be_trusted() {
+        let key = HostKey::parse(HOST_KEY).unwrap();
+        let fingerprint = key.info().fingerprint;
+        let offered = OfferedHostKeys::default();
+        assert!(offered.accept("bastion", 22, &fingerprint).is_err());
+
+        offered.remember("bastion", 22, key.clone()).unwrap();
+        assert!(offered.accept("bastion", 22, "SHA256:other").is_err());
+        offered.remember("bastion", 22, key.clone()).unwrap();
+        assert!(offered.accept("bastion", 2222, &fingerprint).is_err());
+        assert_eq!(offered.accept("bastion", 22, &fingerprint).unwrap(), key);
+        assert!(offered.accept("bastion", 22, &fingerprint).is_err());
+    }
+
+    #[test]
+    fn a_connect_error_is_a_message_or_a_host_key_question() {
+        let message = ConnectError::from("Not connected".to_string());
+        assert_eq!(serde_json::to_value(message).unwrap(), "Not connected");
+
+        let question = ConnectError::HostKey {
+            ssh_host_key: Box::new(SshHostKeyQuestion {
+                host: "bastion".into(),
+                port: 22,
+                offered: HostKey::parse(HOST_KEY).unwrap().info(),
+                trusted: None,
+            }),
+        };
+        assert_eq!(
+            serde_json::to_value(question).unwrap(),
+            serde_json::json!({ "sshHostKey": {
+                "host": "bastion",
+                "port": 22,
+                "offered": {
+                    "algorithm": "ssh-ed25519",
+                    "fingerprint": "SHA256:fU2pYKrDIiKJjZLuSs1/4VdN+SlNvRdZi+B+FIPQzZQ",
+                },
+                "trusted": null,
+            } })
+        );
     }
 
     #[test]

@@ -19,15 +19,15 @@ export const UPCOMING: UpcomingEntry | null = {
     },
     {
       "kind": "fixed",
-      "text": "Edits no longer change other rows with a similar key, and MySQL applies every staged change."
+      "text": "Edits change only their own rows, MySQL applies them all, and paging and long numbers are fixed."
+    },
+    {
+      "kind": "fixed",
+      "text": "SSH tunnels now check the server's key, and handle large results and several connections."
     },
     {
       "kind": "fixed",
       "text": "Turning on the system keychain now removes saved passwords from the local file."
-    },
-    {
-      "kind": "fixed",
-      "text": "Paging reaches every row, and long numbers, text like 1.50 and same-named columns show correctly."
     }
   ]
 };

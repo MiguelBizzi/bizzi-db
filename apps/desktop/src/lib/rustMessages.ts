@@ -51,6 +51,8 @@ export const RUST_MESSAGES: Record<string, RustKey> = {
   'SSH password auth failed: {e}': 'errors.rust.sshPasswordAuthFailed',
   'SSH key auth failed: {e}': 'errors.rust.sshKeyAuthFailed',
   'SSH authentication failed': 'errors.rust.sshAuthFailed',
+  "The SSH server's key changed again. Connect to check it.": 'errors.rust.sshHostKeyChangedAgain',
+  'The SSH server did not identify itself': 'errors.rust.sshNoHostKey',
   'SRV needs a host name without a port, such as cluster0.example.net': 'errors.rust.srvHostNoPort',
   'Unknown read preference {other}': 'errors.rust.unknownReadPreference',
   'The TTL must be zero or more seconds.': 'errors.rust.ttlSeconds',

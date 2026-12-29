@@ -60,7 +60,7 @@ docs/localization.md              translation style guide and glossary
 
 1. A component or `App.tsx` calls a function in `@db/core` or `@db/storage`.
 2. That function `invoke`s a Tauri command. The command name must also appear in `permissions/app.toml` or the webview gets "not allowed".
-3. `apps/desktop/src-tauri/src/lib.rs` loads the profile, opens an SSH tunnel when configured, and stores `Arc<dyn Session>` in `AppState.sessions`.
+3. `apps/desktop/src-tauri/src/lib.rs` loads the profile, opens an SSH tunnel when configured (an unknown host key comes back as a question for `lib/sshHostKey.ts`), and stores `Arc<dyn Session>` in `AppState.sessions`.
 4. `adapter_for` returns `PostgresAdapter`, `MysqlAdapter`, `MssqlAdapter`, or `SupabaseAdapter`. Anything else is refused. `sql_dialect_for` returns `PostgresSql` (PostgreSQL and Supabase), `MySqlSql`, or `TSqlSql` for splitting and paging.
    MongoDB is a document engine, not a relational one: `EngineKind::Document` holds a `DocumentAdapter`, `LiveSession::Document` holds `Arc<dyn DocumentSession>`, and its commands (`document_*`) call `document_session_for`. Relational commands refuse a document session. Documents cross IPC as a typed ordered tree (numbers as strings); edits travel as text that Rust parses. The query editor parses shell syntax in Rust and never evaluates JavaScript.
 5. The session runs catalog SQL or the user's SQL. Constructed SQL (filters, preview, DDL) quotes identifiers and escapes literals in that engine's crate or in `lib/ddl`. SQL the user typed is sent as written.
@@ -203,7 +203,7 @@ Comment the constraint a reader cannot see in the next line: an engine rule, a T
 | Autocomplete | `lib/sqlContext.ts`, `lib/sqlComplete.ts` |
 | File import | `lib/import/`, `lib/pendingImport.ts`, `crates/import`, `src-tauri/src/import.rs` |
 | Warning before destructive commands | `crates/core/src/risk.rs`, `crates/mongo` (`risks`), `lib/destructiveWarning.ts`, `components/Modals/DestructiveWarningModal.tsx` |
-| Connection form, URI, SSL, SSH | `lib/connectionForm.ts`, `lib/connectionString.ts`, `src-tauri/src/ssh_tunnel.rs` |
+| Connection form, URI, SSL, SSH | `lib/connectionForm.ts`, `lib/connectionString.ts`, `lib/sshHostKey.ts`, `src-tauri/src/ssh_tunnel.rs` |
 | Introspection | `crates/<engine>/src/objects.rs`, `schema_fingerprint` on the session |
 | Saved queries | `packages/storage`, `saved_queries_*` commands |
 | A new engine or platform | `docs/adding-a-database.md` |
