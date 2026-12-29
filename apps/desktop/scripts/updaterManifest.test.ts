@@ -3,6 +3,7 @@ import {
   DARWIN_PLATFORMS,
   LINUX_PLATFORMS,
   WINDOWS_PLATFORMS,
+  buildUpdaterManifest,
   validateUpdaterManifest,
 } from './updaterManifest';
 
@@ -131,5 +132,77 @@ describe('validateUpdaterManifest on Linux', () => {
         ...LINUX_PLATFORMS,
       ]),
     ).toEqual([]);
+  });
+});
+
+describe('buildUpdaterManifest', () => {
+  const V0_1_32_KEYS = [
+    'darwin-aarch64',
+    'darwin-aarch64-app',
+    'darwin-universal',
+    'darwin-universal-app',
+    'darwin-x86_64',
+    'darwin-x86_64-app',
+    'linux-x86_64',
+    'linux-x86_64-appimage',
+    'linux-x86_64-deb',
+    'windows-x86_64',
+    'windows-x86_64-nsis',
+  ];
+  const input = {
+    tag: 'v0.1.32',
+    version: '0.1.32',
+    repo: 'MiguelBizzi/bizzi-db',
+    notes: 'What changed',
+    pubDate: '2026-12-22T23:55:40.416Z',
+    signatures: {
+      'Bizzi.DB_0.1.32_universal.app.tar.gz': 'mac',
+      'Bizzi.DB_0.1.32_x64-setup.exe': 'windows',
+      'Bizzi.DB_0.1.32_amd64.AppImage': 'appimage',
+      'Bizzi.DB_0.1.32_amd64.deb': 'deb',
+    },
+  };
+
+  test('writes the keys v0.1.32 published', () => {
+    expect(Object.keys(buildUpdaterManifest(input).platforms).sort()).toEqual(V0_1_32_KEYS);
+  });
+
+  test('gives each platform its own signature', () => {
+    const { platforms } = buildUpdaterManifest(input);
+    expect(platforms['darwin-x86_64'].signature).toBe('mac');
+    expect(platforms['windows-x86_64'].signature).toBe('windows');
+    expect(platforms['linux-x86_64'].signature).toBe('appimage');
+    expect(platforms['linux-x86_64-deb'].signature).toBe('deb');
+  });
+
+  test('links the asset on the release page', () => {
+    expect(buildUpdaterManifest(input).platforms['linux-x86_64-deb'].url).toBe(
+      'https://github.com/MiguelBizzi/bizzi-db/releases/download/v0.1.32/Bizzi.DB_0.1.32_amd64.deb',
+    );
+  });
+
+  test('carries the version, notes and date the updater shows', () => {
+    expect(buildUpdaterManifest(input)).toMatchObject({
+      version: '0.1.32',
+      notes: 'What changed',
+      pub_date: '2026-12-22T23:55:40.416Z',
+    });
+  });
+
+  test('leaves out a platform that did not build', () => {
+    const { 'Bizzi.DB_0.1.32_x64-setup.exe': _failed, ...signatures } = input.signatures;
+    const { platforms } = buildUpdaterManifest({ ...input, signatures });
+    expect(platforms).not.toHaveProperty('windows-x86_64');
+    expect(platforms).toHaveProperty('linux-x86_64');
+  });
+
+  test('rejects two assets for the same platform', () => {
+    const signatures = { ...input.signatures, 'Bizzi.DB_0.1.31_x64-setup.exe': 'old' };
+    expect(() => buildUpdaterManifest({ ...input, signatures })).toThrow('-setup.exe');
+  });
+
+  test('rejects an asset it does not know', () => {
+    const signatures = { ...input.signatures, 'Bizzi.DB_0.1.32_x64.msi': 'msi' };
+    expect(() => buildUpdaterManifest({ ...input, signatures })).toThrow('.msi');
   });
 });
