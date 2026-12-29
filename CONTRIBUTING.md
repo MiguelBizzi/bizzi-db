@@ -69,6 +69,8 @@ The `changes` job in `.github/workflows/test.yml` compares your pull request wit
 
 The `ci-required` check is green when every job it waits for passed; jobs that had nothing to check are skipped. It does not wait for `unit-windows`, so a Windows failure shows red without blocking the merge. The dependency audit (`cargo audit` and `bun audit`) also runs every Monday, because new advisories appear against dependencies you have not touched.
 
+After a merge, the run on `main` skips the jobs when your pull request already tested exactly the same code: the branch contained the tip of `main`, the jobs it needs passed, and no Cargo file changed. Its summary links the run that did the testing, or says why everything ran again. The rules are in `.github/scripts/already-verified.sh`.
+
 ## Questions and bugs
 
 Use [GitHub issues](https://github.com/MiguelBizzi/bizzi-db/issues). Report security problems privately, as described in [SECURITY.md](SECURITY.md).

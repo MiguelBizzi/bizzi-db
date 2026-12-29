@@ -11,9 +11,10 @@ on:
 permissions:
   contents: read
 
-# A newer push to a pull request makes the older run pointless; runs on main always finish.
+# A newer push to a pull request makes the older run pointless. Runs on main each get their own group: in a shared one
+# they would wait for each other, and GitHub cancels a waiting run when a third arrives.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 # Every rust-cache step saves only on main. Pull requests read those caches, and copies of their own would push them
@@ -22,7 +23,12 @@ jobs:
   # Decides which areas a change touches; the rules live in .github/scripts/changed-areas.sh. The jobs below are
   # skipped rather than left out of the workflow, so the checks branch protection waits for always report.
   changes:
+    # already-verified.sh reads the target branch from this name.
+    name: changes (${{ github.base_ref || github.ref_name }})
     timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
     runs-on: ubuntu-latest
     outputs:
       desktop: ${{ steps.areas.outputs.desktop }}
@@ -41,9 +47,11 @@ jobs:
       - name: Test the rules that decide what runs
         run: |
           bash .github/scripts/changed-areas.test.sh
+          bash .github/scripts/already-verified.test.sh
           bun test ./.github/scripts/areaGraph.test.ts ./.github/scripts/ci-usage.test.ts
       - id: areas
         env:
+          GH_TOKEN: ${{ github.token }}
           EVENT_NAME: ${{ github.event_name }}
           PR_BASE: ${{ github.event.pull_request.base.sha }}
           PR_HEAD: ${{ github.event.pull_request.head.sha }}
@@ -59,6 +67,16 @@ jobs:
           if [ "$EVENT_NAME" = pull_request ]; then range="$PR_BASE...$PR_HEAD"; else range="$PUSH_BEFORE...$PUSH_AFTER"; fi
           # A new branch or a force-push leaves no usable "before" commit; then every area runs.
           if git diff --name-only "$range" > "$RUNNER_TEMP/changed.txt"; then
+            if [ "$EVENT_NAME" = push ] \
+              && run="$(bash .github/scripts/already-verified.sh "$PUSH_AFTER" "$RUNNER_TEMP/changed.txt" 2> "$RUNNER_TEMP/reason.txt")"; then
+              printf 'desktop=false\nrust=false\nweb=false\ndeps=false\n' >> "$GITHUB_OUTPUT"
+              echo "Nothing to run: this exact code was already tested by $run" >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+            if [ "$EVENT_NAME" = push ]; then
+              echo "Not covered by a pull request run: $(cat "$RUNNER_TEMP/reason.txt")." >> "$GITHUB_STEP_SUMMARY"
+              echo >> "$GITHUB_STEP_SUMMARY"
+            fi
             bash .github/scripts/changed-areas.sh < "$RUNNER_TEMP/changed.txt" >> "$GITHUB_OUTPUT" 2>> "$GITHUB_STEP_SUMMARY"
           else
             bash .github/scripts/changed-areas.sh --all >> "$GITHUB_OUTPUT" 2>> "$GITHUB_STEP_SUMMARY"
